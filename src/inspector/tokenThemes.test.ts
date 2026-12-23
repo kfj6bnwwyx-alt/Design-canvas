@@ -60,9 +60,13 @@ describe('themeDeclarations', () => {
     page(':root { --pad: 4px } .card { --pad: 8px } .dark .x { --pad: 2px } body.dark { --pad: 1px }');
     document.body.innerHTML = '<div class="card"></div>';
     try {
-      expect(themeDeclarations(document).has('--pad')).toBe(false);
+      // Only the body's own rule, which the body could take by its class.
+      expect(themeDeclarations(document).get('--pad')).toEqual([
+        { selector: 'body.dark', declared: '1px', applies: false, body: true },
+      ]);
       expect(themeDeclarations(document, ['.card']).get('--pad')).toEqual([
         { selector: '.card', declared: '8px', applies: false },
+        { selector: 'body.dark', declared: '1px', applies: false, body: true },
       ]);
     } finally {
       document.body.innerHTML = '';
@@ -211,12 +215,15 @@ describe('TokenPreview in a theme', () => {
     expect(document.adoptedStyleSheets).toHaveLength(0);
   });
 
-  it('never builds rule text from the selector: the sheet keeps its one fixed rule', () => {
+  it('never builds rule text from the selector: the sheet keeps its fixed rules', () => {
     page(THEMES);
     const preview = made();
     root.classList.add('dark');
     preview.set('--brand', '#ff0000', '.dark');
     const [sheet] = document.adoptedStyleSheets.filter(isOwnSheet);
-    expect([...sheet.cssRules].map((r) => (r as CSSStyleRule).selectorText)).toEqual([':root']);
+    expect([...sheet.cssRules].map((r) => (r as CSSStyleRule).selectorText)).toEqual([
+      ':root',
+      'body:not(#canvas-no-such-id)',
+    ]);
   });
 });

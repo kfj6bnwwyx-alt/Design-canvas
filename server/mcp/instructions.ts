@@ -60,8 +60,8 @@ declares it with now). Keep the notation the declaration already uses where it r
 stays rem), and write "to" as given: a literal replaces a var() reference, and a "to" that is var(--other) makes
 the token point at that token (write the reference, never the value it comes to; the user chose it from the tokens the
 page declares). Change that declaration only: another declaration of the token stays as it is. A "token.selector"
-(\`.dark\`, \`[data-theme="dark"]\`) means the page declares the token again under that selector and that theme was in
-force when the user changed it: "from" and "to" are that rule's declaration, so change the token inside the rule with
+(\`.dark\`, \`[data-theme="dark"]\`, \`body\`, \`body.night\`) means the page declares the token under that selector
+(a theme, or a rule on the body) and it was in force when the user changed it: "from" and "to" are that rule's declaration, so change the token inside the rule with
 that selector and not the \`:root\` one. Without "token.selector" it is the base declaration, and a theme's own override
 of the token stays as it is. The same token may come as two edits, one of each; they are separate. A token edit shows
 in every screen whose page is in the theme it names. A "token.media" lists the media queries the page declares the token

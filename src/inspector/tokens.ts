@@ -1,4 +1,4 @@
-// Design tokens in the page (SPEC.md, "Tokens"): the custom properties its stylesheets declare on the root, read with
+// Design tokens in the page (SPEC.md, "Tokens"): the custom properties its stylesheets declare on the root or body, read with
 // what the page computes them to and the text of their declarations, and shown with another value through a sheet the
 // canvas owns. Nothing in the page's own styles or tree changes, so taking the sheet away leaves the page exactly as it
 // was.
@@ -11,13 +11,15 @@ import {
   type LiveToken,
   MAX_TOKEN_VALUE,
   MAX_TOKENS,
+  type ThemeDeclaration,
 } from '../shared/tokens.ts';
 import { isTriplet } from '../shared/tripletColors.ts';
+import { bodyWinner } from './bodyTokens.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
-import { markOwnSheet } from './embedShield.ts';
+import { PreviewSheet } from './previewSheet.ts';
 import { mediaDeclarations } from './tokenMedia.ts';
 import { sheetsOf } from './tokenSheets.ts';
-import { matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
+import { bodySelectorsDeclaring, matchesRoot, selectorsDeclaring, themeDeclarations } from './tokenThemes.ts';
 import { unreadableHosts } from './unreadableSheets.ts';
 
 /** Tailwind's own working variables, not something to design with. */
@@ -98,7 +100,18 @@ export interface TokenReport {
 }
 
 /**
- * Every token the page declares on its root with its computed value, at most `MAX_TOKENS`, and how many more there
+ * What the page declares, on its root or (where the body matches its rule now) on its body, each with the text of the
+ * root's declaration, if it has one: a body's token is read from the body, and listed after the root's.
+ */
+function namesOf(doc: Document, themes: ReadonlyMap<string, ThemeDeclaration[]>): [string, string, boolean][] {
+  const declared = declaredTokens(doc);
+  const onBody = (name: string) => !!themes.get(name)?.some((t) => t.body && t.applies);
+  const names = [...declared.keys(), ...[...themes.keys()].filter((n) => !declared.has(n) && onBody(n))];
+  return names.map((name) => [name, declared.get(name) ?? '', onBody(name)]);
+}
+
+/**
+ * Every token the page declares on its root or body with its computed value, at most `MAX_TOKENS`, and how many more there
  * were. One with no value, or a value that couldn't be a token's (too long, or holding `url()`), is left out, since an
  * edit of it couldn't be sent. A declaration's text is carried when it too could be, and so are the declarations of a
  * theme that is in force (`.dark` on the root) or that is asked for in `scopes` (the themes the board has edits in).
@@ -111,12 +124,14 @@ export function readTokenReport(
   const view = doc.defaultView;
   if (!view) return { tokens: [], omitted: 0 };
   const computed = view.getComputedStyle(doc.documentElement);
+  const ofBody = doc.body ? view.getComputedStyle(doc.body) : computed;
   const found: LiveToken[] = [];
   const themes = themeDeclarations(doc, scopes);
   const widths = mediaDeclarations(doc);
-  for (const [name, text] of declaredTokens(doc)) {
+  for (const [name, text, onBody] of namesOf(doc, themes)) {
     if (!isTokenName(name) || INTERNAL.test(name)) continue;
-    const value = computed.getPropertyValue(name).trim();
+    // Where the body declares it, the body's value is what the page's content uses.
+    const value = (onBody ? ofBody : computed).getPropertyValue(name).trim();
     if (!value || value.length > MAX_TOKEN_VALUE || !isTokenValue(value)) continue;
     const themed = themes.get(name);
     found.push({
@@ -154,46 +169,42 @@ function markColors(
 /** The tokens of `readTokenReport`, without the count of those left out. */
 export const readTokens = (doc: Document = document): LiveToken[] => readTokenReport(doc).tokens;
 
-/** The one rule of the canvas's sheet: the root, each token written into it as `!important` so no theme's own rule wins. */
-const PREVIEW_RULE = ':root {}';
-
 /** A value shown for a token: for its base declaration, or for the theme whose declaration it is. */
 interface Shown {
   name: string;
   value: string;
-  /** The theme it is shown for: only while the root matches it. Null for the base declaration. */
+  /** The theme or body rule it is shown for: only while the root or body matches it. Null for the base declaration. */
   selector: string | null;
   /** For a base value: the selectors of the page's rules that declare the token again, under which the root's value is not the one in force. */
   covers: string[];
+  /** For a theme's or body rule's value: the body rules that declare the token, of which the strongest matching wins on the body. */
+  bodies: string[];
 }
 
 /**
- * The tokens the board is showing with another value: one constructed sheet adopted by the document, registered as the
- * canvas's own so a snapshot leaves it out. Custom properties inherit, so the root is all it has to reach. `!important`
- * is what makes a value win over the page's own rule for the token.
+ * The tokens the board is showing with another value, through one constructed sheet (`PreviewSheet`). Custom properties
+ * inherit, so the root is all it has to reach, except for a token the body declares, which shadows the root's value and
+ * so is set on the body too. `!important` is what makes a value win over the page's own rule for the token.
  *
- * A value for a theme (`.dark`) is shown only while the root matches that selector, asked of `matches()` again when the
- * root's class or attributes change, and wins over a base value of the token. A base value is not shown while a rule of
- * the page that declares the token again matches the root, as the page's own base declaration isn't. Either way the
- * sheet holds one fixed rule.
- *
- * A value is never joined into rule text, and a selector is never put in it at all: the sheet holds one fixed rule and
- * each token is set on it as a property, so a value that doesn't parse can only fail itself and never takes a later
- * token with it.
+ * A value for a theme (`.dark`) is shown only while the root matches that selector, one for a body rule only while it is
+ * the body's rule in force (the strongest of those declaring the token that the body matches), both asked of `matches()`
+ * again when the root's or body's class or attributes change, and both win over a base value of the token. A base value
+ * is not shown while a rule of the page that declares the token again matches the root, as the page's own base
+ * declaration isn't. A selector is never put in the sheet at all.
  */
 export class TokenPreview {
   private readonly shown = new Map<string, Shown>();
-  private forced = new Map<string, string>();
-  private sheet: CSSStyleSheet | null = null;
-  private style: CSSStyleDeclaration | null = null;
+  private readonly sheet: PreviewSheet;
   private watching: MutationObserver | null = null;
 
-  constructor(private readonly doc: Document = document) {}
+  constructor(private readonly doc: Document = document) {
+    this.sheet = new PreviewSheet(doc);
+  }
 
   /**
-   * Show `name` as `value` in the page, or as the page has it for `null`; for the base declaration, or the theme named
-   * by `selector`. Whether it took: a name, selector or value that wouldn't be safe, or that the browser doesn't
-   * accept, is refused and leaves the token as the page has it.
+   * Show `name` as `value` in the page, or as the page has it for `null`; for the base declaration, or the theme or body
+   * rule named by `selector`. Whether it took: a name, selector or value that wouldn't be safe, or that the browser
+   * doesn't accept, is refused and leaves the token as the page has it.
    */
   set(name: string, value: string | null, selector?: string): boolean {
     if (!isTokenName(name) || (value !== null && !isTokenValue(value))) return false;
@@ -201,26 +212,27 @@ export class TokenPreview {
     const key = `${selector ?? ''}\n${name}`;
     let took = true;
     if (value === null) this.shown.delete(key);
-    else if (this.accepts(name, value.trim())) {
-      const covers = selector === undefined ? selectorsDeclaring(this.doc, name) : [];
-      this.shown.set(key, { name, value: value.trim(), selector: selector ?? null, covers });
+    else if (this.sheet.accepts(name, value.trim())) {
+      const base = selector === undefined;
+      this.shown.set(key, {
+        name,
+        value: value.trim(),
+        selector: selector ?? null,
+        covers: base ? selectorsDeclaring(this.doc, name) : [],
+        bodies: base ? [] : bodySelectorsDeclaring(this.doc, name),
+      });
     } else took = false;
     this.refresh();
     return took;
   }
 
   /**
-   * Shows what is in force for the root's attributes as they are now, and puts the sheet back where the page has
-   * dropped it (a page that sets its own `adoptedStyleSheets`).
+   * Shows what is in force for the root's and body's attributes as they are now, and puts the sheet back where the page
+   * has dropped it (a page that sets its own `adoptedStyleSheets`).
    */
   refresh(): void {
-    this.apply();
-    const adopted = this.doc.adoptedStyleSheets ?? [];
-    const sheet = this.forced.size ? this.sheet : null;
-    if (sheet && !adopted.includes(sheet)) this.doc.adoptedStyleSheets = [...adopted, sheet];
-    if (!sheet && this.sheet && adopted.includes(this.sheet)) {
-      this.doc.adoptedStyleSheets = adopted.filter((s) => s !== this.sheet);
-    }
+    this.sheet.show(this.onRoot(), this.onBody());
+    this.watch();
   }
 
   /** Stops following the root and takes everything it shows away. */
@@ -229,21 +241,8 @@ export class TokenPreview {
     this.refresh();
   }
 
-  /** Whether the browser keeps `value` as the token's value, tried on the sheet's rule and taken off again. */
-  private accepts(name: string, value: string): boolean {
-    const style = this.styleOf();
-    if (!style) return false;
-    style.removeProperty(name);
-    style.setProperty(name, value, 'important');
-    const kept = !!style.getPropertyValue(name);
-    style.removeProperty(name);
-    // What was written for the token is gone with it, so the next apply writes it again.
-    this.forced.delete(name);
-    return kept;
-  }
-
-  /** What each token shows as now: a theme's value in force, else a base value no rule of the page's covers. */
-  private inForce(): Map<string, string> {
+  /** What each token shows as on the root: a theme's value in force, else a base value no rule of the page's covers. */
+  private onRoot(): Map<string, string> {
     const force = new Map<string, string>();
     for (const t of this.shown.values()) {
       if (t.selector === null && !t.covers.some((c) => matchesRoot(this.doc, c))) force.set(t.name, t.value);
@@ -254,24 +253,16 @@ export class TokenPreview {
     return force;
   }
 
-  /** Writes what is in force into the sheet's rule, and takes out what no longer is; what hasn't changed is left alone. */
-  private apply(): void {
-    const force = this.inForce();
-    const style = this.styleOf();
-    if (style) {
-      for (const name of this.forced.keys()) if (!force.has(name)) style.removeProperty(name);
-      for (const [name, value] of force) {
-        if (this.forced.get(name) !== value) {
-          style.removeProperty(name);
-          style.setProperty(name, value, 'important');
-        }
-      }
+  /** What each token shows as on the body: the value for the body's rule in force, when there is one shown. */
+  private onBody(): Map<string, string> {
+    const force = new Map<string, string>();
+    for (const t of this.shown.values()) {
+      if (t.selector !== null && bodyWinner(this.doc, t.bodies) === t.selector) force.set(t.name, t.value);
     }
-    this.forced = force;
-    this.watch();
+    return force;
   }
 
-  /** Looks at the root's attributes while a theme's value or a base value a theme could cover is shown, and not otherwise. */
+  /** Looks at the root's and body's attributes while a value that a theme or body rule could change is shown, and not otherwise. */
   private watch(): void {
     const needed = [...this.shown.values()].some((t) => t.selector !== null || t.covers.length > 0);
     if (!needed) {
@@ -283,21 +274,6 @@ export class TokenPreview {
     if (this.watching || !view?.MutationObserver) return;
     this.watching = new view.MutationObserver(() => this.refresh());
     this.watching.observe(this.doc.documentElement, { attributes: true });
-  }
-
-  private styleOf(): CSSStyleDeclaration | null {
-    if (this.style) return this.style;
-    try {
-      const sheet = new (this.doc.defaultView ?? window).CSSStyleSheet();
-      sheet.replaceSync(PREVIEW_RULE);
-      markOwnSheet(sheet);
-      this.sheet = sheet;
-      this.style = (sheet.cssRules[0] as CSSStyleRule).style;
-    } catch {
-      // A browser without constructed sheets shows no token preview.
-      this.sheet = null;
-      this.style = null;
-    }
-    return this.style;
+    if (this.doc.body) this.watching.observe(this.doc.body, { attributes: true });
   }
 }

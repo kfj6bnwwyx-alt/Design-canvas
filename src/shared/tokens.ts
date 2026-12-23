@@ -104,8 +104,10 @@ export interface ThemeDeclaration {
   selector: string;
   /** The text of the declaration under it. */
   declared: string;
-  /** Whether the page's root matches the selector now, so the rule is in force. */
+  /** Whether the page's root or body matches the selector now, so the rule reaches the page. */
   applies: boolean;
+  /** The rule is the body's (`body`, `body.night`): what the page's content uses, over anything on the root. */
+  body?: boolean;
 }
 
 /** A token as one page shows it now: its name, what the page computes it to, and the text of its declaration when known. */
@@ -119,8 +121,9 @@ export interface LiveToken {
   /** For a bare triplet (`222 47% 11%`): the colour function the page's stylesheets wrap it in, which makes it a colour. */
   triplet?: TripletFn;
   /**
-   * Where a rule other than the root's declares it too and the root matches it now (a `.dark` theme in force), or the
-   * canvas asked for the selector (an edit of it): in the order the rules come, so the last that applies is in force.
+   * Where a rule other than the root's declares it too and the root or body matches it now (a `.dark` theme, a `body`
+   * rule), or the canvas asked for the selector (an edit of it): the root's themes in the order the rules come, then the
+   * body's from the weakest to the strongest, so the last that applies is in force.
    */
   themes?: ThemeDeclaration[];
   /**
