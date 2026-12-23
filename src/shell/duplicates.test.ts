@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, FRAME_GAP, type FrameModel, NOTE_SIZE } from './board.ts';
-import { BOARD_VERSION, MAX_COORD, MAX_NOTES, parseBoard } from './boardParse.ts';
-import { duplicateOf, FULL_BOARD, FULL_NOTES, NO_ROOM, whyNotDuplicated, withDuplicate } from './duplicates.ts';
+import { BOARD_VERSION, MAX_BOARD_DOCS, MAX_COORD, MAX_NOTES, parseBoard } from './boardParse.ts';
+import {
+  docCopy,
+  duplicateOf,
+  FULL_BOARD,
+  FULL_DOCS,
+  FULL_NOTES,
+  NO_ROOM,
+  whyNoDocCopy,
+  whyNotDuplicated,
+  withDuplicate,
+} from './duplicates.ts';
 import { boxesOverlap, clearOfOthers, freeRow, itemBoxes, noteBox } from './freeSpace.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
@@ -270,5 +280,31 @@ describe('where a duplicate goes', () => {
     const copy = duplicateOf(b, { kind: 'note', id: 'a' }, {});
     expect(copy?.kind === 'note' && copy.note.x).toBe(0);
     expect(copy?.kind === 'note' && copy.note.y).toBeGreaterThan(NOTE_SIZE.height);
+  });
+});
+
+describe('docCopy', () => {
+  const doc = { id: 'd1', x: 0, y: 0, slug: 'plan', width: 500, hiddenFromAI: true };
+  const withDocs = (...docs: Board['docs'] & object): Board => ({ ...boardOf(), docs });
+
+  it('is a card of the same width beside it for the copy’s file, hidden from AI as it is', () => {
+    const copy = docCopy(withDocs(doc), doc, 'plan-copy', {}, { d1: 700 });
+    expect(copy).toMatchObject({ x: 500 + FRAME_GAP, y: 0, slug: 'plan-copy', width: 500, hiddenFromAI: true });
+    expect(copy?.id).not.toBe('d1');
+  });
+
+  it('goes over nothing', () => {
+    const other = { ...doc, id: 'd2', slug: 'other', x: 500 + FRAME_GAP };
+    const copy = docCopy(withDocs(doc, other), doc, 'plan-copy', {}, { d1: 700, d2: 700 });
+    expect(copy?.y).toBeGreaterThanOrEqual(700);
+  });
+
+  it('says why there can’t be one: the board is full, or ends there', () => {
+    expect(whyNoDocCopy(withDocs(doc), doc, {})).toBeNull();
+    const full = Array.from({ length: MAX_BOARD_DOCS }, (_, i) => ({ ...doc, id: `d${i}`, slug: `s${i}` }));
+    expect(whyNoDocCopy(withDocs(...full), full[0], {})).toBe(FULL_DOCS);
+    const edge = { ...doc, x: MAX_COORD - 100 };
+    expect(whyNoDocCopy(withDocs(edge), edge, {})).toBe(NO_ROOM);
+    expect(docCopy(withDocs(edge), edge, 'x', {})).toBeNull();
   });
 });

@@ -8,15 +8,17 @@ import type { AskTarget } from '../shared/claude.ts';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import type { NamedThing } from '../shared/names.ts';
+import type { ClickedElement } from '../shared/protocol.ts';
 import type { BlockedNotice } from './blocked.ts';
 import type { Inspectors } from './bridge.ts';
 import type { RenameDoc } from './docRenaming.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
+import { menuPicks } from './menuPicks.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { restingScreens } from './restingScreens.ts';
-import { selectEdit } from './selectEdit.ts';
+import { selectEdit, selectIn } from './selectEdit.ts';
 import type { TakenBackNote } from './takenBack.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
@@ -110,6 +112,7 @@ export interface BoardDomain
       | 'duplicateAsVariant'
       | 'addScreens'
       | 'duplicate'
+      | 'duplicateDoc'
       | 'copy'
       | 'paste'
       | 'addSizes'
@@ -150,6 +153,8 @@ export interface SelectionDomain
   similar: SimilarApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
   selectInPage: (t: TrackedEdit) => void;
+  /** Select the element a right-click was on, and do `then` once it is (menuPicks.ts). */
+  selectClicked: (frameId: string, element: ClickedElement, then: () => void) => void;
 }
 
 type Edits = EditingApi['edits'];
@@ -341,6 +346,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
     duplicate: actions.duplicate,
+    duplicateDoc: actions.duplicateDoc,
     copy: actions.copy,
     paste: actions.paste,
     addSizes: actions.addSizes,
@@ -362,6 +368,11 @@ export function selectionDomain(
   inspectors: Inspectors,
   similar: SimilarApi,
 ): SelectionDomain {
+  const doors = {
+    send: inspectors.send,
+    showsSnapshot: (id: string) => restingScreens.showsSnapshot(id),
+    whenLive: (id: string) => restingScreens.whenLive(id),
+  };
   return {
     similar,
     selected: selection.selection,
@@ -371,12 +382,11 @@ export function selectionDomain(
     selectItem: selection.selectItem,
     pointerOver: ui.pointerOver,
     copySignal: ui.copySignal,
-    selectInPage: (t) =>
-      selectEdit(t, {
-        send: inspectors.send,
-        showsSnapshot: (id) => restingScreens.showsSnapshot(id),
-        whenLive: (id) => restingScreens.whenLive(id),
-      }),
+    selectInPage: (t) => selectEdit(t, doors),
+    selectClicked: (frameId, element, then) => {
+      menuPicks.wait(frameId, element, then);
+      selectIn(frameId, element.id, element, doors);
+    },
   };
 }
 

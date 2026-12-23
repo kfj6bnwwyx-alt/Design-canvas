@@ -29,8 +29,17 @@ describe('a right-click in a screen', () => {
       return e;
     };
 
+    // What names the button and finds it again, and no more of it.
+    const buy = {
+      id: expect.any(String),
+      tag: 'button',
+      selector: '#b',
+      classes: '',
+      text: 'Buy',
+      html: expect.any(String),
+    };
     const first = rightClick();
-    expect(send).toHaveBeenCalledWith({ type: 'context-menu', x: 12, y: 34 });
+    expect(send).toHaveBeenCalledWith({ type: 'context-menu', x: 12, y: 34, element: buy });
     // Neither the browser's menu nor the page's own handlers.
     expect(first.defaultPrevented).toBe(true);
     expect(pageSaw).not.toHaveBeenCalled();
@@ -38,7 +47,11 @@ describe('a right-click in a screen', () => {
     send.mockClear();
     mode = 'comment';
     rightClick();
-    expect(send).toHaveBeenCalledWith({ type: 'context-menu', x: 12, y: 34 });
+    expect(send).toHaveBeenCalledWith({ type: 'context-menu', x: 12, y: 34, element: buy });
+
+    // On the page itself there's no element to speak of.
+    document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 1, clientY: 2 }));
+    expect(send).toHaveBeenLastCalledWith({ type: 'context-menu', x: 1, y: 2 });
 
     send.mockClear();
     mode = 'interact';

@@ -15,6 +15,7 @@ import { warnIfFailed } from '../warn.ts';
 import { Approvals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
+import { denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
@@ -66,6 +67,8 @@ export class ClaudeRuns {
   private noSandbox: string | null = null;
   /** Claude's commands are known to run in its sandbox here: false until that's been found out. */
   private sandboxed = false;
+  /** How many of the person's own deny rules the last run was held to, or the next will be. */
+  private denyCount = 0;
   private current: AgentRun | null = null;
   private readonly agents: Agent[];
   private agent: Agent;
@@ -123,7 +126,15 @@ export class ClaudeRuns {
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
     this.noSandbox = this.unavailable ? null : await this.agent.caveat();
+    this.holdToRules();
     this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
+  }
+
+  /** The person's own deny rules, read again for each run. They're Claude Code's: another agent has its own. */
+  private holdToRules() {
+    const rules = this.agent.id === 'claude' ? personalDenyRules(this.o.root) : NO_RULES;
+    this.approvals.holdTo(rules);
+    this.denyCount = rules.count;
   }
 
   /** Who's writing on the board over MCP: the one running, or else Claude, which is what connects from outside. */
@@ -160,7 +171,7 @@ export class ClaudeRuns {
   }
 
   state(): ClaudeState {
-    const notice = [this.notice, this.noSandbox].filter(Boolean).join(' ') || null;
+    const notice = [this.notice, this.noSandbox, denyNotice(this.denyCount)].filter(Boolean).join(' ') || null;
     return {
       unavailable: this.unavailable,
       turns: this.turns,
@@ -212,6 +223,7 @@ export class ClaudeRuns {
     const held = key === undefined ? undefined : this.starting(key);
     if (held) return this.notStarted(turn.id, held);
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
+    this.holdToRules();
     let said = false;
     const underway: ToolsUnderway = new Map();
     this.current = this.agent.start(

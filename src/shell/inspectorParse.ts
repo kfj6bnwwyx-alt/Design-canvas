@@ -11,6 +11,7 @@ import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
   isMediaList,
+  isMediaValues,
   isThemeSelector,
   isTokenName,
   isTokenValue,
@@ -79,6 +80,7 @@ const snapshot = shape({
   tokens: optional(someProps(isTokenName)),
   unreadable: optional(isHostList),
 });
+const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
 const themeDeclaration = shape({
   selector: isThemeSelector,
   declared: isTokenValue,
@@ -94,6 +96,7 @@ const liveToken = shape({
   triplet: optional((v) => TRIPLET_FNS.includes(v as TripletFn)),
   themes: optional((v) => Array.isArray(v) && v.length <= MAX_THEMES && v.every(themeDeclaration)),
   media: optional(isMediaList),
+  mediaValues: optional(isMediaValues),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 
@@ -147,7 +150,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     at: optional(shape({ x: num, y: num })),
   },
   'pointer-over': { page: bool, selection: bool },
-  'context-menu': { x: num, y: num },
+  'context-menu': { x: num, y: num, element: optional(clicked) },
   deselected: { gone: optional(bool) },
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
   'wheel-kept': {},

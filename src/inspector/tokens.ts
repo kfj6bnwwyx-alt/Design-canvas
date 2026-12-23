@@ -146,7 +146,7 @@ export function readTokenReport(
       value,
       ...(text && text !== value && isTokenValue(text) && { declared: text }),
       ...(themed?.length && { themes: themed }),
-      ...(widths.has(name) && { media: widths.get(name) }),
+      ...widths.get(name),
     });
   }
   const tokens = found.slice(0, MAX_TOKENS);

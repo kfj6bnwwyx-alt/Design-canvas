@@ -2,7 +2,7 @@
 // the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
 
 import { samePage } from '../shared/paths.ts';
-import { type LiveToken, MAX_TOKENS } from '../shared/tokens.ts';
+import { type LiveToken, MAX_TOKENS, type MediaValue } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
@@ -58,6 +58,8 @@ export interface TokenRow {
   alsoOnBody?: boolean;
   /** The media queries the page declares the token again under: it has another value at those widths. */
   media?: string[];
+  /** What it is declared as under those of them where the page could say. */
+  mediaValues?: MediaValue[];
   /** The token it points at, when its declaration (or its edit) is exactly `var(--that)`: the value is that one's. */
   pointsAt?: string;
   /** The colour to paint where the value isn't one a colour well reads: a name the browser knows, or a triplet a page wraps. */
@@ -138,6 +140,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       ...(scope && { scope }),
       ...(onBody(t.name) && { onBody: true }),
       ...(t.media?.length && { media: t.media }),
+      ...(t.media?.length && t.mediaValues?.length && { mediaValues: t.mediaValues }),
       ...(also.length && { alsoIn: also }),
       ...(t.themes?.some((theme) => !theme.applies && theme.body) && { alsoOnBody: true }),
     };
@@ -156,13 +159,20 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
   return rows;
 }
 
-/** What a row says about the widths at which the page gives the token another value, and what that means for a change. */
-export function widthsNote(row: Pick<TokenRow, 'media'>): { text: string; title: string } | null {
+/** One media query a row tells of: its condition, and the line that says what the token is declared as there. */
+export interface WidthLine {
+  media: string;
+  text: string;
+}
+
+/** What a row says about the widths at which the page declares the token again, and what that means for a change. */
+export function widthsNote(row: Pick<TokenRow, 'media' | 'mediaValues'>): { lines: WidthLine[]; title: string } | null {
   if (!row.media?.length) return null;
-  const when = row.media.join(', ');
+  const declaredAt = (media: string) => row.mediaValues?.find((v) => v.media === media)?.declared;
   return {
-    text: `Another value at some widths: ${when}`,
-    title: `The page declares this token again under ${when}. A change here is for the base declaration only; the other value stays as it is.`,
+    lines: row.media.map((media) => ({ media, text: `At ${media}: ${declaredAt(media) ?? 'another value'}` })),
+    title:
+      'The page declares this token again there. A change here is for the base declaration only; this one stays as it is.',
   };
 }
 

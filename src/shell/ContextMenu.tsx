@@ -402,7 +402,12 @@ function MenuRow({ entry, open, refused, ref, onPoint, onPress }: RowProps) {
     );
   }
   return (
-    <button {...common} {...roleOf(entry)} className={entry.danger ? 'is-danger' : undefined}>
+    <button
+      {...common}
+      {...roleOf(entry)}
+      aria-label={entry.about && `${entry.label}: ${entry.about}`}
+      className={entry.danger ? 'is-danger' : undefined}
+    >
       <span className="menu-check" aria-hidden="true">
         {entry.checked ? '✓' : ''}
       </span>

@@ -1,5 +1,6 @@
+import { flushSync } from 'react-dom';
 import type { Action } from '../shared/input.ts';
-import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
+import type { ClickedElement, InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
@@ -15,6 +16,7 @@ import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { lateMoves } from './lateMoves.ts';
+import { menuPicks } from './menuPicks.ts';
 import { pageModules } from './pageModules.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
@@ -98,7 +100,11 @@ export interface MessageContext {
  * screen, not just the shell's own). Then both take what a menu from a screen takes (screenMenus.ts). The point is kept
  * on the screen, so a forged one can't put the menu out of sight.
  */
-function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx: MessageContext): void {
+function screenMenu(
+  frameId: string,
+  point: { x: number; y: number; element?: ClickedElement } | null,
+  ctx: MessageContext,
+): void {
   const iframe = ctx.inspectors.iframe(frameId);
   if (!iframe) return;
   if (point && ctx.interacting) return;
@@ -111,7 +117,12 @@ function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx
   const box = iframe.getBoundingClientRect();
   const item = { kind: 'frame' as const, id: frameId };
   if (point)
-    ctx.openMenu({ item, ...pagePointInWindow(box, point.x, point.y, ctx.camera.getView().z), fromScreen: true });
+    ctx.openMenu({
+      item,
+      ...pagePointInWindow(box, point.x, point.y, ctx.camera.getView().z),
+      fromScreen: true,
+      ...(point.element && { element: point.element }),
+    });
   else ctx.openMenu({ item, x: box.left, y: box.top, fromScreen: true, byKey: true });
 }
 
@@ -271,6 +282,16 @@ function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: Me
   else if (!followed(frameId, msg, ctx, snapshot)) elementPicked(frameId, msg, ctx, snapshot);
 }
 
+/** What's selected in a page, and then what a row of the right-click menu wanted it selected for (menuPicks.ts). */
+function pickedFor(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
+  const then = menuPicks.taken(frameId, msg);
+  if (then) {
+    // On the board and in the panel before it acts: it acts on what's selected.
+    flushSync(() => picked(frameId, msg, from, ctx));
+    then();
+  } else picked(frameId, msg, from, ctx);
+}
+
 /**
  * The element Show similar looks from, found again after its page loaded: the selection moves to it and nothing else
  * changes, unlike a pick someone made.
@@ -415,7 +436,7 @@ export function handleInspectorMessage(
       pageNavigated(frameId, frame, msg, from, ctx);
       break;
     case 'selected':
-      picked(frameId, msg, from, ctx);
+      pickedFor(frameId, msg, from, ctx);
       break;
     case 'page-height':
       pageHeight(frameId, msg, ctx);

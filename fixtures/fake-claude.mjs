@@ -87,6 +87,12 @@ if (picked) {
     answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
   }
   say(answers.join(', '));
+} else if (prompt.includes('change a draft file')) {
+  // A draft's file needs no yes, unless a deny rule of the person's own names it.
+  const input = { file_path: '.canvas/drafts/any.html', content: 'x' };
+  const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Write', input } });
+  const { behavior, message } = JSON.parse(answer.content[0].text);
+  say(message ? `${behavior}: ${message}` : behavior);
 } else if (process.env.CANVAS_FAKE_TAKES && prompt.includes('I sent edits from the canvas')) {
   // Takes what it's given and applies none of it: a flow asks as another session meanwhile.
   const { edits } = JSON.parse((await call('get_pending_edits', {})).content[0].text);

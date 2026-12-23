@@ -26,7 +26,7 @@ import {
 import { type Clip, pasteOf } from './boardClipboard.ts';
 import { arrangedBoard, docAt, headingAt, noteNear, screensAdded, sizesAdded, tidiedBoard } from './boardMaking.ts';
 import { cardHeights } from './cardHeights.ts';
-import { type Duplicate, duplicateOf, withDuplicate } from './duplicates.ts';
+import { type Duplicate, docCopy, duplicateOf, withDuplicate } from './duplicates.ts';
 import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
@@ -95,6 +95,8 @@ export interface BoardApi extends FrameSizesApi {
   ) => Heading | null;
   /** A card for the document in `slug`, its top left at x, y. */
   addDoc: (x: number, y: number, slug: string) => Doc | null;
+  /** A card like this one beside it, for the copy of its document in `slug`; null with no room, or the card gone. */
+  addDocCopy: (id: string, slug: string) => Doc | null;
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => Connector | null;
   /** Remove anything on the board, and the lines attached to it. The last screen stays; returns whether anything went. */
   removeItem: (item: CanvasItem) => boolean;
@@ -207,6 +209,13 @@ export function useBoard(target: string | null, project: string | null = null): 
     addNoteNear: (x, y, view) => added((b) => noteNear(b, sizes, x, y, view), withNote),
     addHeadingNear: (x, y, more) => added((b) => headingAt(b, sizes, x, y, more), withHeading),
     addDoc: (x, y, slug) => added((b) => docAt(b, sizes, x, y, slug), withDoc),
+    addDocCopy: (id, slug) => {
+      const base = latest.current;
+      const doc = base?.docs?.find((d) => d.id === id);
+      const copy = base && doc && docCopy(base, doc, slug, sizes, cardHeights.all());
+      if (copy) changeBoard((b) => withDoc(b, copy));
+      return copy ?? null;
+    },
     addConnector: (from, to) => added(() => newConnector(from, to), withConnector),
     removeItem: (item) => {
       const base = latest.current;

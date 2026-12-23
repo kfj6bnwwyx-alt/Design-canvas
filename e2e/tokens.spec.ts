@@ -759,9 +759,7 @@ test('a token the page declares again for some widths says so, is edited for its
   page,
 }) => {
   await openRefs(page);
-  await expect(row(page, '--ref-a').locator('.token-widths')).toHaveText(
-    'Another value at some widths: (min-width: 5000px)',
-  );
+  await expect(row(page, '--ref-a').locator('.token-widths')).toHaveText('At (min-width: 5000px): #00ffff');
   await expect(row(page, '--ref-d').locator('.token-widths')).toHaveCount(0);
   // The value shown is the one these screens have, and a change is made to that one.
   await expect(row(page, '--ref-a').locator('.color-value')).toHaveText('#ff8800');
@@ -787,6 +785,20 @@ async function openPage(page: Page, path: string, ready: string) {
   await page.keyboard.press('Escape');
   await expect(page.locator('.tokens')).toBeVisible();
 }
+
+test('a token’s value at each width that sets it again is shown in its row, to be read and not changed', async ({
+  page,
+}) => {
+  await openPage(page, '/widths.html', '.widths-note');
+  const gap = row(page, '--gap');
+  await expect(gap.locator('.token-width')).toHaveText(['At (min-width: 5000px): 2rem', 'At print: var(--same)']);
+  // Text only: the row's one field is the base declaration's.
+  await expect(gap.locator('.token-widths').locator('input, button')).toHaveCount(0);
+  await expect(gap.getByRole('textbox', { name: '--gap', exact: true })).toHaveValue('1rem');
+  // A value a token can't carry (it fetches) is not said: only where there is one.
+  await expect(row(page, '--pic').locator('.token-width')).toHaveText('At (min-width: 5000px): another value');
+  await expect(row(page, '--same').locator('.token-width')).toHaveCount(0);
+});
 
 test('names a stylesheet from another origin that can’t be read, and how to let it be', async ({ page }) => {
   await openPage(page, '/cdn.html', '.cdn-note');

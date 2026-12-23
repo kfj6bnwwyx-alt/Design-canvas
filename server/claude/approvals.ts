@@ -1,7 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { DENIED_BY_RULE, type DenyRules, NO_RULES } from './denyRules.ts';
+import { realPath } from './realPath.ts';
 import { type Grant, grantFor, RunGrants } from './runGrants.ts';
 
 /** What Claude Code expects back from a permission tool. */
@@ -20,30 +21,6 @@ export const APPROVAL_TIMEOUT = 30 * 60 * 1000;
 export const MAX_DETAIL = 200_000;
 
 const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller pieces, each under ${MAX_DETAIL} characters.`;
-
-const isLink = (file: string) => {
-  try {
-    return fs.lstatSync(file).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Where a path really leads, for a file that may not exist yet. Null for a link that leads nowhere yet: writing through
- * one creates its target, wherever that is.
- */
-function realPath(file: string): string | null {
-  try {
-    return fs.realpathSync(file);
-  } catch {
-    if (isLink(file)) return null;
-    const parent = path.dirname(file);
-    if (parent === file) return file;
-    const real = realPath(parent);
-    return real && path.join(real, path.basename(file));
-  }
-}
 
 /**
  * Drafts aren't the project's source and can be undone, so changing one needs no yes. Everything else does, including
@@ -110,6 +87,9 @@ export class Approvals {
   /** What the person allowed for the run in progress, if anything: in memory, and gone when it ends. */
   private readonly grants = new RunGrants();
 
+  /** The person's own deny rules for the run in progress (denyRules.ts). */
+  private denied: DenyRules = NO_RULES;
+
   constructor(
     private readonly root: string,
     private readonly onChange: () => void,
@@ -122,13 +102,20 @@ export class Approvals {
     return [...this.waiting.values()].map((w) => w.approval);
   }
 
+  /** What a run about to start is held to, in place of what the last one was. */
+  holdTo(rules: DenyRules): void {
+    this.denied = rules;
+  }
+
   /**
    * Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. `offerRun`
    * lets the person say yes for the rest of the run to a plain change of a project file, or to every command where
    * they run in a sandbox (`grantFor`): only for the agent whose tool names that means something for, and never for
-   * a fetch, a request to reach the network, or anything else.
+   * a fetch, a request to reach the network, or anything else. What one of the person's own deny rules names is
+   * refused first, before a draft's change, a yes for the run or the person can allow it.
    */
   request(tool: string, input: Input, gone?: AbortSignal, offerRun = false): Promise<Decision> {
+    if (this.denied.refuses(tool, input)) return Promise.resolve({ behavior: 'deny', message: DENIED_BY_RULE });
     if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     const detail = approvalDetail(input, this.root);
     if (detail.length > MAX_DETAIL) return Promise.resolve({ behavior: 'deny', message: TOO_LONG });

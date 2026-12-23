@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
-import type { Board, CanvasItem, FrameModel } from './board.ts';
-import { type AddingOptions, boardAdding, DOC_NOT_MADE } from './boardAdding.ts';
+import type { Board, CanvasItem, Doc, FrameModel } from './board.ts';
+import { type AddingOptions, boardAdding, DOC_COPY_NOT_PLACED, DOC_NOT_COPIED, DOC_NOT_MADE } from './boardAdding.ts';
 import { boardClipboard, type Clip } from './boardClipboard.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Duplicate } from './duplicates.ts';
@@ -104,6 +104,7 @@ const adding = (board: Board | null) => {
       addNoteNear: vi.fn(() => ({ id: 'n', x: 0, y: 0, runs: [] })),
       addHeadingNear: vi.fn(() => ({ id: 'h', x: 0, y: 0, text: 'Heading', size: 'm' as const })),
       addDoc: vi.fn(() => ({ id: 'd', x: 0, y: 0, slug: 'untitled', width: 360 })),
+      addDocCopy: vi.fn((_id: string, slug: string): Doc | null => ({ id: 'd2', x: 900, y: 40, slug, width: 360 })),
       addScreen: vi.fn(() => made),
       addScreens: vi.fn((): FrameModel[] => []),
       addVariant: vi.fn(() => made),
@@ -129,7 +130,10 @@ const adding = (board: Board | null) => {
     setTool: vi.fn(),
     setEditingNote: vi.fn(),
     setOpenDoc: vi.fn(),
-    docs: { create: vi.fn(async () => docInfo('untitled', '', '') as DocInfo | null) },
+    docs: {
+      create: vi.fn(async () => docInfo('untitled', '', '') as DocInfo | null),
+      copy: vi.fn(async (slug: string, _hidden: boolean) => docInfo(`${slug}-copy`, '', '') as DocInfo | null),
+    },
     onDraftAdded: vi.fn(),
     onFailed: vi.fn(),
     holdKeys: vi.fn(() => release),
@@ -286,6 +290,33 @@ describe('boardAdding', () => {
     const a = adding(boardOf(frame('a')));
     await a.actions.addDoc();
     expect(a.onFailed).not.toHaveBeenCalled();
+  });
+
+  const withPlan = (hiddenFromAI?: boolean) => ({
+    ...boardOf(frame('a')),
+    docs: [{ id: 'd1', x: 0, y: 0, slug: 'plan', width: 360, ...(hiddenFromAI && { hiddenFromAI }) }],
+  });
+
+  it('copies a document’s file, then puts its card by the original, selected', async () => {
+    const a = adding(withPlan(true));
+    await a.actions.duplicateDoc('d1');
+    expect(a.docs.copy).toHaveBeenCalledWith('plan', true);
+    expect(a.boards.addDocCopy).toHaveBeenCalledWith('d1', 'plan-copy');
+    expect(a.selection.selectItem).toHaveBeenCalledWith({ kind: 'doc', id: 'd2' });
+    expect(a.camera.bringingInto.mock.calls[0][0]).toMatchObject({ x: 900, y: 40, width: 360 });
+    expect(a.onFailed).not.toHaveBeenCalled();
+  });
+
+  it('says why when a document’s copy was not saved, or had no room on the board', async () => {
+    const a = adding(withPlan());
+    a.docs.copy.mockResolvedValueOnce(null);
+    await a.actions.duplicateDoc('d1');
+    expect(a.boards.addDocCopy).not.toHaveBeenCalled();
+    expect(a.onFailed).toHaveBeenCalledWith(DOC_NOT_COPIED);
+    a.boards.addDocCopy.mockReturnValueOnce(null);
+    await a.actions.duplicateDoc('d1');
+    expect(a.onFailed).toHaveBeenLastCalledWith(DOC_COPY_NOT_PLACED);
+    expect(a.selection.selectItem).not.toHaveBeenCalled();
   });
 
   it('selects a duplicate', () => {
