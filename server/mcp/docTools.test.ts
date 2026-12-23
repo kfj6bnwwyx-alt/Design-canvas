@@ -124,6 +124,21 @@ describe('the document tools', () => {
     expect((await docs.read('secret'))?.text).toBe('Private');
   });
 
+  it('refuses a hidden document in the same words as one that is not there, in every tool that names one', async () => {
+    await docs.write('secret', 'Private');
+    hidden.add('secret');
+    const says = async (name: string, slug: string, more: Record<string, unknown>) =>
+      (await call(name, { slug, ...more })).content[0].text.replaceAll(slug, '<slug>');
+    const tools: [string, Record<string, unknown>][] = [
+      ['read_doc', {}],
+      ['write_doc', { text: 'x', ifUpdatedAt: '2026-01-01T00:00:00.000Z' }],
+      ['rename_doc', { title: 'Other' }],
+    ];
+    for (const [name, more] of tools) {
+      expect(await says(name, 'secret', more)).toBe(await says(name, 'nothing-here', more));
+    }
+  });
+
   it('refuses a slug that cannot name a file, and a write with neither slug nor title', async () => {
     expect((await call('read_doc', { slug: '../board' })).isError).toBe(true);
     expect((await call('write_doc', { slug: '../board', text: 'x' })).isError).toBe(true);

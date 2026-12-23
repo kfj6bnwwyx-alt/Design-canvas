@@ -116,7 +116,14 @@ export function useSavedBoard(
   /** Send one board, and keep track of what the project now holds. */
   const send = useCallback(
     async (to: string, sent: Board, text: string) => {
-      const { stamp, fix, conflict, held } = await saveBoard(to, project, sent, base.current, keeping.current);
+      const { stamp, fix, conflict, held } = await saveBoard(
+        to,
+        project,
+        sent,
+        base.current,
+        keeping.current,
+        baseBoard.current,
+      );
       if (fix) adopt(fix);
       if (conflict !== null) {
         // The server answered: another board is newer. Merged, or the person chooses; either way it's no longer a

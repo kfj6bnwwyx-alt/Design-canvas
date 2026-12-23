@@ -10,12 +10,16 @@ import {
   addColumn,
   alignColumn,
   canMoveColumn,
+  canMoveColumnTo,
   canMoveRow,
+  canMoveRowTo,
   canRemoveColumn,
   canRemoveRow,
   columnAlign,
   moveColumn,
+  moveColumnTo,
   moveRow,
+  moveRowTo,
   removeColumn,
   removeRow,
 } from './tableControls.ts';
@@ -263,5 +267,54 @@ describe('undoing a move', () => {
     const moved = run(state, command);
     expect(written(moved).md).not.toBe(written(state).md);
     expect(written(undoOnce(moved)).md).toBe(written(state).md);
+  });
+});
+
+describe('moving a row or a column to any place, as a drag does', () => {
+  const FOUR = '| a | b | c |\n| --- | :-: | --: |\n| d | e | f |\n| g | h | i |\n| j | k | l |\n';
+
+  it('puts a body row at any body place in one step, the head row first, the caret in its cell', () => {
+    const state = run(caretIn(FOUR, 'd'), moveRowTo(3));
+    expect(written(state).md).toBe('| a | b | c |\n| --- | :-: | --: |\n| g | h | i |\n| j | k | l |\n| d | e | f |');
+    expect(written(state).same).toBe(true);
+    expect(state.selection.$from.parent.textContent).toBe('d');
+    expect(written(run(caretIn(FOUR, 'j'), moveRowTo(1))).md).toBe(
+      '| a | b | c |\n| --- | :-: | --: |\n| j | k | l |\n| d | e | f |\n| g | h | i |',
+    );
+  });
+
+  it('never puts a row above the head row, nor moves the head row, nor to where it is', () => {
+    expect(canMoveRowTo(caretIn(FOUR, 'g'), 0)).toBe(false);
+    expect(canMoveRowTo(caretIn(FOUR, 'g'), 4)).toBe(false);
+    expect(canMoveRowTo(caretIn(FOUR, 'g'), 2)).toBe(false);
+    expect(canMoveRowTo(caretIn(FOUR, 'a'), 2)).toBe(false);
+    expect(moveRowTo(0)(caretIn(FOUR, 'g'), undefined)).toBe(false);
+  });
+
+  it('puts a column at any place with its head, cells and alignment, the caret in its cell', () => {
+    const state = run(caretIn(FOUR, 'a'), moveColumnTo(2));
+    expect(written(state)).toEqual({
+      md: '| b | c | a |\n| :-: | --: | --- |\n| e | f | d |\n| h | i | g |\n| k | l | j |',
+      same: true,
+    });
+    expect(state.selection.$from.parent.textContent).toBe('a');
+    expect(canMoveColumnTo(caretIn(FOUR, 'a'), 3)).toBe(false);
+    expect(canMoveColumnTo(caretIn(FOUR, 'a'), 0)).toBe(false);
+    expect(canMoveColumnTo(caretIn(FOUR, 'a'), -1)).toBe(false);
+  });
+
+  it('is one step of undo, however far it goes', () => {
+    const start = EditorState.create({
+      doc: caretIn(FOUR, 'd').doc,
+      selection: caretIn(FOUR, 'd').selection,
+      plugins: [history()],
+    });
+    const moved = run(start, moveRowTo(3));
+    expect(written(moved).md).not.toBe(written(start).md);
+    let undone = moved;
+    undo(moved, (tr) => {
+      undone = moved.apply(tr);
+    });
+    expect(written(undone).md).toBe(written(start).md);
   });
 });

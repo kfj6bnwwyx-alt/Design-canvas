@@ -233,6 +233,7 @@
 
 /* Writing a document: the text formatted, as it reads, or its Markdown (Source). The toolbar sits above either. */
 .doc-editor {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -429,4 +430,58 @@
   border-radius: 6px;
   background: none;
   font: 12.5px / 1.5 var(--mono);
+}
+
+/* Grips to drag the caret's row and column in a table, and the line showing where they land. The layer takes no
+   pointer: only the grips do. */
+.table-grips {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.table-grip {
+  position: absolute;
+  width: 7px;
+  border-radius: 3px;
+  background: var(--line);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.table-grip-col {
+  width: auto;
+  height: 7px;
+}
+
+.table-grip::before {
+  position: absolute;
+  inset: -3px;
+  content: "";
+}
+
+.table-grip:hover,
+.table-grip[data-dragging="true"] {
+  background: var(--accent-fill);
+}
+
+.table-grip[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.table-drop {
+  position: absolute;
+  background: var(--accent-fill);
+}
+
+.table-drop-row {
+  height: 2px;
+  margin-top: -1px;
+}
+
+.table-drop-col {
+  width: 2px;
+  margin-left: -1px;
 }

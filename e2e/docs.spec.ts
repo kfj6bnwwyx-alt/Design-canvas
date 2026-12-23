@@ -988,6 +988,85 @@ test('a table row and a column are moved from the toolbar by keyboard, and the h
   await client.close();
 });
 
+test('a table row and a column are dragged by their grips to a new place, in one step, and Esc puts it back', async ({
+  page,
+}) => {
+  await open(page);
+  const client = await claude();
+  await client.callTool({
+    name: 'write_doc',
+    arguments: {
+      title: 'Drags',
+      text: '| a | b | c |\n| --- | :-: | --: |\n| d | e | f |\n| g | h | i |\n| j | k | l |\n',
+    },
+  });
+  await expect(page.locator('.doc-card[data-doc="drags"]')).not.toHaveClass(/is-missing/);
+  await page.keyboard.press('o');
+  await page.getByRole('option', { name: /^Document, Drags/ }).click();
+  await page.locator('.doc-card[data-doc="drags"]').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  const cell = (text: string) => richText(page).locator('td, th', { hasText: new RegExp(`^${text}$`) });
+  const centre = async (selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`${selector} isn't on screen`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const rowOf = (text: string) =>
+    richText(page)
+      .locator('tr')
+      .filter({ has: page.locator('td', { hasText: new RegExp(`^${text}$`) }) });
+
+  // The head row has no grip: nothing moves above it.
+  await cell('a').click();
+  await expect(page.locator('.table-grip-row')).toHaveCount(0);
+
+  // A drag that is let go over the last row puts the row there.
+  await cell('d').click();
+  const grip = await centre('.table-grip-row');
+  const target = await rowOf('j').boundingBox();
+  if (!target) throw new Error('no last row');
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x, target.y + target.height / 2, { steps: 6 });
+  await expect(page.locator('.table-drop-row')).toBeVisible();
+  await page.mouse.up();
+  await expect(richText(page).locator('tr').nth(1).locator('td').first()).toHaveText('g');
+  await expect(richText(page).locator('tr').nth(2).locator('td').first()).toHaveText('j');
+  await expect(richText(page).locator('tr').nth(3).locator('td').first()).toHaveText('d');
+
+  // One step of undo puts it back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(richText(page).locator('tr').nth(1).locator('td').first()).toHaveText('d');
+
+  // Esc in a drag leaves it where it was, and keeps the document open.
+  await cell('g').click();
+  const again = await centre('.table-grip-row');
+  const last = await rowOf('j').boundingBox();
+  if (!last) throw new Error('no last row');
+  await page.mouse.move(again.x, again.y);
+  await page.mouse.down();
+  await page.mouse.move(again.x, last.y + last.height / 2, { steps: 6 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(reader).toBeVisible();
+  await expect(richText(page).locator('tr').nth(2).locator('td').first()).toHaveText('g');
+  await expect(page.locator('.table-drop-row')).toHaveCount(0);
+
+  // A column is dragged by the grip above it, its head and alignment with it.
+  await cell('a').click();
+  const top = await centre('.table-grip-col');
+  const lastHead = await cell('c').boundingBox();
+  if (!lastHead) throw new Error('no last column');
+  await page.mouse.move(top.x, top.y);
+  await page.mouse.down();
+  await page.mouse.move(lastHead.x + lastHead.width / 2, top.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect(await sourceText(page)).toHaveValue(/\| b \| c \| a \|\n\| :-: \| --: \| --- \|\n\| e \| f \| d \|/);
+  await client.close();
+});
+
 test('a document and the note Claude adds about it are one step to undo', async ({ page }) => {
   await open(page);
   const client = await claude();

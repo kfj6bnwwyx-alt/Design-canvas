@@ -4,6 +4,7 @@ import { isDocSlug } from '../shared/docs.ts';
 import { type Board, defaultBoard, newId } from './board.ts';
 import { type BoardFix, type KeptHidden, serverFix } from './boardChanges.ts';
 import { BOARD_VERSION, MAX_SAVED, parseBoard } from './boardParse.ts';
+import { unhiddenIds } from './unhidden.ts';
 
 /**
  * Where a held board is kept: by project as well as address, since every project's canvas runs on the same port by
@@ -147,12 +148,13 @@ export function parseDocSlugs(answer: unknown): Record<string, string> | null {
 export function parseKept(answer: unknown): KeptHidden | null {
   const kept = (answer as { kept?: unknown } | null)?.kept;
   if (!kept || typeof kept !== 'object') return null;
-  const { hidden, docs, notes } = kept as Record<string, unknown>;
+  const { hidden, docs, notes, connectors } = kept as Record<string, unknown>;
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_KEPT) : []);
   return {
     hidden: list(hidden).filter((id): id is string => typeof id === 'string'),
     docs: list(docs),
     notes: list(notes),
+    connectors: list(connectors),
   };
 }
 
@@ -169,13 +171,21 @@ interface Sent {
   answer: unknown;
 }
 
-async function post(board: Board, base: number | null, keep: boolean): Promise<Sent> {
+async function post(board: Board, base: number | null, keep: boolean, was: Board | null): Promise<Sent> {
   const res = await fetch(SAVED_API, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     // `base`: the save this board was built on, so the server can tell a tab that missed one (`keepSavedHidden`) and
     // hold the save back (`boardConflict`) unless `force`: the person chose to keep this board.
-    body: JSON.stringify({ version: BOARD_VERSION, ...board, savedBy: PAGE_ID, base, ...(keep && { force: true }) }),
+    body: JSON.stringify({
+      version: BOARD_VERSION,
+      ...board,
+      savedBy: PAGE_ID,
+      base,
+      // What this tab un-hid, from the board it built on, so the server can tell that from a hide it never heard of.
+      unhid: unhiddenIds(was, board),
+      ...(keep && { force: true }),
+    }),
   }).catch(() => null);
   const answer: unknown = res ? await res.json().catch(() => null) : null;
   const saved = res?.ok ? (answer as { savedAt?: unknown } | null)?.savedAt : null;
@@ -198,8 +208,9 @@ export async function saveBoard(
   board: Board,
   base: number | null,
   keep = false,
+  was: Board | null = null,
 ): Promise<{ stamp: number | null; fix: BoardFix | null; conflict: number | null; held: boolean }> {
-  const { stamp, conflict, answer } = await post(board, base, keep);
+  const { stamp, conflict, answer } = await post(board, base, keep, was);
   const held = stamp === null && conflict === null && holdBoard(target, project, board, base);
   const slugs = parseDocSlugs(answer);
   const kept = parseKept(answer);

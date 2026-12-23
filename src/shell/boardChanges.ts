@@ -89,6 +89,8 @@ export interface KeptHidden {
   /** Hidden cards and notes it had taken off, put back: untrusted until read. */
   docs: unknown[];
   notes: unknown[];
+  /** The lines attached to those, put back with them. */
+  connectors?: unknown[];
 }
 
 /**
@@ -106,6 +108,7 @@ export function withKeptHidden(b: Board, kept: KeptHidden): Board {
     ...b,
     docs: [...docsOf(b).map(mark), ...kept.docs],
     notes: [...b.notes.map(mark), ...kept.notes],
+    connectors: [...b.connectors, ...(kept.connectors ?? [])],
   });
   return read ?? b;
 }

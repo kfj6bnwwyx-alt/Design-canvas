@@ -216,3 +216,96 @@ test('a run of Claude commands lands in one tab, so a line can end on the note j
   expect(counts.sort()).toEqual([4, 4]);
   await claude.close();
 });
+
+test('a card for a document Claude made shows in every open tab without a reload, and is not offered as unplaced', async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  const { claude, call } = await asClaude();
+
+  const made = await call('write_doc', { title: 'Seen by both', text: 'One card, two tabs.' });
+  expect(made.created).toBe(true);
+  for (const tab of [page, other]) {
+    await expect(tab.locator(`.doc-card[data-doc="${made.slug}"]`)).toHaveCount(1);
+  }
+  await expect.poll(async () => (await saved(page)).docs?.length).toBe(1);
+
+  // Neither tab lists it under Not on the board, though the board never reloaded.
+  for (const tab of [page, other]) {
+    await tab.keyboard.press('o');
+    await expect(tab.getByRole('complementary', { name: /outline/i }).or(tab.locator('.outline'))).toBeVisible();
+    // Files left by other runs may be listed there: this document's own file must not be.
+    await expect(
+      tab.getByRole('region', { name: 'Documents not on the board' }).getByText(`${made.slug}.md`),
+    ).toHaveCount(0);
+    await tab.keyboard.press('o');
+  }
+  await claude.close();
+});
+
+const secret = { id: 'n_secret', x: 40, y: 400, runs: [{ text: 'Secret plan' }], hiddenFromAI: true };
+const seeded = { version: 2, frames, notes: [secret], connectors: [] };
+
+test('a tab that saw a note hidden and un-hides it has it un-hidden at once, though it missed another save', async ({
+  page,
+  context,
+}) => {
+  await page.request.post(API, { data: seeded });
+  // Events cut, as when the connection dropped: this tab doesn't hear of the other's save and is stale at its next one.
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  await renameScreen(other, 'Theirs');
+  await expect.poll(async () => (await saved(page)).frames[0].name).toBe('Theirs');
+
+  // Both changed the screen's name, so the clash holds this tab's save back until it keeps its own.
+  await renameScreen(page, 'Mine');
+  const notice = page.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  await page.locator('.note').click();
+  const box = page.getByRole('checkbox', { name: 'Hide from AI' });
+  await expect(box).toBeChecked();
+  await box.click();
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+
+  await expect.poll(async () => (await saved(page)).frames[0].name).toBe('Mine');
+  expect((await saved(page)).notes[0].hiddenFromAI).toBeFalsy();
+  await expect(box).not.toBeChecked();
+});
+
+test('a tab that never saw a note hidden never un-hides it nor takes it off, and the line on it stays', async ({
+  page,
+  context,
+}) => {
+  const line = { id: 'c_secret', from: { item: 'n_secret' }, to: { item: 'f_one' }, arrow: 'end', dash: false };
+  const plain = { ...secret, hiddenFromAI: undefined };
+  await page.request.post(API, { data: { version: 2, frames, notes: [plain], connectors: [line] } });
+  await page.route('**/__canvas/api/events*', (route) => route.abort());
+  await open(page);
+  const other = await context.newPage();
+  await open(other);
+  await renameScreen(other, 'Theirs');
+  await expect.poll(async () => (await saved(page)).frames[0].name).toBe('Theirs');
+  // Someone hides the note in the project, while this tab hasn't heard.
+  const now = await saved(page);
+  await other.request.post(API, { data: { ...now, base: now.savedAt, notes: [secret] } });
+  expect((await saved(page)).notes[0].hiddenFromAI).toBe(true);
+
+  // This tab takes the note off (and its line) and keeps its board: the note stays, hidden, with its line.
+  await renameScreen(page, 'Mine');
+  await page.locator('.note').click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.note')).toHaveCount(0);
+  const notice = page.getByRole('alert').filter({ hasText: 'saved somewhere else' });
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Keep mine' }).click();
+  await expect.poll(async () => (await saved(page)).frames[0].name).toBe('Mine');
+  const kept = await saved(page);
+  expect(kept.notes.map((n: { id: string }) => n.id)).toEqual(['n_secret']);
+  expect(kept.notes[0].hiddenFromAI).toBe(true);
+  expect(kept.connectors.map((c: { id: string }) => c.id)).toEqual(['c_secret']);
+});
