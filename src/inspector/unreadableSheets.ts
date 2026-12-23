@@ -23,12 +23,28 @@ function readable(sheet: CSSStyleSheet): boolean {
   }
 }
 
-/** The hosts of the other origins' stylesheets the page can't read, each once, at most `MAX_UNREADABLE`. */
+/** How far a chain of `@import`s is followed, which also ends a circle of them. */
+const IMPORT_DEPTH = 4;
+
+/** The sheets a readable one brings in with `@import`; one that didn't load has none. */
+function imported(sheet: CSSStyleSheet): CSSStyleSheet[] {
+  const rules = Array.from(sheet.cssRules) as { styleSheet?: CSSStyleSheet | null }[];
+  return rules.flatMap((rule) => (rule.styleSheet ? [rule.styleSheet] : []));
+}
+
+/** Add the host of each sheet from another origin that can't be read: this one, or one it imports. */
+function noteHosts(sheet: CSSStyleSheet, page: string, depth: number, hosts: Set<string>): void {
+  if (!readable(sheet)) {
+    const host = otherHost(sheet, page);
+    if (host) hosts.add(host);
+  } else if (depth < IMPORT_DEPTH) {
+    for (const child of imported(sheet)) noteHosts(child, page, depth + 1, hosts);
+  }
+}
+
+/** The hosts of the other origins' stylesheets the page can't read, linked or imported, each once, at most `MAX_UNREADABLE`. */
 export function unreadableHosts(doc: Document): string[] {
   const hosts = new Set<string>();
-  for (const sheet of sheetsOf(doc)) {
-    const host = otherHost(sheet, doc.location.href);
-    if (host && !readable(sheet)) hosts.add(host);
-  }
+  for (const sheet of sheetsOf(doc)) noteHosts(sheet, doc.location.href, 0, hosts);
   return [...hosts].slice(0, MAX_UNREADABLE);
 }
