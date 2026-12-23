@@ -25,7 +25,10 @@ const within = (parent: string, child: string): boolean => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 
-/** Whether the project is under `/tmp`, which Codex's sandbox keeps readable whatever it is told to deny. */
+/**
+ * Whether the project is under `/tmp`, which Codex's sandbox keeps readable. The other temporary folders, `$TMPDIR`
+ * among them, are not: a secret there is kept like anywhere else (server/agents/codex/contract.test.ts).
+ */
 export function isUnderTmp(root: string): boolean {
   const at = resolved(root);
   return ['/tmp', '/private/tmp'].some((dir) => within(resolved(dir), at));
