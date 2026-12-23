@@ -912,3 +912,27 @@ test('two themes, and two body rules, that match at once show and edit the one t
   const { edits } = await pendingFromClaude();
   expect(edits.map((e: { token: { selector?: string } }) => e.token.selector).sort()).toEqual([':root.dark', 'body']);
 });
+
+// Nothing in the tree changes for any of these: the panel hears the system's scheme, and looks at the sheet lists.
+test('a change of the system’s colour scheme, a sheet disabled from script and one outside the head are read again', async ({
+  page,
+}) => {
+  await openPage(page, '/scheme.html', '.scheme-note');
+  const value = (name: string) => row(page, name).locator('input[type="color"]');
+  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(value('--scheme-ink')).toHaveValue('#eeeeee');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  await screen(page, 1)
+    .locator('html')
+    .evaluate(() => {
+      const sheet = (document.querySelector('#off') as HTMLStyleElement).sheet;
+      if (sheet) sheet.disabled = true;
+    });
+  await expect(value('--scheme-mark')).toHaveValue('#0000ff');
+  await screen(page, 1)
+    .locator('body')
+    .evaluate((el) => el.insertAdjacentHTML('beforeend', '<style>:root { --scheme-mark: #00ff00 }</style>'));
+  await expect(value('--scheme-mark')).toHaveValue('#00ff00');
+});
