@@ -4,6 +4,7 @@
 
 import { type CommentAnchor, describeAnchor, pageOf, parseAnchor } from './comment.ts';
 import { isObject } from './guards.ts';
+import { isId } from './ids.ts';
 import { isRepository } from './published.ts';
 import { clip } from './text.ts';
 
@@ -18,6 +19,8 @@ export interface IssueComment {
   element?: string;
   /** The document's title, for a comment on one: said in place of a screen. */
   document?: string;
+  /** The document's card: its id stays when the file is renamed, so a pull can find the document again. */
+  card?: string;
   /** The board's own address, if known. */
   board?: string;
 }
@@ -26,6 +29,7 @@ export interface IssueComment {
 interface ReadComment {
   anchor: CommentAnchor;
   breakpoint?: string;
+  card?: string;
   /** What the person wrote, trimmed; empty when they left the invitation as it was. */
   text: string;
 }
@@ -78,7 +82,12 @@ function footer(c: IssueComment): string {
 }
 
 function bodyOf(c: IssueComment, anchor: CommentAnchor): string {
-  const block = safeJson({ v: BLOCK_VERSION, anchor, ...(c.breakpoint && { breakpoint: c.breakpoint }) });
+  const block = safeJson({
+    v: BLOCK_VERSION,
+    anchor,
+    ...(c.breakpoint && { breakpoint: c.breakpoint }),
+    ...(c.card && { card: c.card }),
+  });
   return `${INVITATION}\n\n${footer(c)}\n\n<!-- canvas-comment ${block} -->\n`;
 }
 
@@ -138,7 +147,7 @@ export function issueUrl(repository: string, comment: IssueComment): string {
   return url.length <= MAX_URL ? url : formUrl(repository, title, bodyOf(comment, shortPage(comment.anchor)));
 }
 
-function readBlock(json: string): { anchor: CommentAnchor; breakpoint?: string } | null {
+function readBlock(json: string): Omit<ReadComment, 'text'> | null {
   let data: unknown;
   try {
     data = JSON.parse(json);
@@ -150,7 +159,8 @@ function readBlock(json: string): { anchor: CommentAnchor; breakpoint?: string }
   if (!anchor) return null;
   const bp = data.breakpoint;
   const breakpoint = typeof bp === 'string' && bp && bp.length <= 64 ? bp : undefined;
-  return { anchor, ...(breakpoint && { breakpoint }) };
+  const card = isId(data.card) ? data.card : undefined;
+  return { anchor, ...(breakpoint && { breakpoint }), ...(card && { card }) };
 }
 
 /** The anchor and breakpoint out of an issue's body, and the person's own words; null when there's no block to trust. */

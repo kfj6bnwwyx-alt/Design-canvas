@@ -24,6 +24,9 @@ export class Previews {
   private deadline: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
 
+  /** Every preview that found its element on this page, kept after it is taken off: which are there as it leaves. */
+  private readonly known = new Map<string, SetStyle>();
+
   /** Ids reported detached: told when one finds its element after all, or is reset. */
   private readonly detached = new Set<string>();
 
@@ -66,6 +69,11 @@ export class Previews {
     return this.overrides.props(el);
   }
 
+  /** The previewed elements on the page now. */
+  present(): string[] {
+    return [...this.known].filter(([id, msg]) => this.registry.find(id, msg)?.isConnected).map(([id]) => id);
+  }
+
   /** The element's inline style without these previews (a snapshot is of the page, not of them). */
   pageStyle(el: Element): string | null | undefined {
     return this.overrides.pageStyle(el);
@@ -75,6 +83,7 @@ export class Previews {
     const el = this.registry.find(msg.id, msg);
     if (!el) return false;
     this.overrides.set(el, msg.prop, msg.value, msg.media);
+    this.known.set(msg.id, msg);
     this.onChange(el);
     if (this.detached.delete(msg.id)) this.onAttached(msg.id);
     return true;

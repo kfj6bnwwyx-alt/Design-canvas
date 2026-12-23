@@ -10,6 +10,7 @@ import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import type { CssScale } from './scaleCore.ts';
 import { holdLabel } from './staleEdits.ts';
+import { type TakenBackNote, takenBackText } from './takenBack.ts';
 import { replacesLabel } from './tokenField.ts';
 import { overriddenLabel, passingLabel, passingWarning } from './variantOverride.ts';
 
@@ -87,6 +88,8 @@ interface EditRowProps {
   sent: Edit | undefined;
   /** Who has it, while it waits. */
   hold?: EditHold;
+  /** Undo took this sent edit back, or couldn't. */
+  takenBack?: TakenBackNote;
   /** It has waited too long for the agent. */
   stale: boolean;
   now: number;
@@ -103,6 +106,19 @@ interface EditRowProps {
   onOpenThread: (id: string) => void;
   onResend: (id: string) => void;
   onWithdraw: (id: string) => void;
+}
+
+/** What undo left to say of the edit: the code still has a change, or Claude had it. */
+function UndoNotes({ putBack, takenBack }: { putBack?: boolean; takenBack?: TakenBackNote }) {
+  const agent = useAgentName();
+  return (
+    <>
+      {putBack && (
+        <p className="edit-put-back">Undone here, but the code still has the change. Send this to put it back.</p>
+      )}
+      {takenBack && <p className="edit-taken-back">{takenBackText(takenBack, agent, false)}</p>}
+    </>
+  );
 }
 
 /** An edit by name: a token's own, else its element's text, else its tag and first class (names.ts, as the Design header gives it). */
@@ -151,6 +167,7 @@ export function EditRow({
   uncheckable,
   scaleName,
   scale,
+  takenBack,
   ...on
 }: EditRowProps) {
   const agent = useAgentName();
@@ -209,9 +226,7 @@ export function EditRow({
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
-      {t.putBack && state !== 'applied' && state !== 'verified' && (
-        <p className="edit-put-back">Undone here, but the code still has the change. Send this to put it back.</p>
-      )}
+      <UndoNotes putBack={t.putBack && state !== 'applied' && state !== 'verified'} takenBack={takenBack} />
       {uncheckable && <p className="edit-unchecked">{uncheckable}</p>}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>

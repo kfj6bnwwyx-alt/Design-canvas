@@ -53,7 +53,10 @@ export interface UndoApi {
  * Undo and redo for what's on the canvas. It watches the state rather than each way of changing it, so anything new
  * that changes the board or edits can be undone without touching this. `restore` makes a snapshot the current state.
  */
-export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: Snapshot) => void): UndoApi {
+export function useUndo(
+  current: Snapshot | null,
+  restore: (to: Snapshot, from: Snapshot, undoing: boolean) => void,
+): UndoApi {
   const history = useRef<History<Snapshot> | null>(null);
   const latest = useLatest(current);
   const [steps, setSteps] = useState({ back: false, forward: false });
@@ -123,14 +126,14 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     };
   }, [settle, personActed, latest]);
 
-  const go = (step: (h: History<Snapshot>) => History<Snapshot>) => {
+  const go = (step: (h: History<Snapshot>) => History<Snapshot>, undoing: boolean) => {
     settle();
     const h = history.current;
     if (!h) return;
     const next = step(h);
     if (next === h) return;
     show(next);
-    restore(next.present, h.present);
+    restore(next.present, h.present, undoing);
   };
 
   const claudeCheckpoint = () => {
@@ -143,8 +146,8 @@ export function useUndo(current: Snapshot | null, restore: (to: Snapshot, from: 
     checkpoint: settle,
     claudeCheckpoint,
     personActed,
-    undo: () => go(back),
-    redo: () => go(forward),
+    undo: () => go(back, true),
+    redo: () => go(forward, false),
     canUndo: steps.back || (!!history.current && !!current && !same(history.current.present, current)),
     canRedo: steps.forward,
     rewrite: (change) => {

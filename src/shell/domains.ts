@@ -17,6 +17,7 @@ import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { restingScreens } from './restingScreens.ts';
 import { selectEdit } from './selectEdit.ts';
+import type { TakenBackNote } from './takenBack.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -174,6 +175,8 @@ export interface EditsDomain
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
+  /** Sent edits that undo took back, or couldn't. */
+  takenBack: TakenBackNote[];
   /** The design tokens of the page: listed, changed, reset. */
   tokens: TokensApi;
 }
@@ -402,6 +405,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     withdraw: sentEdits.withdraw,
     scale: editing.scale,
     uncheckable: editing.uncheckable,
+    takenBack: editing.takenBack.notes,
     scope: editing.scope,
     scopeDevice: editing.scopeDevice,
     setScoped: ui.setScoped,

@@ -28,6 +28,8 @@ interface Options {
   inSource: (t: TrackedEdit) => boolean;
   /** What the source was seen to hold as edits verified. */
   ledger?: SourceLedger;
+  /** Undo went from one list of edits to another: one sent and still waiting is taken back. */
+  undone?: (from: TrackedEdit[], to: TrackedEdit[]) => void;
   /** Says what went wrong, where other failures on the board are said. */
   report: (err: Error) => void;
   /** Text someone typed in a draft that the file, changed since, had no place for: to be given back. */
@@ -50,6 +52,7 @@ export function useBoardHistory({
   layers,
   inSource,
   ledger,
+  undone,
   report,
   typedLost,
 }: Options): BoardHistoryApi {
@@ -59,12 +62,13 @@ export function useBoardHistory({
     () => board && { board, edits: edits.edits, drafts: draftText.drafts },
     [board, edits.edits, draftText.drafts],
   );
-  const history = useUndo(snapshot, (to, from) => {
+  const history = useUndo(snapshot, (to, from, undoing) => {
     boards.restore(to.board);
     // The source stays as Claude left it: what undo takes off it comes back as a change to send.
     const restored = rebaseUndone(to.edits, from.edits, inSource, ledger, inSource);
     if (restored !== to.edits) history.reshape((h) => ({ ...h, present: { ...h.present, edits: restored } }));
     edits.restore(restored);
+    if (undoing) undone?.(from.edits, restored);
     draftText.restore(to.drafts, from.drafts).catch(report);
     // A screen's page changing takes a load, unlike the rest of the board.
     for (const f of to.board.frames) {

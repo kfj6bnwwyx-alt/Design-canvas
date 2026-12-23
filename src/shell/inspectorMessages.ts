@@ -6,6 +6,7 @@ import type { Inspectors } from './bridge.ts';
 import { classAnswers } from './classAnswers.ts';
 import { clickAgain } from './clickAgain.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
+import { departures } from './departures.ts';
 import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { frameHearing } from './frameHearing.ts';
@@ -476,6 +477,9 @@ export function handleInspectorMessage(
       break;
     case 'attached':
       status.elementAttached(frameId, msg.id);
+      break;
+    case 'page-leaving':
+      departures.note(frameId, msg.ids);
       break;
     case 'link-clicked':
       if (frame && from === SNAPSHOT_FROM) snapshotLinkClicked(frameId, frame, msg.url, ctx);

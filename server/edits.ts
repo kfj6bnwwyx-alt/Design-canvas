@@ -119,6 +119,13 @@ export class EditStore {
     this.changed();
   }
 
+  /** Withdraw those of these that are still waiting and nobody has taken: what someone is applying stays theirs. */
+  takeBack(ids: string[], who: Actor = ANYONE): void {
+    const taken = this.holds();
+    const free = ids.filter((id) => this.edits.get(id)?.status === 'pending' && !taken[id]);
+    if (free.length) this.remove(free, who);
+  }
+
   /** Resolves once `.canvas/edits.json` reflects every change so far (for tests). */
   flushed(): Promise<void> {
     return this.writing;
