@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { inspectorStarted, screenSettled } from './helpers.ts';
 
 // The canvas in front of fixtures/static-edit, served by a static file server with no live reload: an edit Claude
 // applies to its stylesheet shows only once the page loads again, so verification reloads the screen once before it fails.
@@ -118,4 +119,54 @@ test('reloads for a token edit too, and verifies when the page declares the new 
   claudeEditsStylesheet('--brand: #1f6feb', '--brand: #ff0000');
   await claudeApplies(page);
   await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 25_000 });
+});
+
+/** Open the fixture's dialog, then pick its text and send a padding change to Claude. */
+async function sendDialogChange(page: Page) {
+  await page.goto('/__canvas/');
+  await expect(header(page)).toBeVisible();
+  await inspectorStarted(page, 0);
+  await openDialog(page);
+  // An open dialog makes the screen its device's height, a moment after it opens.
+  await screenSettled(page, 0);
+  await screen(page).locator('.dialog-body').click();
+  await expect(page.locator('.sel-name')).toHaveText('p.dialog-body');
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill('14');
+  await top.press('Enter');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+}
+
+/** Open the dialog by clicking its button in Interact, and go back to designing. */
+async function openDialog(page: Page) {
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  await screen(page).getByRole('button', { name: 'Open note' }).click();
+  await expect(screen(page).locator('.dialog-body')).toBeVisible();
+  await page.getByRole('radio', { name: 'Inspect' }).click();
+}
+
+test('keeps an edit applied when the reload made for the check is what lost its element, and checks it once found', async ({
+  page,
+}) => {
+  await sendDialogChange(page);
+  claudeEditsStylesheet('padding-top: 8px', 'padding-top: 14px');
+  await claudeApplies(page);
+  await expect(page.locator('.edit-unchecked')).toContainText('dialog or menu', { timeout: 30_000 });
+  await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  // Opened again, the dialog shows the source's value, and the edit is checked against it.
+  await openDialog(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+});
+
+test('still fails when the element was missing before the reload made for the check', async ({ page }) => {
+  await sendDialogChange(page);
+  await screen(page)
+    .locator('dialog')
+    .evaluate((d) => (d as HTMLDialogElement).close());
+  await screen(page)
+    .locator('dialog')
+    .evaluate((d) => d.remove());
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toContainText('Failed: element not found', { timeout: 30_000 });
 });

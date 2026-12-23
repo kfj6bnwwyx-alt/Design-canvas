@@ -367,3 +367,65 @@ test('a screen deleted and brought back is its device’s width, through undo of
   await undo(page).click();
   await expect.poll(width).toBe(390);
 });
+
+// The edits sent are held by the server, not the board, so what a test leaves is taken back.
+test.afterEach(async ({ request }) => {
+  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
+  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+});
+
+/** Claude's apply of the one edit held: the source says `size`, as a stylesheet in the page does, and it's marked. */
+async function claudeAppliesFont(page: import('@playwright/test').Page, size: string) {
+  await screen(page, 0)
+    .locator('head')
+    .evaluate((head, value) => {
+      document.getElementById('e2e-source')?.remove();
+      const style = document.createElement('style');
+      style.id = 'e2e-source';
+      style.textContent = `.card-header { font-size: ${value} !important }`;
+      head.append(style);
+    }, size);
+  const held = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  const [edit] = held.filter((e: { status: string }) => e.status === 'pending');
+  await page.request.post('/__canvas/api/edits/status', { data: { id: edit.id, status: 'applied' } });
+}
+
+test('undoing a verified edit leaves a put-back edit to send, since the code keeps the change, and redo takes it off', async ({
+  page,
+}) => {
+  await open(page);
+  const size = () =>
+    screen(page, 0)
+      .locator('.card-header')
+      .evaluate((el) => getComputedStyle(el).fontSize);
+  const before = await size();
+  await bumpHeaderFont(page);
+  await expect.poll(size).not.toBe(before);
+  const after = await size();
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await claudeAppliesFont(page, after);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+
+  await undo(page).click();
+  // The board shows the old size again; the code still has the new one, and the list says so.
+  await expect.poll(size).toBe(before);
+  await expect(page.locator('.edit-head')).toHaveCount(1);
+  await expect(page.locator('.edit-put-back')).toContainText('code still has');
+  await expect(page.locator('.edit-state')).toHaveText('Changed since sent');
+  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeEnabled();
+
+  await redo(page).click();
+  await expect.poll(size).toBe(after);
+  await expect(page.locator('.edit-state')).toHaveText('Verified');
+  await expect(page.locator('.edit-put-back')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Send \d+ edits? to Claude$/ })).toHaveCount(0);
+
+  // Sent, the put-back returns the code, and verifies like any edit.
+  await undo(page).click();
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await claudeAppliesFont(page, before);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});

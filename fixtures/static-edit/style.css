@@ -21,3 +21,6 @@ body {
 .body {
   margin: 0;
 }
+.dialog-body {
+  padding-top: 8px;
+}

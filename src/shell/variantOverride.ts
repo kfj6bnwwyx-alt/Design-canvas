@@ -1,14 +1,20 @@
-// What the panel and the edits list say of a change that a class under a width variant shadows (SPEC.md, "Edit payload",
-// `overriddenBy`): the page shows that class's value at this width, so the change to the base class doesn't show there,
-// and verification looks for it only in the screens where the base class is the one in force.
+// What the panel and the edits list say of a change that a class under a variant shadows (SPEC.md, "Edit payload",
+// `overriddenBy`): the page shows that class's value there, so the change to the base class doesn't show, and
+// verification looks for it only where the base class is the one in force. A width variant is told from the screen's
+// width; any other (`dark:`, `hover:`) only the page can tell, as it is measured.
 
 import type { Change } from '../shared/edit.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
+import { variantPrefix } from './widthVariants.ts';
+
+/** A variant prefix made of the default breakpoints and arbitrary widths, which the words "at this width" suit. */
+const WIDTH_LOOKING = /^((max-|min-)?(sm|md|lg|xl|\dxl):|(min|max)-\[[^\]]*\]:)+$/;
 
 /** The short label in the edits list. */
-export const overriddenLabel = (cls: string): string => `${cls} sets this at this width`;
+export const overriddenLabel = (cls: string): string =>
+  `${cls} sets this ${WIDTH_LOOKING.test(variantPrefix(cls)) ? 'at this width' : 'here'}`;
 
 /** The field's warning: the change is to the base class, which the page doesn't show at this width. */
 export const overriddenWarning = (cls: string): string =>
@@ -16,12 +22,12 @@ export const overriddenWarning = (cls: string): string =>
 
 /** What an applied edit's row says when no open screen can show its change. */
 export const NO_SCREEN_SHOWS_BASE =
-  'A class under a variant sets this at the width of every open screen, so the change to the base class can’t be seen to land. Open a screen where the base class applies.';
+  'A class under a variant sets this in every open screen, so the change to the base class can’t be seen to land. Open a screen where the base class applies.';
 
 /** Whether a screen shows a change's variant class instead of what the change is to. */
 export type Shadowed = (change: Change, frame: FrameModel) => boolean;
 
-/** Which screens a variant class applies at, by the device width each is drawn at. */
+/** Which screens a width variant class applies at, by the device width each is drawn at. */
 export const shadowedBy =
   (scale: CssScale): Shadowed =>
   (c, f) =>

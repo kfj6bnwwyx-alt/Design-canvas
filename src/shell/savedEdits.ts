@@ -65,6 +65,7 @@ function parseSaved(t: unknown): TrackedEdit | null {
     elementId: t.elementId,
     group: t.group,
     ...(t.notChosen === true && { notChosen: true as const }),
+    ...(t.putBack === true && { putBack: true as const }),
     edit: { ...t.edit, status: 'pending' },
     values,
   };

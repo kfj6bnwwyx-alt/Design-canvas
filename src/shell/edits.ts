@@ -17,6 +17,8 @@ export interface TrackedEdit {
   group: string;
   /** Another version of its page was sent instead: kept for reference, never sent or previewed. */
   notChosen?: true;
+  /** Undo took an edit off the board that the source still has: this one puts the old value back (undoRebase.ts). */
+  putBack?: true;
   edit: Edit;
   /**
    * The raw CSS behind each change, keyed by `changeKey`. The payload may say
@@ -210,7 +212,7 @@ export function recordChange(
   // Editing a version that wasn't chosen brings it back into play.
   return edits.map((t) => {
     if (t !== existing) return t;
-    const { notChosen: _, ...rest } = t;
+    const { notChosen: _, putBack: __, ...rest } = t;
     const edit = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
     return { ...rest, edit, values };
   });

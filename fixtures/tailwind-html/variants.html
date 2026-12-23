@@ -9,6 +9,10 @@
     <main>
       <!-- 8px of padding, 24px from `md` (768px) up: at a wide screen the variant's class is the one in force. -->
       <div class="variant-card p-2 md:p-6">Padding that grows at md</div>
+      <!-- 8px of padding, 24px while the root has `.dark`. -->
+      <div class="theme-card p-2 dark:p-6">Padding that grows in the dark</div>
+      <!-- 8px of padding, 24px while the pointer is over it. -->
+      <div class="hover-card p-2 hover:p-6">Padding that grows under the pointer</div>
     </main>
   </body>
 </html>

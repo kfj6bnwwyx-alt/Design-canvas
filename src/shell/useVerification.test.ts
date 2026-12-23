@@ -45,7 +45,12 @@ function setup(
       asked.push(msg.requestId);
       const styles = { 'font-size': shows ?? '' };
       queueMicrotask(() =>
-        hook.result.current({ type: 'measured', requestId: msg.requestId, found: shows !== null, styles } as never),
+        hook.result.current.answered({
+          type: 'measured',
+          requestId: msg.requestId,
+          found: shows !== null,
+          styles,
+        } as never),
       );
     },
   } as unknown as Inspectors;

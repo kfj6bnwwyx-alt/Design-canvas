@@ -192,3 +192,19 @@ describe('valuesFor on a v4 variable shorthand with an alpha', () => {
     expect(payload.fromToken).toBe('--surface');
   });
 });
+
+describe('a class under a variant in force', () => {
+  const scale = tailwindScale({ version: 4, spacing: {}, breakpoints: { md: 768 } } as never);
+  const el = { classes: 'p-2 dark:p-6 hover:p-8', tokens: undefined };
+  const overridden = (variantSet: Record<string, string> | undefined, width = 1280) =>
+    valuesFor(scale, { ...el, variantSet }, 'padding-top', '8px', '16px', null, undefined, width).payload.overriddenBy;
+
+  it('is named when the page says it sets the prop here', () => {
+    expect(overridden({ 'padding-top': 'dark:p-6' })).toBe('dark:p-6');
+    expect(overridden(undefined)).toBeUndefined();
+  });
+
+  it('leaves a width variant to be told from the width', () => {
+    expect(overridden({ 'padding-top': 'md:p-6' }, 375)).toBeUndefined();
+  });
+});

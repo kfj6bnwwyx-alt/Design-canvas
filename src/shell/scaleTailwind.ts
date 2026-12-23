@@ -21,7 +21,7 @@ import { keptName } from './scaleTailwindAlpha.ts';
 import { escapedName, negativeTokenClass, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor } from './tailwindColors.ts';
-import { appliesAt, widthRange } from './widthVariants.ts';
+import { appliesAt, variantPrefix, widthRange } from './widthVariants.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
 function tokens(classes: string): { variant: string; base: string }[] {
@@ -492,6 +492,7 @@ export function tailwindScale(theme: TailwindTheme, probed?: ReadonlyMap<string,
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
     inForce: (prop, classes, width) => inForceClass(tw, prop, classes, width),
     appliesAt: (cls, width) => classAppliesAt(tw, cls, width),
+    stateVariant: (cls) => !!variantPrefix(cls) && widthRange(variantPrefix(cls), tw.breakpoints) === null,
     onScale: (prop, value) => classFor(tw, prop, value).on,
     themeToken: (prop, value) => themeVariable(tw, prop, value),
     step: (prop, value, steps) => stepFor(tw, prop, value, steps),
