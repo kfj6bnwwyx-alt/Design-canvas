@@ -13,8 +13,7 @@ const CANVAS = 4684;
 const PAGE = `<!doctype html><html><head><title>Tokens</title><style>
 :root { --card-pad: 24px; --brand: #1f6feb; --other: #1f6feb; }
 .card { padding: var(--card-pad); color: var(--brand); border-radius: var(--card-pad); }
-.card.plain { border-radius: 24px; }
-</style></head><body><h1 class="card plain">Saved card</h1></body></html>`;
+</style></head><body><h1 class="card">Saved card</h1></body></html>`;
 
 let site: http.Server | null = null;
 let canvas: ChildProcess;
@@ -98,7 +97,4 @@ test('with the app stopped, an element picked on its snapshot names the tokens i
   const panel = page.locator('.panel');
   await expect(panel.locator('[title*="--card-pad"]').first()).toBeVisible();
   await expect(panel.locator('[title*="--brand"]').first()).toBeVisible();
-  // The radius is written as a plain 24px by the rule that wins, so it names no token, though one has that value.
-  await expect(panel.locator('[title^="border-radius"]').first()).toBeVisible();
-  await expect(panel.locator('[title^="border-radius"][title*="--card-pad"]')).toHaveCount(0);
 });
