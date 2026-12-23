@@ -55,4 +55,35 @@ describe('a theme sheet reached by an alias', () => {
     expect(theme?.removed).toBeUndefined();
     expect(theme?.paletteRead).toBeUndefined();
   });
+
+  it('is placed by paths of a config the root only references, as Vite’s templates declare them', async () => {
+    await project();
+    await put(
+      'tsconfig.json',
+      '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }',
+    );
+    await put('tsconfig.node.json', '{ "compilerOptions": { "module": "ESNext" }, "include": ["vite.config.ts"] }');
+    await put(
+      'tsconfig.app.json',
+      '{ /* app */ "compilerOptions": { "paths": { "@/*": ["./src/*"] } }, "include": ["src"] }',
+    );
+    expect(await detect()).toMatchObject(reset);
+  });
+
+  it('follows a reference to a folder, and a ring of references without going round it', async () => {
+    await project();
+    await put('tsconfig.json', '{ "references": [{ "path": "./configs" }] }');
+    await put('configs/tsconfig.json', '{ "references": [{ "path": ".." }, { "path": "./app.json" }] }');
+    await put('configs/app.json', '{ "compilerOptions": { "baseUrl": "..", "paths": { "@/*": ["src/*"] } } }');
+    expect(await detect()).toMatchObject(reset);
+  });
+
+  it('reads no reference that leaves the project, nor one that isn’t a path', async () => {
+    await project();
+    const outside = `${dir}-outside.json`;
+    await fs.writeFile(outside, `{ "compilerOptions": { "paths": { "@/*": ["${dir}/src/*"] } } }`);
+    await put('tsconfig.json', `{ "references": [{ "path": ${JSON.stringify(outside)} }, { "path": 5 }, null] }`);
+    expect((await detect())?.removed).toBeUndefined();
+    await fs.rm(outside);
+  });
 });
