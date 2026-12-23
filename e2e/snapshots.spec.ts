@@ -61,6 +61,9 @@ const STAY = `<!doctype html><title>Stay</title><h1>Home</h1><button id="go">Ord
 document.getElementById('go').onclick = () => { history.pushState(null, '', '/stay/orders');
   document.body.innerHTML = '<h1>Your orders</h1><input id="note">'; };
 </script>`;
+/** A page with no requests of its own, whose list grows: nothing but what it says tells it from an error. */
+const FEED =
+  '<!doctype html><title>Feed</title><header><h1>Town feed</h1></header><main><h2>Latest posts</h2><ul id="posts"><li>First post</li></ul></main>';
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -70,6 +73,7 @@ const files: Record<string, [string, string | Buffer]> = {
   '/dialog': ['text/html; charset=utf-8', DIALOG],
   '/arrive': ['text/html; charset=utf-8', ARRIVING],
   '/links': ['text/html; charset=utf-8', LINKS],
+  '/feed': ['text/html; charset=utf-8', FEED],
   '/stay': ['text/html; charset=utf-8', STAY],
   '/stay/orders': ['text/html; charset=utf-8', STAY],
   '/login': ['text/html; charset=utf-8', '<!doctype html><title>Login</title><h1>Please sign in</h1>'],
@@ -885,4 +889,35 @@ test('screenshot_page as_seen pictures the saved snapshot with no network, and a
   expect((await call({ page: '/never-seen', as_seen: true })).error).toBe(true);
   expect((await call({ page: '/__canvas-draft/home', as_seen: true })).error).toBe(true);
   await claude.close();
+});
+
+test('a page with no requests that grew while the app was down is kept again without a reload, as it says the same', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(260_000);
+  if (!site) await startSite();
+  const frames = [{ id: 'g0', path: '/feed', device: 'Laptop', x: 0, y: 0 }];
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  const live = page.locator('.device > iframe').first().contentFrame();
+  await expect(live.locator('h1')).toHaveText('Town feed');
+  await page.mouse.move(5, 450);
+  const saved = async () => {
+    const one = (await listed(request)).find((s) => s.page === '/feed');
+    return one ? fs.readFile(path.join(project, '.canvas/snapshots', `${one.id}.html`), 'utf8') : '';
+  };
+  await expect.poll(saved, { timeout: 60_000, intervals: [1000] }).toContain('First post');
+
+  await stopSite();
+  await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 15_000 });
+  // Words of this run's own, so that a snapshot an earlier run kept can't pass for this one's.
+  const late = `A post that came in meanwhile, at ${Date.now()}`;
+  await live.locator('#posts').evaluate((list, post) => {
+    list.insertAdjacentHTML('beforeend', `<li>${post}</li>`.repeat(40));
+  }, late);
+  await startSite();
+  await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
+  await page.mouse.move(5, 450);
+  await expect.poll(saved, { timeout: 150_000, intervals: [2000] }).toContain(late);
 });

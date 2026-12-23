@@ -430,6 +430,79 @@ describe('PageSnapshots after an outage', () => {
   });
 });
 
+describe('PageSnapshots after an outage, of a page that grew or shrank', () => {
+  const shop = '<header><h1>Our shop</h1></header><main><h2>New arrivals</h2><ul id="s"><li>Lamp</li></ul></main>';
+  const rows = (n: number) => '<li>Another thing to buy today</li>'.repeat(n);
+
+  async function outage(start: string, change: () => void) {
+    vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'setInterval', 'Date'] });
+    history.replaceState(null, '', '/shop');
+    document.body.innerHTML = start;
+    const send = vi.fn();
+    const snaps = new PageSnapshots(
+      send,
+      () => false,
+      {},
+      () => true,
+    );
+    snaps.start();
+    await vi.advanceTimersByTimeAsync(MOST_WAIT + 5000);
+    snaps.stop();
+    change();
+    await vi.advanceTimersByTimeAsync(100);
+    snaps.start();
+    await vi.advanceTimersByTimeAsync(EVERY * 3 + JITTER);
+    return send;
+  }
+
+  const list = () => document.getElementById('s') as HTMLElement;
+
+  it('takes a feed that grew a lot, since it still says its headings', async () => {
+    const send = await outage(shop, () => list().insertAdjacentHTML('beforeend', rows(40)));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes a list that shrank a lot, since it still says its headings', async () => {
+    const send = await outage(shop.replace('<li>Lamp</li>', rows(40)), () => {
+      list().innerHTML = '<li>Lamp</li>';
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the good one where the content went and only the layout heading is left', async () => {
+    const send = await outage(shop.replace('<li>Lamp</li>', rows(40)), () => {
+      (document.querySelector('main') as HTMLElement).innerHTML = '<p>Oops.</p>';
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the good one where a page with one heading shrank', async () => {
+    const send = await outage(`<h1>Our shop</h1><ul id="s">${rows(40)}</ul>`, () => {
+      list().innerHTML = '<li>Oops.</li>';
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the good one where a page grew but says something new as an alert', async () => {
+    const send = await outage(shop, () => {
+      list().insertAdjacentHTML('beforeend', `${rows(40)}<li role="alert">Your session ended.</li>`);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the good one where a page grew with error wording', async () => {
+    const send = await outage(shop, () => {
+      list().insertAdjacentHTML('beforeend', `${rows(40)}<li>Failed to load</li>`);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the good one where a page with no headings grew, which says nothing to go by', async () => {
+    const send = await outage('<ul id="s"><li>Lamp</li></ul>', () => list().insertAdjacentHTML('beforeend', rows(40)));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('PageSnapshots of a page whose own requests failed', () => {
   beforeEach(() => history.replaceState(null, '', START));
 

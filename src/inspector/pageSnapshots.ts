@@ -22,7 +22,7 @@ import { planFonts } from './pageFonts.ts';
 import { inlinePictures } from './pageImages.ts';
 import { leaveOut, leavingOut, underPrivate } from './pagePrivate.ts';
 import { type Serialized, type SerializeOptions, serializePage } from './pageSerialize.ts';
-import { looksLike, type PageShape, pageShape } from './pageShape.ts';
+import { looksLike, type PageShape, pageShape, stillSays } from './pageShape.ts';
 import { remoteSheets } from './pageSheets.ts';
 import { RequestWatch, watchRequests } from './requestWatch.ts';
 import { ShadowWatch } from './shadowWatch.ts';
@@ -62,8 +62,9 @@ function whenIdle(fn: () => void): void {
  */
 const SUSPECT = 10_000;
 /**
- * A page that changed around an outage takes snapshots again without a reload once the app has been back this long
- * and the page looks like its last good one (`looksLike`): a clock's page does; one left showing its error doesn't.
+ * A page that changed around an outage takes snapshots again without a reload once the app has been back this long and
+ * the page looks like its last good one (`looksLike`) or still says what it said (`stillSays`): a clock's page or a
+ * grown feed does; one left showing its error doesn't.
  */
 export const RECOVER = 60_000;
 
@@ -277,13 +278,14 @@ export class PageSnapshots {
   /**
    * Back from an outage: a page that makes requests of its own is good once one of them has been answered since the app
    * came back and none has failed since (`RequestWatch`); one that makes none, once it has been up for `RECOVER`
-   * and looks like its last good one, with nothing broken about it.
+   * and looks like its last good one, or still says what it said (`stillSays`), with nothing broken about it.
    */
   private recovered(): boolean {
     if (this.requests.madeSince(this.keptSince)) return this.requests.recoveredSince(this.keptSince) && !this.broken();
     if (!this.goodShape || Date.now() - this.keptSince < RECOVER) return false;
     const shape = pageShape(document, this.options.skip);
-    return looksLike(shape, this.goodShape) && !brokenPage(document, this.options.skip, shape);
+    const same = looksLike(shape, this.goodShape) || stillSays(shape, this.goodShape);
+    return same && !brokenPage(document, this.options.skip, shape);
   }
 
   private broken(): boolean {
