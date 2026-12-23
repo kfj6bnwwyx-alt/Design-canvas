@@ -156,10 +156,11 @@ export class SnapshotFiles {
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), upload.html);
     await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);
-    index.set(id, { info, size: Buffer.byteLength(upload.html) });
+    const size = Buffer.byteLength(upload.html);
+    index.set(id, { info, size });
     await this.ownChange();
     await this.trim(index, id);
-    return info;
+    return { ...info, size };
   }
 
   /** Throws for a page written out without leaving out what the project names now, or while what it names can't be read. */
@@ -187,8 +188,9 @@ export class SnapshotFiles {
     const dropped = this.writing.then(() => this.dropUncovered());
     this.writing = dropped.catch(() => {});
     await dropped;
-    const infos = [...(await this.entries()).values()].map((e) => e.info);
-    return infos.filter((i): i is SnapshotInfo => i !== null).sort((a, b) => b.takenAt - a.takenAt);
+    const entries = [...(await this.entries()).values()];
+    const infos = entries.flatMap(({ info, size }) => (info ? [{ ...info, size }] : []));
+    return infos.sort((a, b) => b.takenAt - a.takenAt);
   }
 
   /** The folder as it is; a snapshot whose notes or page don't read right, or are missing, is removed. */

@@ -1,7 +1,7 @@
 // What a board of many screens costs while nobody touches it: the CPU time
 // Chrome spends on it, per second, and how many frames the pages draw.
 //
-//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--cards 40] [--port 4490]
+//   npx tsx scripts/measureBoard.ts [--screens 24] [--seconds 10] [--motion] [--redraw] [--clock] [--ping 2500] [--poll 2500] [--hover] [--select] [--rest] [--close] [--window] [--cards 40] [--text 0] [--port 4490]
 //
 // It serves a page of its own, starts the built canvas on it with a board of
 // that many screens in a folder it throws away, and opens the board in a
@@ -16,7 +16,8 @@
 // how much memory every Chrome process holds (resident size, which counts pages the processes share more than once, and on macOS the footprint, which doesn't).
 // `--close` zooms in on the first screen once the board has settled, as someone working on it would, so most of the others
 // are out of view. `--window` opens the board in a real window.
-// `--cards` is how many cards each page has, three elements each: 40 is a light page, 1000 a heavy one.
+// `--cards` is how many cards each page has, three elements each: 40 is a light page, 1000 a heavy one. `--text` adds that
+// many kilobytes of hidden text, so the page's saved copy is that much larger (the report says its size, `savedPageKB`).
 // Run `npm run build` first: it measures what's in dist/.
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
@@ -59,6 +60,8 @@ interface Options {
   close: boolean;
   window: boolean;
   cards: number;
+  /** Kilobytes of hidden text on each page, on top of the cards. */
+  text: number;
   /** The canvas's port; it also takes the next two (its app's and its drafts') and the one after, for the page. */
   port: number;
 }
@@ -79,6 +82,7 @@ function options(): Options {
       close: { type: 'boolean', default: false },
       window: { type: 'boolean', default: false },
       cards: { type: 'string', default: '40' },
+      text: { type: 'string', default: '0' },
       port: { type: 'string', default: String(DEFAULT_CANVAS_PORT) },
     },
   });
@@ -96,6 +100,7 @@ function options(): Options {
     close: values.close,
     window: values.window,
     cards: Number(values.cards),
+    text: Number(values.text),
     port: Number(values.port),
   };
 }
@@ -122,7 +127,8 @@ function pageHtml(opts: Options): string {
     ? `<p id="polled"></p><script>const poll = () => { fetch(location.href, { method: 'HEAD' }).then(() => { document.getElementById('polled').textContent = 'polled ' + Date.now(); setTimeout(() => poll(), ${opts.poll}); }); }; setTimeout(() => poll(), ${opts.poll});</script>`
     : '';
   const moving = `${opts.motion ? MOTION : ''}${opts.redraw ? REDRAW : ''}${opts.clock ? CLOCK : ''}${ping}${poll}`;
-  return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}</body>`;
+  const text = opts.text ? `<p hidden>${'word '.repeat(opts.text * 200)}</p>` : '';
+  return `<!doctype html><title>Measured page</title><body><h1>Measured page</h1>${moving}${cards.join('')}${text}</body>`;
 }
 
 /** The ports the measurement takes, all from `--port`: the canvas, its app, its drafts and the measured page. */
@@ -253,6 +259,13 @@ async function waitForResting(page: Page, screens: number): Promise<number> {
   return count();
 }
 
+/** The size of the largest saved page the project holds, in kilobytes, or null when none says. */
+async function savedPageKB(port: number): Promise<number | null> {
+  const body = await (await fetch(`http://localhost:${port}/__canvas/api/snapshots`)).json();
+  const sizes = (body as { snapshots: { size?: number }[] }).snapshots.flatMap((s) => (s.size ? [s.size] : []));
+  return sizes.length ? Math.round(Math.max(...sizes) / 1000) : null;
+}
+
 /** How many of the board's screens are at least partly inside the window. */
 function screensInView(page: Page): Promise<number> {
   return page.evaluate(
@@ -338,6 +351,7 @@ async function measure(browser: Browser, opts: Options) {
     frames: page.frames().length - 1,
     window: opts.window,
     cards: opts.cards,
+    ...(opts.rest && { savedPageKB: await savedPageKB(opts.port) }),
     motion: opts.motion,
     redraw: opts.redraw,
     clock: opts.clock,
