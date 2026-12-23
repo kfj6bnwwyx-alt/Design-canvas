@@ -1,5 +1,6 @@
-// Show similar across a page load (SPEC.md, "Show similar"): the selection is kept while the new page finds the element
-// again (`select-anchored`), and the pick that answers carries the counts over to it.
+// Show similar when its element goes (SPEC.md, "Show similar"), with a page load or because the app drew it afresh: the
+// selection is kept while the page finds the element again (`select-anchored`), and the pick that answers carries the
+// counts over to it.
 
 import type { ShellMessage } from '../shared/protocol.ts';
 import type { ElementSelection, Selection } from './selection.ts';
@@ -20,6 +21,19 @@ export function followAcrossLoad(
   counts.follow(frameId);
   const { selector, text, html } = selection.el;
   return { type: 'select-anchored', selector, text, html };
+}
+
+/**
+ * The app took the selected element out of a page that stays. If Show similar looks from it, what to tell the page so
+ * the one put in its place is found, as after a load; null otherwise.
+ */
+export function followReplaced(
+  counts: SimilarCounts,
+  selection: Selection | null,
+  frameId: string,
+): ShellMessage | null {
+  const find = followAcrossLoad(counts, selection, frameId);
+  return find?.type === 'select-anchored' ? { ...find, replaced: true } : null;
 }
 
 /**

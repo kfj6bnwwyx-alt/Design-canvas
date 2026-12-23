@@ -155,7 +155,8 @@ export type InspectorMessage =
    * opens the screen's menu there.
    */
   | { type: 'context-menu'; x: number; y: number }
-  | { type: 'deselected' }
+  /** Nothing is selected here any more. `gone`: the app took the element out of its page; nobody let go of it. */
+  | { type: 'deselected'; gone?: true }
   /**
    * A wheel the canvas owns (pan, or pinch/⌘-scroll zoom) that happened over
    * the page. `x`/`y` are page client coords.
@@ -315,9 +316,10 @@ export type ShellMessage =
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,
-   * back with the app, takes over. A page still drawing is given a moment to have the element.
+   * back with the app, takes over. A page still drawing is given a moment to have the element. `replaced`: it stands
+   * for one the app took out of this same page, so what was already there beside that one isn't it.
    */
-  | { type: 'select-anchored'; selector: string; text: string; html: string }
+  | { type: 'select-anchored'; selector: string; text: string; html: string; replaced?: true }
   | { type: 'select-parent' }
   | { type: 'select-child' }
   | { type: 'deselect' }

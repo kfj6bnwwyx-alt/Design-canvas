@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSelection } from './selection.ts';
 import { SimilarCounts } from './similarCounts.ts';
-import { followAcrossLoad, followedPick } from './similarFollow.ts';
+import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 
 const like = { tag: 'article', classes: ['card'], loose: [], shape: 'h2' };
 const selected = (id: string, likeness = like, frameId = 'a') =>
@@ -33,6 +33,16 @@ describe('followAcrossLoad', () => {
     // The screen isn't counted until its element is picked, or it would count it among the others.
     expect(counts.ask('a')).toBeNull();
     expect(counts.ask('b')).not.toBeNull();
+  });
+});
+
+describe('followReplaced', () => {
+  it('asks the page for the one put in the element’s place, only if it is the one looked from', () => {
+    const counts = looking();
+    expect(followReplaced(counts, selected('2'), 'a')).toBeNull();
+    expect(counts.following()).toBeNull();
+    expect(followReplaced(counts, selected('1'), 'a')).toMatchObject({ type: 'select-anchored', replaced: true });
+    expect(counts.following()).toBe('a');
   });
 });
 

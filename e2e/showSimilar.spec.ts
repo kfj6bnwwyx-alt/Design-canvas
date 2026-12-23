@@ -19,6 +19,17 @@ test.describe('across two pages', () => {
   /** How many outlines a screen shows, as its inspector says (they are in a closed shadow root). */
   const outlined = (p: Page, i: number) => screen(p, i).locator('canvas-inspector-overlay');
 
+  /** Show similar is on, with the counts the fixture starts with and its element still selected, and stays so. */
+  const stillOn = async (page: Page) => {
+    // Past the time an element not found again is given.
+    await page.waitForTimeout(6000);
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '2');
+    await expect(outlined(page, 1)).toHaveAttribute('data-similar', '2');
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.sel-name')).toHaveText('article.card');
+  };
+
   test.beforeEach(async ({ page, request }) => {
     await request.post('/__canvas/api/board/saved', {
       data: {
@@ -104,6 +115,45 @@ test.describe('across two pages', () => {
     await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.sel-name')).toHaveText('article.card');
     if (shots) await page.screenshot({ path: path.join(shots, 'still-on-after-a-reload.png') });
+  });
+
+  test('stays on when the app draws the selected element afresh without a load', async ({ page }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    const first = screen(page, 0).locator('.card').first();
+    // A component mounted afresh: another element with the same look and text, in the same place.
+    await first.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+    await stillOn(page);
+    if (shots) await page.screenshot({ path: path.join(shots, 'still-on-after-a-remount.png') });
+  });
+
+  test('stays on when the app takes the whole list out and draws it afresh a moment later', async ({ page }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await screen(page, 0)
+      .locator('.cards')
+      .evaluate((el) => {
+        const html = el.innerHTML;
+        el.innerHTML = '';
+        setTimeout(() => {
+          el.innerHTML = html;
+        }, 400);
+      });
+    await expect(screen(page, 0).locator('.card').first()).toBeVisible();
+    await stillOn(page);
+  });
+
+  test('goes when the selected element is taken away, though the one beside it reads the same', async ({ page }) => {
+    const cards = screen(page, 0).locator('.cards');
+    await cards.evaluate((el) => {
+      el.children[1].innerHTML = el.children[0].innerHTML;
+      el.children[1].className = 'card';
+    });
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await cards.evaluate((el) => el.children[0].remove());
+    await expect(page.locator('.sel-name')).toHaveCount(0, { timeout: 10_000 });
+    for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
   });
 
   test('counts again when something changes inside an open shadow root', async ({ page }) => {
