@@ -2,6 +2,7 @@
 // element that decide whether the arithmetic in percentLengths.ts holds. Anything that can't be read for certain comes
 // back as the answer that leaves the value unresolved.
 
+import { edgesOf, flexRoom, gridArea, heightFromContainer, isFlex, isGrid } from './itemFacts.ts';
 import { axisOf, type PercentFacts } from './percentLengths.ts';
 
 const style = (el: Element) => getComputedStyle(el);
@@ -36,10 +37,22 @@ function typed(el: Element, prop: string): { keyword?: string; unit?: string } |
   return typeof value.value === 'string' ? { keyword: value.value } : null;
 }
 
-/** Whether an element's height is known without laying out what is in it: a length, or a percent of a height that is. */
+/** Whether an element of `auto` height is a flex or grid item that its container gives one. */
+function heightGiven(el: Element, parent: Element): boolean {
+  if (['absolute', 'fixed'].includes(style(el).getPropertyValue('position'))) return false;
+  const autoMargin = ['margin-top', 'margin-bottom'].some((side) => typed(el, side)?.keyword === 'auto');
+  const self = style(el).getPropertyValue('align-self');
+  return heightFromContainer(parent, { self, autoMargin }, () => definiteHeight(parent));
+}
+
+/**
+ * Whether an element's height is known without laying out what is in it: a length, a percent of a height that is, or
+ * what a flex or grid container gives it.
+ */
 function definiteHeight(el: Element): boolean {
   const height = typed(el, 'height');
   if (height?.unit === 'px') return true;
+  if (height?.keyword === 'auto') return !!el.parentElement && heightGiven(el, el.parentElement);
   if (height?.unit !== 'percent') return false;
   const position = style(el).getPropertyValue('position');
   if (position === 'absolute' || position === 'fixed' || el === el.ownerDocument.documentElement) return true;
@@ -64,13 +77,29 @@ const viewport = (doc: Document): Block | null =>
       }
     : null;
 
+/**
+ * A padding box's size with the part of a px that `clientWidth` rounds away: the drawn box less its borders and scroll
+ * bar. The rounded one where the box is drawn at another scale, or has no such size.
+ */
+function exactInner(drawn: number, whole: number, inner: number, borders: number): number {
+  const exact = drawn - borders - Math.round(whole - inner - borders);
+  return Math.abs(exact - inner) <= 1 ? exact : inner;
+}
+
 /** An element's padding box as a containing block. */
-const paddingBox = (el: Element): Block => ({
-  contentWidth: el.clientWidth - px(el, 'padding-left') - px(el, 'padding-right'),
-  contentHeight: el.clientHeight - px(el, 'padding-top') - px(el, 'padding-bottom'),
-  paddingWidth: el.clientWidth,
-  paddingHeight: el.clientHeight,
-});
+function paddingBox(el: Element): Block {
+  const box = el.getBoundingClientRect();
+  const { offsetWidth, offsetHeight } = el as HTMLElement;
+  const borders = (a: string, b: string) => px(el, `border-${a}-width`) + px(el, `border-${b}-width`);
+  const width = exactInner(box.width, offsetWidth, el.clientWidth, borders('left', 'right'));
+  const height = exactInner(box.height, offsetHeight, el.clientHeight, borders('top', 'bottom'));
+  return {
+    contentWidth: width - px(el, 'padding-left') - px(el, 'padding-right'),
+    contentHeight: height - px(el, 'padding-top') - px(el, 'padding-bottom'),
+    paddingWidth: width,
+    paddingHeight: height,
+  };
+}
 
 /** The nearest ancestor that is the containing block of a placed element; `undefined` when it ends in a shadow root. */
 function placedAncestor(el: Element, fixed: boolean): Element | null | undefined {
@@ -95,6 +124,8 @@ function blockOf(el: Element, position: string): Block | null {
   const parent = el.parentElement;
   if (!parent) return null;
   const block = paddingBox(parent);
+  if (isGrid(style(parent).getPropertyValue('display')))
+    return { ...block, contentWidth: gridArea(el, parent, 'width'), contentHeight: gridArea(el, parent, 'height') };
   return { ...block, contentHeight: definiteHeight(parent) ? block.contentHeight : null };
 }
 
@@ -105,13 +136,21 @@ function sizing(el: Element, prop: string): Pick<PercentFacts, 'clampFree' | 'fl
   const cs = style(el);
   const axis = axisOf(prop);
   if (!axis) return { clampFree: false, floor: 0 };
-  const [a, b] = axis === 'width' ? (['left', 'right'] as const) : (['top', 'bottom'] as const);
   const clampFree = ['min', 'max'].every((m) => FREE.includes(cs.getPropertyValue(`${m}-${axis}`).trim()));
-  const edges = [`padding-${a}`, `padding-${b}`, `border-${a}-width`, `border-${b}-width`];
   return {
     clampFree,
-    floor: cs.getPropertyValue('box-sizing') === 'border-box' ? edges.reduce((sum, e) => sum + px(el, e), 0) : 0,
+    floor: cs.getPropertyValue('box-sizing') === 'border-box' ? edgesOf(el, axis) : 0,
   };
+}
+
+/** The most the size may be for a flex container to leave it alone; endless when the element isn't sized by one. */
+function roomOf(el: Element, prop: string, position: string, block: Block | null): number | null {
+  const parent = el.parentElement;
+  const sized = prop === 'width' || prop === 'height';
+  const placed = position === 'absolute' || position === 'fixed';
+  if (!parent || !sized || placed || !isFlex(style(parent).getPropertyValue('display')))
+    return Number.POSITIVE_INFINITY;
+  return flexRoom(el, parent, prop, (prop === 'width' ? block?.contentWidth : block?.contentHeight) ?? null);
 }
 
 /** What a percent for `prop` on this element depends on. */
@@ -119,13 +158,15 @@ export function percentFactsOf(el: Element, prop: string): PercentFacts {
   const cs = style(el);
   const position = cs.getPropertyValue('position');
   const parent = el.parentElement;
+  const block = blockOf(el, position);
   return {
     position,
     display: cs.getPropertyValue('display'),
     parentDisplay: parent ? style(parent).getPropertyValue('display') : '',
     horizontalLtr: horizontalLtr(el) && (!parent || horizontalLtr(parent)),
     widthAuto: widthIsAuto(el),
-    block: blockOf(el, position),
+    block,
+    room: roomOf(el, prop, position, block),
     ...sizing(el, prop),
   };
 }
