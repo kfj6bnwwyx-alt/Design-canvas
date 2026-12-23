@@ -255,6 +255,8 @@ const cameraSettled = async (page: Page) => {
 
 test('⌘C and ⌘V copy a screen and paste it, the menus paste, and a note is copied from its menu', async ({ page }) => {
   await open(page);
+  // The browser keeps one clipboard for the whole run, so a copy an earlier test left there would paste here.
+  await page.evaluate(() => navigator.clipboard.writeText('words from elsewhere'));
   const stage = await page.locator('.stage').boundingBox();
   if (!stage) throw new Error('no stage');
   const empty = { x: stage.x + 20, y: stage.y + stage.height - 120 };
@@ -299,6 +301,11 @@ test('⌘C and ⌘V copy a screen and paste it, the menus paste, and a note is c
   await item(page, 'Paste').click();
   await expect(page.locator('.note')).toHaveCount(2);
   await expect(page.locator('.note p').nth(1)).toHaveText('Remember');
+  await expect(page.locator('.device')).toHaveCount(3);
+
+  // The menu's copy took over from the screen ⌘C copied before it, for the keys too.
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.locator('.note')).toHaveCount(3);
   await expect(page.locator('.device')).toHaveCount(3);
 });
 

@@ -69,19 +69,25 @@ export function clipFromHtml(html: string): string {
   return (found && fromBase64(found[1])) || '';
 }
 
-/** What a copy puts on the system clipboard: our format and plain text. `project` is the canvas's mark of the project. */
-export function clipPayload(clip: Clip, project: string | null): { json: string; text: string } {
+/**
+ * What a copy puts on the system clipboard: our format and plain text. `project` is the canvas's mark of the project, and
+ * `at` when the copy was made, so a paste can tell it is older than one that never reached the clipboard.
+ */
+export function clipPayload(clip: Clip, project: string | null, at = Date.now()): { json: string; text: string } {
   const body =
     clip.kind === 'frame'
       ? { kind: 'frame', frame: clip.frame, size: clip.size }
       : clip.kind === 'note'
         ? { kind: 'note', note: clip.note, height: clip.height }
         : { kind: 'heading', heading: clip.heading };
-  return { json: JSON.stringify({ canvas: 'clip', version: VERSION, project, ...body }), text: clipText(clip) };
+  return { json: JSON.stringify({ canvas: 'clip', version: VERSION, project, at, ...body }), text: clipText(clip) };
 }
 
-/** What a paste found: a clip to paste, or a reason one that is ours can't be, or nothing of ours. */
-export type ClipRead = { clip: Clip } | { refused: string } | null;
+/**
+ * What a paste found: a clip to paste, or a reason one that is ours can't be, or nothing of ours. `at` is when it was
+ * copied, 0 if it doesn't say.
+ */
+export type ClipRead = (({ clip: Clip } | { refused: string }) & { at: number }) | null;
 
 function readBody(data: Record<string, unknown>): Clip | null {
   if (data.kind === 'frame') {
@@ -117,5 +123,6 @@ export function readClipPayload(json: string, project: string | null): ClipRead 
   const clip = readBody(data);
   if (!clip) return null;
   const mine = typeof data.project === 'string' && data.project === project;
-  return clip.kind === 'frame' && !mine ? { refused: OTHER_PROJECT } : { clip };
+  const at = typeof data.at === 'number' && Number.isFinite(data.at) ? data.at : 0;
+  return clip.kind === 'frame' && !mine ? { refused: OTHER_PROJECT, at } : { clip, at };
 }

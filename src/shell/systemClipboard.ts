@@ -51,14 +51,22 @@ export interface MenuClipboardParts {
 
 /** The menu's Copy: the tab's memory first, so it works with the clipboard refused, then the system clipboard. */
 export function menuCopy(parts: MenuClipboardParts, item: CanvasItem): void {
+  const at = Date.now();
   parts.copy(item);
   const clip = boardClipboard.get();
-  if (clip) void writeSystemClip(clip, parts.project());
+  if (!clip) return;
+  void writeSystemClip(clip, parts.project()).then((written) => {
+    if (!written) boardClipboard.onlyHere(at);
+  });
 }
 
-/** The menu's Paste: what the system clipboard holds of ours if it answers, else what this tab copied. */
+/**
+ * The menu's Paste: what the system clipboard holds of ours if it answers, else what this tab copied; also what it
+ * copied if the clipboard's copy is older than one the browser refused to write.
+ */
 export async function menuPaste(parts: MenuClipboardParts, at?: { x: number; y: number }): Promise<void> {
-  const read = await readSystemClip(parts.project());
+  const found = await readSystemClip(parts.project());
+  const read = found && !boardClipboard.outdates(found.at) ? found : null;
   if (read && 'refused' in read) return parts.tell(read.refused);
   if (read) boardClipboard.set(read.clip);
   if (!boardClipboard.get()) return parts.tell(NOTHING_COPIED);
