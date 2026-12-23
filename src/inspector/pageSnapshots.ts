@@ -370,15 +370,24 @@ export class PageSnapshots {
       return serializePage(document, { ...base, assets, shared, remoteSheet: fonts?.remote });
     };
     const leftOut = leavingOut();
-    const html = snapshotHtml(withinLimit(rich, () => serializePage(document, base)));
-    this.deliver(html, scrollY, { forced: forced || asked, asked, leftOut });
+    const written = withinLimit(rich, () => serializePage(document, base));
+    const html = snapshotHtml(written);
+    // A page too big to keep is a short note in its place, which is light whatever the page was.
+    const elements =
+      'elements' in written && snapshotBytes(written.html) <= MAX_SNAPSHOT ? written.elements : undefined;
+    this.deliver(html, scrollY, { forced: forced || asked, asked, leftOut, elements });
   }
 
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
   private deliver(
     html: string,
     scrollY: number,
-    { forced, asked, leftOut }: { forced: boolean; asked: boolean; leftOut: string[] },
+    {
+      forced,
+      asked,
+      leftOut,
+      elements,
+    }: { forced: boolean; asked: boolean; leftOut: string[]; elements: number | undefined },
   ): void {
     const hash = pageHash(html);
     const page = pageHere();
@@ -400,7 +409,11 @@ export class PageSnapshots {
     }
     // What its own load got, so the server judges it by this load, not a later one in another screen.
     const status = this.statusToSend();
-    const extra = { ...(asked && { fresh: true }), ...(leftOut.length > 0 && { leftOut }) };
+    const extra = {
+      ...(asked && { fresh: true }),
+      ...(leftOut.length > 0 && { leftOut }),
+      ...(elements !== undefined && { elements }),
+    };
     this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status, ...extra });
   }
 }

@@ -57,3 +57,14 @@ it('matches a screen to its snapshot by its page, keeping a hash route and dropp
   expect(snapshotMatch('/#/orders', 390)).not.toBe(snapshotMatch('/#/settings', 390));
   expect(parseSnapshotUpload({ page: '/#/orders', width: 390, html: '<p>x</p>', scrollY: 0 })?.page).toBe('/#/orders');
 });
+
+it('keeps how many elements a page has, when it says so as a count', () => {
+  const ok = { page: '/', width: 390, html: '<p>hi</p>', scrollY: 0 };
+  expect(parseSnapshotUpload({ ...ok, elements: 3000 })?.elements).toBe(3000);
+  const listed = { id: 'sabc', page: '/', width: 390, takenAt: 1, scrollY: 0 };
+  expect(parseSnapshotInfo({ ...listed, elements: 3000 })?.elements).toBe(3000);
+  for (const elements of [-1, 1.5, '3000', null]) {
+    expect(parseSnapshotUpload({ ...ok, elements })).not.toHaveProperty('elements');
+    expect(parseSnapshotInfo({ ...listed, elements })).not.toHaveProperty('elements');
+  }
+});

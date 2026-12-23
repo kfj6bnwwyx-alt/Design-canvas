@@ -528,6 +528,39 @@ test('a resting screen far from view with a heavy saved page has no frame for it
   }
 });
 
+/** A page whose saved copy is small but has thousands of elements. */
+const crowded = (title: string) => body(title, '<i></i>'.repeat(3000));
+
+test('a resting screen far from view with a page of many elements has no frame for it, though it saves small', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const light = pages['/'];
+  try {
+    pages['/'] = crowded('Resting fixture');
+    await openBoard(page);
+    const listedOf = async () => {
+      const { snapshots } = await (await page.request.get('/__canvas/api/snapshots')).json();
+      return (snapshots as { page: string; size?: number; elements?: number }[]).find((s) => s.page === '/');
+    };
+    // This page's own snapshot, not the heavy one an earlier flow left of it.
+    await expect.poll(async () => (await listedOf())?.elements ?? 0, { timeout: 30_000 }).toBeGreaterThan(3000);
+    expect((await listedOf())?.size).toBeLessThan(500_000);
+    await expect(device(page, 7)).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await expect(device(page, EDIT)).toHaveClass(/is-resting/, { timeout: 30_000 });
+    await expect(snapshotFrame(page, 7)).toHaveCount(1);
+    await goClose(page);
+    await expect(snapshotFrame(page, 7)).toHaveCount(0, { timeout: 20_000 });
+    // The light page beside it, as far away, keeps its frame.
+    await expect(snapshotFrame(page, EDIT)).toHaveCount(1);
+    await page.keyboard.press('Shift+Digit1');
+    await expect(snapshotFrame(page, 7)).toHaveCount(1);
+    await expect(snapshotFrame(page, 7).contentFrame().locator('h1')).toHaveText('Resting fixture');
+  } finally {
+    pages['/'] = light;
+  }
+});
+
 /**
  * Delete every thread, over a connection of its own: the page's, idle for the five seconds a far frame takes to go, is
  * being closed by the server just as it would be used again.

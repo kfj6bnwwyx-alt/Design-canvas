@@ -30,6 +30,11 @@ describe('PageSnapshots', () => {
     expect(send.mock.calls[0][0].html).toContain('Good app');
   });
 
+  it('says how many elements the page it wrote out has', async () => {
+    const { send } = await run('<ul><li>a</li><li>b</li></ul>');
+    expect(send.mock.calls[0][0].elements).toBeGreaterThanOrEqual(4);
+  });
+
   it('takes the page again when asked, though it looks as it did, once the usual spacing allows', async () => {
     const { send, snaps } = await run('<h1>Good app</h1>');
     expect(send).toHaveBeenCalledTimes(1);

@@ -257,6 +257,8 @@ export type InspectorMessage =
       scrollY: number;
       /** The HTTP status the page's own load got, as the page says; the server takes the worse of it and its own. */
       status?: number | null;
+      /** How many elements the page written out has. */
+      elements?: number;
       /** Taken because the board asked (`snapshot-now`): sent at once, not held and spaced like the usual ones. */
       fresh?: boolean;
       /** The project's selectors it was written leaving out (privateSelectors.ts). */

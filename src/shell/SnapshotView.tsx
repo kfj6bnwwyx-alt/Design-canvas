@@ -55,7 +55,7 @@ export function SnapshotView({ frame, connected, origins }: SnapshotViewProps) {
         id={id}
         latest={src}
         path={path}
-        onlyNear={mayLeaveFrameOut({ resting, followed, appUp, size: snapshot.size })}
+        onlyNear={mayLeaveFrameOut({ resting, followed, appUp, size: snapshot.size, elements: snapshot.elements })}
       />
       {/* Below the screen, never over the page's top. A screen at rest says so on its name bar instead. */}
       {!resting && <LastSeenTag takenAt={snapshot.takenAt} appUp={appUp} />}

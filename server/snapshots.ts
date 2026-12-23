@@ -140,7 +140,7 @@ export class SnapshotFiles {
     if (!this.on) throw new Error('This canvas keeps no snapshots.');
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
     await this.leavesOutEnough(upload);
-    const { width, scrollY, leftOut } = upload;
+    const { width, scrollY, leftOut, elements } = upload;
     const page = pageKey(upload.page);
     const id = snapshotKey(page, width);
     const index = await this.entries();
@@ -152,6 +152,7 @@ export class SnapshotFiles {
       scrollY,
       ...this.servedError(page, upload.status, index.get(id)),
       ...(leftOut && { leftOut }),
+      ...(elements !== undefined && { elements }),
     };
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), upload.html);

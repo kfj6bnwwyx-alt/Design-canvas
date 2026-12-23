@@ -193,6 +193,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     scrollY: num,
     status: optional(nullOr(httpStatus)),
     fresh: optional(bool),
+    elements: optional(num),
   },
 };
 
