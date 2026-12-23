@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type FarFrameFacts, HEAVY_SNAPSHOT, mayLeaveFrameOut } from './farFrames.ts';
+import { type FarFrameFacts, HEAVY_ELEMENTS, HEAVY_SNAPSHOT, mayLeaveFrameOut } from './farFrames.ts';
 
 const heavy: FarFrameFacts = { resting: true, followed: false, appUp: true, size: HEAVY_SNAPSHOT };
 
@@ -12,6 +12,13 @@ describe('mayLeaveFrameOut', () => {
   it('keeps the frame of a light page, and of one whose size is not said', () => {
     expect(mayLeaveFrameOut({ ...heavy, size: HEAVY_SNAPSHOT - 1 })).toBe(false);
     expect(mayLeaveFrameOut({ ...heavy, size: undefined })).toBe(false);
+  });
+
+  it('counts a page of many elements as heavy though it saves small', () => {
+    const many = { ...heavy, size: 30_000, elements: HEAVY_ELEMENTS };
+    expect(mayLeaveFrameOut(many)).toBe(true);
+    expect(mayLeaveFrameOut({ ...many, elements: HEAVY_ELEMENTS - 1 })).toBe(false);
+    expect(mayLeaveFrameOut({ ...many, followed: true })).toBe(false);
   });
 
   it('keeps it while the screen is live, followed, or the app is down', () => {

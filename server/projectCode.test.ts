@@ -30,17 +30,22 @@ afterEach(async () => {
   await fs.rm(repo, { recursive: true, force: true });
 });
 
-/** Write `file` until it's heard: macOS starts hearing a moment after it's asked to. */
+/**
+ * Write `file` until it's heard, macOS starting to hear a moment after it's asked to, and give that change: the first
+ * written since the first of these writes, not one told late of a file written before.
+ */
 const hears = async (file: string): Promise<CodeChange> => {
-  const before = heard.length;
-  await vi.waitFor(
+  let first = Number.POSITIVE_INFINITY;
+  return vi.waitFor(
     async () => {
       await put(file, String(Date.now()));
-      expect(heard.length).toBeGreaterThan(before);
+      first = Math.min(first, (await fs.stat(path.join(repo, file))).mtimeMs);
+      const change = heard.find((c) => c.from >= first);
+      if (!change) throw new Error(`${file} was not heard`);
+      return change;
     },
     { timeout: 10_000, interval: 400 },
   );
-  return heard[heard.length - 1];
 };
 
 it('hears a package linked from beside the project, naming nothing of it, and counts every change', async () => {

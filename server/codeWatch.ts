@@ -66,7 +66,10 @@ class CodeWatch {
   /** The files of the burst, or null once they can't all be named. */
   private files: Set<string> | null = new Set();
   private stopped = false;
-  /** What was written before this is no change: a watcher may tell of writes from just before it began. */
+  /**
+   * What was written before this is no change: a watcher may tell of writes from just before it began. In whole ms, as
+   * the clock gives it, where a file's times have fractions.
+   */
   private readonly began: number;
   private readonly wait: number;
   private readonly recursive: boolean;
@@ -134,7 +137,12 @@ class CodeWatch {
     if (!isCodePath(file)) return this.heardFolder(file);
     const stat = await fs.stat(path.join(this.root, file)).catch(() => null);
     const at = stat ? Math.max(stat.mtimeMs, stat.ctimeMs) : this.now();
-    if (!this.stopped && at >= this.began) this.changed(at, file);
+    if (!this.stopped && !(stat && this.isBefore(at))) this.changed(at, file);
+  }
+
+  /** A write in the very millisecond the watch began in was made before it: nothing was heard so soon. */
+  private isBefore(at: number): boolean {
+    return Math.floor(at) <= this.began;
   }
 
   /** Watching folder by folder, a new one needs a watcher, and one gone gives its place up. */

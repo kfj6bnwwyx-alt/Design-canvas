@@ -68,6 +68,8 @@ export interface SnapshotInfo {
   leftOut?: string[];
   /** How large its page is, in bytes, as the server has it on disk. */
   size?: number;
+  /** How many elements its page has, as its inspector counted them: a small page can still be heavy to draw. */
+  elements?: number;
 }
 
 /** What the shell sends the server for a screen. */
@@ -80,6 +82,8 @@ export interface SnapshotUpload {
   status?: number;
   /** The project's selectors the page was written leaving out. */
   leftOut?: string[];
+  /** How many elements the page has. */
+  elements?: number;
 }
 
 export const snapshotPage = (id: string) => `${SNAPSHOT_BASE}${id}`;
@@ -102,6 +106,8 @@ const width = (v: unknown): v is number => Number.isInteger(v) && (v as number) 
 const page = (v: unknown): v is string => isPath(v);
 const httpStatus = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 100 && (v as number) < 600;
 
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+
 /** The selectors it says it left out, if they read right: without them it counts as having left out none. */
 function withLeftOut<T extends { leftOut?: string[] }>(to: T, v: unknown): T {
   const leftOut = parsePrivateSelectors(v);
@@ -120,6 +126,7 @@ export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
     scrollY: Math.round(v.scrollY),
   };
   if (httpStatus(v.status)) upload.status = v.status;
+  if (isCount(v.elements)) upload.elements = v.elements;
   return withLeftOut(upload, v.leftOut);
 }
 
@@ -132,6 +139,7 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
   const info: SnapshotInfo = { id, page: v.page, width: v.width, takenAt, scrollY };
   if (Number.isInteger(v.status) && (v.status as number) >= 400 && (v.status as number) < 600)
     info.status = v.status as number;
-  if (Number.isSafeInteger(v.size) && (v.size as number) >= 0) info.size = v.size as number;
+  if (isCount(v.size)) info.size = v.size;
+  if (isCount(v.elements)) info.elements = v.elements;
   return withLeftOut(info, v.leftOut);
 }

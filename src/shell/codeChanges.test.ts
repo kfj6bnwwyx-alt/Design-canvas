@@ -91,6 +91,22 @@ describe('CodeChanges.settledIn', () => {
   });
 });
 
+describe('CodeChanges.changedBetween', () => {
+  const code = new CodeChanges();
+  code.note({ from: 1000, at: 1200, count: 1 });
+  code.note({ from: 9000, at: 9400, count: 2 });
+
+  it('is a change after the one time and by the other, though the code changed again since', () => {
+    expect(code.changedBetween(900, 1500)).toBe(true);
+    expect(code.changedBetween(8000, 9100)).toBe(true);
+  });
+
+  it('is not a change from before, nor one still to come', () => {
+    expect(code.changedBetween(1300, 5000)).toBe(false);
+    expect(new CodeChanges().changedBetween(0, 1e6)).toBe(false);
+  });
+});
+
 describe('CodeChanges.tookUpdate', () => {
   const code = new CodeChanges();
   code.note({ from: 5000, at: 5400 });
