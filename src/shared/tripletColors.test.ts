@@ -19,6 +19,7 @@ describe('tripletFn', () => {
     expect(tripletFn('HSLA')).toBe('hsl');
     expect(tripletFn('rgba')).toBe('rgb');
     expect(tripletFn('oklch')).toBe('oklch');
-    expect(tripletFn('lab')).toBeNull();
+    expect(tripletFn('lab')).toBe('lab');
+    expect(tripletFn('color')).toBeNull();
   });
 });

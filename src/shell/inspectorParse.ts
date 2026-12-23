@@ -6,7 +6,17 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
-import { isMediaList, isThemeSelector, isTokenName, isTokenValue, MAX_THEMES, MAX_TOKENS } from '../shared/tokens.ts';
+import {
+  isMediaList,
+  isThemeSelector,
+  isTokenName,
+  isTokenValue,
+  MAX_HOST,
+  MAX_THEMES,
+  MAX_TOKENS,
+  MAX_UNREADABLE,
+} from '../shared/tokens.ts';
+import { TRIPLET_FNS, type TripletFn } from '../shared/tripletColors.ts';
 
 type Check = (v: unknown) => boolean;
 
@@ -69,7 +79,7 @@ const liveToken = shape({
   value: isTokenValue,
   declared: optional(isTokenValue),
   color: optional(isTokenValue),
-  triplet: optional((v) => v === 'hsl' || v === 'rgb' || v === 'oklch' || v === 'oklab'),
+  triplet: optional((v) => TRIPLET_FNS.includes(v as TripletFn)),
   themes: optional((v) => Array.isArray(v) && v.length <= MAX_THEMES && v.every(themeDeclaration)),
   media: optional(isMediaList),
 });
@@ -143,6 +153,10 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     requestId: str,
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
     omitted: optional((v) => Number.isInteger(v) && (v as number) >= 0),
+    unreadable: optional(
+      (v) =>
+        Array.isArray(v) && v.length <= MAX_UNREADABLE && v.every((h) => str(h) && (h as string).length <= MAX_HOST),
+    ),
   },
   'root-changed': {},
   'styles-changed': { count: (v) => Number.isInteger(v) && (v as number) >= 0, requestId: optional(str) },
