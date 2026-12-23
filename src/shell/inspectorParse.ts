@@ -4,6 +4,7 @@
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
+import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
@@ -186,6 +187,15 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     settled: bool,
   },
   'motion-held': { held: bool },
+  'modules-loaded': {
+    url,
+    modules: nullOr(
+      (v) =>
+        Array.isArray(v) &&
+        v.length <= MAX_MODULES &&
+        v.every((m) => str(m) && (m as string).length <= MAX_MODULE_PATH),
+    ),
+  },
   'click-again': { at: nullOr(shape({ x: num, y: num })) },
   'page-snapshot': {
     url,

@@ -1,11 +1,11 @@
 import { type FSWatcher, watch } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { CodeChange } from '../src/shared/codeChange.ts';
+import { type CodeChange, MAX_FILES } from '../src/shared/codeChange.ts';
 
 // Hearing that the project's code changed (SPEC.md, "Noticing that the code changed"), whatever its framework: the
-// board refreshes resting screens' snapshots by it, and verification tells a page that took a hot update by it. Only
-// that something changed and when is ever said: no file is read and none is named.
+// board refreshes resting screens' snapshots by it, and verification tells a page that took a hot update by it. No file
+// is read. Which files were written is said by their paths in the project, and nothing of a folder outside it.
 
 /** Folders whose files nobody writes by hand: packages, and what builds and tests leave. Any hidden folder too. */
 const NOT_CODE = new Set([
@@ -63,6 +63,8 @@ class CodeWatch {
   private readonly watchers = new Map<string, FSWatcher>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private burst: CodeChange | null = null;
+  /** The files of the burst, or null once they can't all be named. */
+  private files: Set<string> | null = new Set();
   private stopped = false;
   /** What was written before this is no change: a watcher may tell of writes from just before it began. */
   private readonly began: number;
@@ -132,7 +134,7 @@ class CodeWatch {
     if (!isCodePath(file)) return this.heardFolder(file);
     const stat = await fs.stat(path.join(this.root, file)).catch(() => null);
     const at = stat ? Math.max(stat.mtimeMs, stat.ctimeMs) : this.now();
-    if (!this.stopped && at >= this.began) this.changed(at);
+    if (!this.stopped && at >= this.began) this.changed(at, file);
   }
 
   /** Watching folder by folder, a new one needs a watcher, and one gone gives its place up. */
@@ -143,21 +145,30 @@ class CodeWatch {
     else if (stat.isDirectory() && !this.watchers.has(dir)) {
       await this.watchTree(dir);
       // It may have come with files in it.
-      if (!this.stopped) this.changed(this.now());
+      if (!this.stopped) this.changed(this.now(), null);
     }
   }
 
-  private changed(at: number): void {
+  /** `file` was written at `at`; null for files that can't be named. */
+  private changed(at: number, file: string | null): void {
+    this.note(file);
     this.burst = this.burst
       ? { from: Math.min(this.burst.from, at), at: Math.max(this.burst.at, at) }
       : { from: at, at };
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       const change = this.burst;
+      const files = this.files;
       this.burst = null;
-      if (change) this.onChange(change);
+      this.files = new Set();
+      if (change) this.onChange(files ? { ...change, files: [...files] } : change);
     }, this.wait);
     this.timer.unref();
+  }
+
+  private note(file: string | null): void {
+    if (file === null || (this.files && this.files.size >= MAX_FILES)) this.files = null;
+    else this.files?.add(file.split(path.sep).join('/'));
   }
 }
 

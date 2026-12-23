@@ -249,6 +249,8 @@ export type InspectorMessage =
   | { type: 'similar-found'; requestId: string; count: number; capped: boolean; settled: boolean }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
+  /** Every module the page has loaded, by path, where that's known for certain, or null once it no longer is (pageModules.ts). */
+  | { type: 'modules-loaded'; url: string; modules: string[] | null }
   /** The page as it shows now, written out with no scripts, for the screen's last-seen snapshot (pageSnapshots.ts). */
   | {
       type: 'page-snapshot';

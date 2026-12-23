@@ -100,8 +100,16 @@ export function resolver(rules: Rule[]): Aliases {
     });
 }
 
-export async function importAliases(root: string): Promise<Aliases> {
+async function declaredPaths(root: string): Promise<Rule[]> {
   const configs = ['tsconfig.json', 'jsconfig.json'];
-  const paths = await Promise.all(configs.map((name) => pathRules(root, path.join(root, name))));
-  return resolver([...paths.flat(), ...(await viteRules(root))]);
+  return (await Promise.all(configs.map((name) => pathRules(root, path.join(root, name))))).flat();
+}
+
+export async function importAliases(root: string): Promise<Aliases> {
+  return resolver([...(await declaredPaths(root)), ...(await viteRules(root))]);
+}
+
+/** Every file or pattern (`…/*`) the project's `paths` lead to. */
+export async function aliasTargets(root: string): Promise<string[]> {
+  return (await declaredPaths(root)).flatMap((rule) => rule.to);
 }
