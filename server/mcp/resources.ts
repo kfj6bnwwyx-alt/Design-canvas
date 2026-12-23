@@ -2,6 +2,7 @@ import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/serv
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ActivityLog } from '../activity.ts';
+import { whyGenerated } from '../detect/generated.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
@@ -132,6 +133,18 @@ const tokensNamedIn = (e: Edit): string[] => [
   ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
 ];
 
+/** The files named for one edit that look generated, each with why: where it is, and what it would be written to. */
+function looksGenerated(e: Edit, ctx: ProjectContext, named: string[]): Record<string, string> {
+  const found = ctx.generated ?? { folders: {}, files: {} };
+  const source = e.element?.source?.replace(/(:\d+)+$/, '');
+  const out: Record<string, string> = {};
+  for (const file of source ? [source, ...named] : named) {
+    const why = whyGenerated(found, file);
+    if (why) out[file] = why;
+  }
+  return out;
+}
+
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
@@ -159,9 +172,20 @@ export function editContext(e: Edit, ctx: ProjectContext) {
   const used = tokensNamedIn(e);
   for (const name of used) wanted.add(name);
   const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
+  const token = e.token && tokenContext(e.token, ctx);
+  const changeTokens = Object.fromEntries(used.map((name) => [name, ctx.tokenFiles[name] ?? []]));
+  const generated = looksGenerated(e, ctx, [
+    ...(token?.declaredIn ?? []),
+    ...Object.values(changeTokens).flat(),
+    ...components.map((c) => c.file),
+  ]);
+  const folders = ctx.generated?.folders ?? {};
   return {
     edit: e,
-    ...(e.token && { token: tokenContext(e.token, ctx) }),
+    ...(token && { token }),
+    // A build overwrites these: change what they are made from. Folders are said too, for a search that finds them.
+    ...(Object.keys(generated).length > 0 && { looksGenerated: generated }),
+    ...(Object.keys(folders).length > 0 && { generatedFolders: folders }),
     similarElements: e.element?.similar ?? 1,
     // What Show similar counted over every page on the board, where the person had it look.
     similarOnBoard: e.similar ?? null,
@@ -169,7 +193,7 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     components,
     tokens,
     // Where each token a change uses or replaces is declared, for writing the token rather than its value.
-    changeTokens: Object.fromEntries(used.map((name) => [name, ctx.tokenFiles[name] ?? []])),
+    changeTokens,
     breakpoints: ctx.breakpoints,
     docs: ctx.docs,
   };

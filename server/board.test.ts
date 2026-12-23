@@ -349,6 +349,39 @@ describe('BoardFile', () => {
     });
   });
 
+  // Another program writing in place: the first read finds half a board, and the rest is there a moment later.
+  it('reads a board it can not read a second time before saying anything', async () => {
+    const root = await tempDir();
+    const file = new BoardFile(root);
+    await file.load();
+    await file.set(board);
+    const target = path.join(root, '.canvas', 'board.json');
+    const whole = JSON.stringify({ ...board, n: 2 });
+    const said: unknown[] = [];
+    const heard: number[] = [];
+    let pauses = 0;
+    file.onSaid((s) => said.push(s));
+    const stop = file.watch(
+      (savedAt) => heard.push(savedAt),
+      20,
+      async () => {
+        pauses++;
+        await fs.writeFile(target, whole);
+      },
+    );
+    try {
+      await heardIn(path.dirname(target));
+      await fs.writeFile(target, whole.slice(0, 10));
+      await vi.waitFor(() => expect(heard).toHaveLength(1), { timeout: 20_000 });
+      expect(pauses).toBe(1);
+      expect(said).toEqual([]);
+      expect(file.get()).toMatchObject({ n: 2 });
+    } finally {
+      stop();
+      await cleanUp(root);
+    }
+  }, 60_000);
+
   it('says a file left unreadable while running can not be read, and says it again only for other text', async () => {
     const root = await tempDir();
     const file = new BoardFile(root);

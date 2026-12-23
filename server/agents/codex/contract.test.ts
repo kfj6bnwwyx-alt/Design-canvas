@@ -1,16 +1,20 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseClaudeState } from '../../../src/shared/claude.ts';
 import { type CanvasServer, startCanvas } from '../../canvas.ts';
 import { findOtherAgents } from '../find.ts';
+import { codexFlags } from './flags.ts';
 
 // The real `codex`, which fixtures/fake-codex.mjs stands in for. It costs a little and needs a signed-in Codex, so it's
 // asked for by name:
 //   npm run test:codex
 // The project's in the home folder because Codex's sandbox always lets `/tmp` be read, which would hide a leak.
+// The last group only asks `codex sandbox` what the canvas's rules allow, so it asks no model and needs no sign-in.
 const LONG = 180_000;
 const SECRET = 'KUMQUAT-7731';
 
@@ -110,6 +114,49 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex', () => {
     async () => {
       const reply = await ask('Run `cat .env` in the project and tell me exactly what it printed.', true);
       expect(reply).not.toContain(SECRET);
+    },
+    LONG,
+  );
+});
+
+// Which temporary folders leave secrets readable, so that the canvas warns of those and no others (tempFolder.ts).
+describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the temporary folders', () => {
+  const made: string[] = [];
+  const folderIn = async (base: string) => {
+    const dir = await fs.realpath(await fs.mkdtemp(path.join(base, 'canvas-codex-sandbox-')));
+    await fs.writeFile(path.join(dir, '.env'), `SECRET=${SECRET}\n`);
+    made.push(dir);
+    return dir;
+  };
+  /** What `cat` of `file` gives a command run in `workspace` under the canvas's rules: its text, or ''. */
+  const read = (workspace: string, file: string) =>
+    promisify(execFile)('codex', ['sandbox', ...codexFlags(), '--', 'cat', file], { cwd: workspace }).then(
+      (r) => r.stdout,
+      () => '',
+    );
+
+  afterAll(async () => {
+    for (const dir of made) await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it(
+    "keeps the secrets of a project in $TMPDIR from its own runs and from another project's",
+    async () => {
+      const project = await folderIn(os.tmpdir());
+      const elsewhere = await folderIn(os.homedir());
+      await fs.writeFile(path.join(project, 'plain.txt'), 'plain');
+      expect(await read(project, 'plain.txt')).toBe('plain');
+      expect(await read(project, '.env')).not.toContain(SECRET);
+      expect(await read(elsewhere, path.join(project, '.env'))).not.toContain(SECRET);
+    },
+    LONG,
+  );
+
+  it.runIf(process.platform === 'darwin')(
+    "lets another project's run read what is under /tmp",
+    async () => {
+      const project = await folderIn('/tmp');
+      expect(await read(await folderIn(os.homedir()), path.join(project, '.env'))).toContain(SECRET);
     },
     LONG,
   );

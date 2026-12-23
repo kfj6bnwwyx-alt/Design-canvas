@@ -302,3 +302,23 @@ describe('mediaWidths', () => {
     expect(mediaWidths(css)).toHaveLength(12);
   });
 });
+
+describe('what looks generated', () => {
+  it('is said in the project notes, for the files named and the folders there', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-context-made-'));
+    try {
+      await fs.mkdir(path.join(root, 'dist'));
+      await fs.mkdir(path.join(root, 'css'));
+      await fs.writeFile(path.join(root, 'dist/app.css'), '');
+      await fs.writeFile(path.join(root, 'css/theme.css'), ':root { --brand: red }');
+      await fs.writeFile(path.join(root, 'css/theme.scss'), '');
+      const ctx = await buildContext({ root, framework: 'html', css: 'none', notes: ['A page.'] }, root);
+      expect(ctx.generated?.folders).toHaveProperty('dist');
+      expect(ctx.generated?.files).toHaveProperty(['css/theme.css']);
+      expect(ctx.project.notes[0]).toBe('A page.');
+      expect(ctx.project.notes.join('\n')).toMatch(/dist \(a build folder[\s\S]*css\/theme\.css \(looks made from/);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
