@@ -105,11 +105,20 @@ const attributesOf = (el: Element): string =>
     .map((a) => `${a.name}=${a.value}`)
     .join(' ');
 
-/** What decides which rules the element matches that this walk can see: the sheets, the window, and the classes up the tree. */
+const STATES = [':hover', ':active', ':focus-within'];
+
+/** The elements of the element's tree now in each pointer or focus state, which decide whether a state's rules reach them. */
+function statesAround(el: Element): Set<Element>[] {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  return STATES.map((state) => new Set(root.querySelectorAll?.(state) ?? []));
+}
+
+/** What decides which rules the element matches that this walk can see: the sheets, the window, and the classes and pointer states up the tree. */
 function stamp(el: Element): string {
   const classes: string[] = [];
+  const states = statesAround(el);
   for (let node: Element | null = el; node && classes.length < 40; node = node.parentElement) {
-    classes.push(node.getAttribute('class') ?? '');
+    classes.push(`${node.getAttribute('class') ?? ''} ${states.map((s) => (s.has(node as Element) ? 1 : 0)).join('')}`);
   }
   const view = el.ownerDocument.defaultView;
   return [

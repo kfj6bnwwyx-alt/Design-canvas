@@ -1,4 +1,5 @@
 import type { InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import { onceAtRest } from './atRest.ts';
 import { elementAt } from './elementAt.ts';
 import { embedUnder } from './embedShield.ts';
 import { leftWindow } from './leftWindow.ts';
@@ -80,8 +81,19 @@ export class Picker {
 
   private reportPointer(page: boolean, selection: boolean): void {
     if (page === this.pointer.page && selection === this.pointer.selection) return;
+    const left = (this.pointer.page && !page) || (this.pointer.selection && !selection);
     this.pointer = { page, selection };
     this.send({ type: 'pointer-over', page, selection });
+    if (left) this.measureAtRest();
+  }
+
+  /** The pointer has left the selection: what was measured may have been its hover state. */
+  private measureAtRest(): void {
+    const el = this.selected;
+    if (!el) return;
+    onceAtRest(el, () => {
+      if (this.selected === el && !this.pointer.selection) this.report();
+    });
   }
 
   selectParent(): void {
