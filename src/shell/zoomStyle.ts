@@ -5,7 +5,7 @@
 // without laying them out beyond the width they may take.
 
 import { letterSpacing, type TrackingTable } from './fontTracking.ts';
-import { HEADING_SIZES, headingFont, subFont } from './headings.ts';
+import { HEADING_SIZES, headingFont, NAME_ROOM, subFont } from './headings.ts';
 import { yieldRules } from './headingYield.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
@@ -83,7 +83,7 @@ const headingRules = (z: number) =>
   `${HEADING_SIZES.map(
     (size) =>
       `.heading-${size} { font-size: ${num(headingFont(size, z))}px; }\n.heading-${size} .heading-sub { font-size: ${num(subFont(size, z))}px; }\n`,
-  ).join('')}.heading.is-selected { ${outline(2, 4, z)} }\n`;
+  ).join('')}.heading { --name-room: ${num(NAME_ROOM / z)}px; }\n.heading.is-selected { ${outline(2, 4, z)} }\n`;
 
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
 export function boardSheets(

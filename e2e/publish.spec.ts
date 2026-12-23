@@ -729,3 +729,20 @@ test('Enter on a document’s card opens it in Look, and does nothing with the C
   await page.keyboard.press('Enter');
   await expect(reader).toBeVisible();
 });
+
+test('far out, a heading over a screen leaves the screen’s name clear', async ({ page }) => {
+  await openBoard(page, 'board');
+  const zoom = page.getByLabel('Zoom level', { exact: true });
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+-');
+  await expect(zoom).toHaveText('1%');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ControlOrMeta+=');
+  await expect(zoom).toHaveText('10%');
+  const title = await page.locator('.heading').first().boundingBox();
+  if (!title) throw new Error('not drawn');
+  for (const label of await page.locator('.device-label').all()) {
+    const name = await label.boundingBox();
+    if (!name) continue;
+    const apart = title.x + title.width <= name.x || name.x + name.width <= title.x;
+    expect(apart || title.y + title.height <= name.y || name.y + name.height <= title.y).toBe(true);
+  }
+});

@@ -169,6 +169,7 @@ function StageCards({
   noteEvents,
   headingEvents,
   yields,
+  gaps,
 }: {
   props: Props;
   linkTarget: string | null;
@@ -176,6 +177,7 @@ function StageCards({
   noteEvents: NoteEvents;
   headingEvents: HeadingEvents;
   yields: Yields;
+  gaps: Record<string, number>;
 }) {
   const { board } = props;
   return (
@@ -199,6 +201,7 @@ function StageCards({
           editing={props.editingNote === h.id}
           events={headingEvents}
           yieldRank={yields.rank.get(h.id)}
+          gap={gaps[h.id]}
         />
       ))}
       {board.notes.map((n) => (
@@ -226,7 +229,7 @@ export function Stage(props: Props) {
   const [heights, setHeights] = useState<Heights>({});
   const canPan = spaceHeld || tool === 'hand';
   const { panning, handlers } = useStagePan(viewport, view, setView, canPan, onBackgroundClick);
-  const { yields, sheetsFor } = useHeadingYields(board.headings, boardSheets);
+  const { gaps, yields, sheetsFor } = useHeadingYields(board.headings, board.frames, boardSheets);
   useZoomStyle(view.z, sheetsFor);
   const { link, over, onConnectPress, onLinePointerDown, onHandlePointerDown } = useLinkDrag({
     viewport,
@@ -335,6 +338,7 @@ export function Stage(props: Props) {
           noteEvents={noteEvents}
           headingEvents={headingEvents}
           yields={yields}
+          gaps={gaps}
         />
         {props.marker}
       </div>

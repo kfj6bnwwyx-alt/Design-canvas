@@ -76,3 +76,54 @@ describe('a board file left with the two sides of a merge', () => {
     expect(canMerge(run(merge, { type: 'dismiss' }))).toBe(false);
   });
 });
+
+describe('which side a merge keeps, and a file that reads again', () => {
+  const merge: KeptEvent = { type: 'unreadable', mergeable: true, sides: ['HEAD', 'origin/main'] };
+
+  it('names the side it keeps and the one it does not', () => {
+    const text = keptText(run(merge)) ?? '';
+    expect(text).toContain('keeps the side marked "HEAD"');
+    expect(text).toContain('not "origin/main"');
+    expect(text).toContain('yours in a merge');
+  });
+
+  it('claims nothing about merge or rebase for a side that is not marked HEAD', () => {
+    const text = keptText(run({ ...merge, sides: ['Updated upstream', 'Stashed changes'] })) ?? '';
+    expect(text).toContain('keeps the side marked "Updated upstream"');
+    expect(text).not.toContain('rebase');
+  });
+
+  it('says the top side when the markers carry no names', () => {
+    expect(keptText(run({ ...merge, sides: ['', ''] }))).toContain('keeps the top side');
+  });
+
+  it('says the file reads again in place of the warning, until dismissed', () => {
+    const again = run(merge, { type: 'readable' });
+    expect(keptText(again)).toContain('reads again');
+    expect(canMerge(again)).toBe(false);
+    // A board taken from that file doesn't take the news away.
+    expect(keptText(keptNext(again, { type: 'changed' }))).toContain('reads again');
+    expect(keptText(keptNext(again, { type: 'dismiss' }))).toBeNull();
+    expect(keptText(keptNext(again, merge))).toContain('git merge');
+  });
+
+  it('says nothing about a file reading again to a tab that was not warned', () => {
+    expect(keptText(run({ type: 'readable' }))).toBeNull();
+  });
+});
+
+describe("a newer canvas's board on disk", () => {
+  const newer: KeptEvent = { type: 'unreadable', newer: true };
+
+  it('says to update the canvas, before a save keeps the file', () => {
+    const text = keptText(run(newer)) ?? '';
+    expect(text).toContain('from a newer version of the canvas');
+    expect(text).toContain('Update the canvas');
+  });
+
+  it('names the file to put back once a save has kept it', () => {
+    const text = keptText(run(newer, { type: 'kept', data: { kind: 'kept', kept: FIRST, newer: true } })) ?? '';
+    expect(text).toContain('Update the canvas');
+    expect(text).toContain(`rename ${FIRST} to board.json`);
+  });
+});

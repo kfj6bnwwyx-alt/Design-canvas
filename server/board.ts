@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { isObject } from '../src/shared/guards.ts';
-import { canReadBoardText, lookAtBoardFile, restamped } from './boardOutside.ts';
-import { boardSides, mergedFromMarkers } from './boardSides.ts';
+import { canReadBoardText, isNewerBoardText, lookAtBoardFile, type OutsideLook, restamped } from './boardOutside.ts';
+import { boardSides, mergedFromMarkers, sideNames } from './boardSides.ts';
 import { boardFileText, boardSays, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import {
@@ -15,7 +15,11 @@ import {
 } from './ownFile.ts';
 
 /** Raised at load for a file that parses but isn't a board this canvas reads (a newer version, a wrong shape). */
-class UnreadableBoard extends Error {}
+class UnreadableBoard extends Error {
+  constructor(readonly newer: boolean) {
+    super();
+  }
+}
 
 /** Stands for a file too large to read, which is kept like any other it can't read. */
 const UNREADABLE_TEXT = '\0';
@@ -23,12 +27,14 @@ const UNREADABLE_TEXT = '\0';
 /** What the canvas tells the tabs about a board file it can't read (`BoardFile.onSaid`). */
 export type BoardSaying =
   /** A save kept the unreadable file aside first: `kept` is its name in the project, inside `.canvas/`. */
-  | { kind: 'kept'; kept: string }
+  | { kind: 'kept'; kept: string; newer?: true }
   /**
    * The file on disk changed to text that can't be read; the next save keeps it aside. `mergeable`: it is a merge left
    * with conflict markers whose two sides are both boards, which `BoardFile.mergeSides` can put together.
    */
-  | { kind: 'unreadable'; mergeable: boolean };
+  | { kind: 'unreadable'; mergeable: boolean; sides?: [string, string]; newer?: true }
+  /** A file said to be unreadable can be read again: mended, or put back as it was. */
+  | { kind: 'readable' };
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -57,7 +63,7 @@ export class BoardFile {
   async load(): Promise<void> {
     try {
       const text = await readOwnFile(this.root, this.file());
-      if (text !== null && !canReadBoardText(text)) throw new UnreadableBoard();
+      if (text !== null && !canReadBoardText(text)) throw new UnreadableBoard(isNewerBoardText(text));
       this.board = text === null ? null : await this.stampedOnLoad(text);
       this.lastText = text;
       this.wanted = saysOf(this.board);
@@ -65,7 +71,10 @@ export class BoardFile {
       if (isFileError(err)) throw err;
       this.board = null;
       const kept = await this.keepUnreadable();
-      this.notice = `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;
+      this.notice =
+        err instanceof UnreadableBoard && err.newer
+          ? `The saved board is from a newer version of the canvas, so this is a new one. Update the canvas, stop it, rename ${kept} to board.json and start it again.`
+          : `The saved board couldn't be read, so this is a new one. The old file is ${kept}.`;
     }
   }
 
@@ -84,17 +93,24 @@ export class BoardFile {
   /**
    * Before the file is replaced or removed: if it holds text this canvas can't read as a board that it didn't write
    * (merge markers left by a pull, half a file, a newer canvas's board), keep it first. What it wrote or read itself, and
-   * a board someone else wrote that it can read, are not kept: the next save replaces those by design.
+   * a board someone else wrote that it can read, are not kept: the next save replaces those by design. A file taken
+   * away as it was being kept is looked at once more.
    */
-  private async keepIfUnreadable(): Promise<void> {
+  private async keepIfUnreadable(again = true): Promise<void> {
     const text = await readOwnFile(this.root, this.file()).catch((err: unknown) => {
       if (isFileError(err)) throw err;
       return UNREADABLE_TEXT;
     });
     if (text === null || text === this.lastText || canReadBoardText(text)) return;
-    const kept = await this.keepUnreadable();
+    let kept: string;
+    try {
+      kept = await this.keepUnreadable();
+    } catch (err) {
+      if (!again || (err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      return this.keepIfUnreadable(false);
+    }
     this.saidAbout = null;
-    this.said?.({ kind: 'kept', kept });
+    this.said?.({ kind: 'kept', kept, ...newerMark(text) });
   }
 
   /** The board as read, with the stamp it holds in memory: the sidecar's, or a new one if the file isn't as it was left. */
@@ -175,10 +191,7 @@ export class BoardFile {
       if (stopped || writes !== this.writes) return;
       const found = lookAtBoardFile(this.lastText, text);
       if (found.kind === 'gone') this.forgetFile();
-      if (found.kind === 'unreadable' && text !== null && text !== this.saidAbout) {
-        this.saidAbout = text;
-        this.said?.({ kind: 'unreadable', mergeable: boardSides(text) !== null });
-      }
+      this.sayWhetherReadable(found.kind, text);
       if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
       const board = restamped(found.board, previous, Date.now());
@@ -199,6 +212,18 @@ export class BoardFile {
       stopped = true;
       stop();
     };
+  }
+
+  /** Say that the file looked at can't be read, once for each text, and that it reads again once it does. */
+  private sayWhetherReadable(found: OutsideLook['kind'], text: string | null): void {
+    if (text === null || text === this.saidAbout) return;
+    if (found === 'unreadable') {
+      this.saidAbout = text;
+      this.said?.(unreadable(text));
+    } else if (this.saidAbout !== null) {
+      this.saidAbout = null;
+      this.said?.({ kind: 'readable' });
+    }
   }
 
   clear(): Promise<void> {
@@ -261,6 +286,16 @@ export class BoardFile {
     return canvasFile(this.root, 'board.json');
   }
 }
+
+/** What to tell of text that can't be read: whether it is a merge to put together, and what its sides are called. */
+function unreadable(text: string): BoardSaying {
+  const mergeable = boardSides(text) !== null;
+  return mergeable
+    ? { kind: 'unreadable', mergeable, sides: sideNames(text) }
+    : { kind: 'unreadable', mergeable, ...newerMark(text) };
+}
+
+const newerMark = (text: string): { newer?: true } => (isNewerBoardText(text) ? { newer: true } : {});
 
 /** What a board read from the file says, or nothing for no board or one that isn't an object. */
 const saysOf = (board: unknown): string | null => (board && typeof board === 'object' ? boardSays(board) : null);
