@@ -2,6 +2,33 @@
   "version": 1,
   "edits": [
     {
+      "frameId": "",
+      "elementId": "token:--brand",
+      "group": "",
+      "edit": {
+        "id": "e_fix_token",
+        "framework": "html",
+        "css": "none",
+        "token": {
+          "name": "--brand"
+        },
+        "changes": [
+          {
+            "prop": "--brand",
+            "from": "#276749",
+            "to": "#800080"
+          }
+        ],
+        "status": "pending"
+      },
+      "values": {
+        "--brand|": {
+          "from": "#276749",
+          "to": "#800080"
+        }
+      }
+    },
+    {
       "frameId": "f_tagged",
       "elementId": "p1",
       "group": "",

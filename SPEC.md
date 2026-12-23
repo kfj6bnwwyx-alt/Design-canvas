@@ -320,7 +320,7 @@ A new component starts on the canvas as a contract and ends as real code in the 
 - **Not in it:** editing, asking Claude, or comments that show at once, which all need a server (see [docs/plan-hosting.md](docs/plan-hosting.md)).
 
 **Not yet.** Each is in [docs/gaps.md](docs/gaps.md).
-- Unsent edits are published only with `--unsent-edits`, on pictures and drafts; a draft doesn't wear those inside a web component's shadow root, and a live page wears none.
+- Unsent edits are published only with `--unsent-edits`, on pictures and drafts, a token's edit on all of them (`:root` or the theme's or body's selector it carries, checked before it is written); a draft doesn't wear those inside a web component's shadow root, and a live page wears none.
 - A published board carries no project scale, so the panel shows a value as the page computed it and lists the element's classes, with no class or token behind it.
 - A comment shows on the board only after `canvas issues` and a new publish; replies and resolving on the canvas don't go back to GitHub.
 - An element pin isn't placed on a live screen that carries no script, or on a picture where the element wasn't found (hidden, or below the part taken).

@@ -46,6 +46,8 @@ export interface UnsentReport {
   notApplied: string[];
   /** Drafts with edits inside web components, which are only put on pictures. */
   insideDrafts: string[];
+  /** How many token edits are put on a picture or draft. */
+  tokens: number;
 }
 
 const wears = (plan: Plan): plan is Extract<Plan, { kind: 'draft' | 'capture' }> =>
@@ -57,6 +59,7 @@ function dress(plan: Plan, style: UnsentStyle, id: string, report: UnsentReport)
     report.notApplied.push(id);
     return plan;
   }
+  report.tokens = Math.max(report.tokens, style.tokens);
   if (plan.kind === 'draft') {
     if (style.shadowChanges) report.insideDrafts.push(id);
     if (!style.changes) return plan;
@@ -76,7 +79,7 @@ export function withUnsentEdits(
   edits: TrackedEdit[],
 ): { plans: Map<string, Plan>; report: UnsentReport } {
   const out = new Map(plans);
-  const report: UnsentReport = { applied: [], notApplied: [], insideDrafts: [] };
+  const report: UnsentReport = { applied: [], notApplied: [], insideDrafts: [], tokens: 0 };
   for (const frame of board.frames) {
     const plan = plans.get(frame.id);
     if (!plan || !editsFor(edits, frame).length) continue;

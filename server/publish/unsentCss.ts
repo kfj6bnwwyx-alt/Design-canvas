@@ -1,9 +1,11 @@
-// `canvas publish --unsent-edits`: the edits made on the canvas and not yet sent to Claude, as a stylesheet a picture or a
-// draft can wear, so the people looking see the page with what's being tried. Written from `.canvas/tracked-edits.json`,
+// `canvas publish --unsent-edits`: the edits made on the canvas and not yet sent to Claude, element and design token
+// edits, as a stylesheet a picture or a draft can wear, so the people looking see the page with what's being tried. Written from `.canvas/tracked-edits.json`,
 // which is the project's and can come from anyone who can change it, so everything that goes into the stylesheet is
 // checked first: a value that could end a rule or load something is left out, not cleaned.
 
+import { type Edit, isTokenEdit, type TokenEdit } from '../../src/shared/edit.ts';
 import { samePage } from '../../src/shared/paths.ts';
+import { isBalanced, isThemeSelector, isTokenName, isTokenValue } from '../../src/shared/tokens.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { changeKey, type TrackedEdit } from '../../src/shell/edits.ts';
 import type { ShadowStyle } from '../screenshot.ts';
@@ -16,6 +18,8 @@ export interface UnsentStyle {
   /** Changes in `css`, and in `shadow`. */
   changes: number;
   shadowChanges: number;
+  /** How many of `changes` are a design token's. */
+  tokens: number;
 }
 
 const PROPERTY = /^-?[a-z][a-z-]{0,60}$/;
@@ -34,15 +38,17 @@ export const safeSelector = (selector: string): boolean =>
 export const safeValue = (value: string): boolean =>
   value.length > 0 && value.length <= 500 && !UNSAFE_VALUE.test(value);
 
+const isToken = (t: TrackedEdit): t is TrackedEdit & { edit: TokenEdit } => isTokenEdit(t.edit as Edit);
+
 /**
- * Edits that show on this screen: the ordinary ones for its page. A variant keeps its edits to itself, so shows none.
- * A token's edit shows on none: a published board carries element edits only (SPEC.md, "Tokens").
+ * Edits that show on this screen: the ordinary ones for its page, and every token's, which belong to the board. A variant
+ * keeps its edits to itself, so shows none.
  */
 export function editsFor(edits: TrackedEdit[], frame: FrameModel): TrackedEdit[] {
   if (frame.variant) return [];
-  return edits.filter(
-    (t) => t.group === '' && !t.notChosen && t.edit.element !== undefined && samePage(t.edit.element.page, frame.path),
-  );
+  const ofPage = (t: TrackedEdit) =>
+    t.edit.element !== undefined && samePage(t.edit.element.page, frame.path) && !t.notChosen;
+  return edits.filter((t) => t.group === '' && (isToken(t) || ofPage(t)));
 }
 
 interface Rule {
@@ -62,6 +68,18 @@ function ruleFor(edit: TrackedEdit, change: TrackedEdit['edit']['changes'][numbe
   return { hosts: path.slice(0, -1), text };
 }
 
+/**
+ * A token's declaration on the root, or on the theme's or body's rule the edit names. The selector goes into the rule's
+ * text, so it must be one that closes what it opens, and the value one `tokenValueProblem` accepts.
+ */
+function tokenRule(t: TrackedEdit & { edit: TokenEdit }): Rule | null {
+  const { name, selector = ':root' } = t.edit.token;
+  const value = t.values[changeKey(name, null)]?.to;
+  const safe = isThemeSelector(selector) && safeSelector(selector) && isBalanced(selector);
+  if (!safe || !isTokenName(name) || !isTokenValue(value)) return null;
+  return { hosts: [], text: `${selector} { ${name}: ${value} !important; }` };
+}
+
 /** The shadow roots' rules, together for each root, in the order the roots were first edited. */
 function byRoot(rules: Rule[]): ShadowStyle[] {
   const roots = new Map<string, Rule[]>();
@@ -72,11 +90,29 @@ function byRoot(rules: Rule[]): ShadowStyle[] {
   return [...roots.values()].map((all) => ({ hosts: all[0].hosts, css: all.map((r) => r.text).join('\n') }));
 }
 
+/**
+ * The token rules, the root's base ones before those for a theme or the body: of two `!important` rules that weigh the
+ * same, the later wins, which is how a theme's rule shows over `:root` in the page.
+ */
+function tokenRules(edits: TrackedEdit[]): Rule[] {
+  const tokens = edits.filter(isToken);
+  const ordered = [...tokens.filter((t) => !t.edit.token.selector), ...tokens.filter((t) => t.edit.token.selector)];
+  return ordered.map(tokenRule).filter((r): r is Rule => r !== null);
+}
+
 /** The stylesheets for this screen's edits, in the order they were made; the changes with no safe rule are left out. */
 export function unsentStyle(edits: TrackedEdit[], frame: FrameModel): UnsentStyle {
-  const rules = editsFor(edits, frame).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
-  const kept = rules.filter((r): r is Rule => r !== null);
+  const shown = editsFor(edits, frame);
+  const tokens = tokenRules(shown);
+  const rules = shown.filter((t) => !isToken(t)).flatMap((t) => t.edit.changes.map((c) => ruleFor(t, c)));
+  const kept = [...tokens, ...rules.filter((r): r is Rule => r !== null)];
   const inside = kept.filter((r) => r.hosts.length > 0);
   const css = kept.filter((r) => !r.hosts.length).map((r) => r.text);
-  return { css: css.join('\n'), shadow: byRoot(inside), changes: css.length, shadowChanges: inside.length };
+  return {
+    css: css.join('\n'),
+    shadow: byRoot(inside),
+    changes: css.length,
+    shadowChanges: inside.length,
+    tokens: tokens.length,
+  };
 }

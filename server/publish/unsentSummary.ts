@@ -28,5 +28,8 @@ export function describeUnsent({ report, edits, labels }: UnsentLine): string {
         .map((id) => labels[id] ?? id)
         .join(', ')}.`
     : '';
-  return `${shown}${missed}${inside} A variant’s own edits are never published.`;
+  const tokens = report.tokens
+    ? ` ${plural(report.tokens, 'token change')} ${report.tokens === 1 ? 'is' : 'are'} among them, on every picture and draft but a variant’s.`
+    : '';
+  return `${shown}${tokens}${missed}${inside} A variant’s own edits are never published.`;
 }
