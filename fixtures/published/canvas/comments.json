@@ -35,6 +35,38 @@
       "messages": [
         { "id": "m_three", "author": { "kind": "person", "name": "Cy" }, "body": "Ideas for later", "createdAt": "2026-12-01T09:10:00Z" }
       ]
+    },
+    "t_gone": {
+      "id": "t_gone",
+      "anchor": {
+        "kind": "element",
+        "page": "/tagged.html",
+        "selector": "#gone",
+        "text": "",
+        "html": "<p id=\"gone\"></p>",
+        "offset": { "x": 0.5, "y": 0.5 }
+      },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:15:00Z",
+      "messages": [
+        { "id": "m_gone", "author": { "kind": "person", "name": "Dee" }, "body": "This line went missing", "createdAt": "2026-12-01T09:15:00Z" }
+      ]
+    },
+    "t_ghost": {
+      "id": "t_ghost",
+      "anchor": {
+        "kind": "element",
+        "page": "/tagged.html",
+        "selector": "#ghost",
+        "text": "",
+        "html": "<p id=\"ghost\"></p>",
+        "offset": { "x": 0.5, "y": 0.5 }
+      },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:20:00Z",
+      "messages": [
+        { "id": "m_ghost", "author": { "kind": "person", "name": "Dee" }, "body": "This one is invisible", "createdAt": "2026-12-01T09:20:00Z" }
+      ]
     }
   }
 }

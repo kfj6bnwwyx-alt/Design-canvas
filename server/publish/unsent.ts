@@ -7,7 +7,7 @@ import { parseEdits } from '../edits.ts';
 import { canvasFile, readOwnFile } from '../ownFile.ts';
 import { withStyle } from './draftStyle.ts';
 import type { Plan } from './sources.ts';
-import { editsFor, unsentStyle } from './unsentCss.ts';
+import { editsFor, type UnsentStyle, unsentStyle } from './unsentCss.ts';
 
 export interface UnsentRead {
   /** The edits in `.canvas/tracked-edits.json` that aren't in `.canvas/edits.json`, so weren't sent. */
@@ -44,10 +44,30 @@ export interface UnsentReport {
   applied: { screen: string; changes: number }[];
   /** Screens that have edits but can't wear them: a live page framed from the site, or one not shown. */
   notApplied: string[];
+  /** Drafts with edits inside web components, which are only put on pictures. */
+  insideDrafts: string[];
 }
 
 const wears = (plan: Plan): plan is Extract<Plan, { kind: 'draft' | 'capture' }> =>
   plan.kind === 'draft' || plan.kind === 'capture';
+
+/** One screen's plan dressed in its style, and what that comes to for the report. */
+function dress(plan: Plan, style: UnsentStyle, id: string, report: UnsentReport): Plan {
+  if (!wears(plan)) {
+    report.notApplied.push(id);
+    return plan;
+  }
+  if (plan.kind === 'draft') {
+    if (style.shadowChanges) report.insideDrafts.push(id);
+    if (!style.changes) return plan;
+    report.applied.push({ screen: id, changes: style.changes });
+    return { ...plan, html: withStyle(plan.html, style.css) };
+  }
+  const changes = style.changes + style.shadowChanges;
+  if (!changes) return plan;
+  report.applied.push({ screen: id, changes });
+  return { ...plan, css: style.css, shadow: style.shadow };
+}
 
 /** The plans with each draft and picture given its screen's unsent edits, and a report on which screens got them. */
 export function withUnsentEdits(
@@ -56,16 +76,11 @@ export function withUnsentEdits(
   edits: TrackedEdit[],
 ): { plans: Map<string, Plan>; report: UnsentReport } {
   const out = new Map(plans);
-  const report: UnsentReport = { applied: [], notApplied: [] };
+  const report: UnsentReport = { applied: [], notApplied: [], insideDrafts: [] };
   for (const frame of board.frames) {
     const plan = plans.get(frame.id);
     if (!plan || !editsFor(edits, frame).length) continue;
-    const { css, changes } = unsentStyle(edits, frame);
-    if (!wears(plan)) report.notApplied.push(frame.id);
-    else if (changes) {
-      out.set(frame.id, plan.kind === 'draft' ? { ...plan, html: withStyle(plan.html, css) } : { ...plan, css });
-      report.applied.push({ screen: frame.id, changes });
-    }
+    out.set(frame.id, dress(plan, unsentStyle(edits, frame), frame.id, report));
   }
   return { plans: out, report };
 }

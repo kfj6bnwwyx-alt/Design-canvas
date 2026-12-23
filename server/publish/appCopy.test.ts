@@ -55,18 +55,18 @@ describe('copying the app’s files for a draft', () => {
     const { files, notices } = copier.result();
     const names = [...files.keys()];
     expect(names.every((n) => /^app\/[0-9a-f]{16}\.(css|woff2|png)$/.test(n))).toBe(true);
-    expect(names).toHaveLength(4);
+    expect(names).toHaveLength(5);
     expect(html).not.toContain('/assets/app.css');
     expect(html).toMatch(/href="\.\.\/app\/[0-9a-f]{16}\.css"/);
     expect(html).toMatch(/src="\.\.\/app\/[0-9a-f]{16}\.png"/);
-    // The stylesheet's addresses point beside it; the SVG is inside it, as an image; what it imports is not followed.
-    const css = [...files.entries()].find(([n]) => n.endsWith('.css'));
-    const text = new TextDecoder().decode(css?.[1]);
+    // The stylesheet's addresses point beside it; the SVG is inside it, as an image; what it imports is copied too.
+    const sheets = [...files.entries()].filter(([n]) => n.endsWith('.css'));
+    const text = sheets.map(([, b]) => new TextDecoder().decode(b)).find((t) => t.includes('@font-face')) ?? '';
     expect(text).toMatch(/src:url\([0-9a-f]{16}\.woff2\)/);
     expect(text).toMatch(/url\("[0-9a-f]{16}\.png"\)/);
     expect(text).toContain('url(data:image/svg+xml;base64,');
-    expect(text).toContain('@import "/assets/more.css"');
-    expect(notices.join(' ')).toContain('@import');
+    expect(text).toMatch(/@import "[0-9a-f]{16}\.css"/);
+    expect(notices).toEqual([]);
   });
 
   it('asks for a path without its query or fragment', async () => {
@@ -87,7 +87,7 @@ describe('copying the app’s files for a draft', () => {
     expect(copier.result().files.size).toBe(2);
   });
 
-  it('follows a stylesheet that an inline style imports, one level of stylesheet down', async () => {
+  it('follows a stylesheet that an inline style imports', async () => {
     const { fetchApp } = app(FILES);
     const copier = appCopier(TARGET, fetchApp);
     const html = await withAppFiles('<style>@import "/assets/more.css";</style>', copier);
@@ -95,15 +95,49 @@ describe('copying the app’s files for a draft', () => {
     expect(copier.result().files.size).toBe(1);
   });
 
-  it('never copies an SVG as a file: not for an image or an icon a page can open by its address', async () => {
+  it('puts an image’s or icon’s SVG inside the page, never in a file a page can open by its address', async () => {
     const { fetchApp } = app(FILES);
     const copier = appCopier(TARGET, fetchApp);
-    const source = '<link rel="icon" href="/icon.svg"><img src="/icon.svg">';
-    const html = await withAppFiles(source, copier);
-    expect(html).toBe(source);
-    const { files, notices } = copier.result();
+    const html = await withAppFiles('<link rel="icon" href="/icon.svg"><img src="/icon.svg">', copier);
+    expect(html.match(/="data:image\/svg\+xml;base64,/g)).toHaveLength(2);
+    const { files, inlined } = copier.result();
     expect(files.size).toBe(0);
-    expect(notices.join(' ')).toContain('SVG');
+    expect(inlined).toEqual(['/icon.svg']);
+  });
+
+  it('stops putting an SVG inside pages when what it adds up to is too much', async () => {
+    const { fetchApp } = app({ '/i.svg': { type: 'image/svg+xml', body: 'x'.repeat(APP_LIMITS.svg) } });
+    const copier = appCopier(TARGET, fetchApp);
+    const times = Math.ceil(APP_LIMITS.bytes / APP_LIMITS.svg);
+    const html = await withAppFiles('<img src="/i.svg">'.repeat(times), copier);
+    expect(html).toContain('src="/i.svg"');
+    expect(copier.result().notices.join(' ')).toContain('together');
+  });
+
+  it('ends stylesheets that import each other, however the draft links them', async () => {
+    const { fetchApp, asked } = app({
+      '/a.css': { type: 'text/css', body: '@import "/b.css";@import "/a.css";' },
+      '/b.css': { type: 'text/css', body: '@import "/a.css";' },
+    });
+    const copier = appCopier(TARGET, fetchApp);
+    await withAppFiles('<link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css">', copier);
+    const { files } = copier.result();
+    expect(asked).toHaveLength(2);
+    const texts = [...files.values()].map((b) => new TextDecoder().decode(b));
+    const names = [...files.keys()].map((n) => n.slice('app/'.length));
+    expect(texts).toHaveLength(2);
+    for (const text of texts) for (const m of text.matchAll(/"([^"]+)"/g)) expect(names).toContain(m[1]);
+  });
+
+  it('follows imports only so far down', async () => {
+    const chain: Record<string, { type: string; body: string }> = {};
+    for (let i = 0; i <= APP_LIMITS.imports + 2; i++)
+      chain[`/s${i}.css`] = { type: 'text/css', body: `@import "/s${i + 1}.css";` };
+    const { fetchApp, asked } = app(chain);
+    const copier = appCopier(TARGET, fetchApp);
+    await withAppFiles('<link rel="stylesheet" href="/s0.css">', copier);
+    expect(asked).toHaveLength(APP_LIMITS.imports + 1);
+    expect(copier.result().notices.join(' ')).toContain('@import');
   });
 
   it('leaves the addresses that aren’t the app’s as they were, and asks for nothing', async () => {

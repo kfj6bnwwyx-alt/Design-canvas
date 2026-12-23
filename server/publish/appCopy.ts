@@ -1,11 +1,11 @@
 // The files of the app a published draft links, copied beside the board: the stylesheets, images and icons it names, and
-// what those stylesheets name in turn (images and fonts, one level down). The board is a folder of files with no app
+// what those stylesheets name in turn (images, fonts and the stylesheets they import). The board is a folder of files with no app
 // behind it, so a draft that links `/assets/app.css` would show unstyled without them.
 //
 // Only the app's own files, from the dev server `--target` names on this machine; no query or fragment is carried; each
 // is checked by the type the app says it is; and what's copied is bounded (`APP_LIMITS`). An SVG is never a file of its
-// own, where a page could open it by its address: one that a stylesheet shows as a background goes inside it as a data
-// address, which is an image there and can't run anything.
+// own, where a page could open it by its address: one that a stylesheet, an `<img>` or an icon shows goes inside the
+// stylesheet or the page as a data address, which is an image there and can't run anything.
 
 import { createHash } from 'node:crypto';
 import { isThisMachine } from '../http.ts';
@@ -13,6 +13,7 @@ import { appUrl } from './appAddress.ts';
 import type { AppFetch, AppRefusal, AppResponse } from './appFetch.ts';
 import { type Classified, classify, type Want } from './appTypes.ts';
 import { type CssRef, cssRefs, rewriteCss } from './cssRefs.ts';
+import { SheetWaits } from './sheetWaits.ts';
 
 export const APP_LIMITS = {
   /** Files copied, in all. */
@@ -21,10 +22,12 @@ export const APP_LIMITS = {
   bytes: 20 * 1024 * 1024,
   /** One file's bytes. */
   file: 2 * 1024 * 1024,
-  /** An SVG that goes inside a stylesheet. */
+  /** An SVG that goes inside a stylesheet or a page. */
   svg: 64 * 1024,
   /** Asks of the app, in all, whatever came of them. */
   asks: 300,
+  /** Stylesheets followed by `@import`, one from another, below the one that's linked. */
+  imports: 4,
   /** Addresses read in one stylesheet. */
   refsPerSheet: 100,
   /** Reasons given, the rest counted. */
@@ -55,6 +58,8 @@ export interface AppCopy {
   bytes: number;
   /** The app's path of each file copied, in the order they were copied. */
   paths: string[];
+  /** The app's path of each SVG put inside a stylesheet or a page. */
+  inlined: string[];
 }
 
 /** Whether the app can be reached to copy from, and if not, what to say. */
@@ -78,6 +83,10 @@ export class AppCopier {
   private missed = 0;
   private down = false;
   private importsLeft = 0;
+  /** Characters of data addresses written, each time one is. */
+  private inlinedSize = 0;
+  private readonly inlined: string[] = [];
+  private readonly waits = new SheetWaits();
   private readonly notes = new Set<string>();
   private extra = 0;
   private readonly placed = new Map<string, Promise<Place>>();
@@ -97,7 +106,8 @@ export class AppCopier {
   result(): AppCopy {
     const notices = [...this.notes];
     if (this.extra) notices.push(`…and ${this.extra} more files weren’t copied.`);
-    if (this.importsLeft) notices.push(`${this.importsLeft} @import in a copied stylesheet wasn’t followed.`);
+    if (this.importsLeft)
+      notices.push(`${this.importsLeft} @import more than ${APP_LIMITS.imports} stylesheets deep wasn’t followed.`);
     if (!this.reach.ok && this.missed) {
       notices.unshift(`The drafts link ${this.missed} files of the app, which weren’t copied: ${this.reach.why}.`);
     } else if (this.down) {
@@ -106,7 +116,7 @@ export class AppCopier {
           'weren’t copied, and those drafts show unstyled.',
       );
     }
-    return { files: this.files, notices, bytes: this.bytes, paths: this.paths };
+    return { files: this.files, notices, bytes: this.bytes, paths: this.paths, inlined: this.inlined };
   }
 
   /** The address to write for a file of the app named by `value`, or null if it's none of the app's or can't be copied. */
@@ -119,7 +129,18 @@ export class AppCopier {
       return null;
     }
     const placed = await this.place(url, want, depth);
+    if (placed && 'data' in placed && !this.roomInline(url, placed.data)) return null;
     return placed && addressOf(placed, from);
+  }
+
+  /** A data address is written each time it's named, so what they add up to is bounded too. */
+  private roomInline(url: string, data: string): boolean {
+    if (this.inlinedSize + data.length > APP_LIMITS.bytes) {
+      this.skip(new URL(url).pathname, `the SVGs put inside pages would be over ${mb(APP_LIMITS.bytes)} together`);
+      return false;
+    }
+    this.inlinedSize += data.length;
+    return true;
   }
 
   private place(url: string, want: Want, depth: number): Promise<Place> {
@@ -171,17 +192,14 @@ export class AppCopier {
 
   private inlineSvg(path: string, bytes: Uint8Array): Place {
     if (bytes.length > APP_LIMITS.svg)
-      return this.skip(path, `an SVG over ${APP_LIMITS.svg / 1024} KB isn’t put inside a stylesheet`);
+      return this.skip(path, `an SVG over ${APP_LIMITS.svg / 1024} KB isn’t put inside a page or a stylesheet`);
+    if (!this.inlined.includes(path)) this.inlined.push(path);
     return { data: `data:image/svg+xml;base64,${Buffer.from(bytes).toString('base64')}` };
   }
 
-  /**
-   * A stylesheet, with the addresses in it pointed at the copies beside it. It's one level down from a draft, so what
-   * it names is the last level: the images and fonts, not another stylesheet.
-   */
+  /** A stylesheet `depth` imports below the linked one, with its addresses pointed at the copies beside it. */
   private async placeCss(url: string, bytes: Uint8Array, kind: Classified, depth: number): Promise<Place> {
     const path = new URL(url).pathname;
-    if (depth > 0) return this.skip(path, 'a stylesheet that a stylesheet imports isn’t followed');
     const text = new TextDecoder().decode(bytes);
     const out = await this.rewriteSheet(text, depth + 1, 'sheet', url);
     return this.keep(path, nameFor(url, kind.ext), new TextEncoder().encode(out));
@@ -200,14 +218,24 @@ export class AppCopier {
     return rewriteCss(css, (ref) => to.get(ref.start) ?? null);
   }
 
+  /** `depth` is what the stylesheets this one imports are at: 0 for those a draft's own style imports. */
   private async refAddress(ref: CssRef, depth: number, from: From, base?: string): Promise<string | null> {
     if (ref.kind === 'url') return this.address(ref.value, 'asset', from, base, depth);
-    // What a copied stylesheet imports would be a third level: a draft's stylesheet is the second.
-    if (depth > 0) {
+    if (depth > APP_LIMITS.imports) {
       this.importsLeft++;
       return null;
     }
-    return this.address(ref.value, 'css', from, base, depth);
+    return this.roundTo(ref.value, from, base) ?? this.address(ref.value, 'css', from, base, depth);
+  }
+
+  /**
+   * An import back to a stylesheet that is waiting for this one: its copy's name is known from its address, so it is
+   * written without waiting, and the browser ends the circle as it would in the app.
+   */
+  private roundTo(value: string, from: From, sheet: string | undefined): string | null {
+    const url = sheet && this.reach.ok ? appUrl(value, this.reach.origin, sheet) : null;
+    if (!url || !sheet || this.waits.wait(sheet, url)) return null;
+    return addressOf({ name: nameFor(url, 'css') }, from);
   }
 }
 

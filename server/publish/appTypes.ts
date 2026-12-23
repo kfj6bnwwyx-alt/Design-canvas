@@ -37,7 +37,8 @@ const TYPES: Record<string, Classified> = {
 
 const ALLOWED: Record<Want, Kind[]> = {
   css: ['css'],
-  image: ['image'],
+  // An SVG for an `<img>` or an icon goes inside the page as a data address (appCopy.ts), never as a file.
+  image: ['image', 'svg'],
   asset: ['image', 'font', 'svg'],
 };
 
@@ -49,13 +50,6 @@ export function classify(header: string | null | undefined, want: Want): Classif
   const type = essence(header);
   const found = TYPES[type];
   if (!found) return { why: type ? `its type, ${type}, isn’t one that is copied` : 'it says no type' };
-  if (!ALLOWED[want].includes(found.kind)) {
-    return {
-      why:
-        found.kind === 'svg'
-          ? 'an SVG isn’t copied where a page can open it by its address'
-          : `it is ${type}, not what the page asks for`,
-    };
-  }
+  if (!ALLOWED[want].includes(found.kind)) return { why: `it is ${type}, not what the page asks for` };
   return found;
 }

@@ -300,14 +300,14 @@ A new component starts on the canvas as a contract and ends as real code in the 
 - **Not in it:** editing, asking Claude, or comments that show at once, which all need a server (see [docs/plan-hosting.md](docs/plan-hosting.md)).
 
 **Not yet.** Each is in [docs/gaps.md](docs/gaps.md).
-- Unsent edits are never published, and there's no way to ask for them.
+- Unsent edits are published only with `--unsent-edits`, on pictures and drafts; a draft doesn't wear those inside a web component's shadow root, and a live page wears none.
 - A published board carries no project scale, so the panel shows a value as the page computed it and lists the element's classes, with no class or token behind it.
 - A comment shows on the board only after `canvas issues` and a new publish; replies and resolving on the canvas don't go back to GitHub.
 - An element pin isn't placed on a live screen that carries no script, or on a picture where the element wasn't found (hidden, or below the part taken).
 - SVG internals count as one element in a picture.
 - Pinch on a touch screen isn't handled; a trackpad's pinch is.
 - A picture is taken once, logged out, and goes stale until the next publish.
-- A draft's links to the app's stylesheets, images, icons and fonts are copied from the app with `--target` (into `app/`, bounded, the app on this machine only); without it they have nothing to load from.
+- A draft's links to the app's stylesheets (and what they `@import`, four deep), images, icons and fonts are copied from the app with `--target` (into `app/`, bounded, the app on this machine only; an SVG goes inside the page or stylesheet as a data address, never as a file); without it they have nothing to load from.
 - `.canvas/issues.json` only grows, and a brand-new issue may not be listed for a few seconds, since the list comes from GitHub's search.
 - A page of the person's own, framed on the board's own origin, loses its cookies and storage inside the board.
 

@@ -21,6 +21,8 @@ export interface SummaryInput {
   appFiles?: number;
   /** Where in the app they came from. */
   appPaths?: string[];
+  /** SVGs of the app put inside drafts and stylesheets. */
+  appSvgs?: string[];
   issues?: string;
   notices: string[];
   /** With `--without-hidden`: what that left out. */
@@ -39,12 +41,19 @@ function screenLines(board: Board, plans: Map<string, Plan>): string[] {
 
 const SHOWN_PATHS = 8;
 
+const shownPaths = (paths: string[]) => {
+  const more = paths.length > SHOWN_PATHS ? `, and ${paths.length - SHOWN_PATHS} more` : '';
+  return `${paths.slice(0, SHOWN_PATHS).join(', ')}${more}`;
+};
+
+const appSvgsLine = (paths: string[]): string =>
+  `${plural(paths.length, 'SVG image')} of the app (${shownPaths(paths)}) ` +
+  `${paths.length === 1 ? 'is' : 'are'} put inside the drafts that show them, and public with them. `;
+
 /** The files of the app copied for drafts: how many, from where, and that they're public. */
 function appFilesLine(count: number, paths: string[]): string {
-  const shown = paths.slice(0, SHOWN_PATHS).join(', ');
-  const more = paths.length > SHOWN_PATHS ? `, and ${paths.length - SHOWN_PATHS} more` : '';
   return (
-    `${plural(count, 'file')} of the app that drafts link (stylesheets, images and fonts: ${shown}${more}) ` +
+    `${plural(count, 'file')} of the app that drafts link (stylesheets, images and fonts: ${shownPaths(paths)}) ` +
     'are copied from the dev server beside the board, in app/, and are public with it. '
   );
 }
@@ -74,6 +83,7 @@ export function describePublish(s: SummaryInput): string {
     'the board are published; the rest of .canvas/docs/ isn’t. ' +
     `${s.images ? 'The project’s images those documents show are copied beside the board, and are public with it. ' : ''}` +
     `${s.appFiles ? appFilesLine(s.appFiles, s.appPaths ?? []) : ''}` +
+    `${s.appSvgs?.length ? appSvgsLine(s.appSvgs) : ''}` +
     `${s.unsent ? describeUnsent(s.unsent) : 'Edits not yet sent to Claude aren’t published: --unsent-edits shows them on pictures and drafts.'}\n`
   );
 }
