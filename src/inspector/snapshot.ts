@@ -12,17 +12,12 @@ const HTML_LIMIT = 600;
  * `tokens: true` names the token each value comes from, which costs a walk of the page's rules and probes: only the
  * selection's snapshot, which the panel shows, asks (it also carries the root's font size, for the edits' `rem`). A describe, a pin or a picture's map of every element doesn't.
  */
-export function snapshot(
-  el: Element,
-  id: string,
-  overridden: StyleProp[],
-  tokens: boolean | ((el: Element) => ElementSnapshot['tokens']) = false,
-): ElementSnapshot {
+export function snapshot(el: Element, id: string, overridden: StyleProp[], tokens = false): ElementSnapshot {
   const cs = getComputedStyle(el);
   const styles = {} as Record<StyleProp, string>;
   for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
   const r = el.getBoundingClientRect();
-  const used = (tokens ? (tokens === true ? usedTokens : tokens)(el) : undefined) ?? {};
+  const used = tokens ? usedTokens(el) : {};
   const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
   const fontToken = tokens ? fontTokenOf(el) : undefined;
   return {
