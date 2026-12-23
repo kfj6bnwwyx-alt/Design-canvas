@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
-import { draftOnCanvas, draftOnScreen } from './commentDraft.ts';
+import type { Doc } from '../shell/board.ts';
+import { draftOnCanvas, draftOnDoc, draftOnScreen } from './commentDraft.ts';
 import { type ShieldKind, whyNotInspectable } from './tools.ts';
 import type { useNotice } from './useNotice.ts';
 import type { usePictureTool } from './usePictureTool.ts';
@@ -18,7 +19,7 @@ interface Options {
   showComments: () => void;
 }
 
-/** What a click on the board does: on a screen's shield, on the board itself, and on a pin. */
+/** What a click on the board does: on a screen's shield, on a document's card, on the board itself, and on a pin. */
 export function useBoardClicks(o: Options) {
   const { published, state, notice, pictures, noInspector, askToOpen, clearElement, showComments } = o;
   const { setDraft, selectThread } = state;
@@ -41,6 +42,9 @@ export function useBoardClicks(o: Options) {
     else if (state.element) clearElement();
   };
 
+  /** A document's card, clicked with the Comment tool. */
+  const onDoc = useCallback((card: Doc) => setDraft(draftOnDoc(published, card)), [published, setDraft]);
+
   const onPin = useCallback(
     (id: string) => {
       selectThread(id);
@@ -49,5 +53,5 @@ export function useBoardClicks(o: Options) {
     [selectThread, showComments],
   );
 
-  return { onShield, onBackgroundClick, onPin };
+  return { onShield, onBackgroundClick, onDoc, onPin };
 }
