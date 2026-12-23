@@ -19,6 +19,8 @@ export interface TrackedEdit {
   notChosen?: true;
   /** Undo took an edit off the board that the source still has: this one puts the old value back (undoRebase.ts). */
   putBack?: true;
+  /** Its element is in a dialog, menu or fixed box (inspector/inLayer.ts). */
+  inLayer?: true;
   edit: Edit;
   /**
    * The raw CSS behind each change, keyed by `changeKey`. The payload may say
@@ -206,7 +208,8 @@ export function recordChange(
 
   if (!existing) {
     if (!changes.length) return edits;
-    return [...edits, { frameId, elementId: el.id, group, edit: newEdit(el, changes, ctx, thread), values }];
+    const layer = el.inLayer && { inLayer: true as const };
+    return [...edits, { frameId, elementId: el.id, group, edit: newEdit(el, changes, ctx, thread), values, ...layer }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
   // Editing a version that wasn't chosen brings it back into play.

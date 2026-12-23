@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './reloadForCheck.ts';
 import { NO_SCREEN_SHOWS_BASE } from './variantOverride.ts';
-import { LOST_TO_APP_RELOAD, LOST_TO_RELOAD, verdictOf } from './verdict.ts';
+import { LOST_TO_APP_RELOAD, LOST_TO_RELOAD, LOST_TO_UPDATE, verdictOf } from './verdict.ts';
 
 const wrong: Finding = { frameId: 'a', problem: 'padding-top: wanted 2px, got 1px' };
 const hidden: Finding = { ...wrong, hidden: true };
@@ -42,5 +42,17 @@ describe('a reload of the app’s own', () => {
 
   it('fails it where that page did not have the element', () => {
     expect(check([]).kind).toBe('failed');
+  });
+});
+
+describe('a hot update that closed what the element was in', () => {
+  const gone = { frameId: 'a', problem: 'element not found on /', missing: true as const };
+
+  it('leaves the edit waiting', () => {
+    expect(verdictOf({ found: [gone], expected: 1, reloaded: [], before: [gone], updated: ['a'] })).toEqual({
+      kind: 'held',
+      reason: LOST_TO_UPDATE,
+      missing: true,
+    });
   });
 });

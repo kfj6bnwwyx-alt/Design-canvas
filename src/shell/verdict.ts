@@ -13,6 +13,10 @@ export const LOST_TO_RELOAD =
 export const LOST_TO_APP_RELOAD =
   'The page reloaded after the apply, and the element was gone after it: a dialog or menu opened by a click closes when its page reloads. Open it again and the edit is checked.';
 
+/** Or a component drawn again with no load, which starts its state over. */
+export const LOST_TO_UPDATE =
+  'The app updated the page after the edit was sent, and the dialog or menu it was in closed with it. Open it again and the edit is checked.';
+
 export type Verdict =
   | { kind: 'verified' }
   | { kind: 'failed'; problems: string[] }
@@ -29,6 +33,8 @@ export interface Checked {
   before: readonly Finding[];
   /** The screens whose pages reloaded by themselves after the apply, with the element on them as they went. */
   departed?: readonly string[];
+  /** Where the element was in a dialog or menu and the page took an update of the code since the edit was sent. */
+  updated?: readonly string[];
 }
 
 /** Whether a screen's element went away with the check's own reload: there before it, not after. */
@@ -38,10 +44,14 @@ const lostToCheck = (f: Finding, { reloaded, before }: Checked) =>
 /** Or with a reload of the app's own: there as that page went, gone on the one that came. */
 const lostToApp = (f: Finding, { departed }: Checked) => !!f.missing && !!departed?.includes(f.frameId);
 
+/** Or with a hot update, which closes a layer in the page without loading it. */
+const lostToUpdate = (f: Finding, { updated }: Checked) => !!f.missing && !!updated?.includes(f.frameId);
+
 /** Why every wrong thing is an element a reload took, in the words for the row; null when one is something else. */
 function lostReason(wrong: readonly Finding[], checked: Checked): string | null {
-  if (!wrong.every((f) => lostToCheck(f, checked) || lostToApp(f, checked))) return null;
-  return wrong.every((f) => lostToCheck(f, checked)) ? LOST_TO_RELOAD : LOST_TO_APP_RELOAD;
+  if (!wrong.every((f) => lostToCheck(f, checked) || lostToApp(f, checked) || lostToUpdate(f, checked))) return null;
+  if (wrong.every((f) => lostToCheck(f, checked))) return LOST_TO_RELOAD;
+  return wrong.some((f) => lostToApp(f, checked)) ? LOST_TO_APP_RELOAD : LOST_TO_UPDATE;
 }
 
 export function verdictOf(checked: Checked): Verdict {
