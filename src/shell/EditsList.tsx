@@ -35,8 +35,8 @@ interface Props {
   variantName: (group: string) => string | undefined;
   /** Its element can't be found on the screens that show it (changed beyond recognition, or gone). */
   isDetached: (t: TrackedEdit) => boolean;
-  /** A token edit waiting to be checked where no screen can. */
-  uncheckable: (t: TrackedEdit) => boolean;
+  /** Why an applied edit waits to be checked, when something holds the check up. */
+  uncheckable: (t: TrackedEdit) => string | null;
   /** Open the comment thread an edit came from (one Claude suggested there). */
   onOpenThread: (id: string) => void;
 }

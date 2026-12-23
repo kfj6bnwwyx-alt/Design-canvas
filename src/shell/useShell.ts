@@ -36,6 +36,7 @@ import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClipboardEvents } from './useClipboardEvents.ts';
+import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
@@ -130,6 +131,7 @@ export function useShell(): ShellView {
     selection,
     scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
+    review: config.review,
   });
   const { edits, sending } = editing;
   useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);
@@ -188,9 +190,11 @@ export function useShell(): ShellView {
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
   const claude = useAskClaude(setPanelView, actions.reloadPage);
   useDraftChanges(actions.reloadPage);
+  useCodeChanges();
   const verifying = useMemo(
-    () => verifyingScreens(edits.edits, editing.sentEdits.sent, frames, status.connected),
-    [edits.edits, editing.sentEdits.sent, frames, status.connected],
+    // Under review an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
+    () => verifyingScreens(config.review ? [] : edits.edits, editing.sentEdits.sent, frames, status.connected),
+    [config.review, edits.edits, editing.sentEdits.sent, frames, status.connected],
   );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
   const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, frames);

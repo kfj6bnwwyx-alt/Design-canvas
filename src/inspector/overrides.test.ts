@@ -46,6 +46,34 @@ describe('Overrides', () => {
     expect(el.hasAttribute('style')).toBe(false);
   });
 
+  it('leaves what the page wrote over it since: a hot update that sets the inline style, or takes it off', () => {
+    const o = new Overrides();
+    const set = make();
+    o.set(set, 'font-size', '20px');
+    set.style.fontSize = '20px';
+    expect(o.pageStyle(set)).toBe('font-size: 20px;');
+    o.reset(set);
+    expect(set.style.getPropertyValue('font-size')).toBe('20px');
+    expect(set.style.getPropertyPriority('font-size')).toBe('');
+
+    const taken = make('gap: 4px');
+    o.set(taken, 'gap', '8px');
+    taken.style.removeProperty('gap');
+    o.reset(taken);
+    expect(taken.style.getPropertyValue('gap')).toBe('');
+  });
+
+  it('goes back to what the page wrote when it is put over it again', () => {
+    const o = new Overrides();
+    const el = make('margin-top: 3px');
+    o.set(el, 'margin-top', '5px');
+    el.style.marginTop = '4px';
+    o.set(el, 'margin-top', '9px');
+    expect(el.style.getPropertyValue('margin-top')).toBe('9px');
+    o.set(el, 'margin-top', null);
+    expect(el.style.getPropertyValue('margin-top')).toBe('4px');
+  });
+
   it('keeps an original important priority', () => {
     const o = new Overrides();
     const el = make('padding-top: 1px !important');

@@ -16,7 +16,7 @@ interface Entry {
 /**
  * Live previews as `!important` inline styles. The element's original inline
  * value is saved the first time a prop is overridden so reset restores it
- * exactly; app state and classes are never touched.
+ * exactly (or what the page has written over the override since); app state and classes are never touched.
  *
  * An override can be scoped to a media query. The page lives in the canvas
  * frame, so its media queries match the frame size; `refresh()` re-resolves
@@ -34,6 +34,7 @@ export class Overrides {
       original: { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) },
       values: new Map(),
     };
+    keepUp(el, prop, entry);
     if (value === null) entry.values.delete(key);
     else entry.values.set(key, value);
 
@@ -60,27 +61,45 @@ export class Overrides {
     if (!props) return undefined;
     const copy = document.createElement('div');
     copy.setAttribute('style', el.getAttribute('style') ?? '');
-    for (const [prop, entry] of props) restore(copy, prop, entry.original);
+    for (const [prop, entry] of props) {
+      keepUp(el as HTMLElement, prop, entry);
+      restore(copy, prop, entry.original);
+    }
     return copy.getAttribute('style');
   }
 
   /** Re-resolve scoped overrides against the current frame size. */
   refresh(): void {
     for (const [el, props] of this.entries) {
-      for (const [prop, entry] of props) resolve(el as HTMLElement, prop, entry);
+      for (const [prop, entry] of props) {
+        keepUp(el as HTMLElement, prop, entry);
+        resolve(el as HTMLElement, prop, entry);
+      }
     }
   }
 
   reset(el: Element): void {
     const props = this.entries.get(el);
     if (!props) return;
-    for (const [prop, entry] of props) restore(el as HTMLElement, prop, entry.original);
+    for (const [prop, entry] of props) {
+      keepUp(el as HTMLElement, prop, entry);
+      restore(el as HTMLElement, prop, entry.original);
+    }
     this.entries.delete(el);
   }
 
   resetAll(): void {
     for (const el of [...this.entries.keys()]) this.reset(el);
   }
+}
+
+/**
+ * The page may have written the prop itself since (a component drawn again by a hot update sets its new inline style,
+ * or takes it off), which replaces the override, always `!important`: what the page wrote is now the original.
+ */
+function keepUp(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
+  if (el.style.getPropertyPriority(prop) === 'important') return;
+  entry.original = { value: el.style.getPropertyValue(prop), priority: '' };
 }
 
 function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {

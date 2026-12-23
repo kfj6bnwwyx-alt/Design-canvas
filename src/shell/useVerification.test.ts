@@ -25,7 +25,13 @@ interface Measure {
   requestId: string;
 }
 
-function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: string | null = WANT, pages?: Pages) {
+function setup(
+  edit: TrackedEdit,
+  firstStatus: EditStatus = 'applied',
+  showing: string | null = WANT,
+  pages?: Pages,
+  review = false,
+) {
   let edits = [edit];
   let sent = sentAs(edit, firstStatus);
   /** What the page answers: its font size, or nothing found. */
@@ -57,6 +63,7 @@ function setup(edit: TrackedEdit, firstStatus: EditStatus = 'applied', showing: 
       restorePreview,
       readTokens: async () => null,
       pages,
+      review,
     }),
   );
   return {
@@ -89,6 +96,37 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('useVerification of a deployed site', () => {
+  let loads = 1;
+  const site: Pages = { loads: () => loads, inUse: () => false, reload: vi.fn() };
+  beforeEach(() => {
+    loads = 1;
+  });
+
+  it('leaves an edit the site doesn’t show applied, with its preview back, and reloads nothing', async () => {
+    const h = setup(tracked(), 'applied', '16px', site, true);
+    await run(15_000);
+    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(h.restorePreview).toHaveBeenCalledOnce();
+    expect(site.reload).not.toHaveBeenCalled();
+  });
+
+  it('looks again only once the page has loaded again, and verifies when it shows the change', async () => {
+    const h = setup(tracked(), 'applied', '16px', site, true);
+    await run(5000);
+    const looked = h.asked.length;
+    h.status('applied');
+    await run(5000);
+    expect(h.asked).toHaveLength(looked);
+
+    loads = 2;
+    h.pageShows(WANT);
+    h.status('applied');
+    await run(500);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'verified', undefined);
+  });
 });
 
 describe('useVerification', () => {

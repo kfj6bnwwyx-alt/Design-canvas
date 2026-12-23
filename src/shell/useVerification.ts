@@ -4,6 +4,7 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { DeployLooks, LOOK_FOR } from './deployWait.ts';
 import { sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
 import {
@@ -54,6 +55,8 @@ interface Options {
   pages?: Pages;
   /** Which screens show a variant's class where a change is to the base class's: the change is looked for in the others. */
   shadowed?: Shadowed;
+  /** The screens show a deployed site: an edit they don't show yet waits for a deploy, and never fails for it. */
+  review?: boolean;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
@@ -122,6 +125,7 @@ interface Settled {
   reloaded: string[];
   kept: string[];
   updated: string[];
+  hot: string[];
 }
 
 /**
@@ -143,14 +147,14 @@ async function problemsOnceSettled(
     : new Map<string, Seen>();
   const until = Date.now() + VERIFY_FOR;
   const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
-  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [] };
+  if (!first?.length || !pages) return first && { found: first, reloaded: [], kept: [], updated: [], hot: [] };
   // An adopted sheet replaced is announced by nothing: the screens are asked to look before one is taken to have had no update.
   await pages.refresh?.([...new Set(first.map((f) => f.frameId))]);
-  const { reload, kept, updated } = toReload(first, since, pages);
-  if (!reload.length) return { found: first, reloaded: [], kept, updated };
+  const { reload, ...left } = toReload(first, since, pages, latest.current.sent[t.edit.id]?.sentAt);
+  if (!reload.length) return { found: first, reloaded: [], ...left };
   for (const frameId of reload) pages.reload(frameId);
   const again = await lookUntil(t, checks, probe, latest, afterReload(reload, since, pages));
-  return again && { found: again, reloaded: reload, kept, updated };
+  return again && { found: again, reloaded: reload, ...left };
 }
 
 /** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
@@ -195,6 +199,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   const latest = useLatest(opts);
   const running = useRef(new Set<string>());
   const requests = useRequests<Measured>('m', MEASURE_TIMEOUT);
+  const [looks] = useState(() => new DeployLooks((frameId) => latest.current.pages?.loads(frameId) ?? 0));
   const [reads] = useState(() => sharedReads((frameId) => latest.current.readTokens(frameId)));
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
@@ -211,6 +216,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
     const probe: Probe = isTokenTracked(t)
       ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
       : (edit, found) => problemsNow(edit, found, measure);
+    if (latest.current.review) return lookAtDeployed(t, checks, probe);
     const settled = await problemsOnceSettled(t, checks, probe, latest);
     if (!settled) return;
     const unique = [...new Set(settled.found.map((f) => f.problem))];
@@ -220,8 +226,30 @@ export function useVerification(opts: Options): (msg: Measured) => void {
       reloaded: settled.reloaded.length > 0,
       kept: settled.kept.length > 0,
       updated: settled.updated.length > 0,
+      hot: settled.hot.length > 0,
     };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(unique, outcome));
+  };
+
+  /** One look at a deployed site: verified if it shows the change, else left Applied with its preview back. */
+  const lookAtDeployed = async (t: TrackedEdit, checks: Check[], probe: Probe) => {
+    const until = Date.now() + LOOK_FOR;
+    const found = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
+    if (found?.length) latest.current.restorePreview(t);
+    else if (found) await latest.current.setStatus(t.edit.id, 'verified', undefined);
+  };
+
+  /** The screens to check an edit in now, or null: it isn't applied, is being checked, has none, or waits for a deploy. */
+  const checksFor = (t: TrackedEdit): Check[] | null => {
+    const id = t.edit.id;
+    // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
+    if (sendState(t, opts.sent[id]) !== 'applied') {
+      looks.forget(id);
+      return null;
+    }
+    if (running.current.has(id)) return null;
+    const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected, opts.shadowed);
+    return checks && opts.review && !looks.due(id, checks) ? null : checks;
   };
 
   // Start on every edit that's newly applied and has screens to check in; others wait for one.
@@ -229,9 +257,7 @@ export function useVerification(opts: Options): (msg: Measured) => void {
   useEffect(() => {
     for (const t of opts.edits) {
       const id = t.edit.id;
-      // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
-      if (sendState(t, opts.sent[id]) !== 'applied' || running.current.has(id)) continue;
-      const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected, opts.shadowed);
+      const checks = checksFor(t);
       if (!checks) continue;
       running.current.add(id);
       verify(t, checks)
