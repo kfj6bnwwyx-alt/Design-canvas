@@ -73,3 +73,43 @@ describe('ThemeFollow', () => {
     expect(follow.watching).toBe(false);
   });
 });
+
+describe('RootWatch beyond the root', () => {
+  const heard = async (change: () => void) => {
+    const changed = vi.fn();
+    const watch = new RootWatch(document, () => true, changed, 0);
+    watch.update();
+    change();
+    await wait(5);
+    return changed.mock.calls.length > 0;
+  };
+  const link = () => {
+    const el = document.createElement('link');
+    el.rel = 'stylesheet';
+    return el;
+  };
+
+  it('hears a class on the body, and not the body’s inline style', async () => {
+    expect(await heard(() => document.body.classList.add('night'))).toBe(true);
+    expect(await heard(() => document.body.style.setProperty('overflow', 'hidden'))).toBe(false);
+  });
+
+  it('hears a stylesheet put in the head, disabled, rewritten and taken out', async () => {
+    const el = link();
+    expect(await heard(() => document.head.append(el))).toBe(true);
+    expect(await heard(() => el.setAttribute('disabled', ''))).toBe(true);
+    expect(await heard(() => el.remove())).toBe(true);
+    const style = document.createElement('style');
+    document.head.append(style);
+    expect(await heard(() => (style.textContent = ':root { --a: 1 }'))).toBe(true);
+    style.remove();
+  });
+
+  it('passes over the rest of the page, and the rest of the head', async () => {
+    const div = document.createElement('div');
+    document.body.append(div);
+    expect(await heard(() => div.classList.add('open'))).toBe(false);
+    expect(await heard(() => div.append(document.createElement('span')))).toBe(false);
+    expect(await heard(() => document.head.append(document.createElement('meta')))).toBe(false);
+  });
+});
