@@ -29,10 +29,11 @@ const SELECTOR = PRIVATE_MARKS.join(',');
 /** The attribute a masked element is given, which the snapshot's own rule for backgrounds goes by. */
 export const MASKED = 'data-canvas-masked';
 
-/** The rule that leaves backgrounds out of what is masked, in the tree it's written in. */
+/** The rule that leaves backgrounds, and the pictures of masks, borders and lists, out of what is masked, in the tree it's written in. */
 export const MASKED_RULE =
   `<style data-canvas-masked-style>[${MASKED}],[${MASKED}] *,[${MASKED}]::before,[${MASKED}]::after,` +
-  `[${MASKED}] *::before,[${MASKED}] *::after{background-image:none!important}</style>`;
+  `[${MASKED}] *::before,[${MASKED}] *::after{background-image:none!important;mask-image:none!important;` +
+  `border-image-source:none!important;list-style-image:none!important}</style>`;
 
 /** The project's selectors, and those of them this browser takes, which are all that is ever asked of `matches`. */
 let project: { given: readonly string[]; valid: string } = { given: [], valid: '' };
