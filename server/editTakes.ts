@@ -22,8 +22,33 @@ export const RUN_TAKER: Taker = { id: 'run', name: 'the run started from the boa
 
 export class EditTakes {
   private readonly takes = new Map<string, Take>();
+  /** Hears each change to who has what, and each sign of life from a holder. */
+  private changed: () => void = () => {};
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  onChange(hear: () => void): void {
+    this.changed = hear;
+  }
+
+  /** Who has each of these that's taken and still holds, and until when. */
+  holders(ids: string[]): { id: string; by: Taker; until: number }[] {
+    const at = this.now();
+    return ids.flatMap((id) => {
+      const take = this.takes.get(id);
+      return take && at - take.heard < TAKE_LASTS ? [{ id, by: take.by, until: take.heard + TAKE_LASTS }] : [];
+    });
+  }
+
+  /**
+   * A session that reconnected says which it was (the code `get_pending_edits` gave it): what that one took is its own.
+   * The run's takes are nobody else's to claim.
+   */
+  resume(code: string, as: Taker): void {
+    if (code === RUN_TAKER.id || as.id === RUN_TAKER.id) return;
+    for (const take of this.takes.values()) if (take.by.id === code) take.by = as;
+    this.changed();
+  }
 
   /** Someone else's take of this edit that still holds, if there is one. */
   heldFrom(id: string, asking: Taker): Take | undefined {
@@ -39,20 +64,27 @@ export class EditTakes {
     const at = this.now();
     const mine = this.takes.get(id);
     this.takes.set(id, { by, since: mine?.by.id === by.id ? mine.since : at, heard: at });
+    this.changed();
     return undefined;
   }
 
   /** Whoever has these was heard from, so the rest of a long batch stays theirs. */
   heard(by: Taker): void {
-    for (const take of this.takes.values()) if (take.by.id === by.id) take.heard = this.now();
+    let any = false;
+    for (const take of this.takes.values()) {
+      if (take.by.id !== by.id) continue;
+      take.heard = this.now();
+      any = true;
+    }
+    if (any) this.changed();
   }
 
   release(id: string): void {
-    this.takes.delete(id);
+    if (this.takes.delete(id)) this.changed();
   }
 
   /** Whoever has these is done: what they didn't apply is free. */
   releaseAll(by: Taker): void {
-    for (const [id, take] of this.takes) if (take.by.id === by.id) this.takes.delete(id);
+    for (const [id, take] of this.takes) if (take.by.id === by.id) this.release(id);
   }
 }

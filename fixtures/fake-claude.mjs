@@ -117,6 +117,10 @@ if (picked) {
     answers.push(`${file_path} ${JSON.parse(answer.content[0].text).behavior}`);
   }
   say(answers.join(', '));
+} else if (prompt.includes('hold the thread')) {
+  // Works on the thread and never answers: a flow asks as another session meanwhile.
+  say('Working on it.');
+  await new Promise(() => {});
 } else if (prompt.includes('wait forever')) {
   // A flow checks this process and what it started go when the canvas does.
   if (process.env.CANVAS_FAKE_PIDS) {

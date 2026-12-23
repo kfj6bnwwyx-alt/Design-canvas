@@ -209,6 +209,7 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas, 
   ...(codeChanged && { 'code-changed': codeChanged }),
   claude: runs.state(),
   edits: stores.edits.list(),
+  'edit-takes': stores.edits.holds(),
   // A tab whose connection dropped may have missed a save: it looks if these aren't the ones it last had.
   'board-now': { savedAt: stampOf(stores.savedBoard.get()) },
   'tracked-edits': { revision: stores.trackedEdits.revision() },
@@ -274,6 +275,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
   });
   const stores = await openStores(root, events, runs);
   config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
+  if (stores.trackedEdits.notice) config.notices.push(stores.trackedEdits.notice);
   events.onConnect(() => whatsGoingOn(runs, stores, claude, project.code.last()));
   return { claude, token, runs, stores };
 }

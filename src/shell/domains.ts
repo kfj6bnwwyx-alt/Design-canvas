@@ -84,6 +84,7 @@ export interface BoardDomain
       | 'saveTrouble'
       | 'mergedNotice'
       | 'keptNotice'
+      | 'editsNotice'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -169,7 +170,7 @@ export interface EditsDomain
       | 'versionsOf'
       | 'sendVersion'
     >,
-    Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
+    Pick<Sent, 'sent' | 'holds' | 'unreachable' | 'withdraw'>,
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
@@ -311,6 +312,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     saveTrouble: boards.saveTrouble,
     mergedNotice: boards.mergedNotice,
     keptNotice: boards.keptNotice,
+    editsNotice: boards.editsNotice,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
@@ -391,6 +393,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     versionsOf: sending.versionsOf,
     sendVersion: sending.sendVersion,
     sent: sentEdits.sent,
+    holds: sentEdits.holds,
     unreachable: sentEdits.unreachable,
     withdraw: sentEdits.withdraw,
     scale: editing.scale,

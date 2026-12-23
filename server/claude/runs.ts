@@ -28,6 +28,7 @@ import {
   type ToolsUnderway,
   withChange,
   withOpenStopped,
+  withSaid,
   withTurn,
 } from './turns.ts';
 
@@ -72,6 +73,8 @@ export class ClaudeRuns {
   /** Hears the key of a keyed request once no run is working on it. */
   private ended: (key: string) => void = () => {};
   private runEnded: () => void = () => {};
+  /** Says why a keyed request mustn't start, if so. */
+  private starting: (key: string) => string | undefined = () => undefined;
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -146,6 +149,11 @@ export class ClaudeRuns {
     return null;
   }
 
+  /** Hear a keyed request about to start, and say why it mustn't, if something else is working on it. */
+  onRequestStarting(claim: (key: string) => string | undefined): void {
+    this.starting = claim;
+  }
+
   /** Hear when a request asked for with a key is over, however it ended. */
   onRequestEnded(hear: (key: string) => void): void {
     this.ended = hear;
@@ -200,6 +208,9 @@ export class ClaudeRuns {
   private run(turn: Turn, resume = this.sessionId) {
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
+    const key = this.queue.keyOf(turn.id);
+    const held = key === undefined ? undefined : this.starting(key);
+    if (held) return this.notStarted(turn.id, held);
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
     let said = false;
     const underway: ToolsUnderway = new Map();
@@ -223,6 +234,12 @@ export class ClaudeRuns {
         },
       },
     );
+  }
+
+  /** Over before it began: the panel says why. */
+  private notStarted(id: string, why: string) {
+    this.update(id, withSaid(why));
+    this.finish(id, 'done', '');
   }
 
   /** The conversation it was asked to carry on no longer exists. */

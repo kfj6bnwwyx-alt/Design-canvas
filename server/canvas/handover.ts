@@ -6,7 +6,9 @@ import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { CommentStore } from '../comments.ts';
 import { type EditStore, threadVerified } from '../edits.ts';
+import { type EditTakes, RUN_TAKER } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
+import { THREAD_KEY } from './threadTakes.ts';
 
 /** Where work people hand to Claude from the board goes, for it to start on. */
 export type HandOver = Pick<ClaudeRuns, 'ask'>;
@@ -15,8 +17,6 @@ export type HandOver = Pick<ClaudeRuns, 'ask'>;
 const asksClaude = (event: CommentActivity, who: Actor, body?: string): boolean =>
   who.kind === 'person' && (event === 'asked' || (!!body && mentionsClaude(body)));
 
-const THREAD_KEY = 'thread:';
-
 /** Start Claude on a thread that asks it. Only one request per thread waits at a time. */
 export function handOverThread(claude: HandOver, event: CommentActivity, thread: Thread, who: Actor, body?: string) {
   if (asksClaude(event, who, body)) claude.ask(answerThread(thread), `${THREAD_KEY}${thread.id}`);
@@ -24,11 +24,13 @@ export function handOverThread(claude: HandOver, event: CommentActivity, thread:
 
 /**
  * A run on a thread is over, stopped or failed or done without answering. If the thread is still waiting nothing is
- * working on it, so it stops saying so, and asking again starts a run.
+ * working on it, so it stops saying so, and asking again starts a run. One a connected session has goes on waiting.
  */
-export function releaseThread(key: string, comments: CommentStore) {
+export function releaseThread(key: string, comments: CommentStore, takes?: EditTakes) {
   if (!key.startsWith(THREAD_KEY)) return;
-  const thread = comments.get(key.slice(THREAD_KEY.length));
+  const id = key.slice(THREAD_KEY.length);
+  if (takes?.heldFrom(id, RUN_TAKER)) return;
+  const thread = comments.get(id);
   if (thread && awaitingClaude(thread)) {
     comments.ask(thread.id, false, CANVAS).catch(warnIfFailed('taking back a thread nothing is working on'));
   }

@@ -1,8 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { canvasFile, isFileError, readOwnFile, removeOwnFile, setAsideOwnFile, writeOwnFile } from './ownFile.ts';
+import path from 'node:path';
+import type { EditsFileSaying } from '../src/shared/trackedEdits.ts';
+import { watchFolder } from './folderWatch.ts';
+import {
+  canvasFile,
+  isFileError,
+  keepLocalFilesOutOfGit,
+  readOwnFile,
+  removeOwnFile,
+  setAsideOwnFile,
+  writeOwnFile,
+} from './ownFile.ts';
+import { hasEdits, lookAtEditsFile, readEditsText } from './trackedOutside.ts';
 
 /** The most one save of the edits may be, in bytes of JSON. */
 export const MAX_TRACKED = 2_000_000;
+
+/** Stands for a file too large to read, which is kept like any other it can't read. */
+const UNREADABLE_TEXT = '\0';
 
 /**
  * The edits made on the canvas, sent or not, in `.canvas/tracked-edits.json`: the canvas's side of each one (the
@@ -11,26 +26,61 @@ export const MAX_TRACKED = 2_000_000;
  * (`parseSavedEdits`), as it does for anything from `.canvas/`. What Claude is given to apply is `edits.json`.
  *
  * Each list kept has a revision, in memory only: a tab saves on the one it last had, and a save built on another is
- * held back (`isBehind`) for the tab to merge, so two browsers never save over each other's edits.
+ * held back (`isBehind`) for the tab to merge, so two browsers never save over each other's edits. The file changed by
+ * anything else (`watch`, `refresh`) is a new revision too, merged the same way.
  */
 export class TrackedEditsFile {
-  private saved: unknown = null;
+  private saved: object | null = null;
   private writing: Promise<void> = Promise.resolve();
   /** Names this run of the canvas in its revisions, so one from an earlier run never passes for one of this. */
   private readonly run = randomUUID().slice(0, 8);
   private revisions = 0;
+  /** The file's text as last written or read here, to tell what someone else wrote. */
+  private lastText: string | null = null;
+  private changed: (revision: string) => void = () => {};
+  private said: (saying: EditsFileSaying) => void = () => {};
+  private saidUnreadable: string | null = null;
+  /** Something the person should know as the canvas starts: a file that couldn't be read. */
+  notice: string | null = null;
 
   constructor(private readonly root: string) {}
 
   async load(): Promise<void> {
-    try {
-      const text = await readOwnFile(this.root, this.file());
-      this.saved = text === null ? null : (JSON.parse(text) as unknown);
-    } catch (err) {
-      if (isFileError(err)) throw err;
-      this.saved = null;
-      await setAsideOwnFile(this.root, this.file());
+    const text = await this.read();
+    if (text === null) return;
+    const list = readEditsText(text);
+    if (list) {
+      this.saved = hasEdits(list) ? list : null;
+      this.lastText = text;
+      return;
     }
+    const kept = await this.keepAside();
+    this.notice = `The saved edits couldn't be read, so none are listed. The old file is ${kept}.`;
+  }
+
+  /** Hear of a file that can't be read, found while running. One listener: the canvas's events. */
+  onSaid(listener: (saying: EditsFileSaying) => void): void {
+    this.said = listener;
+  }
+
+  /**
+   * Hear the file changed by anything but this (a git pull, a second canvas) and take the list it now holds as a new
+   * revision, for the tabs to merge with theirs. What this writes itself isn't heard. Returns a function that stops.
+   */
+  watch(onChanged: (revision: string) => void, wait?: number): () => void {
+    this.changed = onChanged;
+    return watchFolder(
+      path.dirname(this.file()),
+      () => {
+        this.refresh().catch(() => {});
+      },
+      wait,
+    );
+  }
+
+  /** Look at the file now, so a save made before the watcher has heard of a change doesn't write over it. */
+  refresh(): Promise<void> {
+    return this.chain(() => this.look());
   }
 
   get(): unknown {
@@ -77,24 +127,81 @@ export class TrackedEditsFile {
     return this.queue(null);
   }
 
-  /** Writes run in order, each replacing the file whole. */
-  private queue(saved: object | null): Promise<void> {
-    const done = this.writing.then(() => this.write(saved));
+  private async look(): Promise<void> {
+    const revisions = this.revisions;
+    const text = await this.read();
+    // A save that came in while this read is already on its way to the file.
+    if (revisions !== this.revisions) return;
+    const found = lookAtEditsFile(this.lastText, this.saved, text);
+    this.sayWhetherReadable(found.kind === 'unreadable' ? text : null, text !== null);
+    if (found.kind === 'gone') this.lastText = null;
+    if (found.kind === 'same') this.lastText = text;
+    if (found.kind !== 'changed') return;
+    this.lastText = text;
+    this.saved = hasEdits(found.list) ? found.list : null;
+    this.revisions++;
+    this.changed(this.revision());
+  }
+
+  /** Say once that a text can't be read, and once that the file reads again. */
+  private sayWhetherReadable(unreadable: string | null, there: boolean): void {
+    if (unreadable !== null) {
+      if (unreadable === this.saidUnreadable) return;
+      this.saidUnreadable = unreadable;
+      this.said({ kind: 'unreadable' });
+    } else if (there && this.saidUnreadable !== null) {
+      this.saidUnreadable = null;
+      this.said({ kind: 'readable' });
+    }
+  }
+
+  private async read(): Promise<string | null> {
+    return readOwnFile(this.root, this.file()).catch((err: unknown) => {
+      if (isFileError(err)) throw err;
+      return UNREADABLE_TEXT;
+    });
+  }
+
+  private async keepAside(): Promise<string> {
+    const kept = await setAsideOwnFile(this.root, this.file());
+    await keepLocalFilesOutOfGit(this.root).catch(() => {});
+    this.lastText = null;
+    return kept;
+  }
+
+  /** Before the file is replaced or removed: text this canvas didn't write and can't read is kept first. */
+  private async keepIfUnreadable(): Promise<void> {
+    const text = await this.read();
+    if (text === null || text === this.lastText || readEditsText(text)) return;
+    const kept = await this.keepAside();
+    this.saidUnreadable = null;
+    this.said({ kind: 'kept', kept });
+  }
+
+  private chain(step: () => Promise<void>): Promise<void> {
+    const done = this.writing.then(step);
     this.writing = done.catch(() => {});
     return done;
   }
 
+  /** Writes run in order, each replacing the file whole. */
+  private queue(saved: object | null): Promise<void> {
+    return this.chain(() => this.write(saved));
+  }
+
   private async write(saved: object | null): Promise<void> {
-    if (saved) await writeOwnFile(this.root, this.file(), `${JSON.stringify(saved, null, 2)}\n`);
-    else await removeOwnFile(this.root, this.file());
+    await this.keepIfUnreadable();
+    if (!saved) {
+      await removeOwnFile(this.root, this.file());
+      this.lastText = null;
+      return;
+    }
+    const text = `${JSON.stringify(saved, null, 2)}\n`;
+    await writeOwnFile(this.root, this.file(), text);
+    this.lastText = text;
   }
 
   private file(): string {
     return canvasFile(this.root, 'tracked-edits.json');
   }
-}
-
-function hasEdits(saved: object): boolean {
-  const { edits } = saved as { edits?: unknown };
-  return Array.isArray(edits) && edits.length > 0;
 }

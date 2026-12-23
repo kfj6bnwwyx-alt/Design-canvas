@@ -27,6 +27,8 @@ interface EditsList {
   adopt: (merged: TrackedEdit[]) => void;
   /** Whether Claude has been sent an edit. */
   isSent?: (id: string) => boolean;
+  /** Whether a sent edit is in the source, checked. */
+  isVerified?: (t: TrackedEdit) => boolean;
 }
 
 /** What this tab knows of the project's edits. */
@@ -60,7 +62,8 @@ export function useSavedEdits(target: string | null, list: EditsList) {
   const takeIn = useCallback(
     ({ edits: theirs, revision }: ProjectEdits) => {
       const mine = latest.current;
-      const merged = mergeEdits(known.current.base, mine, theirs, { isSent: now.current.isSent });
+      const { isSent, isVerified } = now.current;
+      const merged = mergeEdits(known.current.base, mine, theirs, { isSent, isVerified });
       const next = sameEdits(merged, mine) ? mine : merged;
       known.current = { base: theirs, revision, settled: sameEdits(next, theirs) ? next : null };
       if (next !== mine) now.current.adopt(next);

@@ -52,6 +52,11 @@ function withText(parts: TurnPart[], text: string): TurnPart[] {
 
 type ReplyEvent = Extract<StreamEvent, { type: 'text' | 'tool' | 'tool-result' }>;
 
+/** The turn with something said in it that didn't come from the run. */
+export const withSaid =
+  (text: string) =>
+  (t: Turn): Turn => ({ ...t, parts: withText(t.parts, text) });
+
 /** Tools a run has called and not heard back from, with the line each will get: until then nothing has happened. */
 export type ToolsUnderway = Map<string, string>;
 

@@ -1,4 +1,5 @@
 import type { Change, Edit } from '../shared/edit.ts';
+import type { EditHold } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type SendState, sendState } from './editSending.ts';
@@ -6,6 +7,7 @@ import type { TrackedEdit } from './edits.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
+import { holdLabel } from './staleEdits.ts';
 import { replacesLabel } from './tokenField.ts';
 import { overriddenLabel } from './variantOverride.ts';
 
@@ -73,6 +75,8 @@ interface EditRowProps {
   selected: boolean;
   /** The edit as the server holds it. */
   sent: Edit | undefined;
+  /** Who has it, while it waits. */
+  hold?: EditHold;
   /** It has waited too long for the agent. */
   stale: boolean;
   now: number;
@@ -107,11 +111,18 @@ const editWhere = (e: Edit): string =>
         : 'A design token'
     : e.element.selector;
 
-function labelOf(t: TrackedEdit, state: SendState, held: boolean | undefined, agent: string): string {
+function labelOf(
+  t: TrackedEdit,
+  state: SendState,
+  held: boolean | undefined,
+  hold: EditHold | undefined,
+  agent: string,
+): string {
   if (t.notChosen) return 'Not chosen';
   if (held && (state === 'unsent' || state === 'changed'))
     return 'Pick a version: select a screen, then Send this version';
-  return state === 'pending' ? `Waiting for ${agent}` : STATE_LABEL[state];
+  if (state !== 'pending') return STATE_LABEL[state];
+  return hold ? holdLabel(hold, agent) : `Waiting for ${agent}`;
 }
 
 /** An edit in the list: its element, its changes and where it stands. */
@@ -119,6 +130,7 @@ export function EditRow({
   tracked: t,
   selected,
   sent,
+  hold,
   stale,
   now,
   held,
@@ -130,7 +142,7 @@ export function EditRow({
 }: EditRowProps) {
   const agent = useAgentName();
   const state = sendState(t, sent);
-  const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, agent);
+  const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, hold, agent);
   // Failed: why. Applied or verified: what Claude says it changed (file:line).
   const reason =
     state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;

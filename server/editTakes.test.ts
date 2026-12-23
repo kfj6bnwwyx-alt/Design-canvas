@@ -41,3 +41,22 @@ describe('who has a sent edit', () => {
     expect(t.heldFrom('e_3', RUN_TAKER)).toBeDefined();
   });
 });
+
+describe('what the board is told of the takes', () => {
+  it('lists those that hold, hears every change, and never resumes the run’s', () => {
+    let at = 1000;
+    const takes = new EditTakes(() => at);
+    let changes = 0;
+    takes.onChange(() => changes++);
+    takes.take('e_1', { id: 's1', name: 'a connected session' });
+    takes.take('e_2', RUN_TAKER);
+    expect(takes.holders(['e_1', 'e_2', 'e_3']).map((h) => h.by.id)).toEqual(['s1', 'run']);
+    takes.resume(RUN_TAKER.id, { id: 's2', name: 'a connected session' });
+    expect(takes.holders(['e_2'])[0].by.id).toBe('run');
+    takes.resume('s1', { id: 's2', name: 'a connected session' });
+    expect(takes.holders(['e_1'])[0].by.id).toBe('s2');
+    expect(changes).toBeGreaterThanOrEqual(3);
+    at += TAKE_LASTS;
+    expect(takes.holders(['e_1', 'e_2'])).toEqual([]);
+  });
+});

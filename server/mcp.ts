@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { AgentStatus } from '../src/shared/agentStatus.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Approvals } from './claude/approvals.ts';
 import { RUN_HEADER } from './claude/command.ts';
@@ -43,7 +44,12 @@ export function mcpHandler(
     const ours = runs && req.headers[RUN_HEADER] === runs.token;
     const taker = takerOf(req, res, !!ours);
     const approvals = ours ? runs.approvals : undefined;
-    const server = createMcpServer(store, context, { ...opts, taker, ...(approvals && { approvals }) });
+    // What a session or run does on the board says it's still at work, so what it took stays its own.
+    const setStatus = (status: AgentStatus | null) => {
+      store.takes.heard(taker);
+      opts.setStatus?.(status);
+    };
+    const server = createMcpServer(store, context, { ...opts, taker, setStatus, ...(approvals && { approvals }) });
     // A run's calls can wait a long time on the person, so they answer over a stream that can show signs of life.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !ours });
     res.on('close', () => {
