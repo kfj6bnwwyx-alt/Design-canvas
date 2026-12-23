@@ -48,6 +48,8 @@ interface Props {
   onSelectThread: (threadId: string) => void;
   /** A document's card was clicked, or Enter pressed on it, to read the whole document. */
   onOpenDoc: (card: Doc) => void;
+  /** The same with the Comment tool: a comment on the document. */
+  onCommentDoc: (card: Doc) => void;
   /** Drawn over the board in screen px, after the pins: the comment being started. */
   overlay?: ReactNode;
 }
@@ -118,8 +120,9 @@ export function ViewerStage(props: Props) {
             key={d.id}
             card={d}
             doc={published.docs[d.slug]}
-            opens={props.tool !== 'comment'}
+            commenting={props.tool === 'comment'}
             onOpen={props.onOpenDoc}
+            onComment={props.onCommentDoc}
             onHeight={onHeight}
           />
         ))}

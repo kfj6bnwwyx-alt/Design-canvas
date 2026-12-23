@@ -665,6 +665,50 @@ test('a list with a footnote in it opens formatted, and editing an item changes 
   await expect.poll(() => fs.readFile(`${DOCS}/launch.md`, 'utf8')).toBe(changed.replace('[^1] over', ' over'));
 });
 
+test('a list of tasks and plain items with links the canvas doesn’t follow opens formatted, and an item changes alone', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const text =
+    '# Setup\n\n- [ ] Read [the guide](../guide.md)\n- See ![the plan](img/plan.png) first\n- [x] Run [it](javascript:run())\n\n1. [ ] Pack\n2. Ship\n\nLast para.\n';
+  await fs.writeFile(`${DOCS}/setup.md`, text);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: /^Place setup on the board/i }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  const rich = richText(page);
+  await expect(rich.locator('.md-kept')).toHaveCount(0);
+  await expect(rich.locator('li')).toHaveCount(5);
+  await expect(rich.locator('li input[type=checkbox]')).toHaveCount(3);
+  await expect(rich.locator('.md-piece')).toHaveText([
+    '[the guide](../guide.md)',
+    '![the plan](img/plan.png)',
+    '[it](javascript:run())',
+  ]);
+  // Nothing in it is a link to press.
+  await expect(rich.locator('a')).toHaveCount(0);
+  await rich.getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  const more = text.replace('Last para.', 'Last para. More');
+  expect(await fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(more);
+  // A plain item typed in stays plain, and Enter after it makes another plain one, moved in under it with Tab.
+  await rich.getByText('first').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Then wait');
+  await page.keyboard.press('Tab');
+  const waiting = more.replace(' first\n', ' first\n  - Then wait\n');
+  await expect.poll(() => fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(waiting);
+  // The checkbox of a numbered item is one to tick.
+  await rich.locator('ol input[type=checkbox]').click();
+  await expect.poll(() => fs.readFile(`${DOCS}/setup.md`, 'utf8')).toBe(waiting.replace('1. [ ] Pack', '1. [x] Pack'));
+});
+
 test('editing one block formatted rewrites only that block; Source shows the Markdown and back loses nothing', async ({
   page,
 }) => {
@@ -948,6 +992,35 @@ test('a long document shows formatted to its end on a page too slow to read it i
   await expect(reader.locator('strong').last()).toHaveText('here');
   await expect(reader.locator('li').last()).toHaveText('Item 399 with code © and more text');
   await expect(reader).not.toContainText('without formatting');
+  await client.close();
+});
+
+test('a document near the longest there may be reads to its end and is edited formatted, and typing changes only its line', async ({
+  page,
+}) => {
+  test.slow();
+  await open(page);
+  const client = await claude();
+  const items = (part: number) =>
+    Array.from({ length: 11 }, (_, i) => `- *a* **b** \`c\` ~~d~~ ${part}.${i}`).join('\n');
+  const text = `${Array.from({ length: 620 }, (_, i) => `## Part ${i}\n\n${items(i)}`).join('\n\n')}\n\nThe end.\n`;
+  expect(text.length).toBeGreaterThan(190_000);
+  await client.callTool({ name: 'write_doc', arguments: { title: 'Everything', text } });
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await expect(reader).toContainText('The end.', { timeout: 30_000 });
+  await expect(reader.locator('li')).toHaveCount(6820);
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('li')).toHaveCount(6820, { timeout: 30_000 });
+  await expect(richText(page).locator('.md-kept')).toHaveCount(0);
+  await richText(page).getByText('The end.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Really.');
+  await expect(richText(page)).toContainText('The end. Really.');
+  const file = `${DOCS}/everything.md`;
+  await expect.poll(() => fs.readFile(file, 'utf8')).toContain('The end. Really.');
+  expect(await fs.readFile(file, 'utf8')).toContain(text.replace('The end.', 'The end. Really.').trim());
   await client.close();
 });
 

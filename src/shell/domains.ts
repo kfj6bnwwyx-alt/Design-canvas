@@ -198,6 +198,10 @@ export interface CommentsDomain
       | 'cancelDraft'
       | 'placeComment'
       | 'repin'
+      | 'commentOnDoc'
+      | 'docFilter'
+      | 'showOnDoc'
+      | 'docFilterShown'
     > {
   /** Your name. */
   me: string;
@@ -433,6 +437,10 @@ export function commentsDomain(
     cancelDraft: flow.cancelDraft,
     placeComment: flow.placeComment,
     repin: flow.repin,
+    commentOnDoc: flow.commentOnDoc,
+    docFilter: flow.docFilter,
+    showOnDoc: flow.showOnDoc,
+    docFilterShown: flow.docFilterShown,
   };
 }
 

@@ -191,6 +191,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
             selectedThread={state.thread}
             onSelectThread={clicks.onPin}
             onOpenDoc={docs.open}
+            onCommentDoc={clicks.onDoc}
             overlay={
               <ViewerPopover
                 published={published}

@@ -1,8 +1,11 @@
-import { type KeyboardEvent, type RefObject, useEffect, useRef } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import type { Thread } from '../shared/comment.ts';
 import { type DocInfo, docFile } from '../shared/docs.ts';
 import type { Doc } from './board.ts';
+import { DocComments, type DocCommentsProps } from './DocComments.tsx';
 import { withoutTitleHeading } from './docCards.ts';
 import type { RenameDoc } from './docRenaming.ts';
+import { namesFor, openOnDoc, UNPOSTED_CONFIRM } from './docThreads.ts';
 import { DocWriter } from './editor/DocWriter.tsx';
 import { STUCK_CONFIRM } from './editor/notices.ts';
 import { keepTabIn } from './focusTrap.ts';
@@ -36,11 +39,21 @@ interface DocReaderProps {
   onRename?: RenameDoc;
   /** What an action couldn't do while this is open: said inside the dialog, since the board's notices are behind it. */
   trouble?: Pick<Trouble, 'text' | 'dismiss'>;
+  comments: ReaderComments;
   onChange: (open: OpenDoc | null) => void;
 }
 
+/** The board's comments, for those on the open document. */
+interface ReaderComments {
+  threads: Thread[];
+  names: string[];
+  commentOnDoc: (card: Doc, body: string) => Promise<unknown>;
+  /** Show the threads on a card's document in the Comments panel. */
+  showOnDoc: (cardId: string) => void;
+}
+
 /** The document a card shows, open over the board. It closes itself when its card leaves the board (undo, delete). */
-export function DocReader({ open, cards, docs, onRename, trouble, onChange }: DocReaderProps) {
+export function DocReader({ open, cards, docs, onRename, trouble, comments, onChange }: DocReaderProps) {
   const card = cards.find((d) => d.id === open.id);
   useEffect(() => {
     if (!card) onChange(null);
@@ -58,6 +71,12 @@ export function DocReader({ open, cards, docs, onRename, trouble, onChange }: Do
       save={docs.save}
       rename={onRename}
       trouble={trouble}
+      comments={{
+        count: openOnDoc(comments.threads, card.slug),
+        names: namesFor(card, comments.names),
+        onPost: (body) => comments.commentOnDoc(card, body),
+        onShow: () => comments.showOnDoc(card.id),
+      }}
       onEdit={(edit) => onChange({ id: open.id, edit })}
       onClose={() => onChange(null)}
     />
@@ -73,6 +92,7 @@ interface ViewProps {
   save: DocsApi['save'];
   rename?: RenameDoc;
   trouble?: Pick<Trouble, 'text' | 'dismiss'>;
+  comments: DocCommentsProps;
   onEdit: (edit: boolean) => void;
   onClose: () => void;
 }
@@ -88,10 +108,25 @@ function useReturnFocus() {
   }, []);
 }
 
-function DocReaderView({ slug, info, missing, edit, fresh, save, rename, trouble, onEdit, onClose }: ViewProps) {
+function DocReaderView({
+  slug,
+  info,
+  missing,
+  edit,
+  fresh,
+  save,
+  rename,
+  trouble,
+  onEdit,
+  onClose,
+  ...rest
+}: ViewProps) {
   const editor = useDocEditor(slug, info, save, rename);
   const dialog = useRef<HTMLElement>(null);
   const conflict = useRef<HTMLDivElement>(null);
+  const unposted = useRef('');
+  // Its comments shown in the panel, which is then in use with it: the document no longer has the window to itself.
+  const [beside, setBeside] = useState(false);
   useReturnFocus();
   useKeepFocus(dialog);
   useEffect(() => {
@@ -102,6 +137,7 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, trouble
     // A choice about a newer file is waiting: closing would make it without asking.
     if (editor.draft?.elsewhere != null) return conflict.current?.querySelector('button')?.focus();
     if (!mayLeave(editor.settle())) return;
+    if (unposted.current && !window.confirm(UNPOSTED_CONFIRM)) return;
     editor.nameFile();
     onClose();
   };
@@ -128,12 +164,25 @@ function DocReaderView({ slug, info, missing, edit, fresh, save, rename, trouble
         ref={dialog}
         className="doc-reader doc-page"
         role="dialog"
-        aria-modal="true"
+        aria-modal={!beside}
+        data-over-board
         aria-label={title}
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <ReaderBar slug={slug} edit={edit} state={editor.state} onEdit={show} onClose={close} />
+        <ReaderBar slug={slug} edit={edit} state={editor.state} onEdit={show} onClose={close}>
+          {/* A file that isn't there has nothing to comment on by its name. */}
+          {!missing && editor.state !== 'gone' && (
+            <DocComments
+              {...rest.comments}
+              unposted={unposted}
+              onShow={() => {
+                setBeside(true);
+                rest.comments.onShow();
+              }}
+            />
+          )}
+        </ReaderBar>
         {trouble?.text && <ReaderTrouble text={trouble.text} dismiss={trouble.dismiss} />}
         {editor.draft?.elsewhere != null && <Conflict ref={conflict} editor={editor} />}
         {editor.state === 'gone' && <Gone editor={editor} canSave={!!rename} />}
@@ -161,12 +210,14 @@ function ReaderBar({
   state,
   onEdit,
   onClose,
+  children,
 }: {
   slug: string;
   edit: boolean;
   state: SaveState;
   onEdit: (edit: boolean) => void;
   onClose: () => void;
+  children: ReactNode;
 }) {
   return (
     <header className="doc-reader-bar">
@@ -185,6 +236,7 @@ function ReaderBar({
       >
         {STATE_LABEL[state]}
       </span>
+      {children}
       <button type="button" className="doc-reader-close" onClick={onClose} aria-label="Close" title="Close  Esc">
         <CloseIcon />
       </button>

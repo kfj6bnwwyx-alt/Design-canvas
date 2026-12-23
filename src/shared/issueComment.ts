@@ -16,6 +16,8 @@ export interface IssueComment {
   screen: string;
   /** A short name for the element, if there is one. */
   element?: string;
+  /** The document's title, for a comment on one: said in place of a screen. */
+  document?: string;
   /** The board's own address, if known. */
   board?: string;
 }
@@ -39,7 +41,7 @@ const MAX_BOARD = 300;
 const MAX_BLOCK = 30_000;
 const BLOCK_VERSION = 1;
 const BLOCK = /<!-- canvas-comment (\{[\s\S]*?\}) -->/g;
-const FOOTER = /(^|\n)---\n(?:(?:Screen|Page|Element|Board): [^\n]*(?:\n|$))+/;
+const FOOTER = /(^|\n)---\n(?:(?:Screen|Document|Page|Element|Board): [^\n]*(?:\n|$))+/;
 
 const oneLine = (v: string, max: number) => {
   const s = v.replace(/\s+/g, ' ').trim();
@@ -57,11 +59,17 @@ function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/--/g, '-\\u002d');
 }
 
+/** The footer's first line: the document, or the screen and its device. */
+function whereLine(c: IssueComment): string {
+  if (c.document !== undefined) return `Document: ${oneLine(c.document, MAX_LINE) || 'untitled'}`;
+  return `Screen: ${oneLine(c.screen, MAX_LINE) || 'unnamed'}${c.breakpoint ? ` (${oneLine(c.breakpoint, 64)})` : ''}`;
+}
+
 function footer(c: IssueComment): string {
   const page = pageOf(c.anchor);
   const board = c.board && c.board.length <= MAX_BOARD && /^https?:\/\//.test(c.board) && URL.canParse(c.board);
   const lines = [
-    `Screen: ${oneLine(c.screen, MAX_LINE) || 'unnamed'}${c.breakpoint ? ` (${oneLine(c.breakpoint, 64)})` : ''}`,
+    whereLine(c),
     page && `Page: ${oneLine(page, MAX_LINE)}`,
     c.element && `Element: ${oneLine(c.element, MAX_LINE)}`,
     board && `Board: ${c.board}`,

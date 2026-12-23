@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readIssueComment } from '../shared/issueComment.ts';
-import type { ScreenSource } from '../shared/published.ts';
+import type { PublishedBoard, ScreenSource } from '../shared/published.ts';
 import type { FrameModel } from '../shell/board.ts';
 import {
   boardAddress,
   draftOnCanvas,
+  draftOnDoc,
   draftOnPicture,
   draftOnScreen,
   issueCommentOf,
@@ -150,5 +151,33 @@ describe('issueLink', () => {
 describe('boardAddress', () => {
   it('drops the hash', () => {
     expect(boardAddress('https://a.test/board/#x')).toBe('https://a.test/board/');
+  });
+});
+
+describe('draftOnDoc', () => {
+  const card = { slug: 'pricing', x: 100, y: 50, width: 400 };
+  const onDoc = (slug: string) => ({ anchor: { kind: 'doc', slug } });
+  const board = (docs: object, threads: object[] = []) => ({ docs, threads }) as unknown as PublishedBoard;
+
+  it('anchors to the document, pointing where its next pin goes', () => {
+    const d = draftOnDoc(board({ pricing: { title: 'Pricing plans' } }, [onDoc('pricing'), onDoc('other')]), card);
+    expect(d.anchor).toEqual({ kind: 'doc', slug: 'pricing' });
+    expect(d.at).toEqual({ x: 440, y: 50 });
+    expect(d.screen).toBeNull();
+  });
+
+  it('goes to the issue and back as a comment on the document, the footer naming it', () => {
+    const d = draftOnDoc(board({ pricing: { title: 'Pricing plans' } }), card);
+    const url = new URL(issueLink(REPO, d, undefined, 'https://acme.test/board/'));
+    const body = url.searchParams.get('body') ?? '';
+    expect(url.searchParams.get('title')).toBe('Comment on Document · pricing');
+    expect(body).toContain('---\nDocument: Pricing plans\nBoard: https://acme.test/board/');
+    expect(body).not.toContain('Screen:');
+    const typed = body.replace('Write your comment here in place of this line.', 'Out of date');
+    expect(readIssueComment(typed)).toEqual({ anchor: { kind: 'doc', slug: 'pricing' }, text: 'Out of date' });
+  });
+
+  it('is made on a card whose document wasn’t published, by its file’s name', () => {
+    expect(draftOnDoc(board({}), card)).toMatchObject({ anchor: { slug: 'pricing' }, document: 'pricing' });
   });
 });

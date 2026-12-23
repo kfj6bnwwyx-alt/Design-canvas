@@ -69,6 +69,13 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
           docs={board.docs}
           trouble={board.trouble}
           onRename={board.renameDoc}
+          comments={{
+            threads: comments.threads,
+            names: comments.names,
+            commentOnDoc: comments.commentOnDoc,
+            // The panel isn't there while the interface is hidden.
+            showOnDoc: (id) => view.showUiThen(() => comments.showOnDoc(id)),
+          }}
           onChange={board.setOpenDoc}
         />
       )}

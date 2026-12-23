@@ -15,8 +15,15 @@ interface PanelProps extends Omit<ShellDomains, 'config'> {
   ready: Ready;
 }
 
+/** The document whose threads alone are listed, if its card is still on the board. */
+function docShown(ready: Ready, { docFilter }: CommentsDomain, titleOf: (slug: string) => string | undefined) {
+  const card = docFilter && ready.board.docs?.find((d) => d.id === docFilter.cardId);
+  return card ? { slug: card.slug, title: titleOf(card.slug) ?? card.slug, fresh: docFilter.fresh } : null;
+}
+
 function commentsProps(
-  page: string,
+  ready: Ready,
+  titleOf: (slug: string) => string | undefined,
   comments: CommentsDomain,
   edits: Pick<EditsDomain, 'list' | 'sent'>,
 ): ComponentProps<typeof CommentsPanel> {
@@ -25,7 +32,10 @@ function commentsProps(
     load: comments.load,
     onReload: comments.reload,
     openId: comments.openThread,
-    page,
+    page: ready.active.path,
+    doc: docShown(ready, comments, titleOf),
+    onAllDocs: () => comments.showOnDoc(null),
+    onDocShown: comments.docFilterShown,
     detached: comments.pins.detached,
     moved: new Set(comments.pins.spots.filter((s) => s.moved).map((s) => s.thread.id)),
     repinning: comments.repinning,
@@ -100,7 +110,7 @@ export function Panel({ ready, view, board, selection, edits, comments, claude }
       {view.panelView === 'claude' ? (
         <ClaudePanel {...claudeProps(claude)} />
       ) : view.panelView === 'comments' ? (
-        <CommentsPanel {...commentsProps(ready.active.path, comments, edits)} />
+        <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
       ) : (
         <DesignPanel
           ready={ready}

@@ -2,10 +2,11 @@
 // link that takes it to the project's GitHub issues, where `canvas issues` reads it back as a thread.
 
 import type { CommentAnchor } from '../shared/comment.ts';
+import { docPinSpot } from '../shared/docPins.ts';
 import { type IssueComment, issueUrl } from '../shared/issueComment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { type ScreenSource, screenSize } from '../shared/published.ts';
-import { deviceOf, type FrameModel, frameLabel } from '../shell/board.ts';
+import { type PublishedBoard, type ScreenSource, screenSize } from '../shared/published.ts';
+import { type Doc, deviceOf, type FrameModel, frameLabel } from '../shell/board.ts';
 import { elementName } from '../shell/names.ts';
 import { clickedAnchor } from '../shell/pins.ts';
 import { pictureScale, toPicture } from './pictureSpot.ts';
@@ -19,6 +20,8 @@ export interface CommentDraft {
   screen: string | null;
   /** The element's copyable name, for one on an element. */
   element?: string;
+  /** The document's title, for one on a document. */
+  document?: string;
 }
 
 /**
@@ -60,6 +63,14 @@ export const draftOnCanvas = (at: { x: number; y: number }): CommentDraft => {
   return { anchor: { kind: 'canvas', ...spot }, at: spot, screen: null };
 };
 
+/** A comment on a whole document, pointing at where its next pin goes on this card, as on the canvas. */
+export function draftOnDoc(published: PublishedBoard, card: Pick<Doc, 'slug' | 'x' | 'y' | 'width'>): CommentDraft {
+  const { slug } = card;
+  const on = published.threads.filter((t) => t.anchor.kind === 'doc' && t.anchor.slug === slug);
+  const document = published.docs[slug]?.title ?? slug;
+  return { anchor: { kind: 'doc', slug }, at: docPinSpot(card, on.length), screen: null, document };
+}
+
 /** The board's own address, to put in the issue: the page without its #hash. */
 export const boardAddress = (href: string): string => href.split('#')[0];
 
@@ -70,6 +81,7 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
     screen: frame ? frameLabel(frame) : 'The canvas',
     ...(frame && { breakpoint: deviceOf(frame).name }),
     ...(draft.element && { element: draft.element }),
+    ...(draft.document && { document: draft.document }),
     board,
   };
 }

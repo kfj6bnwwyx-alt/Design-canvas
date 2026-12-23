@@ -97,30 +97,14 @@ describe('what the editor keeps as written', () => {
     ['script', 2],
     ['footnotes', 1],
     ['references', 2],
-    ['unsafeLink', 1],
     ['codeMeta', 1],
-    ['mixedTasks', 1],
-    ['orderedTasks', 1],
-    ['relativeImage', 1],
   ])('%s: %i block(s)', (name, count) => {
     expect(keptIn(CORPUS[name] ?? '')).toBe(count);
   });
 
   it.each(
     Object.keys(CORPUS).filter(
-      (n) =>
-        ![
-          'html',
-          'script',
-          'footnotes',
-          'references',
-          'unsafeLink',
-          'titledLink',
-          'codeMeta',
-          'mixedTasks',
-          'orderedTasks',
-          'relativeImage',
-        ].includes(n),
+      (n) => !['html', 'script', 'footnotes', 'references', 'titledLink', 'codeMeta'].includes(n),
     ),
   )('formats everything in %s', (name) => {
     expect(keptIn(CORPUS[name] ?? '')).toBe(0);

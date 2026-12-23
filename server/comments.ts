@@ -97,8 +97,12 @@ export class CommentStore {
     return this.problem;
   }
 
-  /** Start a thread. Resolves to it, or why not. */
-  create(input: { anchor: CommentAnchor; breakpoint?: string; body: unknown }, who: Actor): Promise<Thread | string> {
+  /** Start a thread. Resolves to it, or why not. `hidden`: it's on a document Claude can't see, so `@Claude` asks nothing. */
+  create(
+    input: { anchor: CommentAnchor; breakpoint?: string; body: unknown },
+    who: Actor,
+    { hidden = false }: { hidden?: boolean } = {},
+  ): Promise<Thread | string> {
     return this.change(() => {
       const body = cleanBody(input.body);
       if (!body) return 'A comment needs some text (at most 10,000 characters).';
@@ -109,7 +113,7 @@ export class CommentStore {
         anchor: input.anchor,
         ...(input.breakpoint && { breakpoint: input.breakpoint.slice(0, 64) }),
         resolved: false,
-        ...askedBy(body, message, who),
+        ...(!hidden && askedBy(body, message, who)),
         createdAt: message.createdAt,
         messages: [message],
       };

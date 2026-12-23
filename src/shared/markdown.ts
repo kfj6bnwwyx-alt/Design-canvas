@@ -20,9 +20,15 @@ import { MAX_DOC } from './docs.ts';
 import { restorer, withoutCr } from './lineEnds.ts';
 import { projectImagePath } from './projectImage.ts';
 
-/** How deep blocks and inline marks may nest, and how many nodes one document may become: the rest is dropped. */
+/** How deep blocks and inline marks may nest, and how many nodes one text may become: the rest is dropped. */
 export const MAX_DEPTH = 20;
 export const MAX_NODES = 20_000;
+/**
+ * How many nodes a document open over the board may have: more than one of `MAX_DOC` characters in ordinary writing. To
+ * be edited formatted no one block of it may be over `MAX_NODES`: the editor reads a changed block again after each
+ * pause in the typing, and a larger one would stall it.
+ */
+export const MAX_OPEN_NODES = 100_000;
 
 export type MdInline =
   /** `html`: raw HTML as it was written, shown as the characters it is; the document editor tells it from text. */
@@ -41,7 +47,7 @@ export type MdInline =
  * What a piece of a line kept as written is: raw HTML, a footnote's marker, a reference (`[a][ref]`, `[ref][]`), one of
  * a single part (`[ref]`), or a link or image with a title.
  */
-export type PieceKind = 'html' | 'note' | 'ref' | 'short' | 'titled';
+export type PieceKind = 'html' | 'note' | 'ref' | 'short' | 'titled' | 'link' | 'image';
 
 /** A footnote at the foot of a document: its number, how many times it's cited, and what it says. */
 export interface MdNote {
@@ -83,6 +89,8 @@ interface DocState {
 
 interface Ctx {
   nodes: number;
+  /** How many nodes there may be, if not `MAX_NODES`. */
+  max?: number;
   defs: Map<string, string>;
   doc?: DocState;
   /** The text the nodes were read from, when it's read for the editor, which keeps some pieces of a line as written. */
@@ -90,7 +98,7 @@ interface Ctx {
 }
 
 /** Counts one more node; false once the document has used its share. */
-const take = (ctx: Ctx) => ctx.nodes++ < MAX_NODES;
+const take = (ctx: Ctx) => ctx.nodes++ < (ctx.max ?? MAX_NODES);
 
 const hasSpaceOrControl = (v: string) =>
   /\s/.test(v) || [...v].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
@@ -203,6 +211,12 @@ function linked(url: string | undefined, kids: PhrasingContent[], ctx: Ctx, dept
 /** `www` or `www.` with no name after it (`www.~`, `www._`): GFM links it, GitHub doesn't, the canvas shows text. */
 export const isNamelessWww = (text: string): boolean => /^www(\.?$|\.[^A-Za-z0-9])/i.test(text);
 
+/** Whether a link is written with its text and address apart, `[a.md](a.md)`, and not as one address, bare or in `<>`. */
+function isWrittenOut(node: Link, shown: Nodes): boolean {
+  const [end, textEnd] = [node.position?.end.offset, shown.position?.end.offset];
+  return end !== undefined && textEnd !== undefined && end - textEnd > 1;
+}
+
 /**
  * Whether a link is an address in text that GFM made a link of and the canvas shows as that text: one it won't follow
  * (an email, as `mailto:`; `xmpp:`; an address `safeHref` refuses), or `www` with no name after it. Its text is the
@@ -215,8 +229,10 @@ export function isTextAutolink(node: Link): boolean {
   // An email can start `www.` (`www.-@e.f`): that's a mail link, not a `www.` one.
   if (isNamelessWww(value) && !node.url.startsWith('mailto:'))
     return node.url.toLowerCase() === `http://${value.toLowerCase()}`;
-  const bare = node.url === value || node.url === `http://${value}` || node.url === `mailto:${value}`;
-  return bare && safeHref(node.url) === null;
+  if (safeHref(node.url) !== null) return false;
+  // `[www.…](http://www.…)` is how the editor writes such an address as text.
+  if (node.url === `http://${value}`) return true;
+  return (node.url === value || node.url === `mailto:${value}`) && !isWrittenOut(node, only);
 }
 
 function pictured(url: string | undefined, alt: string | null | undefined, ctx: Ctx): MdInline[] {
@@ -237,10 +253,14 @@ function cite(ctx: Ctx, id: string, label: string): MdInline[] {
 
 const kindOfReference = (node: LinkReference | ImageReference) => (node.referenceType === 'shortcut' ? 'short' : 'ref');
 
+const addressed = (node: Extract<Nodes, { type: 'link' | 'image' }>): PieceKind | null =>
+  safeHref(node.url) === null ? node.type : node.title ? 'titled' : null;
+
 /**
  * Which piece of a line a node is held as in the editor, exactly as written, as its tree has no place for all it says:
- * null for what it shows formatted, for one over two lines (which can't go where a line can't end), and for a titled
- * link or image whose address isn't one it may keep (`safeHref`).
+ * null for what it shows formatted and for one over two lines (which can't go where a line can't end). A link or image
+ * whose address the editor may not hold as one (`safeHref`: a relative path, `mailto:`, `javascript:`) is a piece, so
+ * it's in the file as it was and never an address the editor could follow or load.
  */
 export function pieceKind(node: Nodes): PieceKind | null {
   if (node.position?.start.line !== node.position?.end.line) return null;
@@ -251,8 +271,9 @@ export function pieceKind(node: Nodes): PieceKind | null {
     case 'imageReference':
       return kindOfReference(node);
     case 'link':
+      return isTextAutolink(node) ? null : addressed(node);
     case 'image':
-      return node.title && safeHref(node.url) !== null ? 'titled' : null;
+      return addressed(node);
     default:
       return null;
   }
@@ -758,7 +779,7 @@ export const boundMarkdown = (source: string, budget = PARSE_BUDGET) =>
 /** A parsed tree as the canvas's blocks, with its reference links resolved and its size capped. */
 export function blocksOfTree(tree: Root, shown = false): MdBlock[] {
   const doc = shown ? { ids: new Set<string>(), notes: footnotesIn(tree, new Map()), cited: new Map() } : undefined;
-  const ctx: Ctx = { nodes: 0, defs: new Map(), doc };
+  const ctx: Ctx = { nodes: 0, max: shown ? MAX_OPEN_NODES : MAX_NODES, defs: new Map(), doc };
   collectDefs(tree, ctx.defs);
   const blocks = blocksOf(tree.children, ctx, 0);
   return doc ? [...blocks, ...notesBlock(ctx, doc)] : blocks;
@@ -987,7 +1008,8 @@ const wholeOf = (parts: Part[]): Root => ({ type: 'root', children: parts.flatMa
 const readFrom = (part: Part): string => part.text.replace(/^\uFEFF/, '');
 
 function heldBlocks(parts: Part[]): MdBlock[] {
-  const ctx: Ctx = { nodes: 0, defs: collectDefs(wholeOf(parts), new Map()) };
+  // Two of the largest blocks a document may hold are read together, to see they stay apart.
+  const ctx: Ctx = { nodes: 0, max: MAX_OPEN_NODES, defs: collectDefs(wholeOf(parts), new Map()) };
   return parts.flatMap((part) => {
     ctx.source = readFrom(part);
     return blocksOf(part.nodes, ctx, 0);
@@ -1030,7 +1052,17 @@ const lineStarts = (lines: string[]): number[] => {
   return starts;
 };
 
-/** A part's nodes as spans of the whole source, or null if bounding changed its text, so offsets wouldn't match. */
+/** One block for the editor. Null if its nodes are too many, by themselves or with those before them. */
+function editedBlock(node: RootContent, ctx: Ctx): MdBlock[] | null {
+  const before = ctx.nodes;
+  const blocks = block(node, ctx, 0);
+  return ctx.nodes - before > MAX_NODES || ctx.nodes > MAX_OPEN_NODES ? null : blocks;
+}
+
+/**
+ * A part's nodes as spans of the whole source, or null if bounding changed its text, so offsets wouldn't match, or if
+ * there are too many.
+ */
 function partSpans(part: Part, lines: string[], starts: number[], ctx: Ctx): MdSpan[] | null {
   if (part.text !== lines.slice(part.from, part.from + part.lines).join('\n')) return null;
   const base = starts[part.from] ?? 0;
@@ -1039,7 +1071,9 @@ function partSpans(part: Part, lines: string[], starts: number[], ctx: Ctx): MdS
   for (const node of part.nodes) {
     const at = node.position;
     if (at?.start.offset === undefined || at.end.offset === undefined) return null;
-    spans.push({ from: base + at.start.offset, to: base + at.end.offset, node, blocks: block(node, ctx, 0) });
+    const blocks = editedBlock(node, ctx);
+    if (!blocks) return null;
+    spans.push({ from: base + at.start.offset, to: base + at.end.offset, node, blocks });
   }
   return spans;
 }
@@ -1060,8 +1094,9 @@ function tiles(source: string, spans: MdSpan[]): boolean {
 
 /**
  * The document's top-level blocks with where each is in the source, for an editor that keeps what it doesn't change
- * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, changed by bounding, past the time budget or past `MAX_NODES`, or with blocks that overlap; such a text is better edited as
- * Markdown.
+ * exactly as written. Null unless the whole text was read as written: over `MAX_DOC`, changed by bounding, past the
+ * time budget, with more nodes than `MAX_OPEN_NODES` (or `MAX_NODES` in one block), or with blocks that overlap; such a
+ * text is better edited as Markdown.
  */
 export function parseMarkdownSpans(source: string, budget = PARSE_BUDGET): MdSpan[] | null {
   if (!source.includes('\r')) return spansWithMark(source, budget);
@@ -1084,7 +1119,7 @@ function spansOf(source: string, budget: number): MdSpan[] | null {
   try {
     const { parts, covered } = parseParts(lines, performance.now() + budget);
     if (lines.slice(covered).join('\n').trim()) return null;
-    const ctx: Ctx = { nodes: 0, defs: new Map() };
+    const ctx: Ctx = { nodes: 0, max: MAX_OPEN_NODES, defs: new Map() };
     collectDefs(wholeOf(parts), ctx.defs);
     const starts = lineStarts(lines);
     const spans: MdSpan[] = [];
@@ -1093,7 +1128,7 @@ function spansOf(source: string, budget: number): MdSpan[] | null {
       if (!found) return null;
       spans.push(...found);
     }
-    return ctx.nodes > MAX_NODES || !tiles(source, spans) ? null : spans;
+    return tiles(source, spans) ? spans : null;
   } catch {
     return null;
   }

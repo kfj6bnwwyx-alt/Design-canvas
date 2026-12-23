@@ -31,12 +31,18 @@ async function post(path: string, body: unknown): Promise<{ listing: Listing | n
   return { listing: listingOf(data), thread: parseThread(data?.thread) };
 }
 
+interface NewComment {
+  breakpoint?: string;
+  /** It's on a document hidden from Claude, said here because the board's own save may still be on its way. */
+  hidden?: boolean;
+}
+
 export interface CommentsApi {
   threads: Thread[];
   /** Whether the first list has arrived, and a way to ask for it again. */
   load: CommentsLoad;
   reload: () => void;
-  create: (anchor: CommentAnchor, body: string, breakpoint?: string) => Promise<Thread | null>;
+  create: (anchor: CommentAnchor, body: string, more?: NewComment) => Promise<Thread | null>;
   reply: (id: string, body: string) => Promise<Thread | null>;
   resolve: (id: string, resolved: boolean) => Promise<Thread | null>;
   move: (id: string, anchor: CommentAnchor, breakpoint?: string) => Promise<Thread | null>;
@@ -96,7 +102,7 @@ export function useComments(): CommentsApi {
   );
 
   const create = useCallback(
-    (anchor: CommentAnchor, body: string, breakpoint?: string) => run('', { anchor, body, breakpoint }),
+    (anchor: CommentAnchor, body: string, more: NewComment = {}) => run('', { anchor, body, ...more }),
     [run],
   );
   const reply = useCallback((id: string, body: string) => run('/reply', { id, body }), [run]);
