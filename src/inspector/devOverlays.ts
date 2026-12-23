@@ -18,13 +18,29 @@ export function devOverlayShown(doc: Document): boolean {
 
 /** Next's document for an error the app router caught (`<html id="__next_error__">`). */
 const NEXT_ERROR_DOCUMENT = '__next_error__';
-/** The heading a framework's error page opens with: Next's client- or server-side exception, its "couldn't load". */
+/**
+ * The heading a framework's error page opens with: Next's client- or server-side exception, its "couldn't load", and
+ * React Router's own screen for an error no route handles.
+ */
 const ERROR_HEADING =
-  /^(?:application error: a (?:client|server)-side exception has occurred|this page couldn['’]t load)/i;
+  /^(?:application error: a (?:client|server)-side exception has occurred|this page couldn['’]t load|unexpected application error!)/i;
+
+/** A page's own mark on the element that shows its error state (an error boundary, a banner). */
+const DECLARED = '[data-canvas-error]';
 
 /** Whether the page is a framework's own error page, by its markup or its first headings. */
 export function frameworkErrorShown(doc: Document): boolean {
   if (doc.documentElement.id === NEXT_ERROR_DOCUMENT) return true;
   const headings = Array.from(doc.querySelectorAll('h1, h2')).slice(0, 2);
   return headings.some((h) => ERROR_HEADING.test((h.textContent ?? '').trim()));
+}
+
+/**
+ * Whether the page says it is showing its own error state. Only what it marks counts: error words, an alert role or a
+ * red banner are also how a working page talks, and calling one broken would cost the person their saved page.
+ */
+export function declaredErrorShown(doc: Document): boolean {
+  return Array.from(doc.querySelectorAll(DECLARED)).some(
+    (el) => !el.closest('[hidden]') && (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
+  );
 }

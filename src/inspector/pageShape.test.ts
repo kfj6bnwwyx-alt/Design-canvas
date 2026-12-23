@@ -18,6 +18,8 @@ describe('pageShape', () => {
       elements: 3,
       media: 1,
       errors: 2,
+      headings: ['Hello there'],
+      alerts: 0,
     });
   });
 
@@ -27,7 +29,17 @@ describe('pageShape', () => {
       elements: 0,
       media: 0,
       errors: 0,
+      headings: [],
+      alerts: 0,
     });
+  });
+
+  it('reads headings with their counts left out, and counts alerts with words and busy marks', () => {
+    const shape = shapeOf(
+      '<h1>Orders (12)</h1><div role="heading">Today</div><p role="alert">No signal</p><div role="alert"></div><ul aria-busy="true"></ul>',
+    );
+    expect(shape.headings.toSorted()).toEqual(['Orders (#)', 'Today']);
+    expect(shape.alerts).toBe(2);
   });
 });
 
@@ -44,6 +56,8 @@ describe('pageShape in open shadow roots', () => {
       elements: 5,
       media: 1,
       errors: 0,
+      headings: ['Orders'],
+      alerts: 0,
     });
   });
 });

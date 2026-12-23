@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
+import { declaredErrorShown, devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
 
 beforeEach(() => {
   document.body.innerHTML = '<h1>Good app</h1>';
@@ -56,5 +56,31 @@ describe('frameworkErrorShown', () => {
   it("doesn't take a page that only mentions an error further down", () => {
     document.body.innerHTML = '<h1>Docs</h1><p>Application error: a client-side exception has occurred, explained</p>';
     expect(frameworkErrorShown(document)).toBe(false);
+  });
+});
+
+describe("frameworkErrorShown for React Router's own error screen", () => {
+  it('knows it by its heading', () => {
+    document.body.innerHTML = '<h2>Unexpected Application Error!</h2><h3><i>boom</i></h3>';
+    expect(frameworkErrorShown(document)).toBe(true);
+  });
+
+  it("doesn't take a page's own words about errors for one", () => {
+    document.body.innerHTML = '<h1>Application errors by day</h1><h2>Unexpected charges</h2>';
+    expect(frameworkErrorShown(document)).toBe(false);
+  });
+});
+
+describe('declaredErrorShown', () => {
+  it('sees what the page marks as its error state, only while it shows', () => {
+    document.body.innerHTML = '<h1>Good app</h1><div data-canvas-error hidden>Could not load</div>';
+    expect(declaredErrorShown(document)).toBe(false);
+    document.querySelector('div')?.removeAttribute('hidden');
+    expect(declaredErrorShown(document)).toBe(true);
+  });
+
+  it('is not moved by an alert or error words a page shows while working', () => {
+    document.body.innerHTML = '<p role="alert">Saved</p><p class="error">Failed to fetch</p>';
+    expect(declaredErrorShown(document)).toBe(false);
   });
 });
