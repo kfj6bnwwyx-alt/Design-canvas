@@ -114,6 +114,36 @@ describe.each([
   });
 });
 
+it('tells no write from just before it began, though a watcher does, and tells one from just after', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-code-')));
+  let tell: (event: string, file: string) => void = () => {};
+  const watched = (_dir: string, _options: object, listener: typeof tell) => {
+    tell = listener;
+    return { on: vi.fn(), close: vi.fn() };
+  };
+  await fs.writeFile(path.join(root, 'a.js'), '1');
+  const { mtimeMs, ctimeMs } = await fs.stat(path.join(root, 'a.js'));
+  const wrote = Math.floor(Math.max(mtimeMs, ctimeMs));
+  /** What is told of that write by a watch that began `after` ms from it, a clock giving whole ms only. */
+  const toldWhenBegun = async (after: number) => {
+    const heard: CodeChange[] = [];
+    const now = () => wrote + after;
+    const stop = await watchCode(root, (c) => void heard.push(c), {
+      recursive: true,
+      wait: 0,
+      now,
+      watch: watched as never,
+    });
+    tell('change', 'a.js');
+    await new Promise((r) => setTimeout(r, 100));
+    stop();
+    return heard.map((c) => c.files);
+  };
+  expect(await toldWhenBegun(0)).toEqual([]);
+  expect(await toldWhenBegun(-1)).toEqual([['a.js']]);
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 it('watches no more folders one by one than it may', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-code-')));
   for (const d of ['a', 'b', 'c']) await fs.mkdir(path.join(root, d));
