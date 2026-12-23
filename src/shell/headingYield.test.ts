@@ -75,3 +75,13 @@ describe('yieldRules', () => {
     expect(boardSheets(0.01).sizes).not.toContain('data-yield');
   });
 });
+
+describe('a heading with something above it', () => {
+  const heading = { id: 'a', x: 0, y: 500, text: 'Alpha', size: 'm' as const };
+
+  it('never gives way to it for lack of room: it stays at the readable size and shows', () => {
+    expect(headingYields([heading], { a: { room: 220, under: 0 } }).zooms).toEqual([]);
+    expect(headingYields([heading], { a: { room: 1, under: 0 } }).zooms).toEqual([]);
+    expect(drawnBox({ ...heading, room: 220, under: 0 }, 0.02).height).toBeCloseTo((11 / 0.02) * 1.1, 5);
+  });
+});

@@ -158,7 +158,7 @@ export function useShell(): ShellView {
   useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   useDeviceWindows(inspectors, board?.frames);
-  const similar = useSimilar(inspectors, frames, elementSel, names);
+  const similar = useSimilar(inspectors, frames, elementSel, names, selection.elementGone);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);

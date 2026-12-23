@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: an address the app leaves a few seconds later</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <!-- Like a page behind a login check that answers late: a few seconds after it loads it moves its own address to `/`,
+         long after an add has been answered (e2e/redirectTwins.spec.ts). -->
+    <h1>Checking who you are</h1>
+    <script>
+      setTimeout(() => history.replaceState(null, '', '/'), 4500);
+    </script>
+  </body>
+</html>

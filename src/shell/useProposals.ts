@@ -16,6 +16,7 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
+import { lateMoves } from './lateMoves.ts';
 import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -135,17 +136,28 @@ function useProposals(opts: Options): (msg: Described) => void {
     return await endOfAdd(frame, r.page);
   };
 
-  /** Once the new screen's page has said where it is: if that isn't where it was asked to be, say where, and to the person too when another screen is there. */
-  const endOfAdd = async (frame: FrameModel, asked: string): Promise<ShellOutcome> => {
+  /** Once the screen's page has said where it is: where it ended if not where asked, and, when another screen is there, telling the person. */
+  const tellTwin = async (frame: FrameModel, asked: string) => {
     await firstAddresses.settled(frame.id);
     const o = latest.current;
     const nameOf = (f: FrameModel) => o.names.find((n) => n.frameId === f.id)?.name ?? f.device;
     const end = addEnd(o.frames, frame.id, asked, nameOf);
-    if (!end) return {};
-    const notice = twinNotice(nameOf(frame), asked, end);
+    const notice = end && twinNotice(nameOf(frame), asked, end);
     if (notice) o.tell(notice);
-    return { movedTo: end };
+    return { end, told: !!notice };
   };
+
+  /** What the add is answered with; a page that redirects later than that is still told to the person. */
+  const endOfAdd = async (frame: FrameModel, asked: string): Promise<ShellOutcome> => {
+    const { end, told } = await tellTwin(frame, asked);
+    if (!told) watchLate(frame, asked, end?.page ?? asked);
+    return end ? { movedTo: end } : {};
+  };
+
+  const watchLate = (frame: FrameModel, asked: string, at: string) =>
+    lateMoves.watch(frame.id, at, () => {
+      void tellTwin(frame, asked).then(({ told }) => told && lateMoves.forget(frame.id));
+    });
 
   useClaimedEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);

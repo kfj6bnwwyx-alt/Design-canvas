@@ -13,11 +13,13 @@ import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { lateMoves } from './lateMoves.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { similarCounts } from './similarCounts.ts';
+import { followAcrossLoad, followedPick } from './similarFollow.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { carryOver } from './snapshotReading.ts';
@@ -115,6 +117,8 @@ function screenMenu(frameId: string, point: { x: number; y: number } | null, ctx
 function pageAddress(frameId: string, from: string | undefined, path: string, ctx: MessageContext): void {
   ctx.boards.updateFrame(frameId, { path });
   if (from !== undefined && from !== path) ctx.pageMoved(frameId, from, path);
+  // One that moves after its add was answered is waited for again (lateMoves.ts).
+  lateMoves.moved(frameId, from, path);
   // A screen Claude has just added is waited for until its page has said where it is (firstAddresses.ts).
   firstAddresses.reported(frameId);
 }
@@ -183,6 +187,8 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const path = pagePath(msg.url, from);
   // What was picked on the screen's snapshot, which this page replaces: read before the selection is let go.
   const carried = carryOver(selection.elementSel, frameId);
+  // What Show similar looks from, found again on the new page: the selection is kept until it is.
+  const again = followAcrossLoad(similarCounts, selection.elementSel, frameId);
   // A page that's reloaded under the pointer never said it left.
   ctx.setPointerOver(frameId, false, false);
   // A new page has nothing being typed in it.
@@ -198,13 +204,12 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   inspectors.send(frameId, { type: 'fit-height' });
   commentFlow.pageLoaded(frameId);
   ctx.working.pageLoaded(frameId);
-  selection.elementGone(frameId);
+  if (!again) selection.elementGone(frameId);
   if (path) pageAddress(frameId, frame?.path, path, ctx);
   ctx.sendSettings(frameId);
-  if (carried) {
-    snapshotWindows.handOver(frameId);
-    inspectors.send(frameId, carried);
-  }
+  if (carried) snapshotWindows.handOver(frameId);
+  const find = carried ?? again;
+  if (find) inspectors.send(frameId, find);
   if (path) ctx.edits.replay(frameId, path, ctx.inSource);
   snapshotStore.pageReady(frameId, from, ctx.origins, (m) => inspectors.send(frameId, m));
 }
@@ -227,6 +232,12 @@ function snapshotReady(frameId: string, ctx: MessageContext): void {
 function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   if (from === SNAPSHOT_FROM) snapshotReady(frameId, ctx);
   else pageReady(frameId, msg, from, ctx);
+}
+
+/** Someone pressed or typed in a screen's page: where it goes from now is theirs, and Claude's step for undo ends. */
+function acted(frameId: string, ctx: MessageContext): void {
+  lateMoves.forget(frameId);
+  ctx.personActed?.();
 }
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
@@ -255,7 +266,21 @@ function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: Me
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
   if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) staleClick(frameId, msg, ctx);
   else if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
-  else elementPicked(frameId, msg, ctx, snapshot);
+  else if (!followed(frameId, msg, ctx, snapshot)) elementPicked(frameId, msg, ctx, snapshot);
+}
+
+/**
+ * The element Show similar looks from, found again after its page loaded: the selection moves to it and nothing else
+ * changes, unlike a pick someone made.
+ */
+function followed(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): boolean {
+  const found = { kind: 'element' as const, frameId, el: msg.element, ...(snapshot && { snapshot }) };
+  const ask = followedPick(similarCounts, found, !!msg.under);
+  if (!ask) return false;
+  ctx.selection.setSelection(found);
+  const screens = ask.all ? (ctx.boards.board?.frames.map((f) => f.id) ?? []) : [frameId];
+  for (const id of screens) ctx.inspectors.send(id, { type: 'show-similar', ask: similarCounts.ask() });
+  return true;
 }
 
 /**
@@ -391,10 +416,10 @@ export function handleInspectorMessage(
       break;
     case 'pressed':
       clickAgain.press();
-      if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
+      if (screenPresses.pressed(frameId, inspectors.iframe(frameId), performance.now())) acted(frameId, ctx);
       break;
     case 'keyed':
-      if (screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now())) ctx.personActed?.();
+      if (screenKeys.keyed(frameId, inspectors.iframe(frameId), performance.now())) acted(frameId, ctx);
       break;
     case 'escaped':
       letGoOnEscape(inspectors.iframe(frameId), ctx.run);

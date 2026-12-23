@@ -1,7 +1,7 @@
 // Where things go on the board.
 
 import { samePage } from '../shared/paths.ts';
-import { type Board, FRAME_GAP, type FrameModel, NOTE_ANGLE, NOTE_SIZE, newId, sizeOf } from './board.ts';
+import { type Board, FRAME_GAP, type FrameModel, NOTE_OVERHANG, NOTE_TILTED, newId, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import { freeRow } from './freeSpace.ts';
 import { gapsOverScreens } from './headingStand.ts';
@@ -80,18 +80,6 @@ export function boundsOf(board: Board, sizes: Record<string, Size>, heights: Hei
 }
 
 const grow = (s: Size) => ({ width: s.width, height: s.height + LABEL_SPACE });
-
-// How far a tilted note reaches beyond its untilted box.
-const COS = Math.cos((NOTE_ANGLE * Math.PI) / 180);
-const SIN = Math.abs(Math.sin((NOTE_ANGLE * Math.PI) / 180));
-const NOTE_TILTED = {
-  width: NOTE_SIZE.width * COS + NOTE_SIZE.height * SIN,
-  height: NOTE_SIZE.width * SIN + NOTE_SIZE.height * COS,
-};
-const NOTE_OVERHANG = {
-  x: (NOTE_TILTED.width - NOTE_SIZE.width) / 2,
-  y: (NOTE_TILTED.height - NOTE_SIZE.height) / 2,
-};
 
 /**
  * Screens going from one page to another: those that can go, and those that would only repeat a screen already showing
