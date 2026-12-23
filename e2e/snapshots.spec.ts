@@ -64,6 +64,13 @@ document.getElementById('go').onclick = () => { history.pushState(null, '', '/st
 /** A page with no requests of its own, whose list grows: nothing but what it says tells it from an error. */
 const FEED =
   '<!doctype html><title>Feed</title><header><h1>Town feed</h1></header><main><h2>Latest posts</h2><ul id="posts"><li>First post</li></ul></main>';
+/** A page that answers 200 whether it works or shows its own error state, as one whose backend says no in a 200. */
+const ERROR_STATES: Record<string, string> = {
+  '/boundary': '<h2>Unexpected Application Error!</h2><h3><i>Cannot read properties of undefined</i></h3>',
+  '/banner': '<h1>Stock</h1><div data-canvas-error>The stock service is not answering.</div>',
+};
+/** Which of those pages are showing their error now. */
+const brokenStates = new Set<string>();
 /** A not-found page someone designed, served as the 404 it is. */
 const NOT_FOUND = '<!doctype html><title>Lost</title><h1>Lost? Here is the way home</h1>';
 
@@ -91,12 +98,20 @@ let leakServer: http.Server;
 let canvas: ChildProcess;
 let project: string;
 
+/** The pages that change while the site runs, as they are now, or null: the edited one and the error states. */
+function changingPage(pathname: string): string | null {
+  if (pathname === '/edited') return `<!doctype html><h1>${edited}</h1>`;
+  if (!ERROR_STATES[pathname]) return null;
+  const body = brokenStates.has(pathname) ? ERROR_STATES[pathname] : '<h1>Stock</h1><p>12 lamps in stock</p>';
+  return `<!doctype html><title>Stock</title>${body}`;
+}
+
 function startSite(): Promise<void> {
   site = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://x').pathname;
     const file = files[pathname];
-    if (pathname === '/edited')
-      return res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><h1>${edited}</h1>`);
+    const now = changingPage(pathname);
+    if (now) return res.writeHead(200, { 'content-type': 'text/html' }).end(now);
     if (pathname === '/account') return res.writeHead(302, { location: '/login' }).end();
     if (pathname === '/nope') return res.writeHead(404, { 'content-type': 'text/html' }).end(NOT_FOUND);
     if (pathname.startsWith('/app/')) return res.writeHead(404, { 'content-type': 'text/html' }).end(SPA);
@@ -920,4 +935,37 @@ test('a page with no requests that grew while the app was down is kept again wit
   await expect(page.locator('.device-snapshot')).toHaveCount(0, { timeout: 15_000 });
   await page.mouse.move(5, 450);
   await expect.poll(saved, { timeout: 150_000, intervals: [2000] }).toContain(late);
+});
+
+test("a page showing its own error state, served as a success, isn't kept over its good snapshot", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  if (!site) await startSite();
+  brokenStates.clear();
+  const paths = Object.keys(ERROR_STATES);
+  const frames = paths.map((p, i) => ({ id: `e${i}`, path: p, device: 'Laptop', x: i * 1500, y: 0 }));
+  await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await page.mouse.move(5, 450);
+  const saved = async (p: string) => {
+    const one = (await listed(request)).find((s) => s.page === p);
+    return one ? fs.readFile(path.join(project, '.canvas/snapshots', `${one.id}.html`), 'utf8') : '';
+  };
+  for (const p of paths)
+    await expect.poll(() => saved(p), { timeout: 110_000, intervals: [1000] }).toContain('12 lamps');
+
+  for (const p of paths) brokenStates.add(p);
+  const screens = page.locator('.device > iframe');
+  for (const i of paths.keys()) {
+    const live = screens.nth(i).contentFrame();
+    await live.locator('h1').evaluate(() => location.reload());
+    await expect(live.locator('h1, h2').first()).toBeVisible();
+    await expect(live.locator('p')).toHaveCount(0);
+  }
+  await page.mouse.move(5, 450);
+  // Longer than the 20 s a screen's snapshots are spaced by and the 5 s each is held.
+  await page.waitForTimeout(40_000);
+  for (const p of paths) expect(await saved(p), p).toContain('12 lamps');
 });

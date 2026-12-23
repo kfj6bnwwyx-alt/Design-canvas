@@ -1,11 +1,12 @@
 // Whether what a screen shows is the app working (SPEC.md, "Last-seen snapshots"): a snapshot is never taken of a page
 // whose own load was a server error (a 500 while the server is up counts as up everywhere else), of a dev server's
-// error overlay, of a framework's error page served as a success, nor of a blank document. The status is the browser's
+// error overlay, of a framework's error page served as a success, of an error state the page marks itself
+// (`data-canvas-error`), nor of a blank document. The status is the browser's
 // (`responseStatus`), else the one the canvas's proxy marked on the inspector's tag, and it holds only while the page
 // is at the address it loaded: a client-side navigation away from a 404 shows another page. A 4xx is left to the
 // server, which keeps a designed not-found page but not one replacing a good snapshot (`server/pageStatuses.ts`).
 
-import { devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
+import { declaredErrorShown, devOverlayShown, frameworkErrorShown } from './devOverlays.ts';
 import { blankShape, type PageShape, pageShape } from './pageShape.ts';
 
 type Broken = 'status' | 'overlay' | 'error-page' | 'blank';
@@ -58,6 +59,6 @@ export function navigationStatus(doc: Document): number | null {
 export function brokenPage(doc: Document, skip?: (el: Element) => boolean, shape?: PageShape): Broken | null {
   if ((navigationStatus(doc) ?? 200) >= 500) return 'status';
   if (devOverlayShown(doc)) return 'overlay';
-  if (frameworkErrorShown(doc)) return 'error-page';
+  if (frameworkErrorShown(doc) || declaredErrorShown(doc)) return 'error-page';
   return blankShape(shape ?? pageShape(doc, skip)) ? 'blank' : null;
 }
