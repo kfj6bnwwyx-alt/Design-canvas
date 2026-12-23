@@ -24,12 +24,15 @@ async function addDoc(page: Page) {
   await expect(page.locator('.doc-card')).toHaveAttribute('data-doc', 'pricing');
 }
 
+/** The thread's pin, not the one a comment being written has. */
+const thePin = (page: Page) => page.locator('.comment-pin:not(.is-draft)');
+
 /** How far the pin is from the card's top right corner, on screen. */
 async function pinFromCard(page: Page) {
   const card = await page.locator('.doc-card').boundingBox();
-  const pin = await page.locator('.comment-pin').boundingBox();
+  const pin = await thePin(page).boundingBox();
   if (!card || !pin) throw new Error('no card or pin');
-  return { x: Math.round(card.x + card.width - pin.x), y: Math.round(card.y - pin.y), at: pin };
+  return { x: card.x + card.width - pin.x, y: card.y - pin.y, at: pin };
 }
 
 test('a comment left on a document card follows it, survives a rename and is Claude’s to read unless hidden', async ({
@@ -47,21 +50,24 @@ test('a comment left on a document card follows it, survives a rename and is Cla
 
   const listed = page.getByRole('region', { name: 'Comments' }).getByRole('button', { name: /Prices are out of date/ });
   await expect(listed).toContainText('Document · pricing');
-  const pin = page.locator('.comment-pin');
+  const pin = thePin(page);
   await expect(pin).toBeVisible();
-  const before = await pinFromCard(page);
 
-  // Moved, the pin goes with the card.
+  // Moved, the pin goes with the card. Measured with the thread closed: an open one's pin is drawn larger.
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
+  await expect(page.locator('.comment-pin.is-selected')).toHaveCount(0);
+  const before = await pinFromCard(page);
   const from = await middle(page, '.doc-card .doc-card-head');
   await dragTo(page, from, { x: from.x - 150, y: from.y + 90 });
+  // Within a pixel: the two boxes are each snapped to the screen's pixels.
   await expect
     .poll(async () => {
       const now = await pinFromCard(page);
-      return { x: now.x, y: now.y, moved: now.at.x !== before.at.x };
+      const off = Math.max(Math.abs(now.x - before.x), Math.abs(now.y - before.y));
+      return { moved: now.at.x !== before.at.x, follows: off <= 1 };
     })
-    .toEqual({ x: before.x, y: before.y, moved: true });
+    .toEqual({ moved: true, follows: true });
 
   const claude = await connectClaude();
   const threads = async () => {
