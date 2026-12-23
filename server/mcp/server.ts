@@ -23,7 +23,7 @@ import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
 import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
-import { registerEditTools } from './editTools.ts';
+import { OUTSIDE, registerEditTools } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
 
@@ -123,7 +123,7 @@ export function createMcpServer(
     approvals,
     pictures,
     who = () => CLAUDE,
-    taker,
+    taker = OUTSIDE,
   } = opts;
   const server = new McpServer(
     { name: 'canvas', version: '0.1.0' },
@@ -153,7 +153,7 @@ export function createMcpServer(
   });
   if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, names, setStatus, run });
   if (docs) registerDocTools(server, { ...docs, setStatus });
-  if (comments) registerCommentTools(server, comments, suggest, setStatus, who);
+  if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);
   const shown = activity && {
     recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),

@@ -7,8 +7,10 @@ import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
+import { threadHeld } from '../canvas/threadTakes.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
+import type { EditTakes, Taker } from '../editTakes.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
@@ -48,6 +50,8 @@ interface CommentToolsContext {
   suggest: (s: Suggestion) => Promise<Refusable>;
   setStatus: (status: AgentStatus | null) => void;
   who: () => Actor;
+  /** Why this session mustn't act on a thread: another is answering it. */
+  held: (id: string) => string | undefined;
 }
 
 /** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
@@ -57,8 +61,10 @@ export function registerCommentTools(
   suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
+  { takes, taker }: { takes: EditTakes; taker: Taker },
 ) {
-  const ctx = { server, comments, suggest, setStatus, who };
+  const held = (id: string) => threadHeld(takes, comments.get(id), taker);
+  const ctx = { server, comments, suggest, setStatus, who, held };
   registerListComments(ctx);
   registerReplyToComment(ctx);
   registerResolveComment(ctx);
@@ -94,7 +100,7 @@ function registerListComments({ server, comments }: CommentToolsContext) {
   );
 }
 
-function registerReplyToComment({ server, comments, setStatus, who }: CommentToolsContext) {
+function registerReplyToComment({ server, comments, setStatus, who, held }: CommentToolsContext) {
   const outcome = threadOutcome(comments);
   server.registerTool(
     'reply_to_comment',
@@ -109,6 +115,8 @@ function registerReplyToComment({ server, comments, setStatus, who }: CommentToo
       },
     },
     async ({ id, body }) => {
+      const no = held(id);
+      if (no) return error(no);
       const page = comments.get(id)?.anchor;
       setStatus({ text: 'Replied to a comment', ...(page && 'page' in page && { page: page.page }) });
       return outcome(await comments.reply(id, body, who()));
@@ -116,7 +124,7 @@ function registerReplyToComment({ server, comments, setStatus, who }: CommentToo
   );
 }
 
-function registerResolveComment({ server, comments, who }: CommentToolsContext) {
+function registerResolveComment({ server, comments, who, held }: CommentToolsContext) {
   const outcome = threadOutcome(comments);
   server.registerTool(
     'resolve_comment',
@@ -131,6 +139,8 @@ function registerResolveComment({ server, comments, who }: CommentToolsContext) 
       },
     },
     async ({ id, note }) => {
+      const no = held(id);
+      if (no) return error(no);
       if (note) {
         const replied = await comments.reply(id, note, who());
         if (typeof replied === 'string') return error(replied);
@@ -140,7 +150,7 @@ function registerResolveComment({ server, comments, who }: CommentToolsContext) 
   );
 }
 
-function registerSuggestEdits({ server, comments, suggest, setStatus, who }: CommentToolsContext) {
+function registerSuggestEdits({ server, comments, suggest, setStatus, who, held }: CommentToolsContext) {
   const outcome = threadOutcome(comments);
   server.registerTool(
     'suggest_edits',
@@ -171,6 +181,8 @@ function registerSuggestEdits({ server, comments, suggest, setStatus, who }: Com
     },
     async ({ id, changes, note }) => {
       const t = comments.get(id);
+      const no = held(id);
+      if (no) return error(no);
       if (!t) return error(`No thread with id ${id}. Call list_comments for the current list.`);
       if (t.anchor.kind !== 'element') {
         return error(

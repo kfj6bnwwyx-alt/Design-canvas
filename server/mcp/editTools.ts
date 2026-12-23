@@ -4,6 +4,7 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import { takeThreads } from '../canvas/threadTakes.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
@@ -39,6 +40,9 @@ export const OUTSIDE: Taker = { id: 'outside', name: 'another connected session'
 const TAKEN_NOTE =
   'These edits are being applied by someone else: leave their source alone and mark nothing for them. ' +
   'If they never get applied, the person can press Send again in the canvas.';
+
+const TAKEN_COMMENTS_NOTE =
+  'These comment threads are being answered by someone else: leave them alone and change nothing for them.';
 
 /** The waiting edits that are now this asker's to apply, and those someone else has. */
 function takeFrom(store: EditStore, taker: Taker) {
@@ -80,18 +84,14 @@ function registerGetPendingEdits(
         'The visual edits the user sent from the canvas that are waiting to be applied to source, with the element ' +
         'each one targets and its changes (from → to), or, for an edit with a token instead of an element, the design ' +
         'token whose declaration is to change and the files that declare it, plus the comment threads the user asked you about that ' +
-        'are waiting for an answer. Empty when nothing is waiting. An edit is handed to whoever asks for it first; ' +
-        'those someone else has are listed under `taken`, not to be applied.',
+        'are waiting for an answer. Empty when nothing is waiting. An edit or thread is handed to whoever asks for it ' +
+        'first; those someone else has are listed under `taken` and `takenComments`, not to be applied or answered.',
       // Asking does take the edits, but it changes nothing of the person's: a client needn't ask them first.
       annotations: { readOnlyHint: true },
     },
     async () => {
-      const waiting = comments
-        ? comments
-            .list()
-            .filter(awaitingClaude)
-            .map((t) => threadForClaude(t, comments))
-        : [];
+      const threads = takeThreads(store.takes, comments?.list().filter(awaitingClaude) ?? [], taker);
+      const waiting = comments ? threads.mine.map((t) => threadForClaude(t, comments)) : [];
       const { mine, taken } = takeFrom(store, taker);
       const edits = mine.map((e) => forClaude(e, pictures));
       return text({
@@ -100,6 +100,7 @@ function registerGetPendingEdits(
         ...(taken.length && { taken, takenNote: TAKEN_NOTE }),
         comments: waiting,
         ...(waiting.length && { commentsNote: COMMENTS_NOTE }),
+        ...(threads.taken.length && { takenComments: threads.taken, takenCommentsNote: TAKEN_COMMENTS_NOTE }),
       });
     },
   );

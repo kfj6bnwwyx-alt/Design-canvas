@@ -32,9 +32,6 @@ const FILE_NOTE =
 export class EditStore {
   private readonly edits = new Map<string, Edit>();
   private writing: Promise<void> = Promise.resolve();
-  /** Who is applying which of them (editTakes.ts). */
-  readonly takes = new EditTakes();
-
   constructor(
     /** The project folder to write `.canvas/edits.json` in; null to keep edits in memory only. */
     private readonly root: string | null,
@@ -43,6 +40,8 @@ export class EditStore {
     private readonly onEvent: (event: EditActivity, edit: Edit, who: Actor, detail?: string) => void = () => {},
     /** Someone sent edits: once for the send, however many it held. */
     private readonly onSent: (who: Actor) => void = () => {},
+    /** Who is applying which of them (editTakes.ts), and which asked threads are being answered. */
+    readonly takes = new EditTakes(),
   ) {}
 
   /** Pick up edits saved by an earlier run, so a restart doesn't drop what Claude hasn't applied yet. */

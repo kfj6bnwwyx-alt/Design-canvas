@@ -45,20 +45,27 @@ afterAll(async () => {
 const post = (route: string, body: unknown) =>
   fetch(`${origin}/__canvas/api/${route}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // The page's own origin: an approval is taken from nowhere else.
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify(body),
   });
 
 /** The turns of the board's conversation, as a tab that connects is told them. */
 async function turns(): Promise<{ status: string; text: string }[]> {
+  const state = await claudeState();
+  return state.turns.map((t) => ({ status: t.status, text: JSON.stringify(t) }));
+}
+
+const approvalIds = async () => (await claudeState()).approvals.map((a) => a.id);
+
+async function claudeState(): Promise<{ turns: { status: string }[]; approvals: { id: string }[] }> {
   const stop = new AbortController();
   const res = await fetch(`${origin}/__canvas/api/events`, { signal: stop.signal });
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   let seen = '';
   while (!/event: claude\ndata: .*\n\n/.test(seen)) seen += new TextDecoder().decode((await reader.read()).value);
   stop.abort();
-  const state = JSON.parse(/event: claude\ndata: (.*)/.exec(seen)?.[1] ?? '{}');
-  return state.turns.map((t: { status: string }) => ({ status: t.status, text: JSON.stringify(t) }));
+  return JSON.parse(/event: claude\ndata: (.*)/.exec(seen)?.[1] ?? '{}');
 }
 
 async function connect() {
@@ -86,6 +93,49 @@ const allRunsOver = () =>
 
 /** The run a send starts has said what it was given. */
 const runSaid = (words: string) => vi.waitFor(async () => expect((await turns()).at(-1)?.text).toContain(words), RUN);
+
+/** A thread asked of Claude by a person, as the panel does it. */
+async function askThread(body: string): Promise<string> {
+  const made = await post('comments', { anchor: { kind: 'canvas', x: 0, y: 0 }, body: `@Claude ${body}` });
+  return (await made.json()).thread.id;
+}
+
+const pendingThreads = async (call: Awaited<ReturnType<typeof connect>>) => {
+  const data = JSON.parse((await call('get_pending_edits')).text);
+  return {
+    threads: data.comments.map((t: { id: string }) => t.id),
+    taken: (data.takenComments ?? []).map((t: { id: string }) => t.id),
+  };
+};
+
+describe('a thread asked of Claude', () => {
+  it('is the run’s from the start, and the session’s once the run is stopped', async () => {
+    const session = await connect();
+    const id = await askThread('hold the thread');
+    await runSaid('Working on it');
+    expect(await pendingThreads(session)).toEqual({ threads: [], taken: [id] });
+    const refused = await session('reply_to_comment', { id, body: 'Mine' });
+    expect(refused).toMatchObject({ error: true, text: expect.stringContaining('the run started from the board') });
+    await post('claude/stop', {});
+    await allRunsOver();
+  });
+
+  it('is not run for while a session has it, and stays asked', async () => {
+    const session = await connect();
+    const first = await askThread('change the source');
+    await vi.waitFor(async () => expect((await approvalIds()).length).toBe(1), RUN);
+    const waiting = await askThread('a second one');
+    // The second is queued behind the first: the session takes it before the board gets to it.
+    expect(await pendingThreads(session)).toEqual({ threads: [waiting], taken: [first] });
+    await post('claude/approve', { id: (await approvalIds())[0], behavior: 'allow' });
+    await allRunsOver();
+    expect((await turns()).at(-1)?.text).toContain('A connected session is answering this thread');
+    const list = await (await fetch(`${origin}/__canvas/api/comments`)).json();
+    const stillAsked = list.threads.find((t: { id: string }) => t.id === waiting);
+    expect(stillAsked.askedClaude).toBeDefined();
+    expect((await session('reply_to_comment', { id: waiting, body: 'Done' })).error).toBe(false);
+  });
+});
 
 describe('a run from the board and a connected session', () => {
   it('gives an edit to the run that asks first, and frees it if the run ends without applying it', async () => {
