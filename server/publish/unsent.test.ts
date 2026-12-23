@@ -69,7 +69,12 @@ describe('withUnsentEdits', () => {
     const { plans: out, report } = withUnsentEdits(board, plans, [unsent]);
     expect(out.get('f_home')).toMatchObject({ kind: 'capture', css: '.h { gap: 4px !important; }' });
     expect(out.get('f_live')).toBe(plans.get('f_live'));
-    expect(report).toEqual({ applied: [{ screen: 'f_home', changes: 1 }], notApplied: ['f_live'], insideDrafts: [] });
+    expect(report).toEqual({
+      applied: [{ screen: 'f_home', changes: 1 }],
+      notApplied: ['f_live'],
+      insideDrafts: [],
+      tokens: 0,
+    });
     // The draft is of another page, so there is nothing for it.
     expect(out.get('f_draft')).toBe(plans.get('f_draft'));
   });
@@ -89,7 +94,12 @@ describe('withUnsentEdits', () => {
     const { plans: out, report } = withUnsentEdits(board, plans, [at('/'), at('/__canvas-draft/p')]);
     expect(out.get('f_home')).toMatchObject({ shadow: [{ hosts: ['x-card'], css: '.h { gap: 4px !important; }' }] });
     expect(out.get('f_draft')).toBe(plans.get('f_draft'));
-    expect(report).toEqual({ applied: [{ screen: 'f_home', changes: 1 }], notApplied: [], insideDrafts: ['f_draft'] });
+    expect(report).toEqual({
+      applied: [{ screen: 'f_home', changes: 1 }],
+      notApplied: [],
+      insideDrafts: ['f_draft'],
+      tokens: 0,
+    });
   });
 
   it('puts a draft’s edits in its page', () => {

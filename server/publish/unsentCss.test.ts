@@ -3,6 +3,7 @@ import type { ElementEdit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
 import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
+import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { editsFor, safeMedia, safeProperty, safeSelector, safeValue, unsentStyle } from './unsentCss.ts';
 
 const el = (selector: string, page = '/') =>
@@ -67,6 +68,46 @@ describe('unsentStyle', () => {
     expect(
       unsentStyle([edit('.h', 'gap', '4px', { breakpoint: 'x', media: '(min-width: 1px) { body { x: y }' })], home).css,
     ).toBe('');
+  });
+});
+
+function token(name: string, to: string, selector?: string): TrackedEdit {
+  return recordToken([], { name, selector, from: 'red', to }, ctx)[0];
+}
+
+describe('unsentStyle, with token edits', () => {
+  it('writes each on the root, or on the rule the edit names, the base ones first', () => {
+    const style = unsentStyle([token('--brand', '#111111', '.dark'), token('--brand', '#222222')], home);
+    expect(style.css).toBe(':root { --brand: #222222 !important; }\n.dark { --brand: #111111 !important; }');
+    expect(style).toMatchObject({ changes: 2, tokens: 2 });
+  });
+
+  it('shows a token on every page, and on no variant', () => {
+    const edit = token('--brand', '#111111');
+    expect(editsFor([edit], { ...home, path: '/pricing' })).toEqual([edit]);
+    expect(editsFor([edit], { ...home, variant: { name: 'B', of: 'f_other' } })).toEqual([]);
+  });
+
+  it('leaves out a value or a selector that could end a rule, or swallow the next', () => {
+    const bad = (value: string, selector?: string) => {
+      const edit = token('--brand', '#111111', selector);
+      edit.values['--brand|'] = { from: 'red', to: value };
+      return edit;
+    };
+    const scoped = (selector: string) => {
+      const edit = token('--brand', '#111111', '.dark');
+      (edit.edit as { token: { selector: string } }).token.selector = selector;
+      return edit;
+    };
+    const edits = [
+      bad('red; } body { display: none'),
+      bad('url(https://example.test/x.png)'),
+      bad('calc(1px'),
+      scoped('.a} body{x:y'),
+      scoped(':not(.a'),
+      scoped('[data-x="'),
+    ];
+    expect(unsentStyle(edits, home)).toMatchObject({ css: '', changes: 0, tokens: 0 });
   });
 });
 

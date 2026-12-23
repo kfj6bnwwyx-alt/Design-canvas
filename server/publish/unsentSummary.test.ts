@@ -13,6 +13,7 @@ describe('describeUnsent', () => {
         ],
         notApplied: [],
         insideDrafts: [],
+        tokens: 0,
       },
       edits: 2,
       labels,
@@ -24,7 +25,12 @@ describe('describeUnsent', () => {
 
   it('falls back to the id for a screen with no label, in both lists', () => {
     const out = describeUnsent({
-      report: { applied: [{ screen: 'gone', changes: 1 }], notApplied: ['also-gone', 's2'], insideDrafts: [] },
+      report: {
+        applied: [{ screen: 'gone', changes: 1 }],
+        notApplied: ['also-gone', 's2'],
+        insideDrafts: [],
+        tokens: 0,
+      },
       edits: 1,
       labels,
     });
@@ -33,14 +39,28 @@ describe('describeUnsent', () => {
   });
 
   it('says why nothing is published when edits exist but none belongs to the board', () => {
-    expect(describeUnsent({ report: { applied: [], notApplied: [], insideDrafts: [] }, edits: 2, labels })).toContain(
-      'none belongs to a picture or a draft',
-    );
+    expect(
+      describeUnsent({ report: { applied: [], notApplied: [], insideDrafts: [], tokens: 0 }, edits: 2, labels }),
+    ).toContain('none belongs to a picture or a draft');
   });
 
   it('says there are none when there are none, and always that variants are not published', () => {
-    const out = describeUnsent({ report: { applied: [], notApplied: [], insideDrafts: [] }, edits: 0, labels });
+    const out = describeUnsent({
+      report: { applied: [], notApplied: [], insideDrafts: [], tokens: 0 },
+      edits: 0,
+      labels,
+    });
     expect(out).toContain('There are no edits not yet sent');
     expect(out.endsWith('A variant’s own edits are never published.')).toBe(true);
+  });
+});
+
+describe('describeUnsent, with token edits', () => {
+  it('says how many of the edits change a design token', () => {
+    const report = { applied: [{ screen: 's1', changes: 2 }], notApplied: [], insideDrafts: [], tokens: 1 };
+    expect(describeUnsent({ report, edits: 3, labels })).toContain(
+      '1 token change is among them, on every picture and draft but a variant’s.',
+    );
+    expect(describeUnsent({ report: { ...report, tokens: 0 }, edits: 3, labels })).not.toContain('token');
   });
 });

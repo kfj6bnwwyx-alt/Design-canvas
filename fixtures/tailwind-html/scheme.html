@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Changes no element says</title>
+    <style>
+      :root {
+        --scheme-ink: #111111;
+        --scheme-mark: #0000ff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --scheme-ink: #eeeeee;
+        }
+      }
+    </style>
+    <style id="off">
+      :root {
+        --scheme-mark: #ff0000;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="scheme-note">The system’s scheme, a sheet disabled from script and a style in the body.</p>
+  </body>
+</html>

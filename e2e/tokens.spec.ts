@@ -894,3 +894,45 @@ test('the row follows a class a script puts on the body, and each body rule is c
   await bodyClass(page, true);
   await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
 });
+
+// `:root.dark` outweighs the later `.contrast`, and the unlayered `body` the layered `body.night`.
+test('two themes, and two body rules, that match at once show and edit the one the cascade takes', async ({ page }) => {
+  await openPage(page, '/cascade.html', '.cascade-note');
+  const value = (name: string) => row(page, name).locator('input[type="color"]');
+  await expect(value('--mood')).toHaveValue('#00aa00');
+  await expect(row(page, '--mood').locator('.token-scope')).toHaveText('In :root.dark');
+  await expect(value('--floor')).toHaveValue('#0000aa');
+  await expect(row(page, '--floor').locator('.token-scope')).toHaveText('On body');
+  await value('--mood').fill('#ff8800');
+  await value('--floor').fill('#00ffff');
+  const note = screen(page, 1).locator('.cascade-note');
+  await expect(note).toHaveCSS('color', 'rgb(255, 136, 0)');
+  await expect(note).toHaveCSS('background-color', 'rgb(0, 255, 255)');
+  await page.getByRole('button', { name: /^Send 2 edits to Claude$/ }).click();
+  const { edits } = await pendingFromClaude();
+  expect(edits.map((e: { token: { selector?: string } }) => e.token.selector).sort()).toEqual([':root.dark', 'body']);
+});
+
+// Nothing in the tree changes for any of these: the panel hears the system's scheme, and looks at the sheet lists.
+test('a change of the system’s colour scheme, a sheet disabled from script and one outside the head are read again', async ({
+  page,
+}) => {
+  await openPage(page, '/scheme.html', '.scheme-note');
+  const value = (name: string) => row(page, name).locator('input[type="color"]');
+  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(value('--scheme-ink')).toHaveValue('#eeeeee');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  await screen(page, 1)
+    .locator('html')
+    .evaluate(() => {
+      const sheet = (document.querySelector('#off') as HTMLStyleElement).sheet;
+      if (sheet) sheet.disabled = true;
+    });
+  await expect(value('--scheme-mark')).toHaveValue('#0000ff');
+  await screen(page, 1)
+    .locator('body')
+    .evaluate((el) => el.insertAdjacentHTML('beforeend', '<style>:root { --scheme-mark: #00ff00 }</style>'));
+  await expect(value('--scheme-mark')).toHaveValue('#00ff00');
+});

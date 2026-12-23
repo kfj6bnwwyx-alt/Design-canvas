@@ -113,3 +113,62 @@ describe('RootWatch beyond the root', () => {
     expect(await heard(() => document.head.append(document.createElement('meta')))).toBe(false);
   });
 });
+
+describe('RootWatch beyond the observed elements', () => {
+  const watched = () => {
+    const changed = vi.fn();
+    const want = { on: true };
+    const watch = new RootWatch(
+      document,
+      () => want.on,
+      changed,
+      0,
+      () => performance.now(),
+      5,
+    );
+    watch.update();
+    const stop = () => {
+      want.on = false;
+      watch.update();
+    };
+    return { stop, changed };
+  };
+
+  it('finds a sheet disabled from script, and one put in the body, then stops looking', async () => {
+    const style = document.createElement('style');
+    style.textContent = ':root { --a: 1 }';
+    document.head.append(style);
+    const { stop, changed } = watched();
+    await wait(20);
+    expect(changed).not.toHaveBeenCalled();
+    (style.sheet as CSSStyleSheet).disabled = true;
+    await wait(20);
+    expect(changed).toHaveBeenCalledTimes(1);
+    const inBody = document.createElement('style');
+    document.body.append(inBody);
+    await wait(20);
+    expect(changed).toHaveBeenCalledTimes(2);
+    stop();
+    inBody.remove();
+    await wait(20);
+    expect(changed).toHaveBeenCalledTimes(2);
+    style.remove();
+  });
+
+  it('hears the system going light or dark, while watched only', async () => {
+    const heard = new Set<() => void>();
+    const query = {
+      addEventListener: (_: string, f: () => void) => heard.add(f),
+      removeEventListener: (_: string, f: () => void) => heard.delete(f),
+    };
+    const spy = vi.spyOn(window, 'matchMedia').mockReturnValue(query as unknown as MediaQueryList);
+    const { stop, changed } = watched();
+    expect(spy).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
+    for (const f of heard) f();
+    await wait(5);
+    expect(changed).toHaveBeenCalledTimes(1);
+    stop();
+    expect(heard.size).toBe(0);
+    spy.mockRestore();
+  });
+});
