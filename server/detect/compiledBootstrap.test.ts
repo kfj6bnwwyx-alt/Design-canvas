@@ -93,3 +93,47 @@ describe('Bootstrap values taken from the compiled CSS', () => {
     expect((await detect()).bootstrap?.colors).toEqual({ brand: '#880088' });
   });
 });
+
+describe('a Bootstrap project with a customised build and no Sass', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'build-only-'));
+  });
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+  const put = async (name: string, text: string) => {
+    await fs.mkdir(path.dirname(path.join(dir, name)), { recursive: true });
+    await fs.writeFile(path.join(dir, name), text);
+  };
+  const detect = () => detectCss(dir, { bootstrap: '^5.3.0' });
+
+  it('takes what differs from Bootstrap and says where from', async () => {
+    await put('public/css/site.css', compiled({ ...BLUE, p3: '22px' }));
+    const found = await detect();
+    expect(found.bootstrap).toEqual({
+      spacers: [0, 4, 8, 22, 24, 48],
+      fontSizes: [44, 32, 28, 24, 20, 16],
+      radii: { lg: 11.2 },
+      colors: { primary: '#0a58ca' },
+    });
+    expect(found.note).toContain('there is no Sass');
+    expect(found.note).toContain('from the compiled CSS (public/css/site.css)');
+    expect(found.note).toContain('p-*');
+  });
+
+  it('takes nothing from an unmodified build, or one that another sheet disagrees with', async () => {
+    const stock = compiled().replace('.7rem', '.5rem').replace('2.75rem', '2.5rem');
+    await put('dist/a.css', stock);
+    expect((await detect()).bootstrap).toBeUndefined();
+    await put('dist/a.css', compiled(BLUE));
+    await put('public/b.css', compiled({ primary: '#aa0000', rgb: '170,0,0' }));
+    expect((await detect()).bootstrap?.colors).toBeUndefined();
+  });
+
+  it('never follows a link out of the project', async () => {
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'outside-'));
+    await fs.writeFile(path.join(outside, 'x.css'), compiled(BLUE));
+    await fs.symlink(outside, path.join(dir, 'dist'));
+    expect((await detect()).bootstrap).toBeUndefined();
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+});

@@ -40,14 +40,20 @@ function reset(out: Theme, pattern: string): void {
     if (kept.length) out[key] = Object.fromEntries(kept);
     else delete out[key];
   }
+  // `--spacing-*` and `--*` take `--spacing` itself too, which the numbered steps are made of.
+  if (['spacing', 'spacing-*', '*'].includes(pattern)) {
+    delete out.spacing;
+    out.noSpacing = true;
+  }
   // Tailwind names no `--spacing-*` of its own: there is nothing more to take away.
-  if (pattern.startsWith('spacing-')) return;
+  if (pattern.startsWith('spacing')) return;
   const removed = out.removed ?? [];
   if (removed.length < MAX_COLORS && !removed.includes(pattern)) out.removed = [...removed, pattern];
 }
 
 /** One declaration of a theme: a spacing name, whatever its value, a line-height name, and the lengths and colours it sets. */
 function readDeclaration(out: Theme, name: string, value: string): void {
+  if (name === 'spacing') delete out.noSpacing;
   if (/^spacing-[\w-]+$/.test(name)) addName(out, 'spacingTokens', name.slice(8));
   const px = toPx(value);
   if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));

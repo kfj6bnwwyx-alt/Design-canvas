@@ -122,3 +122,23 @@ for (const [name, text, fill, hovered] of [
     await expect(colour('Text').locator('.color-value')).toHaveText('--bs-btn-color');
   });
 }
+
+test.describe('a customised build and no Sass', () => {
+  test.use({ baseURL: 'http://localhost:4489' });
+
+  test('steps by the spacers of the build, with no live page asked', async ({ page }, info) => {
+    await page.goto('/__canvas/');
+    const card = screen(page).locator('.card');
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(page.locator('.sel-name')).toHaveText('section.card');
+    const top = page.locator('.field[title^="padding-top"] input');
+    await top.click();
+    await top.press('ArrowDown');
+    // 22px is the build's `p-3`: the step below is its `p-2`, 8px. Bootstrap's own scale would give 16px.
+    await expect(card).toHaveCSS('padding-top', '8px');
+    await expect(change(page, 'padding-top')).toHaveText(/p-3\s*pt-2/);
+    await expect(change(page, 'padding-top').locator('.off-scale')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('build-spacers.png') });
+  });
+});

@@ -1,8 +1,8 @@
 // A percent length under an `!important` rule, which beats the animation the probe tries a value with (probe.ts), is
 // worked out here from the boxes it refers to. Only where it is certain: a percent of a width is the containing block's
 // content width (its padding box for something placed absolutely or fixed), a percent of a height is the containing
-// block's height only when that is definite, a flex item's size holds only where flex leaves it alone, a grid item refers to
-// its area (itemFacts.ts), and anything the arithmetic can't stand for (a size flex shrinks or grows, a clamp by min or max, a vertical writing mode, a margin the browser adjusts) is left to say it can't be worked out.
+// block's height only when that is definite, a flex item's size holds where flex leaves it alone or shrinks it by sizes
+// that are all certain (flexShrink.ts), a grid item refers to its area (itemFacts.ts), and anything the arithmetic can't stand for (a size flex grows or shrinks by uncertain sizes, a clamp by min or max, a vertical writing mode, a margin the browser adjusts) is left to say it can't be worked out.
 // What the page's boxes are is read in percentFacts.ts; this is the arithmetic and the rules.
 
 export type Axis = 'width' | 'height';
@@ -49,6 +49,8 @@ export interface PercentFacts {
   clampFree: boolean;
   /** The most a flex item's size may be for flex to leave it alone; endless for anything else, null when flex decides it. */
   room: number | null;
+  /** What a `width` or `height` of this size comes to when its flex line shrinks it; null when it doesn't, or can't be told. */
+  shrunk?: (size: number) => number | null;
   /** What a border box can't be smaller than along the axis (padding and border), 0 for a content box. */
   floor: number;
 }
@@ -97,6 +99,9 @@ export function percentLength(prop: string, value: string, f: PercentFacts): str
   if (fraction === null || reference === null || !Number.isFinite(reference)) return null;
   const used = fraction * reference;
   const sized = prop === 'width' || prop === 'height';
-  if (sized && (!f.clampFree || used < f.floor || !fits(used, f.room))) return null;
-  return px(used);
+  if (!sized) return px(used);
+  if (!f.clampFree || used < f.floor) return null;
+  const shrunk = f.shrunk?.(used) ?? null;
+  if (shrunk !== null) return px(shrunk);
+  return fits(used, f.room) ? px(used) : null;
 }

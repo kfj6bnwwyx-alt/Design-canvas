@@ -29,14 +29,14 @@ const aroundSize = (el: Element, axis: Axis): number =>
   ) + (get(el, 'box-sizing') === 'border-box' ? 0 : edgesOf(el, axis));
 
 /** A gap in px, or null for a percent. */
-function gapOf(parent: Element, prop: 'column-gap' | 'row-gap'): number | null {
+export function gapOf(parent: Element, prop: 'column-gap' | 'row-gap'): number | null {
   const value = get(parent, prop);
   if (value === 'normal') return 0;
   return value.endsWith('px') ? Number.parseFloat(value) : null;
 }
 
 /** Whether a container lays out something that is no child element: loose text, a pseudo-element or a slot's content. */
-function hasUnseenItems(parent: Element): boolean {
+export function hasUnseenItems(parent: Element): boolean {
   const text = [...parent.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.nodeValue?.trim());
   const pseudo = ['::before', '::after'].some(
     (p) => !['none', 'normal', ''].includes(getComputedStyle(parent, p).getPropertyValue('content')),
@@ -59,7 +59,8 @@ function takenByOthers(el: Element, parent: Element, axis: Axis): number | null 
   return taken;
 }
 
-const mainAxis = (parent: Element): Axis => (get(parent, 'flex-direction').startsWith('column') ? 'height' : 'width');
+export const mainAxis = (parent: Element): Axis =>
+  get(parent, 'flex-direction').startsWith('column') ? 'height' : 'width';
 
 /**
  * The most a flex item's `width` or `height` may be for the flex container to leave it as it is: endless across the
@@ -93,6 +94,47 @@ export function spanOf(start: string, end: string): number | null {
   if (!known(start) || !known(end)) return null;
   if (span) return Number(span[1]);
   return a !== null && b !== null ? Math.abs(a - b) || 1 : 1;
+}
+
+/**
+ * How many tracks a grid's template declares, `repeat(3, 1fr)` three; null where it can't be counted from the text
+ * (`auto-fill`, `subgrid`, none declared).
+ */
+export function explicitTracks(template: string): number | null {
+  let count = 0;
+  for (const token of topLevel(template.replace(/\[[^\]]*\]/g, ' '))) {
+    const repeated = /^repeat\(\s*([^,]+),(.*)\)$/s.exec(token);
+    if (!repeated) {
+      if (['none', 'subgrid', 'masonry'].includes(token)) return null;
+      count++;
+      continue;
+    }
+    const inner = explicitTracks(repeated[2]);
+    if (!/^\d+$/.test(repeated[1].trim()) || inner === null) return null;
+    count += Number(repeated[1]) * inner;
+  }
+  return count || null;
+}
+
+/** The words of a value, a function's arguments kept with it. */
+function topLevel(text: string): string[] {
+  const words: string[] = [];
+  let [word, depth] = ['', 0];
+  for (const char of text) {
+    if (char === '(') depth++;
+    if (char === ')') depth--;
+    if (depth === 0 && /\s/.test(char)) {
+      words.push(word);
+      word = '';
+    } else word += char;
+  }
+  return [...words, word].filter(Boolean);
+}
+
+/** A line counted from the end as the line it is in a grid of `tracks` explicit tracks; anything else as it is. */
+export function fromStart(line: string, tracks: number | null): string {
+  const back = /^-(\d+)$/.exec(line);
+  return back && tracks !== null && Number(back[1]) <= tracks + 1 ? String(tracks + 2 - Number(back[1])) : line;
 }
 
 /** The sizes of a grid's tracks as laid out, those it made for its items included; null when they aren't all lengths. */
@@ -138,6 +180,14 @@ function offsetIn(el: Element, parent: Element, axis: Axis): number {
     : box.top - num(el, 'margin-top') - outer.top - parent.clientTop - num(parent, 'padding-top') + parent.scrollTop;
 }
 
+/** The explicit tracks of a grid's columns or rows as declared; null beside named areas, which declare tracks too. */
+function explicitCount(parent: Element, line: 'column' | 'row'): number | null {
+  if (get(parent, 'grid-template-areas') !== 'none') return null;
+  const map = (parent as Element & { computedStyleMap?: () => { get: (p: string) => unknown } }).computedStyleMap?.();
+  const declared = map?.get(`grid-template-${line}s`);
+  return declared ? explicitTracks(String(declared)) : null;
+}
+
 /** One side of the grid area an item is in, which its percents refer to; null when it can't be told. */
 export function gridArea(el: Element, parent: Element, axis: Axis): number | null {
   const [line, self, items, content] =
@@ -147,7 +197,9 @@ export function gridArea(el: Element, parent: Element, axis: Axis): number | nul
   if (!STARTS.has(alignOf(el, parent, self, items)) || !STARTS.has(get(parent, content))) return null;
   const tracks = trackSizes(get(parent, `grid-template-${line}s`));
   const gap = gapOf(parent, `${line}-gap`);
-  const span = spanOf(get(el, `grid-${line}-start`), get(el, `grid-${line}-end`));
+  const explicit = explicitCount(parent, line);
+  const [start, end] = [get(el, `grid-${line}-start`), get(el, `grid-${line}-end`)];
+  const span = spanOf(fromStart(start, explicit), fromStart(end, explicit));
   if (!tracks || gap === null || span === null || !isInPlace(el, parent)) return null;
   return areaAt(tracks, gap, span, offsetIn(el, parent, axis));
 }

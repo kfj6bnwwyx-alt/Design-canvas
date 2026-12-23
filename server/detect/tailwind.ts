@@ -2,11 +2,13 @@ import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
 import { readOwnFile, readProjectFile } from '../ownFile.ts';
 import { firstExisting, readJson } from './files.ts';
+import { type Aliases, importAliases } from './importAliases.ts';
 import { isThemeWhole, type SheetFacts, sheetFacts } from './paletteRead.ts';
 import { MAX_CSS_FILES, projectCss } from './projectCss.ts';
 import { MAX_CONFIG_BYTES, parseTailwindConfig } from './tailwindConfig.ts';
 import { parseThemeCss, readThemeInto } from './themeCss.ts';
 import { type Step, themeOrders } from './themeOrder.ts';
+import { componentThemes, largeSheets } from './themeSources.ts';
 
 const TAILWIND_PACKAGES = ['tailwindcss', '@tailwindcss/vite', '@tailwindcss/postcss', '@tailwindcss/cli'];
 const TAILWIND_CONFIGS = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
@@ -61,39 +63,68 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
   const files = await projectCss(root);
   const texts = new Map<string, string>();
   const facts: SheetFacts[] = [];
-  for (const file of files) {
-    const text = await readProjectFile(file).catch(() => null);
+  const take = (file: string, text: string | null) => {
     // A sheet that can't be read may hold anything.
     facts.push(text === null ? { file, entry: false, code: true, imports: null, named: [] } : sheetFacts(file, text));
-    if (text?.includes('@theme') && Object.keys(parseThemeCss(text)).length) texts.set(file, text);
-  }
-  const theme = joinedTheme(facts, texts);
-  if (isThemeWhole(facts, files.length >= MAX_CSS_FILES)) theme.paletteRead = true;
+    if (hasTheme(text)) texts.set(file, text);
+  };
+  for (const file of files) take(file, await readProjectFile(file).catch(() => null));
+  for (const { file, text } of await largeSheets(root)) take(file, text);
+  resolveAliases(facts, await importAliases(root));
+  const components = await componentThemes(root);
+  // A component's theme is its own build's: its names are offered, and it takes none away.
+  const own = components.sheets.filter((s) => hasTheme(s.text));
+  for (const { file, text } of own) texts.set(file, text);
+  const theme = joinedTheme(
+    facts,
+    texts,
+    own.map((s) => s.file),
+  );
+  if (components.whole && isThemeWhole(facts, files.length >= MAX_CSS_FILES)) theme.paletteRead = true;
   return { theme, files: [...texts.keys()] };
+}
+
+const hasTheme = (text: string | null): text is string =>
+  !!text?.includes('@theme') && Object.keys(parseThemeCss(text)).length > 0;
+
+/** An aliased import of a sheet that was read becomes that sheet's own path, so it takes its place in the order. */
+function resolveAliases(facts: SheetFacts[], aliases: Aliases): void {
+  const read = new Set(facts.map((f) => f.file));
+  const own = (target: string) =>
+    target.startsWith('.') ? target : (aliases(target).find((f) => read.has(f)) ?? target);
+  for (const fact of facts) {
+    fact.named = fact.named.map(own);
+    fact.imports &&= fact.named;
+  }
 }
 
 /** One build's theme: its sheets read over each other in order, with Tailwind's own names back where it is imported. */
 function themeOf(steps: Step[], texts: Map<string, string>): Theme {
   const theme: Theme = {};
   for (const step of steps) {
-    if (step === null) delete theme.removed;
-    else readThemeInto(theme, texts.get(step) ?? '');
+    // Tailwind's own theme brings back its names and its spacing unit.
+    if (step === null) {
+      delete theme.removed;
+      delete theme.noSpacing;
+    } else readThemeInto(theme, texts.get(step) ?? '');
   }
   return theme;
 }
 
 /**
  * The project's theme from the sheets that have one. A name is taken away in the build that resets it, and Tailwind's
- * own only where every build does. A sheet no build is seen to take in gives its names and takes nothing away.
+ * own only where every build does. A sheet no build is seen to take in, and a component's style, give their names and takes nothing away.
  */
-function joinedTheme(facts: SheetFacts[], texts: Map<string, string>): Theme {
+function joinedTheme(facts: SheetFacts[], texts: Map<string, string>, apart: string[]): Theme {
   const { builds, loose } = themeOrders(facts);
   const themes = builds.map((steps) => themeOf(steps, texts));
   const theme: Theme = {};
-  for (const file of loose) mergeTheme(theme, themeOf([file], texts));
+  for (const file of [...loose, ...apart]) mergeTheme(theme, themeOf([file], texts));
   for (const built of themes) mergeTheme(theme, built);
   const removed = themes[0]?.removed?.filter((name) => themes.every((t) => t.removed?.includes(name)));
   if (removed?.length) theme.removed = removed;
+  // A unit one build sets is one the project has.
+  if (themes.length && themes.every((t) => t.noSpacing)) theme.noSpacing = true;
   return theme;
 }
 

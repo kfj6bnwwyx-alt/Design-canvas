@@ -8,7 +8,7 @@ import { exportedObjectAt, type Lit, readLiteralAt } from './jsLiteral.ts';
 // through (safe.ts).
 
 /** In the order Vite looks for them. */
-const CONFIGS = ['js', 'mjs', 'ts', 'cjs', 'mts', 'cts'].map((ext) => `vite.config.${ext}`);
+export const VITE_CONFIGS = ['js', 'mjs', 'ts', 'cjs', 'mts', 'cts'].map((ext) => `vite.config.${ext}`);
 const MAX_CONFIG_BYTES = 256 * 1024;
 
 type Obj = { [key: string]: Lit };
@@ -16,7 +16,7 @@ const isTable = (v: Lit | undefined): v is Obj => typeof v === 'object' && v !==
 const table = (v: Lit | undefined): Obj => (isTable(v) ? v : {});
 
 /** `defineConfig(({ mode }) => ({ … }))`: where the object a function hands straight back begins. */
-function returnedObjectAt(src: string): number | null {
+export function returnedObjectAt(src: string): number | null {
   const m = /export\s+default\s+(?:[\w$.]+\s*\(\s*)?(?:async\s*)?\([^()]*\)\s*=>\s*\(\s*(?=\{)/.exec(src);
   return m && m.index + m[0].length;
 }
@@ -48,7 +48,7 @@ export function hmrPathIn(src: string): string | null {
 
 /** The same for a project, from its config file as it is now; null with no config, or one that can't be read. */
 export async function viteHmrPath(root: string): Promise<string | null> {
-  const name = await firstExisting(root, CONFIGS);
+  const name = await firstExisting(root, VITE_CONFIGS);
   if (!name) return null;
   return readProjectFile(path.join(root, name), MAX_CONFIG_BYTES).then(hmrPathIn, () => null);
 }

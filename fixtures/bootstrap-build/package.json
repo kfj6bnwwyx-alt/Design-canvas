@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-bootstrap-build",
+  "private": true,
+  "description": "A Bootstrap 5 project with a customised compiled build and no Sass: style.css stands for it, with p-3 at 22px.",
+  "dependencies": {
+    "bootstrap": "^5.3.0"
+  }
+}
