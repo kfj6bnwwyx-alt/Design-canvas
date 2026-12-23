@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
 import { draftFile, draftPage, draftSlug, slugify } from '../src/shared/drafts.ts';
@@ -80,6 +81,23 @@ export class DraftFiles {
     const kept = await moveDraftAside(this.root, file, slug);
     this.known.delete(slug);
     return kept;
+  }
+
+  /**
+   * The screens of `before` are now those of `after`: a draft that left the board gets its file's time set to now, so
+   * the 14 days the tidy-up waits (`draftTidy.ts`) count from when it left, not from when it was last written.
+   */
+  async markLeft(before: string[], after: string[]): Promise<void> {
+    const still = new Set(after.map(draftSlug));
+    if (before.every((page) => still.has(draftSlug(page)))) return;
+    const [was, is] = await Promise.all([draftsInUse(this.root, before), draftsInUse(this.root, after)]);
+    const now = new Date();
+    for (const slug of was) {
+      if (is.has(slug)) continue;
+      const file = this.file(slug);
+      const own = await fs.lstat(file).catch(() => null);
+      if (own?.isFile()) await fs.utimes(file, now, now).catch(() => {});
+    }
   }
 
   /** What each draft's file said when this last wrote or looked at it. */

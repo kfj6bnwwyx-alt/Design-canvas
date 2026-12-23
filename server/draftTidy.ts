@@ -91,10 +91,16 @@ async function keptDrafts(root: string, board: unknown, now: number): Promise<Se
   return kept;
 }
 
-/** A draft's own file, unchanged since before `before`: not a link, nor anything else in the folder. */
-async function stale(file: string, before: number): Promise<boolean> {
+/** A file that arrived or was renamed within this long isn't tidied, whatever time it says it was changed. */
+const ARRIVED = 24 * 60 * 60 * 1000;
+
+/**
+ * A draft's own file, unchanged since before `before`: not a link, nor anything else in the folder. One moved in today
+ * (moved back from `.removed/`, copied with its old time) keeps its age but stays: a rename or a copy sets its change time.
+ */
+async function stale(file: string, before: number, now: number): Promise<boolean> {
   const stat = await fs.lstat(file).catch(() => null);
-  return !!stat?.isFile() && stat.mtimeMs <= before;
+  return !!stat?.isFile() && stat.mtimeMs <= before && stat.ctimeMs <= now - ARRIVED;
 }
 
 /** Set aside the drafts unchanged for two weeks that no screen on `board` shows or links to. Returns their names. */
@@ -109,7 +115,7 @@ export async function tidyDrafts(root: string, board: unknown, now = Date.now())
   for (const name of names) {
     const slug = slugOfFile(name);
     const file = path.join(folder, name);
-    if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER))) continue;
+    if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER, now))) continue;
     try {
       await moveDraftAside(root, file, slug);
       moved.push(slug);

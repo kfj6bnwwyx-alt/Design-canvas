@@ -391,3 +391,18 @@ test("drafting a removed screen's name again keeps the old file, and only then",
   expect(reply).toContain('.canvas/drafts/.removed/pricing.html');
   await claude.close();
 });
+
+test("a draft's 14 days count from when its screen left the board", async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Pricing', html: pageWith('Plans') } });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Plans');
+  const file = `${DRAFTS}/pricing.html`;
+  const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  await fs.utimes(file, old, old);
+  const age = async () => Date.now() - (await fs.stat(file)).mtimeMs;
+
+  await claude.callTool({ name: 'remove_screen', arguments: { page: '/__canvas-draft/pricing' } });
+  await expect.poll(age).toBeLessThan(60_000);
+  await claude.close();
+});

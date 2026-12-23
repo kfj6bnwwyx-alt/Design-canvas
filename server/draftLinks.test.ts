@@ -60,6 +60,34 @@ describe('linkedDrafts', () => {
     expect(found(html, names('faq', 'card', 'test', 'menu', 'settings', 'team', 'home'))).toEqual([]);
   });
 
+  it('keeps the names in a script that builds the address it goes to', () => {
+    const built = (script: string) =>
+      found(`<button onclick="go('pricing')">x</button><script>${script}</script>`, STALE);
+    expect(built(`function go(n) { location.href = '/' + n }`)).toEqual(['pricing']);
+    const DOLLAR = '$';
+    expect(built(`const go = (n) => location.assign(\`/__canvas-draft/${DOLLAR}{n}\`);`)).toEqual(['pricing']);
+    expect(
+      built(`const pages = ['about', "/blog.html", 'login?x=1']; function go(n) { window.open(pages[n]) }`),
+    ).toEqual(['about', 'blog', 'login', 'pricing']);
+    expect(built('const go = (n) => router.push(routes[n]); const routes = { a: "./signup/" };')).toEqual([
+      'pricing',
+      'signup',
+    ]);
+  });
+
+  it('reads a data attribute as a name only where a script builds addresses', () => {
+    const page = (script: string) => `<a data-page="team">x</a><script>${script}</script>`;
+    expect(found(page('location = el.dataset.page'), names('team'))).toEqual(['team']);
+    expect(found(page("el.className = 'on'"), names('team'))).toEqual([]);
+  });
+
+  it('takes a script that only compares or goes to fixed addresses as building none', () => {
+    const script = `if (location.href == 'x' || location.href !== a) {} location.assign('checkout'); const c = 'card';
+      // don't
+      window.open('pricing', '_blank'); text.replace(/x/, y); list.push(z);`;
+    expect(found(`<script>${script}</script>`, STALE)).toEqual(['checkout', 'pricing']);
+  });
+
   it('still finds a draft by its whole address anywhere, escaped or not', () => {
     expect(found('<p>see /__canvas-draft/old%2Dpage</p>', names())).toEqual(['old-page']);
   });
