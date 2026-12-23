@@ -10,6 +10,7 @@ const facts = (over: Partial<PercentFacts> = {}): PercentFacts => ({
   block: { contentWidth: 600, contentHeight: 400, paddingWidth: 640, paddingHeight: 420 },
   clampFree: true,
   floor: 0,
+  room: Number.POSITIVE_INFINITY,
   ...over,
 });
 
@@ -61,12 +62,24 @@ describe('percentLength in normal flow', () => {
     );
   });
 
-  it('leaves a flex or grid item’s size alone, but not its padding and margin', () => {
-    const flex = facts({ parentDisplay: 'flex' });
+  it('leaves a size flex decides, or has no room for, alone, but not the item’s padding and margin', () => {
+    const flex = facts({ parentDisplay: 'flex', room: null });
     expect(percentLength('width', '50%', flex)).toBeNull();
     expect(percentLength('height', '50%', flex)).toBeNull();
     expect(percentLength('padding-left', '10%', flex)).toBe('60px');
-    const grid = facts({ parentDisplay: 'grid' });
+    const tight = facts({ parentDisplay: 'flex', room: 300 });
+    expect(percentLength('width', '50%', tight)).toBe('300px');
+    expect(percentLength('width', '51%', tight)).toBeNull();
+    expect(percentLength('margin-right', '10%', facts({ parentDisplay: 'flex', widthAuto: false }))).toBe('60px');
+  });
+
+  it('takes a grid item’s percents from its area, and from nothing when that cannot be told', () => {
+    const area = { contentWidth: 200, contentHeight: 80, paddingWidth: 640, paddingHeight: 420 };
+    const inArea = facts({ parentDisplay: 'grid', block: area });
+    expect(percentLength('width', '50%', inArea)).toBe('100px');
+    expect(percentLength('height', '50%', inArea)).toBe('40px');
+    expect(percentLength('margin-top', '10%', inArea)).toBe('20px');
+    const grid = facts({ parentDisplay: 'grid', block: { ...area, contentWidth: null, contentHeight: null } });
     for (const p of ['width', 'height', 'padding-left', 'margin-top'])
       expect(percentLength(p, '10%', grid), p).toBeNull();
   });

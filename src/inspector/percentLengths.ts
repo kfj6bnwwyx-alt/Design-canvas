@@ -1,8 +1,8 @@
 // A percent length under an `!important` rule, which beats the animation the probe tries a value with (probe.ts), is
 // worked out here from the boxes it refers to. Only where it is certain: a percent of a width is the containing block's
 // content width (its padding box for something placed absolutely or fixed), a percent of a height is the containing
-// block's height only when that is definite, and anything the arithmetic can't stand for (a flex or grid item's size, a
-// clamp by min or max, a vertical writing mode, a margin the browser adjusts) is left to say it can't be worked out.
+// block's height only when that is definite, a flex item's size holds only where flex leaves it alone, a grid item refers to
+// its area (itemFacts.ts), and anything the arithmetic can't stand for (a size flex shrinks or grows, a clamp by min or max, a vertical writing mode, a margin the browser adjusts) is left to say it can't be worked out.
 // What the page's boxes are is read in percentFacts.ts; this is the arithmetic and the rules.
 
 export type Axis = 'width' | 'height';
@@ -35,29 +35,43 @@ export interface PercentFacts {
   horizontalLtr: boolean;
   /** Whether the element's own width is `auto`; null when the browser can't say. */
   widthAuto: boolean | null;
-  /** The containing block, or null when it can't be found. `contentHeight` is null when it isn't definite. */
-  block: { contentWidth: number; contentHeight: number | null; paddingWidth: number; paddingHeight: number } | null;
+  /**
+   * The containing block, or null when it can't be found. `contentHeight` is null when it isn't definite, and either
+   * is when a grid item's area can't be told.
+   */
+  block: {
+    contentWidth: number | null;
+    contentHeight: number | null;
+    paddingWidth: number;
+    paddingHeight: number;
+  } | null;
   /** Whether the element's own min and max along the axis leave its size alone. */
   clampFree: boolean;
+  /** The most a flex item's size may be for flex to leave it alone; endless for anything else, null when flex decides it. */
+  room: number | null;
   /** What a border box can't be smaller than along the axis (padding and border), 0 for a content box. */
   floor: number;
 }
 
 const FLOW = new Set(['block', 'flow-root', 'list-item', 'inline-block']);
-const FLEX = new Set(['flex', 'inline-flex']);
+const ITEMS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid']);
 const PLACED = new Set(['absolute', 'fixed']);
 /** Displays whose width and height are the box's own, so `width: 50%` is what comes out. */
-const SIZED = new Set(['block', 'flow-root', 'list-item', 'inline-block']);
+const SIZED = new Set([...FLOW, ...ITEMS]);
 
 /** A margin on the end side of a block in normal flow is made up by the browser when the width isn't auto. */
 const adjusted = (prop: string, f: PercentFacts): boolean =>
-  prop === 'margin-right' && SIZED.has(f.display) && f.display !== 'inline-block' && f.widthAuto !== true;
+  prop === 'margin-right' &&
+  !ITEMS.has(f.parentDisplay) &&
+  FLOW.has(f.display) &&
+  f.display !== 'inline-block' &&
+  f.widthAuto !== true;
 
 function inFlowReference(prop: string, axis: Axis, f: PercentFacts): number | null {
   const block = f.block;
-  if (!block || !(FLOW.has(f.parentDisplay) || FLEX.has(f.parentDisplay))) return null;
+  if (!block || !(FLOW.has(f.parentDisplay) || ITEMS.has(f.parentDisplay))) return null;
   const sized = prop === 'width' || prop === 'height';
-  if (sized && (FLEX.has(f.parentDisplay) || !SIZED.has(f.display))) return null;
+  if (sized && !SIZED.has(f.display)) return null;
   if (prop === 'left' || prop === 'right' || prop === 'top' || prop === 'bottom') {
     if (f.position !== 'relative') return null;
   }
@@ -73,6 +87,9 @@ export function referenceFor(prop: string, f: PercentFacts): number | null {
   return inFlowReference(prop, axis, f);
 }
 
+/** Whether a flex container has the room to leave a size alone, to the hundredth of a px that layout rounds away. */
+const fits = (used: number, room: number | null): boolean => room !== null && used <= room + 0.05;
+
 /** What `value` for `prop` comes to by arithmetic against the boxes it refers to, or null when it isn't a plain percent or is uncertain. */
 export function percentLength(prop: string, value: string, f: PercentFacts): string | null {
   const fraction = fractionOf(value);
@@ -80,6 +97,6 @@ export function percentLength(prop: string, value: string, f: PercentFacts): str
   if (fraction === null || reference === null || !Number.isFinite(reference)) return null;
   const used = fraction * reference;
   const sized = prop === 'width' || prop === 'height';
-  if (sized && (!f.clampFree || used < f.floor)) return null;
+  if (sized && (!f.clampFree || used < f.floor || !fits(used, f.room))) return null;
   return px(used);
 }

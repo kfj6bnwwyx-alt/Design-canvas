@@ -5,7 +5,8 @@ import { firstExisting, readJson } from './files.ts';
 import { isThemeWhole, type SheetFacts, sheetFacts } from './paletteRead.ts';
 import { MAX_CSS_FILES, projectCss } from './projectCss.ts';
 import { MAX_CONFIG_BYTES, parseTailwindConfig } from './tailwindConfig.ts';
-import { parseThemeCss } from './themeCss.ts';
+import { parseThemeCss, readThemeInto } from './themeCss.ts';
+import { type Step, themeOrders } from './themeOrder.ts';
 
 const TAILWIND_PACKAGES = ['tailwindcss', '@tailwindcss/vite', '@tailwindcss/postcss', '@tailwindcss/cli'];
 const TAILWIND_CONFIGS = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
@@ -58,21 +59,42 @@ function majorOf(range: unknown): number | null {
 /** v4 themes live in CSS: find `@theme` blocks and read the values the canvas snaps to. */
 async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, 'version'>; files: string[] }> {
   const files = await projectCss(root);
-  const theme: Omit<TailwindTheme, 'version'> = {};
-  const used: string[] = [];
+  const texts = new Map<string, string>();
   const facts: SheetFacts[] = [];
   for (const file of files) {
     const text = await readProjectFile(file).catch(() => null);
     // A sheet that can't be read may hold anything.
-    facts.push(text === null ? { file, entry: false, code: true, imports: null } : sheetFacts(file, text));
-    if (!text?.includes('@theme')) continue;
-    const parsed = parseThemeCss(text);
-    if (!Object.keys(parsed).length) continue;
-    used.push(file);
-    mergeTheme(theme, parsed);
+    facts.push(text === null ? { file, entry: false, code: true, imports: null, named: [] } : sheetFacts(file, text));
+    if (text?.includes('@theme') && Object.keys(parseThemeCss(text)).length) texts.set(file, text);
   }
+  const theme = joinedTheme(facts, texts);
   if (isThemeWhole(facts, files.length >= MAX_CSS_FILES)) theme.paletteRead = true;
-  return { theme, files: used };
+  return { theme, files: [...texts.keys()] };
+}
+
+/** One build's theme: its sheets read over each other in order, with Tailwind's own names back where it is imported. */
+function themeOf(steps: Step[], texts: Map<string, string>): Theme {
+  const theme: Theme = {};
+  for (const step of steps) {
+    if (step === null) delete theme.removed;
+    else readThemeInto(theme, texts.get(step) ?? '');
+  }
+  return theme;
+}
+
+/**
+ * The project's theme from the sheets that have one. A name is taken away in the build that resets it, and Tailwind's
+ * own only where every build does. A sheet no build is seen to take in gives its names and takes nothing away.
+ */
+function joinedTheme(facts: SheetFacts[], texts: Map<string, string>): Theme {
+  const { builds, loose } = themeOrders(facts);
+  const themes = builds.map((steps) => themeOf(steps, texts));
+  const theme: Theme = {};
+  for (const file of loose) mergeTheme(theme, themeOf([file], texts));
+  for (const built of themes) mergeTheme(theme, built);
+  const removed = themes[0]?.removed?.filter((name) => themes.every((t) => t.removed?.includes(name)));
+  if (removed?.length) theme.removed = removed;
+  return theme;
 }
 
 /** A v3 theme lives in a JS config, which is read as text and never run. */
@@ -83,7 +105,7 @@ async function readV3Theme(root: string, config: string): Promise<Omit<TailwindT
 
 type Theme = Omit<TailwindTheme, 'version'>;
 
-/** A later file's values over an earlier one's: names by name, lists joined. */
+/** A later theme's values over an earlier one's: names by name, lists joined. What it takes away is `joinedTheme`'s to say. */
 function mergeTheme(into: Theme, from: Theme): void {
   if (from.spacing !== undefined) into.spacing = from.spacing;
   if (from.colors) into.colors = [...new Set([...(into.colors ?? []), ...from.colors])];
