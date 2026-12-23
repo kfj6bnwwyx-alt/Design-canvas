@@ -1,5 +1,6 @@
 import type { BootstrapRadii, BootstrapTheme, BootstrapUnread } from '../../src/shared/project.ts';
 import { wellHex } from '../../src/shell/colors.ts';
+import { COLOR_NAMES } from './bootstrapColors.ts';
 import { FS_DEFAULT } from './bootstrapSizes.ts';
 import type { BootstrapReading } from './bootstrapTheme.ts';
 import { compiledSheets, newest } from './compiledSheets.ts';
@@ -147,19 +148,39 @@ export function withCompiled(read: BootstrapReading, sheets: Sheet[]): Bootstrap
   };
 }
 
+/** The compiled Bootstrap sheets written since `since`. */
+async function bootstrapSheets(root: string, since: number): Promise<Sheet[]> {
+  const sheets: Sheet[] = [];
+  for await (const { name, css } of compiledSheets(root, since)) {
+    if (!css.includes('--bs-')) continue;
+    const utilities = new CompiledUtilities(css);
+    if (utilities.isBootstrap()) sheets.push({ name, css: utilities });
+  }
+  return sheets;
+}
+
 /** What the project's Sass sets, with what its reader gave up on taken from the project's compiled CSS where it says. */
 export async function filledFromCompiled(
   root: string,
   read: BootstrapReading,
   sassFiles: string[],
 ): Promise<BootstrapReading & { from: FromCompiled }> {
-  const sheets: Sheet[] = [];
-  if (read.unread.length) {
-    for await (const { name, css } of compiledSheets(root, await newest(sassFiles))) {
-      if (!css.includes('--bs-')) continue;
-      const utilities = new CompiledUtilities(css);
-      if (utilities.isBootstrap()) sheets.push({ name, css: utilities });
-    }
-  }
+  const sheets = read.unread.length ? await bootstrapSheets(root, await newest(sassFiles)) : [];
   return withCompiled(read, sheets);
+}
+
+/** Every value the canvas names a class for, for a project with no Sass to say which it changed. */
+const EVERYTHING: BootstrapUnread = {
+  spacers: true,
+  fontSizes: FS_DEFAULT.map((_, i) => i + 1),
+  radii: Object.keys(RADIUS_CLASSES) as Array<keyof BootstrapRadii>,
+  colors: COLOR_NAMES,
+};
+
+/** What a customised compiled Bootstrap says where there is no Sass: each value that is not Bootstrap's own. */
+export async function readBuild(root: string): Promise<{ theme: BootstrapTheme; from: FromCompiled }> {
+  // `$theme-colors` as unread is what has the build's own theme colours looked for.
+  const all: BootstrapReading = { theme: {}, set: [], unread: ['$theme-colors'], ask: EVERYTHING };
+  const { theme, from } = withCompiled(all, await bootstrapSheets(root, 0));
+  return { theme, from };
 }

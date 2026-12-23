@@ -73,6 +73,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5193 --port 4473 --app-port 4474 --draft-port 4475 --project fixtures/tailwind-probe',
       url: 'http://localhost:4473/__canvas/',
     },
+    // A customised Bootstrap build and no Sass (e2e/bootstrap.spec.ts).
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5209 fixtures/bootstrap-build',
+      url: 'http://localhost:5209',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5209 --port 4489 --app-port 4490 --draft-port 4491 --project fixtures/bootstrap-build',
+      url: 'http://localhost:4489/__canvas/',
+    },
     // Nothing running yet: the flow in e2e/devserver.spec.ts starts this fixture's dev script from the canvas.
     {
       command:

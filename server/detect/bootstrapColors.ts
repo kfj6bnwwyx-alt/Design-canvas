@@ -3,7 +3,18 @@ import { SassScope } from './sassScope.ts';
 
 // The theme colours `text-*` and `bg-*` are made from: `$primary` and the others, and what `$theme-colors` adds.
 
-const COLOR_NAMES = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'light', 'dark', 'white', 'black'];
+export const COLOR_NAMES = [
+  'primary',
+  'secondary',
+  'success',
+  'danger',
+  'warning',
+  'info',
+  'light',
+  'dark',
+  'white',
+  'black',
+];
 const DEFAULTS = new SassScope([]);
 
 /** The colours the project's `$theme-colors` is merged with, by name, as text; none when it is Bootstrap's own. */
