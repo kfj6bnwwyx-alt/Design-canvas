@@ -5,7 +5,7 @@ import type { CommentStore } from '../comments.ts';
 
 export type ClaudeComments = Pick<CommentStore, 'list' | 'get' | 'wroteHere' | 'reply' | 'setResolved'>;
 
-export const isHiddenThread = (t: Thread, hidden: Set<string>): boolean =>
+export const isHiddenThread = (t: Pick<Thread, 'anchor'>, hidden: Set<string>): boolean =>
   t.anchor.kind === 'doc' && hidden.has(t.anchor.slug);
 
 export function withoutHiddenThreads(store: ClaudeComments, hidden: () => Set<string>): ClaudeComments {

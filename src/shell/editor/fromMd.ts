@@ -83,31 +83,20 @@ function itemContent(item: MdItem, mode: Mode): JSONContent[] | null {
   return content[0]?.type === 'paragraph' ? content : [{ type: 'paragraph' }, ...content];
 }
 
-function listKind(list: Extract<MdBlock, { t: 'list' }>, mode: Mode): 'task' | 'plain' | null {
-  const tasks = list.items.filter((i) => i.checked !== null).length;
-  if (tasks === 0) return 'plain';
-  if (tasks === list.items.length && !list.ordered) return 'task';
-  if (mode === 'strict') return null;
-  return list.ordered ? 'plain' : 'task';
-}
-
+/** A list, each item a task or not. One of bullets with a task in it is a task list, whatever its other items are. */
 function listJson(list: Extract<MdBlock, { t: 'list' }>, mode: Mode): JSONContent | null {
-  const kind = listKind(list, mode);
-  if (!kind) return null;
   const items: JSONContent[] = [];
   for (const item of list.items) {
     const content = itemContent(item, mode);
     if (!content) return null;
     items.push(
-      kind === 'task'
-        ? { type: 'taskItem', attrs: { checked: !!item.checked }, content }
-        : { type: 'listItem', content },
+      item.checked === null
+        ? { type: 'listItem', content }
+        : { type: 'taskItem', attrs: { checked: item.checked }, content },
     );
   }
-  if (kind === 'task') return { type: 'taskList', content: items };
-  return list.ordered
-    ? { type: 'orderedList', attrs: { start: list.start }, content: items }
-    : { type: 'bulletList', content: items };
+  if (list.ordered) return { type: 'orderedList', attrs: { start: list.start }, content: items };
+  return { type: items.some((i) => i.type === 'taskItem') ? 'taskList' : 'bulletList', content: items };
 }
 
 /** A table, every row as wide as its head, as GitHub draws a short row. */

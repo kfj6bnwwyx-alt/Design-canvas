@@ -5,6 +5,7 @@ import { type Connector, type Doc, deviceOf, type FrameModel, sizeOf } from './b
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
+import { isOnHiddenDoc } from './docThreads.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';
 import type { Tool } from './Stage.tsx';
 import type { CameraApi } from './useCamera.ts';
@@ -57,6 +58,13 @@ export interface CommentFlowApi {
   openFromList: (id: string | null) => void;
   repin: (id: string | null) => void;
   postComment: (body: string) => Promise<void>;
+  /** A comment on a whole document, written in the document. */
+  commentOnDoc: (card: Pick<Doc, 'slug' | 'hiddenFromAI'>, body: string) => Promise<unknown>;
+  docFilter: DocFilter | null;
+  /** List only the threads on a card's document in the panel, or all of them again (null). */
+  showOnDoc: (cardId: string | null) => void;
+  /** The panel has put the focus on the filter just asked for. */
+  docFilterShown: () => void;
   /** Esc: close whichever is on top. Returns false when there was nothing to close. */
   dismiss: () => boolean;
   cancelDraft: () => void;
@@ -68,6 +76,13 @@ export interface CommentFlowApi {
   followAgain: (frameId: string) => void;
 }
 
+/** The Comments panel listing only one document's threads, by its card, whose file can be renamed meanwhile. */
+export interface DocFilter {
+  cardId: string;
+  /** Just asked for, from the document: the panel takes the focus. */
+  fresh: boolean;
+}
+
 /** Writing, opening and moving comments: the thread open in the panel, a pin being written, and where pins are. */
 export function useCommentFlow(opts: Options): CommentFlowApi {
   const { sizes, connected, comments, camera, inspectors, tool, setTool, setPanelView } = opts;
@@ -75,6 +90,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
   const focus = useCommentFocus(comments.threads, tool, setPanelView);
   const { openThread, setOpenThread, floating, setFloating, draft, setDraft, repinning, setRepinning } = focus;
   const [commentError, setCommentError] = useState('');
+  const [docFilter, setDocFilter] = useState<DocFilter | null>(null);
   const openId = floating?.id ?? openThread;
   const { pinRects, pageLoaded, followAgain } = usePinTracking({
     frames,
@@ -142,10 +158,24 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     },
     postComment: async (body) => {
       if (!draft) return;
-      const thread = await comments.create(draft.anchor, body, draft.breakpoint);
+      const thread = await comments.create(draft.anchor, body, {
+        breakpoint: draft.breakpoint,
+        hidden: isOnHiddenDoc(draft.anchor, opts.docs ?? []),
+      });
       setDraft(null);
       if (thread) setFloating({ id: thread.id, frameId: draft.frameId });
     },
+    commentOnDoc: ({ slug, hiddenFromAI }, body) =>
+      comments.create({ kind: 'doc', slug }, body, { hidden: hiddenFromAI }),
+    docFilter,
+    showOnDoc: (cardId) => {
+      setDocFilter(cardId === null ? null : { cardId, fresh: true });
+      if (cardId === null) return;
+      setFloating(null);
+      setOpenThread(null);
+      setPanelView('comments');
+    },
+    docFilterShown: () => setDocFilter((f) => f && { ...f, fresh: false }),
     dismiss: focus.dismiss,
     cancelDraft: () => setDraft(null),
     closeFloating: () => setFloating(null),

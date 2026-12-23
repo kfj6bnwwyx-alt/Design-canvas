@@ -80,7 +80,7 @@ function listMarkdown(list: PmNode, around: Around): string {
   list.forEach((item) => {
     // An item with nothing in it is written as nothing (`isBlank`).
     if (isBlank(item)) return;
-    const task = name === 'taskList' ? (item.attrs.checked ? '[x] ' : '[ ] ') : '';
+    const task = item.type.name === 'taskItem' ? (item.attrs.checked ? '[x] ' : '[ ] ') : '';
     // A number is nine digits at most: past that, the item would be a paragraph.
     const head = name === 'orderedList' ? `${Math.min(start + i, MAX_START)}${marker} ` : `${marker} `;
     const body = itemBody(item, styleOf(around));

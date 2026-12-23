@@ -1,12 +1,11 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
 import type { Doc, FrameModel } from './board.ts';
 import { CommentCard } from './CommentCard.tsx';
+import { CommentForm } from './CommentForm.tsx';
 import type { Size } from './camera.ts';
-import { MentionField } from './MentionField.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
 import { screenComments } from './screenFocus.ts';
-import { useBusyAction } from './useBusyAction.ts';
 import type { View } from './viewport.ts';
 import './Comments.css';
 
@@ -110,55 +109,18 @@ export function CommentPins({ view, selectedId, floating, draft, onOpen, onPost,
 
 function Composer({
   style,
-  names,
-  onPost,
-  onCancel,
+  ...form
 }: {
   style: { left: number; top: number };
   names: string[];
   onPost: (body: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [body, setBody] = useState('');
-  const { busy, error, act } = useBusyAction('Could not post');
-  const post = () => {
-    if (body.trim() && !busy) act(() => onPost(body));
-  };
   return (
     // Keeps presses in the composer from reaching the canvas.
     <div className="comment-composer" style={style} onPointerDown={(e) => e.stopPropagation()}>
       <span className="comment-pin is-draft" aria-hidden="true" />
-      <form
-        className="comment-card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          post();
-        }}
-      >
-        <MentionField
-          autoFocus
-          label="Comment"
-          placeholder="Add a comment. @ to mention"
-          value={body}
-          names={names}
-          onChange={setBody}
-          onSubmit={post}
-          onEscape={onCancel}
-        />
-        {error && (
-          <p className="comment-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="comment-actions">
-          <button type="button" className="link-btn" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" className="primary-btn" disabled={!body.trim() || busy}>
-            Post <kbd className="btn-kbd">⌘↵</kbd>
-          </button>
-        </div>
-      </form>
+      <CommentForm {...form} />
     </div>
   );
 }

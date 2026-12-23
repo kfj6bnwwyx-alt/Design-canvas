@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INVITATION, issueUrl } from '../../src/shared/issueComment.ts';
 import { formatComments, parseComments } from '../comments/format.ts';
 import { runIssues } from './index.ts';
 
@@ -56,6 +57,25 @@ describe('runIssues', () => {
     expect(t.messages.map((m) => m.body)).toEqual(['The price is hard to find.', 'Agreed.']);
     // Someone who may not label issues there: GitHub drops the label from the link, and the comment still comes back.
     expect(stranger).toMatchObject({ id: 'gh-14', issue: { number: 14 } });
+  });
+
+  it('pulls a comment left on a document of a published board back onto that document', async () => {
+    const link = issueUrl('https://github.com/acme/site', {
+      anchor: { kind: 'doc', slug: 'pricing' },
+      screen: 'The canvas',
+      document: 'Pricing plans',
+      board: 'https://acme.test/board/',
+    });
+    const body = (new URL(link).searchParams.get('body') ?? '').replace(INVITATION, 'Prices are out of date');
+    process.env.CANVAS_FAKE_GH_FILE = path.join(dir, 'doc.json');
+    const issue = { number: 21, title: 'Comment on Document · pricing', body, author: { login: 'ana' }, state: 'OPEN' };
+    const times = { createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' };
+    const url = 'https://github.com/acme/site/issues/21';
+    fs.writeFileSync(process.env.CANVAS_FAKE_GH_FILE, JSON.stringify([{ ...issue, ...times, url, comments: [] }]));
+    expect(await run()).toBe(0);
+    const [thread] = parseComments(fs.readFileSync(file(), 'utf8')) ?? [];
+    expect(thread).toMatchObject({ id: 'gh-21', anchor: { kind: 'doc', slug: 'pricing' } });
+    expect(thread.messages.map((m) => m.body)).toEqual(['Prices are out of date']);
   });
 
   it('asks gh for every issue of the repository, most recently updated first, filtered by no label', async () => {

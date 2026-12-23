@@ -327,6 +327,13 @@ describe('mentioning Claude', () => {
     const asked = (await store.reply(plain.id, '@claude go ahead', ana)) as Thread;
     expect(awaitingClaude(asked)).toBe(true);
   });
+
+  it('asks nothing by a mention on a document hidden from Claude', async () => {
+    const store = new CommentStore(null, () => {});
+    const anchor = { kind: 'doc' as const, slug: 'pricing' };
+    const t = (await store.create({ anchor, body: 'Right, @Claude?' }, ana, { hidden: true })) as Thread;
+    expect(t.askedClaude).toBeUndefined();
+  });
 });
 
 describe('parsing', () => {

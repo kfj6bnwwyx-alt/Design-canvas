@@ -28,15 +28,35 @@ interface Props {
   card: Doc;
   /** Its document, or none when it wasn't published. */
   doc: PublishedDoc | undefined;
-  /** Whether a click opens it: with the Comment tool a click is a spot on the board to comment on instead. */
-  opens: boolean;
+  /** The Comment tool is in hand: a click, or Enter, comments on the document rather than opening it. */
+  commenting: boolean;
   onOpen: (card: Doc) => void;
+  onComment: (card: Doc) => void;
   /** The card's height as its text makes it, for the lines that end at its edge. */
   onHeight: (id: string, height: number) => void;
 }
 
+/**
+ * What makes a card a button: a click, Enter or Space. It holds headings and lists, which a <button> can't, so it's one
+ * to assistive technology only.
+ */
+const actions = (verb: string, title: string, act: () => void) => ({
+  role: 'button',
+  tabIndex: 0,
+  'aria-label': `${verb} the document ${title}`,
+  onClick: (e: MouseEvent) => {
+    e.stopPropagation();
+    act();
+  },
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    act();
+  },
+});
+
 /** A document's card, as the canvas draws one: an upright page with its title and the start of its text, rendered. */
-export const ViewerDoc = memo(function ViewerDoc({ card, doc, opens, onOpen, onHeight }: Props) {
+export const ViewerDoc = memo(function ViewerDoc({ card, doc, commenting, onOpen, onComment, onHeight }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -46,39 +66,26 @@ export const ViewerDoc = memo(function ViewerDoc({ card, doc, opens, onOpen, onH
     return () => observer.disconnect();
   }, [card.id, onHeight]);
   const style = { left: card.x, top: card.y, width: card.width };
+  const button = actions(commenting ? 'Comment on' : 'Open', doc?.title ?? card.slug, () =>
+    (commenting ? onComment : onOpen)(card),
+  );
   if (!doc)
     return (
-      <div ref={ref} className="doc-card doc-page is-missing" style={style} data-doc-id={card.id}>
+      // There's nothing to open, but the document can be commented on: it's only too long, or its file is gone.
+      <div
+        ref={ref}
+        className="doc-card doc-page is-missing"
+        style={style}
+        data-doc-id={card.id}
+        {...(commenting && button)}
+      >
         <Head title={card.slug} />
         <p className="doc-card-missing">{NOT_PUBLISHED}</p>
         <Foot text={footerOf(card.slug, undefined)} />
       </div>
     );
-  const onClick = (e: MouseEvent) => {
-    if (!opens) return;
-    e.stopPropagation();
-    onOpen(card);
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    e.preventDefault();
-    // With the Comment tool a click is a spot to comment on, and a key has no spot: it does nothing.
-    if (!opens) return;
-    onOpen(card);
-  };
   return (
-    // A card holds headings and lists, which a <button> can't; it's a button to assistive technology all the same.
-    <div
-      ref={ref}
-      className="doc-card doc-page"
-      style={style}
-      data-doc-id={card.id}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open the document ${doc.title}`}
-      onClick={onClick}
-      onKeyDown={onKeyDown}
-    >
+    <div ref={ref} className="doc-card doc-page" style={style} data-doc-id={card.id} {...button}>
       <Head title={doc.title} />
       <div className="doc-card-preview" aria-hidden="true">
         <Markdown text={docPreview(doc)} />

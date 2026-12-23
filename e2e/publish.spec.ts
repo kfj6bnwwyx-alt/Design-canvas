@@ -745,9 +745,33 @@ test('the tool switch is one tab stop, and the arrow keys move to and choose the
   await expect(inspect).toHaveAttribute('tabindex', '0');
 });
 
-test('Enter on a document’s card opens it in Look, and does nothing with the Comment tool, as no spot is meant', async ({
+/** Where the link in the open popover would leave the comment, read as `canvas issues` reads it. */
+async function commentLeft(page: Page) {
+  const href = (await page.getByRole('link', { name: 'Comment on GitHub' }).getAttribute('href')) ?? '';
+  return readIssueComment(new URL(href).searchParams.get('body') ?? '')?.anchor;
+}
+
+test('a click on a document’s card with the Comment tool comments on the document, and beside it on the board', async ({
   page,
 }) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Comment');
+  const card = page.locator('[data-doc-id=d_brief]');
+  await expect(card).toHaveAccessibleName('Comment on the document The fixture brief');
+  await card.locator('.doc-card-preview').click();
+  const popover = page.getByRole('dialog', { name: 'New comment' });
+  await expect(popover).toContainText('Document · brief');
+  await expect(page.getByRole('dialog', { name: 'The fixture brief' })).toHaveCount(0);
+  expect(await commentLeft(page)).toEqual({ kind: 'doc', slug: 'brief' });
+
+  await page.keyboard.press('Escape');
+  const box = await card.boundingBox();
+  if (!box) throw new Error('no card');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height + 12);
+  expect(await commentLeft(page)).toMatchObject({ kind: 'canvas' });
+});
+
+test('Enter on a document’s card opens it in Look, and comments on it with the Comment tool', async ({ page }) => {
   await openBoard(page, 'board');
   const card = page.locator('[data-doc-id=d_brief]');
   const reader = page.getByRole('dialog', { name: 'The fixture brief' });
@@ -755,8 +779,11 @@ test('Enter on a document’s card opens it in Look, and does nothing with the C
   await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
   await card.focus();
   await page.keyboard.press('Enter');
-  await page.keyboard.press(' ');
+  await expect(page.getByRole('link', { name: 'Comment on GitHub' })).toBeFocused();
+  expect(await commentLeft(page)).toEqual({ kind: 'doc', slug: 'brief' });
   await expect(reader).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
   await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'true');
 
   await useTool(page, 'Look');

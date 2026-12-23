@@ -16,9 +16,15 @@ describe('the canvas’s Markdown tree as the editor’s document', () => {
     expect(strict('- [x] a')).toMatchObject({ type: 'taskList', content: [{ attrs: { checked: true } }] });
   });
 
-  it('refuses, when strict, a list it would have to change', () => {
-    expect(strict('- [ ] a\n- b')).toBeNull();
-    expect(strict('1. [ ] a')).toBeNull();
+  it('makes each item of a list a task or not, as it is', () => {
+    const list = (md: string) => {
+      const json = strict(md);
+      return [json?.type, ...(json?.content ?? []).map((c) => c.type)];
+    };
+    expect(list('- [ ] a\n- b')).toEqual(['taskList', 'taskItem', 'listItem']);
+    expect(list('- b\n- [x] a')).toEqual(['taskList', 'listItem', 'taskItem']);
+    expect(list('1. [ ] a\n2. b')).toEqual(['orderedList', 'taskItem', 'listItem']);
+    expect(list('- a\n- b')).toEqual(['bulletList', 'listItem', 'listItem']);
   });
 
   it('starts an item with a paragraph, as the editor’s items do', () => {

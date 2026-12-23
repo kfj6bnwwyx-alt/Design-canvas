@@ -114,7 +114,7 @@
   background: var(--bg-input);
 }
 
-.doc-reader button {
+.doc-reader button:where(:not(.comment-card *)) {
   padding: 4px 10px;
   border: 0;
   border-radius: 5px;
@@ -124,7 +124,7 @@
   cursor: pointer;
 }
 
-.doc-reader button:hover {
+.doc-reader button:where(:not(.comment-card *)):hover {
   color: var(--text);
 }
 
@@ -140,6 +140,32 @@
   width: 28px;
   height: 28px;
   padding: 0;
+}
+
+/* Commenting on the open document: its count, the button, and the box it opens under them. */
+.doc-comments {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.doc-comments-add {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.doc-reader .doc-comments-add[aria-expanded="true"] {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.doc-comments-box {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 3;
 }
 
 .doc-reader-conflict {
@@ -348,6 +374,16 @@
   align-items: baseline;
 }
 
+/* A plain item among tasks has its bullet back, and a numbered task its number, which a flex box wouldn't have. */
+.doc-reader-rich ul[data-type="taskList"] > li:not([data-checked]) {
+  margin-left: 1.85em;
+  list-style: disc;
+}
+
+.doc-reader-rich ol > li[data-checked] {
+  display: list-item;
+}
+
 .doc-reader-rich li[data-checked] > label {
   flex: none;
   user-select: none;
@@ -356,6 +392,11 @@
 .doc-reader-rich li[data-checked] > div {
   flex: 1;
   min-width: 0;
+}
+
+.doc-reader-rich ol > li[data-checked] > label {
+  float: left;
+  margin-right: 0.5em;
 }
 
 .doc-reader-rich li > p {
@@ -398,6 +439,11 @@
 .doc-reader-rich td > p,
 .doc-reader-rich th > p {
   margin: 0;
+}
+
+/* A task's text, as close to the next item as a plain item's. */
+.doc-reader-rich li[data-checked] > div > p {
+  margin-bottom: 0.3em;
 }
 
 .doc-reader-rich .selectedCell::after {

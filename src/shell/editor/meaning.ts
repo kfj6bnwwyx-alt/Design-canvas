@@ -17,14 +17,14 @@ export function meaning(node: PmNode, loose = false): string {
   const parts: string[] = [];
   const visit = (child: PmNode, parent: PmNode | null) => {
     if (isBlank(child)) return false;
-    parts.push(`<${child.type.name} ${JSON.stringify(attrsOf(child))}>`);
+    parts.push(`<${nameOf(child)} ${JSON.stringify(attrsOf(child))}>`);
     if (!child.isTextblock) return true;
     parts.push(textMeaning(child, isOneLine(child, parent), loose));
     return false;
   };
   if (node.isTextblock) parts.push(textMeaning(node, isOneLine(node, null), loose));
   else node.descendants((child, _, parent) => visit(child, parent));
-  return `${node.type.name}${JSON.stringify(attrsOf(node))}${parts.join('')}`;
+  return `${nameOf(node)}${JSON.stringify(attrsOf(node))}${parts.join('')}`;
 }
 
 /** Text that's only spaces and line breaks: a paragraph of it is written as nothing. */
@@ -43,6 +43,9 @@ export function isBlank(node: PmNode): boolean {
   if (!CONTAINERS.includes(node.type.name)) return false;
   return node.content.content.every(isBlank);
 }
+
+/** A list of bullets is one whether or not it could hold tasks: which of its items are tasks is theirs to say. */
+const nameOf = (node: PmNode) => (node.type.name === 'taskList' ? 'bulletList' : node.type.name);
 
 const CONTAINERS = ['blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem'];
 

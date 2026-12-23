@@ -1,8 +1,8 @@
 // Whether the editor can hold a block of Markdown as what it means. The canvas's tree (`parseMarkdown`) turns some
-// things into text to show them safely (a block of raw HTML, a link to `javascript:`) or leaves them out (a
+// things into text to show them safely (a block of raw HTML) or leaves them out (a
 // definition, what follows a code block's language): written back from the editor, those would be lost. Such a block is
-// kept as written. Raw HTML, a footnote's marker, a reference, and a link or image with a title inside a line of text
-// are each held as a piece of their own (`pieces.ts`), so their block stays formatted.
+// kept as written. Raw HTML, a footnote's marker, a reference, a link or image with a title, and one to an address the
+// canvas doesn't follow (relative, `javascript:`) inside a line of text are each held as a piece of their own (`pieces.ts`), so their block stays formatted.
 
 import type { Nodes } from 'mdast';
 import { isTextAutolink, MAX_DEPTH, pieceKind, safeHref } from '../../shared/markdown.ts';
