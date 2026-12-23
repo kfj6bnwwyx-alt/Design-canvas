@@ -70,6 +70,8 @@ export interface SnapshotInfo {
   size?: number;
   /** How many elements its page has, as its inspector counted them: a small page can still be heavy to draw. */
   elements?: number;
+  /** Set when it was drawn sharper for a zoomed board: the hash of the plain copy it was drawn over (sharpSnapshot.ts). */
+  plain?: string;
 }
 
 /** What the shell sends the server for a screen. */
@@ -84,6 +86,8 @@ export interface SnapshotUpload {
   leftOut?: string[];
   /** How many elements the page has. */
   elements?: number;
+  /** Its pictures were drawn for a zoomed board. */
+  sharp?: true;
 }
 
 export const snapshotPage = (id: string) => `${SNAPSHOT_BASE}${id}`;
@@ -127,6 +131,7 @@ export function parseSnapshotUpload(v: unknown): SnapshotUpload | null {
   };
   if (httpStatus(v.status)) upload.status = v.status;
   if (isCount(v.elements)) upload.elements = v.elements;
+  if (v.sharp === true) upload.sharp = true;
   return withLeftOut(upload, v.leftOut);
 }
 
@@ -141,5 +146,6 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
     info.status = v.status as number;
   if (isCount(v.size)) info.size = v.size;
   if (isCount(v.elements)) info.elements = v.elements;
+  if (typeof v.plain === 'string' && /^[0-9a-f]{64}$/.test(v.plain)) info.plain = v.plain;
   return withLeftOut(info, v.leftOut);
 }

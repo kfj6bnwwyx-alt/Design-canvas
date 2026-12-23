@@ -252,7 +252,17 @@ export class SnapshotStore {
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
     const { html, scrollY, leftOut, elements } = msg;
-    const body = JSON.stringify({ page, width, html, scrollY, ...status, ...(leftOut && { leftOut }), elements });
+    const sharp = sharpener.zoomFor(frameId) > 1 && { sharp: true };
+    const body = JSON.stringify({
+      page,
+      width,
+      html,
+      scrollY,
+      ...status,
+      ...(leftOut && { leftOut }),
+      elements,
+      ...sharp,
+    });
     const pending: Pending = {
       body,
       downs: this.downs,
