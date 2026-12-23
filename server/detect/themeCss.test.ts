@@ -60,6 +60,7 @@ describe('parseThemeCss', () => {
       spacingTokens: ['b'],
     });
     expect(parseThemeCss('@theme { --spacing-*: initial; --spacing-only: calc(1px * 3); }')).toEqual({
+      noSpacing: true,
       spacingTokens: ['only'],
     });
   });
@@ -114,5 +115,15 @@ describe('a theme that resets names', () => {
     expect(theme.spacingNames ?? {}).toEqual({});
     expect(theme.leadings).toBeUndefined();
     expect(theme.radius).toBeUndefined();
+  });
+});
+
+describe('a theme that takes spacing away', () => {
+  it('says there is no unit, until one is set again', () => {
+    for (const reset of ['--spacing-*', '--spacing', '--*'])
+      expect(parseThemeCss(`@theme { ${reset}: initial; }`).noSpacing, reset).toBe(true);
+    expect(parseThemeCss('@theme { --spacing-gutter: initial; }').noSpacing).toBeUndefined();
+    expect(parseThemeCss('@theme { --spacing-*: initial; --spacing: 2px; }')).toEqual({ spacing: 2 });
+    expect(parseThemeCss('@theme { --spacing-*: initial; --spacing: calc(1rem / 8); }')).toEqual({});
   });
 });

@@ -73,6 +73,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5193 --port 4473 --app-port 4474 --draft-port 4475 --project fixtures/tailwind-probe',
       url: 'http://localhost:4473/__canvas/',
     },
+    // A theme with no numbered spacing steps, imported by an alias (e2e/tailwind.spec.ts).
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5194 fixtures/tailwind-reset',
+      url: 'http://localhost:5194',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5194 --port 4486 --app-port 4487 --draft-port 4488 --project fixtures/tailwind-reset',
+      url: 'http://localhost:4486/__canvas/',
+    },
     // A customised Bootstrap build and no Sass (e2e/bootstrap.spec.ts).
     {
       command: 'node fixtures/plain-html/serve.mjs 5209 fixtures/bootstrap-build',

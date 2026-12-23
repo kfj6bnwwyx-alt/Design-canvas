@@ -46,7 +46,8 @@ function takenIn(sheet: SheetFacts, byFile: Map<string, SheetFacts>): SheetFacts
   const out: SheetFacts[] = [];
   for (const target of sheet.imports) {
     if (isTailwindImport(target) || isRemote(target)) continue;
-    const taken = target.startsWith('.') ? byFile.get(path.resolve(path.dirname(sheet.file), target)) : undefined;
+    // An alias was resolved to a file's own path (importAliases.ts).
+    const taken = target.startsWith('.') || path.isAbsolute(target) ? byFile.get(path.resolve(path.dirname(sheet.file), target)) : undefined;
     if (!taken) return null;
     out.push(taken);
   }

@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
 import { readOwnFile, readProjectFile } from '../ownFile.ts';
 import { firstExisting, readJson } from './files.ts';
+import { type Aliases, importAliases } from './importAliases.ts';
 import { isThemeWhole, type SheetFacts, sheetFacts } from './paletteRead.ts';
 import { MAX_CSS_FILES, projectCss } from './projectCss.ts';
 import { MAX_CONFIG_BYTES, parseTailwindConfig } from './tailwindConfig.ts';
@@ -67,16 +68,32 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
     facts.push(text === null ? { file, entry: false, code: true, imports: null, named: [] } : sheetFacts(file, text));
     if (text?.includes('@theme') && Object.keys(parseThemeCss(text)).length) texts.set(file, text);
   }
+  resolveAliases(facts, await importAliases(root));
   const theme = joinedTheme(facts, texts);
   if (isThemeWhole(facts, files.length >= MAX_CSS_FILES)) theme.paletteRead = true;
   return { theme, files: [...texts.keys()] };
+}
+
+/** An aliased import of a sheet that was read becomes that sheet's own path, so it takes its place in the order. */
+function resolveAliases(facts: SheetFacts[], aliases: Aliases): void {
+  const read = new Set(facts.map((f) => f.file));
+  const own = (target: string) =>
+    target.startsWith('.') ? target : (aliases(target).find((f) => read.has(f)) ?? target);
+  for (const fact of facts) {
+    fact.named = fact.named.map(own);
+    fact.imports &&= fact.named;
+  }
 }
 
 /** One build's theme: its sheets read over each other in order, with Tailwind's own names back where it is imported. */
 function themeOf(steps: Step[], texts: Map<string, string>): Theme {
   const theme: Theme = {};
   for (const step of steps) {
-    if (step === null) delete theme.removed;
+    // Tailwind's own theme brings back its names and its spacing unit.
+    if (step === null) {
+      delete theme.removed;
+      delete theme.noSpacing;
+    }
     else readThemeInto(theme, texts.get(step) ?? '');
   }
   return theme;
@@ -94,6 +111,8 @@ function joinedTheme(facts: SheetFacts[], texts: Map<string, string>): Theme {
   for (const built of themes) mergeTheme(theme, built);
   const removed = themes[0]?.removed?.filter((name) => themes.every((t) => t.removed?.includes(name)));
   if (removed?.length) theme.removed = removed;
+  // A unit one build sets is one the project has.
+  if (themes.length && themes.every((t) => t.noSpacing)) theme.noSpacing = true;
   return theme;
 }
 

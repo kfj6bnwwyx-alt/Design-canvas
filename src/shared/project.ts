@@ -79,6 +79,8 @@ export interface TailwindTheme {
   version: 3 | 4;
   /** v4 `--spacing`: px per step (`p-4` = 4 × spacing). Absent: 4px, the default. */
   spacing?: number;
+  /** v4: the theme took `--spacing` away and set no new one, so there are no numbered steps (`p-4` is no class). */
+  noSpacing?: true;
   /** v3 `theme.spacing` keys (`18`, `4.5`) by name, merged over the defaults. */
   spacingKeys?: Record<string, number>;
   /** v4 `--spacing-gutter: 40px` and the like: named steps beside the numeric ones (`p-gutter`), by name without the namespace. */
