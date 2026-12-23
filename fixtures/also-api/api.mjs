@@ -13,9 +13,11 @@ fs.writeFileSync('.pids/api', String(process.pid));
 const server = http.createServer((_req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }).end('from the API');
 });
-// `--slow` takes a few seconds to come up, as a real API that connects to its database first does.
+// `--slow` takes a few seconds to come up, as a real API that connects to its database first does, and `--quiet`
+// never says where it is, so only `--also quiet-api@<port>` can tell when it's ready.
+const say = () => console.log(`  Local:   http://localhost:${PORT}/`);
 setTimeout(
-  () => server.listen(PORT, () => console.log(`  Local:   http://localhost:${PORT}/`)),
+  () => server.listen(PORT, process.argv.includes('--quiet') ? undefined : say),
   process.argv.includes('--slow') ? 3000 : 0,
 );
 

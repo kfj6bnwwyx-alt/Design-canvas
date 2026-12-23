@@ -19,7 +19,9 @@ export interface AlsoStatus {
   state: 'idle' | 'running' | 'ended' | 'failed';
   /** The last line it printed. */
   output: string;
-  /** The app was started without this having said where it is, after waiting. */
+  /** The local port named for it (`--also api@4000`), which the app waits for. */
+  port?: number;
+  /** The app was started without this having said where it is, or its port having answered, after waiting. */
   unheard?: boolean;
 }
 
