@@ -4,15 +4,16 @@
 // always reads back as what the editor then shows.
 
 import { joinBackward, joinForward, lift, splitBlock, wrapIn } from '@tiptap/pm/commands';
-import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PmNode, Slice } from '@tiptap/pm/model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from '@tiptap/pm/schema-list';
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
-import { Transform } from '@tiptap/pm/transform';
+import { dropPoint, Transform } from '@tiptap/pm/transform';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../../scripts/cpuTime.ts';
 import { parseMarkdownSpans } from '../../shared/markdown.ts';
 import { anyEnds, cr, crlf, mixedEnds, REFS } from './corpus.ts';
 import { applyFixes, type Fix, isRemoval } from './fixes.ts';
+import { isHtmlBlock } from './pieces.ts';
 import { readDefined } from './readDefined.ts';
 import { editorSchema } from './schema.ts';
 import { isBlank, meaning, readDoc, type Sources, sourcesOf, writeDocument } from './sourceDoc.ts';
@@ -54,6 +55,9 @@ const POOL = [
   '「引用」と**「強調」**です',
   'Uses [ref] here.\n\n[ref]: https://e.com/r',
   '- see <kbd>Ctrl</kbd>',
+  '- a\n\n  <div>\n    x\n  </div>\n\n  b\n- c',
+  '- [ ] t\n\n  <pre>\n  x\n\n  y\n  </pre>\n\n  - in\n- <my-tag>x</my-tag>',
+  '> <!-- c -->\n>\n> q\n>\n> - l\n>\n>   <hr>',
   '<https://auto.link> and www.x.com',
   '* one<br>two\n* <b>three</b> four\n* press <kbd>K</kbd>',
   'Text <!-- a note --> and **bold <i>x</i>** end',
@@ -134,6 +138,26 @@ const COMMANDS: Command[] = [
   wrapInList(taskList),
 ];
 
+const BLOCKS = ['<div>x</div>', '<div>\n  x\n</div>', '<pre>\na\n\n  b\n</pre>', '<!-- c -->', '<my-tag>', '</p>'];
+
+/** A block of HTML let go of near a place, from the document or another one of the kind, as a drop puts it. */
+function blockDragged(r: Random, state: EditorState, at: number, run: (tr: Transaction) => void) {
+  const held: number[] = [];
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === 'mdHtml') held.push(pos);
+  });
+  const { tr } = state;
+  let block = schema.nodes.mdHtml.create({ md: r.pick(BLOCKS) });
+  if (held.length && r.rnd() < 0.7) {
+    const from = r.pick(held);
+    block = state.doc.nodeAt(from) as PmNode;
+    tr.delete(from, from + 1);
+  }
+  const near = tr.mapping.map(at);
+  const drop = dropPoint(tr.doc, near, new Slice(Fragment.from(block), 0, 0)) ?? near;
+  run(tr.replaceRangeWith(drop, drop, block));
+}
+
 /** A step a person could take, applied to the state; null if it did nothing. */
 function step(r: Random, state: EditorState): EditorState | null {
   const spots = caretSpots(state.doc);
@@ -151,6 +175,7 @@ function step(r: Random, state: EditorState): EditorState | null {
     'delete',
     'move',
     'html',
+    'block',
     'ref',
     'ref',
   ]);
@@ -162,6 +187,7 @@ function step(r: Random, state: EditorState): EditorState | null {
     if (kind === 'type') run(caret.tr.insertText(r.pick(CHARS)));
     else if (kind === 'break') run(caret.tr.replaceSelectionWith(schema.nodes.hardBreak.create()));
     else if (kind === 'html') run(caret.tr.replaceSelectionWith(schema.nodes.mdPiece.create({ md: r.pick(HTML) })));
+    else if (kind === 'block') blockDragged(r, caret, at, run);
     else if (kind === 'ref') run(caret.tr.replaceSelectionWith(schema.nodes.mdPiece.create(r.pick(REFS))));
     else if (kind === 'mark') {
       const end = Math.min(at + 1 + Math.floor(r.rnd() * 6), caret.doc.resolve(at).end());
@@ -196,6 +222,8 @@ function blockFault(w: Shown, g: Got): string | null {
     const text = w.kept ?? w.node.textContent;
     return g.text.startsWith(text) ? null : `kept ${JSON.stringify(text)} became ${JSON.stringify(g.text)}`;
   }
+  // A block of HTML dropped at the top is that HTML, which opens there as Markdown kept as written.
+  if (isHtmlBlock(w.node)) return g.text === w.node.attrs.md ? null : `HTML saved as ${JSON.stringify(g.text)}`;
   if (g.node.type.name === 'mdKept' && w.kept === null) return `written ${JSON.stringify(g.text)} opens as kept`;
   if (meaning(g.node) !== meaning(w.node) && g.text !== w.kept)
     return `${JSON.stringify(w.node.toString())} saved as ${JSON.stringify(g.text)}`;

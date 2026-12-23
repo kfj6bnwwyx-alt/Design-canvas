@@ -117,11 +117,15 @@ describe('two blocks kept as written that become neighbours', () => {
 
   it.each([
     [
-      '- <div>see Ctrl</div>\n- two\n\nSome text between.\n\n- <div>press Esc</div>\n',
-      '- <div>see Ctrl</div>\n- two',
-      '- <div>press Esc</div>',
+      '- see Ctrl\n\n  [Ctrl]: https://e.com\n- two\n\nSome text between.\n\n- press Esc\n\n  [Esc]: https://e.com\n',
+      '- see Ctrl\n\n  [Ctrl]: https://e.com\n- two',
+      '- press Esc\n\n  [Esc]: https://e.com',
     ],
-    ['- <div>docs</div>\n\nbetween\n\n- <div>more</div>\n', '- <div>docs</div>', '- <div>more</div>'],
+    [
+      '- docs\n\n  [docs]: https://e.com\n\nbetween\n\n- more\n\n  [more]: https://e.com\n',
+      '- docs\n\n  [docs]: https://e.com',
+      '- more\n\n  [more]: https://e.com',
+    ],
   ])('keeps two lists kept as written apart with a line the reader shows as nothing: %j', (body, one, other) => {
     const out = edited(body, dropMiddle);
     expect(out).toBe(`${one}\n\n<!-- -->\n\n${other}\n`);
@@ -136,7 +140,7 @@ describe('two blocks kept as written that become neighbours', () => {
 });
 
 describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
-  const SEPARATED = '- <div>see A</div>\n\n<!-- -->\n\n- <div>see B</div>\n';
+  const SEPARATED = '- see A\n\n  [A]: https://e.com\n\n<!-- -->\n\n- see B\n\n  [B]: https://e.com\n';
 
   it('is space between blocks in the editor, not a block of its own', () => {
     const r = read(SEPARATED);
@@ -152,17 +156,17 @@ describe('the line that keeps two blocks apart (`<!-- -->`)', () => {
 
   it('goes when a block between them keeps them apart', () => {
     const out = edited(SEPARATED, (n) => [n[0], para('Between.'), n[1]] as PmNode[]);
-    expect(out).toBe('- <div>see A</div>\n\nBetween.\n\n- <div>see B</div>\n');
+    expect(out).toBe('- see A\n\n  [A]: https://e.com\n\nBetween.\n\n- see B\n\n  [B]: https://e.com\n');
   });
 
   it('goes when one of them changed and they no longer run together', () => {
     const out = edited(SEPARATED, (n) => [para('Now a paragraph.'), n[1]] as PmNode[]);
-    expect(out).toBe('Now a paragraph.\n\n- <div>see B</div>\n');
+    expect(out).toBe('Now a paragraph.\n\n- see B\n\n  [B]: https://e.com\n');
   });
 
   it('goes with the block it came after, when that one is deleted', () => {
     const out = edited(`Intro.\n\n${SEPARATED}`, (n) => [n[0], n[2]] as PmNode[]);
-    expect(out).toBe('Intro.\n\n- <div>see B</div>\n');
+    expect(out).toBe('Intro.\n\n- see B\n\n  [B]: https://e.com\n');
   });
 
   it('does not pile up when a block is put between them and taken out again, three times', () => {

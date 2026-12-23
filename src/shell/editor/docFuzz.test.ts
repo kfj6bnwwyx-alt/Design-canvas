@@ -158,6 +158,9 @@ const POOL = [
   '| h[^1] | [a\\|b][ref] |\n| - | - |\n| [ref] | [c](https://e.com "p\\|q") |',
   '## [ref]: heading[^1]',
   '- [ ] [ref] task\n- [x] [^1]',
+  '- a\n\n  <div>\n    x\n  </div>\n\n  b\n- c',
+  '1. <my-tag>x</my-tag>\n2. [ ] t\n\n   <pre>\n   x\n\n   y\n   </pre>\n\n   - in',
+  '> <!-- c -->\n>\n> q\n>\n> - l\n>\n>   <hr>',
   '[x] box\n\n[x]: https://e.com/x',
   '> [inner]: https://e.com/i\n\nUses [inner] too',
 ];
@@ -196,6 +199,12 @@ const FRESH: (() => PmNode)[] = [
     ),
   () => schema.node('paragraph', null, [schema.node('mdPiece', REFS[0]), schema.text(': x')]),
   () => schema.node('bulletList', null, [item('a'), schema.node('listItem', null, [piecesPara()])]),
+  () =>
+    schema.node('bulletList', null, [
+      schema.node('listItem', null, [para('a'), schema.node('mdHtml', { md: '<div>\n x\n</div>' }), para('b')]),
+      item('c'),
+    ]),
+  () => schema.node('blockquote', null, [schema.node('mdHtml', { md: '<hr>' })]),
   () => schema.node('paragraph'),
   () => schema.node('paragraph', null, [schema.text('npm', [markOf('bold'), markOf('code')]), schema.text('を実行')]),
 ];

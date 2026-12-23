@@ -138,6 +138,9 @@ function blockJson(b: MdBlock, mode: Mode): JSONContent | null {
       return listJson(b, mode);
     case 'table':
       return b.head.length ? tableJson(b, mode) : null;
+    case 'html':
+      // Held as itself only when read from the file: pasted, it's text, so a paste can't write markup.
+      return mode === 'strict' ? { type: 'mdHtml', attrs: { md: b.md } } : paragraph([{ t: 'text', text: b.md }], mode);
     case 'hr':
       return { type: 'horizontalRule' };
     case 'notes':

@@ -627,6 +627,44 @@ test('a list with a tag in it opens formatted, the tag in place, and is written 
   expect(await fs.readFile(`${DOCS}/keys.md`, 'utf8')).toContain('- Press <kbd>K</kbd> to *search*\n- Then wait a bit');
 });
 
+test('a list with a block of HTML in an item opens formatted, and editing another item leaves the HTML as it was', async ({
+  page,
+}) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const text =
+    '# Release\n\n- Tell *support* first\n- Copy the numbers over\n\n  <details>\n    <summary>Which numbers</summary>\n    The ones from June.\n  </details>\n- Check the links\n- Tell everyone\n';
+  await fs.writeFile(`${DOCS}/release.md`, text);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: /^Place release on the board/i }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('li')).toHaveCount(4);
+  await expect(richText(page).locator('li em')).toHaveText('support');
+  const html = richText(page).locator('li .md-kept');
+  await expect(html).toHaveText('<details>\n  <summary>Which numbers</summary>\n  The ones from June.\n</details>', {
+    useInnerText: true,
+  });
+  await expect(html).toHaveAttribute('data-label', 'HTML, kept as written');
+  await expect(richText(page).locator('.md-kept')).toHaveCount(1);
+  await richText(page).getByText('Check the links').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' twice');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/release.md`, 'utf8')).toBe(text.replace('links', 'links twice'));
+  if (process.env.CANVAS_SHOTS) await reader.screenshot({ path: `${process.env.CANVAS_SHOTS}/html-in-a-list.png` });
+  // Chosen with a click, it goes whole.
+  await html.click();
+  await page.keyboard.press('Backspace');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  await expect(richText(page).locator('.md-kept')).toHaveCount(0);
+  await expect
+    .poll(() => fs.readFile(`${DOCS}/release.md`, 'utf8'))
+    .toBe('# Release\n\n- Tell *support* first\n- Copy the numbers over\n- Check the links twice\n- Tell everyone\n');
+});
+
 test('a list with a footnote in it opens formatted, and editing an item changes only that item in the file', async ({
   page,
 }) => {

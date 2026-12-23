@@ -75,7 +75,6 @@ describe('raw HTML inside a line of text', () => {
 
   it.each([
     ['a block of HTML', '<div>x</div>\n'],
-    ['a block of HTML in a list', '- a\n- <div>x</div>\n'],
     ['a tag over two lines', 'A <a\nhref="x">link</a>\n'],
   ])('is not what %s is: that is kept as written', (_, body) => {
     const { doc, sources } = read(body);
