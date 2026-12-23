@@ -25,55 +25,75 @@ const open = (id: string) => {
   shown.add(el(id));
 };
 
-describe('what the page opened since the last press or key', () => {
-  it('is a fixed or z-indexed box that changed and is showing', async () => {
-    opened.reset();
+const ids = () => opened.candidates().map((c) => c.el.id);
+const candidate = (id: string) => {
+  const found = opened.candidates().find((c) => c.el.id === id);
+  if (!found) throw new Error(`${id} is no candidate`);
+  return found;
+};
+
+describe('what the page has opened lately', () => {
+  it('is a box that changed and is showing, placed over the page or standing in it, the latest first', async () => {
     open('menu');
     open('pop');
+    open('flow');
     await later();
-    expect(opened.candidates().map((e) => e.id)).toEqual(['menu', 'pop']);
+    expect(ids()).toEqual(['flow', 'pop', 'menu']);
+    expect(candidate('menu').placed).toBe(true);
+    expect(candidate('flow').placed).toBe(false);
   });
 
-  it('is the box around what changed in it, not the thing itself', async () => {
-    opened.reset();
+  it('is the placed box around what changed in it', async () => {
     el('item').textContent = 'Other';
     el('menu').append(document.createElement('b'));
     shown.add(el('menu'));
     await later();
-    expect(opened.candidates()).toEqual([el('menu')]);
+    expect(ids()).toEqual(['menu']);
   });
 
-  it('is nothing for a box that is not showing, or not placed over the page, or that changed before the press', async () => {
-    open('menu');
+  it('is a menu shown by a class on the item that holds it', async () => {
+    el('page').innerHTML = '<div id="nav"><button>Menu</button><ul id="sub"></ul></div>';
     await later();
-    opened.reset();
-    el('flow').style.display = 'block';
-    shown.add(el('flow'));
+    el('nav').className = 'open';
+    shown.add(el('sub'));
+    await later();
+    expect(ids()).toContain('sub');
+  });
+
+  it('is nothing for a box that is not showing', async () => {
     el('pop').style.display = 'block';
     await later();
-    // `pop` is placed but nothing says it is showing; `flow` is absolute with no z-index of its own; `menu` came before.
     expect(opened.candidates()).toEqual([]);
   });
 
-  it('is nothing once too much has changed to know', async () => {
-    opened.reset();
+  it('keeps the latest of a page that never stops changing', async () => {
     for (let i = 0; i < 300; i++) el('page').append(document.createElement('i'));
     open('menu');
     await later();
-    expect(opened.candidates()).toEqual([]);
+    expect(ids()).toEqual(['menu']);
   });
 
-  it('tells a box that is still showing from one that has gone or is hidden', async () => {
-    opened.reset();
+  it('has closed once hidden or taken out', async () => {
     open('menu');
+    open('flow');
     await later();
-    const [menu] = opened.candidates();
-    expect(opened.stillShowing(menu)).toBe(true);
-    shown.delete(menu);
-    expect(opened.stillShowing(menu)).toBe(false);
-    shown.add(menu);
-    menu.remove();
-    expect(opened.stillShowing(menu)).toBe(false);
+    const menu = candidate('menu');
+    const flow = candidate('flow');
+    expect([opened.closed(menu), opened.closed(flow)]).toEqual([false, false]);
+    shown.delete(menu.el);
+    expect(opened.closed(menu)).toBe(true);
+    menu.el.remove();
+    flow.el.remove();
+    expect([opened.closed(menu), opened.closed(flow)]).toEqual([true, true]);
+  });
+
+  it('has not closed when something in the page’s flow is only swapped for another', async () => {
+    el('page').innerHTML = '<p id="price">1</p>';
+    shown.add(el('price'));
+    await later();
+    const price = candidate('price');
+    el('page').innerHTML = '<p id="price">2</p>';
+    expect(opened.closed(price)).toBe(false);
   });
 
   it('notes nothing until it is armed', async () => {

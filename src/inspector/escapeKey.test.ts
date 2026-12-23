@@ -351,13 +351,27 @@ describe('Escape that closes a menu which marks nothing of itself', () => {
     expect(escaped()).toBe(1);
   });
 
-  it('lets go at once when the box was opened before the last press', async () => {
+  it('is the page’s when the menu stands in the page’s flow', async () => {
     const menu = aMenu(true);
+    menu.style.position = 'static';
     await show(menu);
-    click();
-    await settled();
     press();
+    await frames();
+    expect(escaped()).toBe(0);
+  });
+
+  it('is the page’s when the menu opened under the pointer, before the press', async () => {
+    const menu = aMenu(true);
+    document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    menu.style.display = 'block';
     await settled();
+    click();
+    press();
+    await frames();
+    expect(escaped()).toBe(0);
+    // Closed now, so the next one lets go.
+    press();
+    await frames();
     expect(escaped()).toBe(1);
   });
 });
