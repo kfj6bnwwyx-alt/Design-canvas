@@ -14,6 +14,7 @@ import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { contextCache } from './context.ts';
 import { detectProject } from './detect.ts';
+import { viteHmrPath } from './detect/viteHmr.ts';
 import { DevServer } from './devServer.ts';
 import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
@@ -119,10 +120,11 @@ async function projectRoot(project: string): Promise<string> {
 }
 
 /** Safe mode's settings, with what it refuses going to the caller and the shell. */
-function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream) {
+function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream, root: string) {
   return (
     safe && {
       allow: safe.allow,
+      hmrPath: () => viteHmrPath(root),
       onBlocked: (blocked: BlockedRequest) => {
         onBlocked?.(blocked);
         events.send('blocked', blocked);
@@ -200,9 +202,9 @@ function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: (
 
 /** The target, the project's folder and who is working in it, before anything is started. */
 async function openProject(opts: CanvasOptions, events: EventStream) {
-  const safe = safeMode(opts, events);
-  const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const root = await projectRoot(opts.project);
+  const safe = safeMode(opts, events, root);
+  const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);

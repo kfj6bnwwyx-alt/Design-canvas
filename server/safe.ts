@@ -10,6 +10,8 @@ export interface SafeMode {
   /** Path prefixes whose writes are let through, e.g. a read-only `POST /api/search`. */
   allow: string[];
   onBlocked: (blocked: BlockedRequest) => void;
+  /** Where the project's own config says its hot updates' socket is (detect/viteHmr.ts), when it isn't at `/`. */
+  hmrPath?: () => Promise<string | null>;
 }
 
 export interface BlockedRequest {
@@ -55,15 +57,20 @@ export function blockedRequest(req: http.IncomingMessage, safe: SafeMode): Block
   return { kind: 'http', method, path };
 }
 
-/** The websocket upgrade safe mode refuses, or null for HMR and allowed paths. */
-export function blockedUpgrade(req: http.IncomingMessage, safe: SafeMode): BlockedRequest | null {
-  const path = req.url ?? '/';
+/** Whether an upgrade asks for Vite's hot updates, by the protocol its client uses. A page can ask for any. */
+function asksForHmr(req: http.IncomingMessage): boolean {
   const protocols = String(req.headers['sec-websocket-protocol'] ?? '')
     .split(',')
     .map((p) => p.trim());
+  return protocols.some((p) => HMR_PROTOCOLS.includes(p));
+}
+
+/** The websocket upgrade safe mode refuses, or null for HMR and allowed paths. */
+export async function blockedUpgrade(req: http.IncomingMessage, safe: SafeMode): Promise<BlockedRequest | null> {
+  const path = req.url ?? '/';
   const pathname = path.split(/[?#]/)[0];
-  // A page can ask for any protocol, so that only counts where Vite listens.
-  if (pathname === '/' && protocols.some((p) => HMR_PROTOCOLS.includes(p))) return null;
+  // A page can ask for any protocol, so that only counts where Vite listens: at `/`, or the one place its config says.
+  if (asksForHmr(req) && (pathname === '/' || pathname === (await safe.hmrPath?.()))) return null;
   if (HMR_PATHS.includes(pathname) || underPrefix(path, safe.allow)) return null;
   return { kind: 'websocket', method: 'GET', path };
 }

@@ -50,7 +50,11 @@ beforeAll(async () => {
     socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
   });
   const origin = `http://127.0.0.1:${await listen(upstream)}`;
-  const proxy = new TargetProxy(origin, { allow: ['/api/search'], onBlocked: (b) => blocked.push(b) });
+  const proxy = new TargetProxy(origin, {
+    allow: ['/api/search'],
+    onBlocked: (b) => blocked.push(b),
+    hmrPath: async () => '/shop/live',
+  });
   proxyServer = http.createServer((req, res) => proxy.web(req, res));
   proxyServer.on('upgrade', (req, socket, head) => proxy.upgrade(req, socket, head));
   proxyUrl = `http://127.0.0.1:${await listen(proxyServer)}`;
@@ -127,5 +131,16 @@ describe('TargetProxy in safe mode', () => {
     expect(await upgrade('/ws/chat', { 'sec-websocket-protocol': 'vite-hmr' })).toBe(403);
     expect(reached).toEqual(['upgrade /', 'upgrade /ws', 'upgrade /_next/webpack-hmr']);
     expect(blocked.map((b) => b.path)).toEqual(['/socket', '/ws/chat', '/ws/chat']);
+  });
+
+  it('lets Vite’s socket through at the one address the project’s config gives, and nothing near it', async () => {
+    const vite = { 'sec-websocket-protocol': 'vite-hmr' };
+    expect(await upgrade('/shop/live?token=abc', vite)).toBe(101);
+    for (const path of ['/shop/live/chat', '/shop/', '/live']) {
+      expect(await upgrade(path, vite), path).toBe(403);
+    }
+    // Not the app's own socket there either: only Vite's client asks for its protocol.
+    expect(await upgrade('/shop/live')).toBe(403);
+    expect(reached).toEqual(['upgrade /shop/live?token=abc']);
   });
 });
