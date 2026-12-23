@@ -370,6 +370,31 @@ describe('BoardFile', () => {
     await cleanUp(root);
   }, 60_000);
 
+  it('says when a file it could not read reads again, and says it unreadable again if it breaks again', async () => {
+    const root = await tempDir();
+    const saved = new BoardFile(root);
+    await saved.load();
+    await saved.set(board);
+    const file = path.join(root, '.canvas', 'board.json');
+    const text = await fs.readFile(file, 'utf8');
+    const said: unknown[] = [];
+    saved.onSaid((s) => said.push(s.kind));
+    const stop = saved.watch(() => {}, 20);
+    try {
+      await heardIn(path.join(root, '.canvas'));
+      await fs.writeFile(file, '<<<<<<< HEAD\n');
+      await vi.waitFor(() => expect(said).toEqual(['unreadable']), { timeout: 20_000 });
+      // As `git merge --abort` leaves it: exactly the board the canvas wrote.
+      await fs.writeFile(file, text);
+      await vi.waitFor(() => expect(said).toEqual(['unreadable', 'readable']), { timeout: 20_000 });
+      await fs.writeFile(file, '<<<<<<< HEAD\n');
+      await vi.waitFor(() => expect(said).toEqual(['unreadable', 'readable', 'unreadable']), { timeout: 20_000 });
+    } finally {
+      stop();
+      await cleanUp(root);
+    }
+  });
+
   it('keeps a board that has merge conflicts, which the next save would otherwise replace', async () => {
     const root = await tempDir();
     await fs.mkdir(path.join(root, '.canvas'));
@@ -403,7 +428,9 @@ describe('BoardFile: a file left with the two sides of a merge', () => {
     const stop = saved.watch(() => {}, 20);
     await heardIn(path.dirname(file(root)));
     await fs.writeFile(file(root), marked);
-    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true }]), { timeout: 20_000 });
+    await vi.waitFor(() => expect(said).toEqual([{ kind: 'unreadable', mergeable: true, sides: ['HEAD', 'branch'] }]), {
+      timeout: 20_000,
+    });
     stop();
 
     const before = (saved.get() as { savedAt: number }).savedAt;

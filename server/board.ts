@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { isObject } from '../src/shared/guards.ts';
-import { canReadBoardText, lookAtBoardFile, restamped } from './boardOutside.ts';
-import { boardSides, mergedFromMarkers } from './boardSides.ts';
+import { canReadBoardText, lookAtBoardFile, type OutsideLook, restamped } from './boardOutside.ts';
+import { boardSides, mergedFromMarkers, sideNames } from './boardSides.ts';
 import { boardFileText, boardSays, parseStampNote, STAMP_FILE, stampOnLoad, stampText } from './boardStamp.ts';
 import { watchFolder } from './folderWatch.ts';
 import {
@@ -28,7 +28,9 @@ export type BoardSaying =
    * The file on disk changed to text that can't be read; the next save keeps it aside. `mergeable`: it is a merge left
    * with conflict markers whose two sides are both boards, which `BoardFile.mergeSides` can put together.
    */
-  | { kind: 'unreadable'; mergeable: boolean };
+  | { kind: 'unreadable'; mergeable: boolean; sides?: [string, string] }
+  /** A file said to be unreadable can be read again: mended, or put back as it was. */
+  | { kind: 'readable' };
 
 /**
  * The saved board, in `.canvas/board.json` in the project. The server only
@@ -175,10 +177,7 @@ export class BoardFile {
       if (stopped || writes !== this.writes) return;
       const found = lookAtBoardFile(this.lastText, text);
       if (found.kind === 'gone') this.forgetFile();
-      if (found.kind === 'unreadable' && text !== null && text !== this.saidAbout) {
-        this.saidAbout = text;
-        this.said?.({ kind: 'unreadable', mergeable: boardSides(text) !== null });
-      }
+      this.sayWhetherReadable(found.kind, text);
       if (found.kind !== 'changed' || text === null) return;
       const previous = (this.board as { savedAt?: unknown } | null)?.savedAt;
       const board = restamped(found.board, previous, Date.now());
@@ -199,6 +198,18 @@ export class BoardFile {
       stopped = true;
       stop();
     };
+  }
+
+  /** Say that the file looked at can't be read, once for each text, and that it reads again once it does. */
+  private sayWhetherReadable(found: OutsideLook['kind'], text: string | null): void {
+    if (text === null || text === this.saidAbout) return;
+    if (found === 'unreadable') {
+      this.saidAbout = text;
+      this.said?.(unreadable(text));
+    } else if (this.saidAbout !== null) {
+      this.saidAbout = null;
+      this.said?.({ kind: 'readable' });
+    }
   }
 
   clear(): Promise<void> {
@@ -260,6 +271,12 @@ export class BoardFile {
   private file(): string {
     return canvasFile(this.root, 'board.json');
   }
+}
+
+/** What to tell of text that can't be read: whether it is a merge to put together, and what its sides are called. */
+function unreadable(text: string): BoardSaying {
+  const mergeable = boardSides(text) !== null;
+  return mergeable ? { kind: 'unreadable', mergeable, sides: sideNames(text) } : { kind: 'unreadable', mergeable };
 }
 
 /** What a board read from the file says, or nothing for no board or one that isn't an object. */

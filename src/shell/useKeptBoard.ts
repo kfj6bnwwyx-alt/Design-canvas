@@ -20,9 +20,13 @@ export function useKeptBoard(enabled: boolean): KeptNotice | null {
   const [state, send] = useReducer(keptNext, NOTHING_KEPT);
   useServerEvent(
     'board-unreadable',
-    (data) => send({ type: 'unreadable', mergeable: (data as { mergeable?: unknown } | null)?.mergeable === true }),
+    (data) => {
+      const said = data as { mergeable?: unknown; sides?: unknown } | null;
+      send({ type: 'unreadable', mergeable: said?.mergeable === true, sides: said?.sides });
+    },
     enabled,
   );
+  useServerEvent('board-readable', () => send({ type: 'readable' }), enabled);
   useServerEvent('board-kept', (data) => send({ type: 'kept', data }), enabled);
   useServerEvent('board-changed', () => send({ type: 'changed' }), enabled);
   const text = keptText(state);
