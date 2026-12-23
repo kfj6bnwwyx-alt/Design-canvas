@@ -128,6 +128,8 @@ Status moves `pending → applied → verified`, or to `failed` with a reason (s
 
 An edit Claude suggested for a comment thread (`suggest_edits`) carries `"thread": "<thread id>"`, kept through later changes to it. The edits list marks it *From a comment* (opening the thread), the thread lists the edits it became and where they stand, and once every sent edit linked to a thread is verified the canvas resolves the thread (logged as the canvas's).
 
+An edit to an element *Show similar* has counted carries how far it reaches: `"similar": { "count": 5, "screens": 2 }`. `count` includes the element itself and counts each page once (the screen of it that shows most), since a page on the board at three sizes is the same markup; `screens` is how many screens show one; `"atLeast": true` says there may be more (a screen past its limit, one that couldn't be counted, or one still to answer). Absent when it hasn't been counted, and refused on a token edit. It is taken again at each send. `canvas://edits/{id}/context` gives it as `similarOnBoard`, and `GUIDES.edits` tells Claude a count above one means a shared component or repeated markup, to be changed at its source unless the person's words say only this one.
+
 Breakpoint edits: a change can be limited to the active device's width range. It then carries `"breakpoint": "Tablet"` and `"media": "(min-width: 768px) and (max-width: 1279.98px)"`, and its live preview only applies while the frame matches. With Tailwind, `to` carries the prefix for that range from the project's breakpoints: Mobile `max-md:`, Tablet `md:max-xl:`, Laptop `xl:max-[1440px]:`, Desktop `min-[1440px]:` (arbitrary `min-[…]`/`max-[…]` where no breakpoint lines up). Bootstrap utilities only go up from a breakpoint, so a range can't be a class: device-only changes stay raw CSS there.
 
 ### 6. Delivery to the LLM
@@ -242,6 +244,15 @@ Padding, and later gap, font size and radius, can use a connected design system'
 - **Preview:** applies the token's real `var()`, so it stays correct across themes and breakpoints.
 - **Payload:** a change records the token as well as its value, e.g. `"to": "var(--space-4)", "token": "space-4"`, so Claude writes the token to source.
 - **Hard cases:** tokens with the same value can't be told apart from the page, so check the class or source, otherwise suggest one and let the user switch. Where a system only allows values through props (`<Box p="md">`), Claude translates the edit using the project's conventions.
+
+### Show similar (done)
+
+With an element selected, a switch in the Design panel outlines everything like it in every screen and counts it. From the live page alone: no component names, no adapters.
+
+- **Alike** (`src/shared/similar.ts`): the same tag, the same classes and the same shape. Classes a framework toggles (`stableClassNames`) are left out first. Then the element is set beside its *kin*, the siblings with its tag and shape that share at least half of all the classes the two have: a class all of them have must be there, one only some have (`is-open`, `active`) may be there or not, and any other class makes an element unlike. If they have none in common, its own classes are the ones asked for. Shape is the kinds of its children in order, two levels down, a run of one kind written once (a list of three is like a list of ten), a drawing (`svg`) as one kind, scripts and styles left out.
+- **In a page** (`src/inspector/similarMarks.ts`): the board sends the description, not a selector (`show-similar`), and each inspector looks in its page and its open shadow roots, 5,000 elements of the tag and 200 matches at most. The outlines are the overlay's, kept in place by the redraw loop, so the page's own DOM is never touched. The selected element and elements with no size aren't counted. The answer (`similar-found`) is the count, whether a limit was met, and whether the page has arrived; it is counted again when the page changes. It carries no boxes, since the outlines are drawn where they are. A last-seen snapshot answers too; a published board's inspector doesn't take the message.
+- **Counts** (`src/shell/similarCounts.ts`): one row per screen and the total. A screen at rest is woken to be counted (`similarWaking.ts`), by the snapshot refresh's rules: two at a time, those in view first, not while the board is moved, in a hidden tab or with the app down. The wake isn't use; the screen stays until it has answered, then rests again and its count stands. A screen that hasn't answered 20 s after it was asked or woken is no longer waited for. With the app down the snapshots' counts are used.
+- **View state:** never saved, no step of undo, off as soon as something else is selected. How many an element had is remembered for the session (`similarReaches.ts`), for the edits made to it (section 5).
 
 ### Tokens on an element (done)
 
