@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { inspectorStarted, screenSettled } from './helpers.ts';
 
 // The canvas in front of fixtures/bootstrap-html, which detection reads as a Bootstrap 5 project.
 test.use({ baseURL: 'http://localhost:4418' });
@@ -69,3 +70,55 @@ test('an edit names the project’s own theme colour and corners, not Bootstrap�
   await expect(note).toHaveCSS('border-radius', '16px');
   await expect(change(page, 'border-radius')).toHaveText(/rounded-4$/);
 });
+
+type Noted = Window & { lastResize?: number };
+
+/** Note from now on when the page's window last changed size. */
+const watchWindow = (target: Locator) =>
+  target.evaluate(() => {
+    const noted = window as Noted;
+    noted.lastResize = performance.now();
+    window.addEventListener('resize', () => {
+      noted.lastResize = performance.now();
+    });
+  });
+
+/** Wait until the page's window has kept its size long enough for what a change sets off to be over. */
+const windowQuiet = (target: Locator) =>
+  expect
+    .poll(() => target.evaluate(() => performance.now() - ((window as Noted).lastResize ?? 0)), { timeout: 15_000 })
+    .toBeGreaterThan(2000);
+
+// The pointer is on the button when it is picked, so the page shows its hover state; the panel is read with the pointer
+// gone to it, and names the resting state's tokens.
+for (const [name, text, fill, hovered] of [
+  ['btn-outline-primary', 'rgb(13, 110, 253)', 'rgba(0, 0, 0, 0)', 'rgb(13, 110, 253)'],
+  ['btn-primary', 'rgb(255, 255, 255)', 'rgb(13, 110, 253)', 'rgb(11, 94, 215)'],
+]) {
+  test(`a ${name} button’s fields name its resting tokens once the pointer has left it`, async ({ page }) => {
+    await page.goto('/__canvas/');
+    const button = screen(page).locator(`.${name}`);
+    await expect(button).toBeVisible();
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    // Something selected first, so what a first selection sets off (the panel, the screen's measuring) is over.
+    await screen(page).locator('.card-header').click();
+    await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+    await screenSettled(page, 0);
+    // A person rests on a button before clicking it, and the hover colours have arrived by then.
+    await button.hover();
+    await expect(button).toHaveCSS('background-color', hovered);
+    await watchWindow(button);
+    await button.click();
+    await expect(page.locator('.sel-name')).toHaveText('button.btn');
+    // The board measures the screen after a selection, which measures the selection again while the pointer is on it.
+    await windowQuiet(button);
+    const colour = (label: string) => page.locator('label.color').filter({ hasText: label });
+    // While the pointer is on it, the hover state is what the page shows.
+    await expect(colour('Fill').locator('.color-value')).toHaveText('--bs-btn-hover-bg');
+    await page.locator('.sel-name').hover();
+    await expect(colour('Text')).toHaveAttribute('title', `color: ${text}, from --bs-btn-color`);
+    await expect(colour('Fill')).toHaveAttribute('title', `background-color: ${fill}, from --bs-btn-bg`);
+    await expect(colour('Text').locator('.color-value')).toHaveText('--bs-btn-color');
+  });
+}

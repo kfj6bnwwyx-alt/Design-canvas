@@ -42,6 +42,7 @@
     <div class="nest on"><span class="inner">Nested</span></div>
     <div class="nest-plain">Nested media</div>
     <token-host>The host</token-host>
+    <shade-box class="on"><p class="lit">Slotted in</p></shade-box>
     <script>
       class TokenHost extends HTMLElement {
         constructor() {
@@ -51,6 +52,19 @@
         }
       }
       customElements.define('token-host', TokenHost);
+      // Rules that reach across a shadow root: `:host()` with a condition, nested in `:host`, starting at it, and `::slotted`.
+      class ShadeBox extends HTMLElement {
+        constructor() {
+          super();
+          const root = this.attachShadow({ mode: 'open' });
+          root.innerHTML =
+            '<style>:host { display: block; border: 1px solid #ccc; & .line { margin-left: var(--host-pad); } }' +
+            ':host(.on:not(:empty)) { padding-top: var(--nest-pad); }' +
+            ':host(.on) .line { padding-bottom: var(--pad-y); }' +
+            '::slotted(.lit) { margin-left: var(--pad-x); }</style><div class="line">Inside</div><slot></slot>';
+        }
+      }
+      customElements.define('shade-box', ShadeBox);
     </script>
   </body>
 </html>

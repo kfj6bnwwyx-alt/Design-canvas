@@ -285,7 +285,7 @@ export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
 export function unreadableNotice(hosts: readonly string[]): string {
   if (!hosts.length) return '';
   const what = hosts.length === 1 ? 'a stylesheet from' : 'stylesheets from';
-  return `Can’t read ${what} ${hosts.join(', ')}, so tokens declared there aren’t listed. Adding crossorigin="anonymous" to the link lets the canvas read it, if that server allows other sites (jsDelivr does).`;
+  return `Can’t read ${what} ${hosts.join(', ')}, so tokens declared there aren’t listed. A link with crossorigin="anonymous" lets the canvas read it (an @import can’t say that, so it would have to become a link), if that server allows other sites (jsDelivr does).`;
 }
 
 /** What the panel says when a page declares more tokens than a read keeps; nothing when it left none out. */

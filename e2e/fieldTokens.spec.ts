@@ -299,6 +299,21 @@ test('a shadow host is named from its own :host rule', async ({ page }) => {
   await expect(fieldBox(page, 'Padding left')).toHaveAttribute('title', /from --host-pad$/);
 });
 
+test('rules that reach across a shadow root name their tokens', async ({ page }) => {
+  await selectOn(page, '/shorthand.html', '.lit', 'p.lit');
+  // `::slotted(.lit)`, from inside the root the paragraph is shown through.
+  await expect(fieldBox(page, 'Margin left')).toHaveAttribute('title', /from --pad-x$/);
+  // Inside the root: a rule nested in `:host`, and one that starts at `:host(.on)`.
+  await screen(page, 1).locator('.line').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.line');
+  await expect(fieldBox(page, 'Margin left')).toHaveAttribute('title', /from --host-pad$/);
+  await expect(fieldBox(page, 'Padding bottom')).toHaveAttribute('title', /from --pad-y$/);
+  // The host itself, its parent: a condition with a pseudo-class, inside `:host()`.
+  await page.getByRole('button', { name: 'Select parent' }).click();
+  await expect(page.locator('.sel-name')).toHaveText('shade-box.on');
+  await expect(fieldBox(page, 'Padding top')).toHaveAttribute('title', /from --nest-pad$/);
+});
+
 test('arrows go through a family of size tokens, and Alt steps the value instead', async ({ page }) => {
   await selectOn(page, '/steps.html', '.stepped', 'div.stepped');
   const top = field(page, 'Padding top');

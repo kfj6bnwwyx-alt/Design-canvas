@@ -32,7 +32,7 @@ function skipQuote(text: string, open: number): number {
 }
 
 /** The index just past the bracket closing the one at `open`, quotes and nested brackets passed over. */
-function closeOf(text: string, open: number): number {
+export function closeOf(text: string, open: number): number {
   const opener = text[open];
   const closer = opener === '(' ? ')' : ']';
   let depth = 0;
