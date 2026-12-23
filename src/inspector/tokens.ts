@@ -3,6 +3,7 @@
 // canvas owns. Nothing in the page's own styles or tree changes, so taking the sheet away leaves the page exactly as it
 // was.
 
+import type { PartReport } from '../shared/partTokens.ts';
 import {
   isRootSelector,
   isThemeSelector,
@@ -15,6 +16,7 @@ import {
 import { isTriplet } from '../shared/tripletColors.ts';
 import { matchesBody } from './bodyTokens.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
+import { readParts } from './partTokens.ts';
 import { PreviewSheet } from './previewSheet.ts';
 import { winnerOn } from './tokenCascade.ts';
 import { mediaDeclarations } from './tokenMedia.ts';
@@ -97,6 +99,8 @@ export interface TokenReport {
   omitted: number;
   /** The hosts of other origins' stylesheets that can't be read (unreadableSheets.ts), so their tokens aren't here. */
   unreadable?: string[];
+  /** The tokens declared on part of the page (partTokens.ts), when there are any: told apart, since they are only to be read. */
+  parts?: PartReport;
 }
 
 /**
@@ -147,8 +151,17 @@ export function readTokenReport(
   }
   const tokens = found.slice(0, MAX_TOKENS);
   markColors(doc, tokens, colorOf);
+  return { tokens, omitted: found.length - tokens.length, ...alsoTold(doc, colorOf) };
+}
+
+/** What a read says beside the page's tokens, each only when there is any: the sheets it can't read, and the tokens on part of the page. */
+function alsoTold(doc: Document, colorOf: typeof resolveColor): Pick<TokenReport, 'unreadable' | 'parts'> {
   const unreadable = unreadableHosts(doc);
-  return { tokens, omitted: found.length - tokens.length, ...(unreadable.length && { unreadable }) };
+  const parts = readParts(doc, colorOf);
+  return {
+    ...(unreadable.length && { unreadable }),
+    ...((parts.list.length || parts.more) && { parts }),
+  };
 }
 
 /** Says which tokens are colours the panel couldn't tell from their value: a name the browser knows, and a triplet the page wraps. */

@@ -1119,6 +1119,38 @@
   white-space: nowrap;
 }
 
+/* The tokens set on part of the page: rows to read, under the ones that can be changed. */
+.part-tokens > summary {
+  cursor: default;
+}
+
+.part-list {
+  margin: 0;
+  padding: 4px 12px 10px;
+  list-style: none;
+}
+
+.part-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  padding: 4px 0;
+}
+
+.part-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.part-text {
+  overflow: hidden;
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A literal token's way to point at another: an arrow in the reset button's column, on the name's line. */
 .token-list > li:has(.token-link) .token-name {
   grid-column: 1;

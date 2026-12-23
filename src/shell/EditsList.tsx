@@ -8,6 +8,7 @@ import { EditRow } from './EditRow.tsx';
 import { needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
+import type { CssScale } from './scaleCore.ts';
 import { boardClock } from './slowClock.ts';
 import { staleIds } from './staleEdits.ts';
 
@@ -17,6 +18,7 @@ interface Props {
   sink: EditSink;
   /** `Tailwind` or `Bootstrap` for the off-scale warning; empty without a CSS framework. */
   scaleName: string;
+  scale?: CssScale;
   /** Edits as the server holds them, by id. */
   sent: Record<string, Edit>;
   /** Who has each waiting edit that's been taken. */
@@ -49,6 +51,7 @@ export function EditsList(props: Props) {
     edits,
     selectedId,
     scaleName,
+    scale,
     sent,
     holds,
     onSelect,
@@ -86,6 +89,7 @@ export function EditsList(props: Props) {
               detached={isDetached(t)}
               uncheckable={uncheckable(t)}
               scaleName={scaleName}
+              scale={scale}
               onSelect={onSelect}
               onRemove={onRemove}
               onOpenThread={onOpenThread}

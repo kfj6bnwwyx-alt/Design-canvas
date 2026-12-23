@@ -1,0 +1,28 @@
+/* Tokens set on elements inside the body, for e2e/tokens.spec.ts: read in the panel, never changed or offered to a field. */
+:root {
+  --part-brand: #1f6feb;
+}
+
+#part-app {
+  --part-tone: #8250df;
+}
+
+.part-card {
+  --part-pad: 12px;
+  --part-ink: var(--part-brand);
+  padding: var(--part-pad);
+  color: var(--part-ink);
+}
+
+/* No element of the page has this class, so it isn't told. */
+.part-unused {
+  --part-gone: 4px;
+}
+
+.part-note {
+  color: var(--part-tone);
+}
+
+.part-outside {
+  color: #333333;
+}

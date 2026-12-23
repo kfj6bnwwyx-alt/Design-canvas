@@ -726,6 +726,30 @@ test.describe('a page with a frame of its own', () => {
     await wheelPans(page);
   });
 
+  for (const [query, how] of [
+    ['?flowmenu', 'that a press opened'],
+    ['?hovermenu', 'that opened under the pointer'],
+  ]) {
+    test(`in Interact Esc that closes a menu in the page’s flow ${how} is the page’s`, async ({ page }) => {
+      await openNested(page, query);
+      await page.keyboard.press('i');
+      const menu = screen(page, 0).locator('#flow-menu');
+      await screen(page, 0).locator('#flow-toggle').hover();
+      if (query === '?hovermenu') await expect(menu).toBeVisible();
+      await screen(page, 0).locator('#flow-toggle').click();
+      await expect(menu).toBeVisible();
+      await wheelScrollsFeed(page);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      await quiet(page);
+      await wheelScrollsFeed(page);
+      // With nothing open Esc lets go as it always did.
+      await page.keyboard.press('Escape');
+      await quiet(page);
+      await wheelPans(page);
+    });
+  }
+
   test('in Interact Esc lets go past a plain box of the page’s that did not close on it', async ({ page }) => {
     await openNested(page, '?plainstuck');
     await page.keyboard.press('i');

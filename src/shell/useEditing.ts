@@ -150,6 +150,7 @@ export function useEditing({
     read: reads.read,
     omitted: reads.omitted,
     unreadable: reads.unreadable,
+    parts: reads.parts,
     change: edits.setToken,
     discard: sending.resetElement,
     verified: new Set(

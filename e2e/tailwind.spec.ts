@@ -495,10 +495,14 @@ test('a change under a hover: class is never failed for the hover: with the poin
   page,
 }) => {
   await showVariants(page, ['Laptop']);
-  // The click that selects leaves the pointer on the card, which shows its hover padding then: no warning for that.
-  await sendCardStep(page, 1, '.hover-card');
-  await expect(change(page, 'padding-top')).not.toContainText('sets this');
+  // The click that selects leaves the pointer on the card: the warning is only words, with no flag for verification.
+  const top = await sendCardStep(page, 1, '.hover-card');
+  await expect(top).toHaveClass(/is-off-scale/);
+  await expect(top).toHaveAttribute('title', /hover:p-6 also sets this: while hover: applies/);
+  await expect(change(page, 'padding-top')).toHaveText(/p-2\s*pt-2\.5\s*hover:p-6 also sets this/);
   await send(page);
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  expect(held.changes[0]).not.toHaveProperty('overriddenBy');
   await applied(page, 1, '.hover-card', 'pt-7');
   await screenAt(page, 1).locator('.hover-card').hover();
   await claudeApplies(page);

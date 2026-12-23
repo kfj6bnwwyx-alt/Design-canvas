@@ -32,7 +32,18 @@ describe('the class under a variant that is in force', () => {
     expect(tw.appliesAt?.('p-6', 400)).toBe(false);
   });
 
+  it('names a class that sets the property only under the pointer, the focus or a press', () => {
+    expect(tw.passing?.('padding-top', 'p-2 hover:p-6')).toBe('hover:p-6');
+    expect(tw.passing?.('padding-top', 'p-2 hover:mt-6 dark:focus-visible:pt-3')).toBe('dark:focus-visible:pt-3');
+    expect(tw.passing?.('padding-top', 'p-2 group-hover/item:p-6')).toBe('group-hover/item:p-6');
+    expect(tw.passing?.('padding-top', 'p-2 active:py-1')).toBe('active:py-1');
+    expect(tw.passing?.('padding-top', 'p-2 md:p-6 dark:p-4 not-hover:p-1 hover:mt-2')).toBeNull();
+    // A name in the palette that starts like one is no state.
+    expect(tw.passing?.('background-color', 'bg-hover-500')).toBeNull();
+  });
+
   it('is not offered with no framework', () => {
     expect(rawCss.inForce).toBeUndefined();
+    expect(rawCss.passing).toBeUndefined();
   });
 });

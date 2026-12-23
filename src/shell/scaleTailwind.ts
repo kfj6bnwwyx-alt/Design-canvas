@@ -21,7 +21,7 @@ import { keptName } from './scaleTailwindAlpha.ts';
 import { escapedName, negativeTokenClass, tokenClass } from './scaleTailwindTokens.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor } from './tailwindColors.ts';
-import { appliesAt, variantPrefix, widthRange } from './widthVariants.ts';
+import { appliesAt, isPassing, variantPrefix, widthRange } from './widthVariants.ts';
 
 /** Class tokens with their variant prefix split off: `md:max-xl:pt-4` → `md:max-xl:` + `pt-4`. */
 function tokens(classes: string): { variant: string; base: string }[] {
@@ -485,6 +485,15 @@ function inForceClass(tw: Tailwind, prop: StyleProp, classes: string, width: num
   return best?.cls ?? null;
 }
 
+/** The first class under `hover:`, `focus:`, `active:` or the like that sets `prop`. */
+function passingClass(tw: Tailwind, prop: StyleProp, classes: string): string | null {
+  for (const { variant } of tokens(classes)) {
+    const cls = isPassing(variant) ? currentClass(tw, prop, classes, variant) : null;
+    if (cls) return cls;
+  }
+  return null;
+}
+
 /** Whether a class carries a width variant that applies at `width`. */
 function classAppliesAt(tw: Tailwind, cls: string, width: number): boolean {
   const range = widthRange(tokens(cls)[0]?.variant ?? '', tw.breakpoints);
@@ -498,6 +507,7 @@ export function tailwindScale(theme: TailwindTheme, probed?: ReadonlyMap<string,
     describe: (prop, value, scope, was) => describeClass(tw, prop, value, scope, was),
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
     inForce: (prop, classes, width) => inForceClass(tw, prop, classes, width),
+    passing: (prop, classes) => passingClass(tw, prop, classes),
     appliesAt: (cls, width) => classAppliesAt(tw, cls, width),
     stateVariant: (cls) => !!variantPrefix(cls) && widthRange(variantPrefix(cls), tw.breakpoints) === null,
     onScale: (prop, value) => classFor(tw, prop, value).on,

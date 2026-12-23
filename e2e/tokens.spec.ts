@@ -936,3 +936,36 @@ test('a change of the system’s colour scheme, a sheet disabled from script and
     .evaluate((el) => el.insertAdjacentHTML('beforeend', '<style>:root { --scheme-mark: #00ff00 }</style>'));
   await expect(value('--scheme-mark')).toHaveValue('#00ff00');
 });
+
+const partRow = (page: Page, name: string) =>
+  page.locator('.part-list li').filter({ has: page.locator('.token-name', { hasText: new RegExp(`^${name}$`) }) });
+
+test('tokens set on part of the page are listed with where and what they are, to be read only', async ({ page }) => {
+  await openPage(page, '/part-tokens.html', '.part-note');
+  await expect(partRow(page, '--part-tone')).toContainText('In #part-app');
+  await expect(partRow(page, '--part-tone').locator('.part-text')).toHaveText('#8250df');
+  await expect(partRow(page, '--part-pad')).toContainText('In .part-card');
+  // One that points at a token of the page says what it comes to there, and how it is declared.
+  await expect(partRow(page, '--part-ink').locator('.part-text')).toHaveText('#1f6feb');
+  await expect(partRow(page, '--part-ink')).toContainText('var(--part-brand)');
+  await expect(partRow(page, '--part-gone')).toHaveCount(0);
+  await expect(page.locator('.part-list').locator('input, button')).toHaveCount(0);
+  // The rows that can be changed are the page's own.
+  await expect(row(page, '--part-brand')).toHaveCount(1);
+  await expect(row(page, '--part-tone')).toHaveCount(0);
+
+  await page.getByRole('searchbox', { name: 'Search tokens' }).fill('part-card');
+  await expect(page.locator('.part-list li')).toHaveCount(2);
+});
+
+test('a token set on part of the page is not offered to an element outside it', async ({ page }) => {
+  await openPage(page, '/part-tokens.html', '.part-note');
+  await expect(partRow(page, '--part-tone')).toBeVisible();
+  await screen(page, 1).locator('.part-outside').click();
+  await expect(page.locator('.tokens')).toHaveCount(0);
+  await page.locator('.token-pick').first().click();
+  const choices = page.locator('.token-choices');
+  await expect(choices).toContainText('--part-brand');
+  await expect(choices).not.toContainText('--part-tone');
+  await expect(choices).not.toContainText('--part-ink');
+});

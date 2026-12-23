@@ -46,7 +46,8 @@ interface Declaration {
   important: boolean;
 }
 
-function declaredBy(style: CSSStyleDeclaration): Declaration[] {
+/** The tokens a rule declares, each with its text: one whose name or value couldn't be a token's is left out. */
+export function declaredBy(style: CSSStyleDeclaration): Declaration[] {
   const found: Declaration[] = [];
   for (let i = 0; i < style.length; i++) {
     const name = style.item(i);
