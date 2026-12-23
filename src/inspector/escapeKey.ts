@@ -5,6 +5,7 @@
 
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
+import { Closing, whenClosed } from './closing.ts';
 import { popupOpen } from './expandedPopup.ts';
 import { OpenedSince, type PageWindow, type Shown } from './openedSince.ts';
 import { openRootsIn } from './openRoots.ts';
@@ -12,7 +13,7 @@ import { watchOwnFrames } from './ownFrames.ts';
 
 // A button that says it opened a menu, listbox or the like (`aria-haspopup`, `aria-expanded`) is a layer open too: Esc
 // closes the menu, and by the time the handlers have run it is gone, so it is looked for before them.
-/** The most time a page's menu has to close on the key before the screen is let go of anyway, in ms. */
+/** The most time a page's menu has to close, or start closing, on the key before the screen is let go of, in ms. */
 const LATEST_MS = 120;
 const LAYERS = 'dialog[open], [aria-modal="true"]';
 const MENU_BUTTONS = '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]';
@@ -62,7 +63,9 @@ export function hearEscape(
   /** Whether a box the page opened is showing over it, taking the pointer (the default hit-tests the page). */
   showingOver?: (el: Element) => boolean,
 ): () => void {
-  const waiting = new Map<Event, Shown[]>();
+  const waiting = new Map<Event, { open: Shown[]; closing: Closing | null }>();
+  /** How many times someone has pressed a key or the pointer: an answer still waited for is dropped by the next. */
+  let presses = 0;
   /** What a page of ours is told of the key just after the page's handlers and a frame: `use` once, in time. */
   const afterFrame = (w: Window, use: () => void) => {
     let done = false;
@@ -78,28 +81,37 @@ export function hearEscape(
     const opened = new OpenedSince(w as PageWindow, showingOver);
     const closed = (was: Shown) => attempt(() => opened.closed(was), false);
     const settle = (e: KeyboardEvent) => {
-      const open = waiting.get(e);
+      const was = waiting.get(e);
       if (!waiting.delete(e) || e.defaultPrevented || layered(w.document)) return;
-      if (!open?.length) return send({ type: 'escaped' });
+      if (!was?.open.length) return send({ type: 'escaped' });
+      const { open, closing } = was;
+      const asked = presses;
       // Something the page may have opened, with no mark of it: if any closed on this key, the key was the page's.
-      afterFrame(w, () => {
-        if (!open.some(closed)) send({ type: 'escaped' });
-      });
+      afterFrame(w, () =>
+        whenClosed(
+          () => open.some(closed),
+          () => attempt(() => !!closing?.moving(), false),
+          () => presses !== asked,
+          (gone) => gone || send({ type: 'escaped' }),
+          (run, ms) => w.setTimeout(run, ms),
+        ),
+      );
     };
     const capture = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || !trusted(e) || mode() !== 'interact') return;
       if (typesInto(e.composedPath()[0] ?? e.target) || layered(w.document)) return;
-      waiting.set(
-        e,
-        attempt(() => opened.candidates(), []),
-      );
+      const open = attempt(() => opened.candidates(), []);
+      const closing = attempt(() => (open.length ? new Closing(w, open) : null), null);
+      waiting.set(e, { open, closing });
       // After the whole dispatch too: a part of the page may stop it before it bubbles up to `settle`.
       setTimeout(() => settle(e));
     };
     // What the page opens is what Esc may then close: watched from the first press, key or pointer over it in Interact,
     // heard before the page's own handlers, so a menu that opens under the pointer is seen to open.
     const input = (e: Event) => {
-      if (trusted(e) && mode() === 'interact') opened.arm();
+      if (!trusted(e)) return;
+      if (e.type !== 'pointerover' && !(e as KeyboardEvent).repeat) presses += 1;
+      if (mode() === 'interact') opened.arm();
     };
     w.addEventListener('keydown', capture, true);
     w.addEventListener('keydown', settle);
