@@ -15,7 +15,6 @@ import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
-import { watchCode } from './codeWatch.ts';
 import { contextCache } from './context.ts';
 import { viteHmrPath } from './detect/viteHmr.ts';
 import { detectProject } from './detect.ts';
@@ -28,6 +27,7 @@ import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
+import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
@@ -191,7 +191,7 @@ function tellOfCode(root: string, on: boolean, events: EventStream) {
   };
   // Not waited for: folder by folder, a big project takes a moment.
   if (on)
-    void watchCode(root, changed).then((stop) => {
+    void watchProjectCode(root, changed).then((stop) => {
       if (closed) stop();
       else stopWatching = stop;
     });

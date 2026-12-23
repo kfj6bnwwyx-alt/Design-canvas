@@ -22,7 +22,8 @@ export function openRootsIn(node: Node, limit = MAX_ROOTS): ShadowRoot[] {
 }
 
 function elementsIn(node: Node): Element[] {
-  const own = node instanceof Element ? [node] : [];
+  // Not `instanceof`: an element of a frame's document isn't an instance of this window's class.
+  const own = node.nodeType === Node.ELEMENT_NODE ? [node as Element] : [];
   const below = 'querySelectorAll' in node ? [...(node as ParentNode).querySelectorAll('*')] : [];
   return [...own, ...below];
 }

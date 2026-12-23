@@ -12,6 +12,10 @@
 // timer and the timer is a short one (`LOOP_TIMER_MS`): another function's frame is a one-off, and a clock or a rotating
 // card that draws once a second is content the page changes on a timer. The timer always fires; what's kept is the frame.
 //
+// A loop may also ask for its next frame after an `await`, or in a promise's callback: frameContinuations.ts says which
+// frames are certainly that. Only frames that all went on that way make such a loop: an animation that asks from inside
+// its frames and at its end settles a promise the app awaits is over, and the frame the app asks for next is its own.
+//
 // Released, everything kept runs on the next real frame, with that frame's time, in the order it was asked for, as
 // after a tab in the background. A chain keeps its depth across a release, so a loop is held again at once when the
 // pointer only brushes past, and runs freely while the screen is in use.
@@ -20,6 +24,7 @@
 // given twice. Not touched: `performance.now`, nor when a timer fires. Everything it uses from the page's realm was taken when the
 // early script loaded (realm.ts), so a page replacing built-ins can't stop its frames or keep them held.
 
+import { FrameContinuations } from './frameContinuations.ts';
 import { callWith, finite, numberOf, SafeMap, SafeSet, trunc } from './realm.ts';
 
 type Request = (cb: FrameRequestCallback) => number;
@@ -56,6 +61,8 @@ interface Asked {
   depth: number;
   /** When the chain's first frame was asked for. */
   since: number;
+  /** The chain goes on through promises, not from inside its frames (frameContinuations.ts). */
+  promised?: boolean;
 }
 
 /**
@@ -98,6 +105,10 @@ export class FrameHold {
   private lastFrame: number | null = null;
   private ran = 0;
   private told = false;
+  /** Whether the callback running now has asked for a frame itself. */
+  private asking = false;
+  /** Frames asked for in the microtasks a frame left; null where there's no way to follow them. */
+  private readonly after: FrameContinuations<Asked> | null;
   /** Told when something starts or stops being held. */
   onChange: (held: boolean) => void = nothing;
   /** Told of each chain started and each callback run; what it throws is ignored. */
@@ -109,7 +120,11 @@ export class FrameHold {
     /** A callback threw while running what was kept: reported as the browser would, and the rest still run. */
     private readonly report: (error: unknown) => void,
     private readonly now: () => number = () => performance.now(),
-  ) {}
+    /** The browser's own `queueMicrotask`, to follow a loop through its promises. */
+    microtask?: (fn: () => void) => void,
+  ) {
+    this.after = microtask ? new FrameContinuations<Asked>(microtask, (ran) => this.wentOn(ran)) : null;
+  }
 
   /** Whether frames are being held now. */
   get holding(): boolean {
@@ -140,11 +155,7 @@ export class FrameHold {
 
   /** The page's `requestAnimationFrame`, given a function. */
   request(cb: FrameRequestCallback): number {
-    const parent = this.running ?? this.timedFor(cb);
-    const asked: Asked = parent
-      ? { cb, depth: parent.depth + 1, since: parent.since }
-      : { cb, depth: 0, since: this.now() };
-    if (!parent) this.hear('start', cb);
+    const asked = this.chained(cb);
     if (this.on && this.isLoop(asked, this.now())) {
       // An id from the browser, for a frame it's then told it needn't draw.
       const id = this.browserRequest(nothing);
@@ -154,6 +165,27 @@ export class FrameHold {
     }
     const id = this.browserRequest((time) => this.arrive(id, asked, time));
     return id;
+  }
+
+  /** The frame for `cb` as part of the chain it carries on, or the first of its own. */
+  private chained(cb: FrameRequestCallback): Asked {
+    const parent = this.running ?? this.timedFor(cb);
+    if (this.running) this.asking = true;
+    if (parent && !parent.promised) return { cb, depth: parent.depth + 1, since: parent.since };
+    // The other way of going on from the chain's: counted from here, as nothing says it's the same loop.
+    if (parent) return { cb, depth: 1, since: this.now() };
+    const by = this.after?.from(cb);
+    if (by && (by.promised || by.depth === 0)) return { cb, depth: by.depth + 1, since: by.since, promised: true };
+    this.hear('start', cb);
+    return { cb, depth: 0, since: this.now() };
+  }
+
+  /**
+   * Microtasks a frame left have run: what a loop that goes on through them changed there is its own frame's doing, and
+   * is said to be before the page's observers hear of it.
+   */
+  private wentOn(ran: Asked): void {
+    if (ran.promised) this.hearRan(ran, this.now());
   }
 
   /** The page's `cancelAnimationFrame`: the browser takes the handle first, and throws at a bad one as it would. */
@@ -249,12 +281,18 @@ export class FrameHold {
   private run(asked: Asked, time: number): void {
     this.counted(time);
     this.running = asked;
+    this.asking = false;
     try {
       callWith(asked.cb, undefined, [time]);
     } finally {
       this.running = null;
-      this.hear(this.isLoop(asked, time) ? 'loop' : 'other');
+      if (!this.asking) this.after?.after(asked);
+      this.hearRan(asked, time);
     }
+  }
+
+  private hearRan(asked: Asked, time: number): void {
+    this.hear(this.isLoop(asked, time) ? 'loop' : 'other');
   }
 
   private hear(event: FrameEvent, source?: object | string): void {

@@ -10,18 +10,35 @@ import type { FrameControl } from './frameWrap.ts';
  * Whether the page has had `ARRIVE_CAP` after its load event (arrival.ts) before its frames are held: a page drawing
  * itself in from frames, a counter or an entrance sequence, gets to finish, and only then is what still runs a loop.
  */
-export function pageSettled(frames?: Pick<FrameControl, 'ranFor'> | null): boolean {
-  if (document.readyState !== 'complete') return false;
-  const at = loadedAt();
+export function pageSettled(frames?: Pick<FrameControl, 'ranFor'> | null, win: Window = window): boolean {
+  if (win.document.readyState !== 'complete') return false;
+  const at = loadedAt(win.performance);
   return at === null
     ? false
-    : framesMayHold(true, performance.now() - at, frames ? (frames.ranFor?.() ?? null) : undefined);
+    : framesMayHold(true, win.performance.now() - at, frames ? (frames.ranFor?.() ?? null) : undefined);
 }
 
 interface CssHold {
   readonly holding: boolean;
   hold(): void;
   release(): void;
+}
+
+/** Two holds as one, each let go whatever the other's throws. */
+export function together(a: CssHold, b: CssHold): CssHold {
+  return {
+    get holding() {
+      return a.holding || b.holding;
+    },
+    hold() {
+      attempt(() => a.hold(), undefined);
+      attempt(() => b.hold(), undefined);
+    },
+    release() {
+      attempt(() => a.release(), undefined);
+      attempt(() => b.release(), undefined);
+    },
+  };
 }
 
 export class IdleMotion {
@@ -60,6 +77,9 @@ export class IdleMotion {
     if (this.holding) this.hold();
     this.tell();
   };
+
+  /** What the hold beside the frames' holds may have changed by itself: a frame inside the page (innerMotion.ts). */
+  readonly changed = (): void => this.tell();
 
   /** Say what's held now even if it hasn't changed: the board clears a screen's mark when its page loads. */
   readonly retell = (): void => {

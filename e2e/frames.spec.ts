@@ -81,6 +81,110 @@ test('a loop that asks for each frame from a timer stops too, while a clock and 
   await expect(held(page)).toBeVisible();
 });
 
+for (const [name, query] of [
+  ['awaits each frame', ''],
+  ['is an async function handing itself to the next frame', '?step'],
+] as const) {
+  test(`a loop that ${name} stops too, while app logic waiting for a frame goes on`, async ({ page }) => {
+    test.slow();
+    const board = {
+      version: 2,
+      frames: [{ id: 'f_promise', path: `/frames-promise.html${query}`, device: 'Laptop', x: 0, y: 0 }],
+    };
+    await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+    await page.goto('/__canvas/');
+    await expect(screen(page, 0).locator('#count')).not.toHaveText('0');
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+    // What the loop changes after its frame's promise is its own doing: it stays held.
+    const still = await frames(page);
+    await page.waitForTimeout(3000);
+    expect(await frames(page)).toBe(still);
+
+    const status = screen(page, 0).locator('#status');
+    await call(page, 'loadOnce');
+    await expect(status).toHaveText('loaded');
+    // A finite animation longer than a loop's second, then a frame the app asks for once it's over.
+    await call(page, 'animateThenGo');
+    await expect(status).toHaveText('went');
+    await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+
+    await screen(page, 0).locator('#count').hover();
+    await expect.poll(() => drawing(page)).toBe(true);
+    await expect(held(page)).toBeHidden();
+    // Its chain goes on across the hold, so it's held again at once.
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 2000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+  });
+}
+
+test('a frame of the page’s own is held with its page, and what starts in it meanwhile still plays', async ({
+  page,
+}) => {
+  test.slow();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const board = { version: 2, frames: [{ id: 'f_inner', path: '/frames-inner.html', device: 'Laptop', x: 0, y: 0 }] };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  const inner = screen(page, 0).locator('#own').contentFrame();
+  const body = inner.locator('body');
+  await expect(inner.locator('#count')).not.toHaveText('0');
+  const count = () => body.evaluate(() => (window as unknown as { frameCount: number }).frameCount);
+  const moving = async () => {
+    const before = await count();
+    await page.waitForTimeout(300);
+    return (await count()) > before;
+  };
+  /** The rate of the endless CSS animation in a frame written into the page, inside a component. */
+  const spinRate = () =>
+    screen(page, 0)
+      .locator('#component')
+      .evaluate((el) => el.shadowRoot?.querySelector('iframe')?.contentDocument?.getAnimations()[0]?.playbackRate);
+  await leaveTheScreen(page);
+  await expect.poll(moving, { timeout: 20_000 }).toBe(false);
+  await expect.poll(spinRate).toBe(0);
+  await expect(held(page)).toBeVisible();
+
+  // A frame it asks for once runs, and an animation longer than a loop's second plays to its end.
+  await body.evaluate(() => new Promise(requestAnimationFrame));
+  await body.evaluate(() => (window as unknown as { startProgress: () => void }).startProgress());
+  await expect
+    .poll(() => body.evaluate(() => (window as unknown as { progress: number }).progress), { timeout: 8000 })
+    .toBe(1);
+  await expect.poll(moving, { timeout: 10_000 }).toBe(false);
+
+  // What is watched in it stays its own: its elements are of its window's classes, those it had and any it is given.
+  const written = screen(page, 0).frameLocator('#component iframe').locator('body');
+  const strangersIn = (at: typeof body) =>
+    at.evaluate(async (el) => {
+      el.insertAdjacentHTML('beforeend', '<section><b>new</b></section>');
+      await new Promise((r) => setTimeout(r, 50));
+      return [...document.querySelectorAll('*')]
+        .filter((e) => !(e instanceof Element))
+        .map((e) => (e as Element).localName);
+    });
+  expect([await strangersIn(body), await strangersIn(written)]).toEqual([[], []]);
+
+  await screen(page, 0).locator('#title').hover();
+  await expect.poll(moving).toBe(true);
+  await expect.poll(spinRate).toBe(1);
+  await expect(held(page)).toBeHidden();
+
+  // Loaded again while nobody uses the screen, it arrives, and is held once it has.
+  await leaveTheScreen(page);
+  await expect.poll(moving, { timeout: 5000 }).toBe(false);
+  await screen(page, 0)
+    .locator('#own')
+    .evaluate((el: HTMLIFrameElement) => el.contentWindow?.location.reload());
+  await expect.poll(moving).toBe(true);
+  await expect.poll(moving, { timeout: 20_000 }).toBe(false);
+  expect([await strangersIn(body), await strangersIn(written)]).toEqual([[], []]);
+  expect(errors).toEqual([]);
+});
+
 test('while a loop is held, the page’s other frames still run', async ({ page }) => {
   await openFramesPage(page);
   await leaveTheScreen(page);

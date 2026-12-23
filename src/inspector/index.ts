@@ -8,10 +8,12 @@ import { watchContentHeight } from './contentHeight.ts';
 import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
+import { InnerMotion } from './innerMotion.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
 import { ownScript } from './ownScript.ts';
+import { reportModules } from './pageModules.ts';
 import { PageSnapshots } from './pageSnapshots.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
@@ -58,7 +60,7 @@ function start(shellOrigin: string): void {
   const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, shellOrigin);
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
-  const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }));
+  const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }), new InnerMotion());
   const { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts } = createParts(
     send,
     motion.allow,
@@ -99,6 +101,7 @@ function start(shellOrigin: string): void {
     // After the page's own first styles, which are no change.
     styles.start();
     scripts.start();
+    reportModules((modules) => send({ type: 'modules-loaded', url: location.href, modules }));
     send({ type: 'ready', url: location.href, title: document.title });
     tellLinks();
   };

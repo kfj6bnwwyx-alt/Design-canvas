@@ -17,7 +17,8 @@ const CHANGES = ['scroll', 'resize', 'load'] as const;
 const MOTIONS = ['transitionrun', 'transitionstart', 'animationstart'] as const;
 
 /** One of the inspector's own elements, whose changes are no change to the page. */
-const ours = (node: Node) => node instanceof Element && node.localName.startsWith('canvas-inspector');
+const ours = (node: Node) =>
+  node.nodeType === Node.ELEMENT_NODE && (node as Element).localName.startsWith('canvas-inspector');
 
 /** Whether any of `records` changed the page itself, not only the inspector's own elements. */
 export function pageChanged(records: MutationRecord[]): boolean {

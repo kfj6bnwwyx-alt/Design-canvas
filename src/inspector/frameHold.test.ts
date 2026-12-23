@@ -620,3 +620,164 @@ describe('FrameHold', () => {
     expect(fn).toHaveBeenCalledWith('a', 2);
   });
 });
+
+describe('FrameHold, a loop through promises', () => {
+  /** As `setUp`, with the microtasks after each frame's callbacks run, as the browser runs them. */
+  function setUpPromises() {
+    const browser = browserFrames();
+    const hold = new FrameHold(browser.request, browser.cancel, vi.fn(), () => browser.clock, queueMicrotask);
+    /** Every microtask waiting now, and those they queue. */
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const run = async (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        browser.frame();
+        await settle();
+      }
+    };
+    const nextFrame = () => new Promise<number>((resolve) => void hold.request(resolve));
+    return { browser, hold, run, settle, nextFrame };
+  }
+
+  it('holds a loop that awaits each frame, lets it carry on when released, and holds it again at once', async () => {
+    const { hold, run, nextFrame } = setUpPromises();
+    let ran = 0;
+    void (async () => {
+      for (;;) {
+        await nextFrame();
+        ran++;
+      }
+    })();
+    await run(ESTABLISHED);
+    hold.hold();
+    await run(1);
+    const before = ran;
+    await run(20);
+    expect(ran).toBe(before);
+    expect(hold.held).toBe(true);
+    hold.release();
+    await run(5);
+    expect(ran).toBe(before + 5);
+    hold.hold();
+    await run(5);
+    expect(ran).toBeLessThanOrEqual(before + 6);
+    expect(hold.held).toBe(true);
+  });
+
+  it('holds two such loops, and a plain one, let go together and held again at once', async () => {
+    const { hold, run, nextFrame } = setUpPromises();
+    let ran = 0;
+    const forever = async () => {
+      for (;;) {
+        await nextFrame();
+        ran++;
+      }
+    };
+    void forever();
+    const plain = startLoop(hold);
+    void forever();
+    await run(ESTABLISHED);
+    hold.hold();
+    await run(1);
+    hold.release();
+    await run(2);
+    hold.hold();
+    await run(1);
+    const before = [ran, plain.length];
+    await run(5);
+    expect([ran, plain.length]).toEqual(before);
+  });
+
+  it('holds an async function that hands itself to the next frame, awaits between and all', async () => {
+    const { hold, run } = setUpPromises();
+    let ran = 0;
+    const step = async () => {
+      await null;
+      await Promise.resolve();
+      ran++;
+      hold.request(step as unknown as FrameRequestCallback);
+    };
+    hold.request(step as unknown as FrameRequestCallback);
+    await run(ESTABLISHED);
+    hold.hold();
+    await run(1);
+    const before = ran;
+    await run(20);
+    expect(ran).toBe(before);
+  });
+
+  it('runs the frame an app asks for once a finite animation it awaited is over, however the animation asked', async () => {
+    const { hold, run, nextFrame } = setUpPromises();
+    hold.hold();
+    // Through promises: whoever awaits the whole of it comes after its own reactions.
+    let steps = '';
+    const promised = async () => {
+      for (let i = 0; i < ESTABLISHED - 3; i++) await nextFrame();
+    };
+    void (async () => {
+      await promised();
+      await nextFrame();
+      steps += 'a';
+      await nextFrame();
+      steps += 'b';
+    })();
+    await run(ESTABLISHED + 4);
+    expect(steps).toBe('ab');
+    // From inside its frames, settling a promise at the end, and longer than a loop's second while it could run.
+    hold.release();
+    const plain = () =>
+      new Promise<number>((resolve) => {
+        let n = 0;
+        const step = (t: number) => {
+          if (++n < ESTABLISHED + 10) hold.request(step);
+          else resolve(t);
+        };
+        hold.request(step);
+      });
+    void (async () => {
+      await plain();
+      hold.hold();
+      await nextFrame();
+      steps += 'c';
+      await nextFrame();
+      steps += 'd';
+    })();
+    await run(ESTABLISHED + 14);
+    expect(steps).toBe('abcd');
+  });
+
+  it('never holds frames each asked for by something that comes: a message, data, a timer', async () => {
+    const { browser, hold, settle, nextFrame } = setUpPromises();
+    hold.hold();
+    let ran = 0;
+    const flush = () => ran++;
+    for (let i = 0; i < 3 * ESTABLISHED; i++) {
+      browser.frame();
+      await settle();
+      hold.request(flush);
+      void nextFrame();
+    }
+    browser.frame();
+    expect(ran).toBe(3 * ESTABLISHED);
+    expect(hold.held).toBe(false);
+  });
+
+  it('says what a loop changes after its await is the loop’s, before a page’s observer would hear', async () => {
+    const { hold, run, nextFrame } = setUpPromises();
+    const heard: string[] = [];
+    hold.onFrame = (event) => heard.push(event);
+    void (async () => {
+      for (;;) {
+        await nextFrame();
+        heard.push('changed');
+        queueMicrotask(() => heard.push('observer'));
+      }
+    })();
+    await run(ESTABLISHED);
+    heard.length = 0;
+    await run(1);
+    const changed = heard.indexOf('changed');
+    expect(heard[changed + 1]).toBe('loop');
+    expect(heard.indexOf('observer')).toBeGreaterThan(changed + 1);
+    expect(heard).not.toContain('start');
+  });
+});

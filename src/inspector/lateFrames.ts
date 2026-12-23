@@ -332,12 +332,14 @@ const later: Later = (fn, ms) => {
   return () => clearTimeout(timer);
 };
 
-/** The page's frame controls, let run for a while when the page changes while held; null with none to hold. */
-export function withLeeway(frames: FrameControl | null): LateFrames | null {
+/** A page's frame controls, let run for a while when its document changes while held; null with none to hold. */
+export function withLeeway(frames: FrameControl | null, doc: Document = document): LateFrames | null {
   if (!frames) return null;
   const changes = new PageChanges(
     (grew) => late.stir(grew),
     () => late.moved(),
+    undefined,
+    doc,
   );
   const late = new LateFrames(frames, new Leeway(() => performance.now()), changes, later);
   frames.onFrame(changes.frame);

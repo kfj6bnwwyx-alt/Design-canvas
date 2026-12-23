@@ -13,6 +13,7 @@
 // it's let in even after a run that ran its longest (leeway.ts). `setInterval` isn't heard at all; what its
 // callback changes in the document is, as any change is.
 
+import { observerFor } from './docObserver.ts';
 import type { FrameEvent } from './frameHold.ts';
 import { openRootsIn } from './openRoots.ts';
 import { pageChanged } from './pageStir.ts';
@@ -32,14 +33,15 @@ export class PageChanges {
     /** The page's own frames changed it: what a window is open for is still moving. */
     private readonly moved: () => void = () => {},
     private readonly now: () => number = () => performance.now(),
+    private readonly doc: Document = document,
   ) {}
 
   watch(on: boolean): void {
     if (on && !this.observer) {
-      this.observer = new MutationObserver((records) => this.heard(records));
-      this.observer.observe(document.documentElement, EVERYTHING);
+      this.observer = observerFor(this.doc, (records) => this.heard(records));
+      this.observer?.observe(this.doc.documentElement, EVERYTHING);
       this.roots = 0;
-      this.watchRoots(document);
+      this.watchRoots(this.doc);
     } else if (!on && this.observer) {
       this.observer.disconnect();
       this.observer = null;

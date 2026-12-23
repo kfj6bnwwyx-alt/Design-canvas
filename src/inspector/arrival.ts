@@ -60,9 +60,9 @@ export function lookAtArrival(doc: Document): Arrival {
   };
 }
 
-/** When the page's load event ended, in `performance.now()` time, or null before it or where there's no timing to ask. */
-export function loadedAt(): number | null {
-  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+/** When the page's load event ended, in its own `performance.now()` time (`clock`), or null before it or where there's no timing to ask. */
+export function loadedAt(clock: Performance = performance): number | null {
+  const nav = clock.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   if (!nav) return 0;
   return nav.loadEventEnd > 0 ? nav.loadEventEnd : null;
 }
