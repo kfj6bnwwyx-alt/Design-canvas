@@ -20,24 +20,28 @@ interface Props {
   events: HeadingEvents;
   /** Its rank among the headings that give way far out (headingYield.ts), if it is one. */
   yieldRank?: number;
-  /** How far over a screen it stands, if it does (headingStand.ts). */
+  /** How it stands among what is around it (headingStand.ts). */
   gap?: number;
+  room?: number;
+  under?: number;
+  reach?: number;
 }
 
-/** The class a heading's size and side give it. */
-export const headingClass = (h: Pick<Heading, 'size' | 'align'>, more = ''): string =>
-  `heading heading-${h.size}${h.align === 'right' ? ' is-right' : ''}${more}`;
+/** The class a heading's size and side give it, and whether something above it limits its type. */
+export const headingClass = (h: Pick<Heading, 'size' | 'align'>, room: number | undefined, more = ''): string =>
+  `heading heading-${h.size}${h.align === 'right' ? ' is-right' : ''}${room === undefined ? '' : ' is-capped'}${more}`;
 
 /** A heading on the canvas: type with no box, moved by its text, written in place with a double-click. */
-export const HeadingCard = memo(function HeadingCard({ heading, selected, editing, events, yieldRank, gap }: Props) {
+export const HeadingCard = memo(function HeadingCard(props: Props) {
+  const { heading, selected, editing, events, yieldRank, gap, room, under, reach } = props;
   const dragged = dragStyle(useDragPlace(heading.id), heading.x, heading.y);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a canvas object moved by pointer; its actions are in the panel and on the keyboard
     <div
       data-canvas-item={`heading:${heading.id}`}
-      className={headingClass(heading, selected ? ' is-selected' : '')}
+      className={headingClass(heading, room, selected ? ' is-selected' : '')}
       data-yield={yieldRank}
-      style={{ left: heading.x, top: heading.y, ...standVars(heading, gap), ...dragged }}
+      style={{ left: heading.x, top: heading.y, ...standVars(heading, { gap, room, under, reach }), ...dragged }}
       onPointerDown={(e) => events.onPointerDown(e, heading)}
       onDoubleClick={() => events.onEdit(heading.id)}
     >

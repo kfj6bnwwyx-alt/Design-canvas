@@ -5,7 +5,18 @@
 // without laying them out beyond the width they may take.
 
 import { letterSpacing, type TrackingTable } from './fontTracking.ts';
-import { HEADING_SIZES, headingFont, NAME_ROOM, subFont } from './headings.ts';
+import {
+  DRAWN_LINE,
+  HEADING_SIZES,
+  HEADING_SPEC,
+  type HeadingSize,
+  headingFont,
+  NAME_ROOM,
+  SUB_FLOOR,
+  SUB_GAP,
+  SUB_RATIO,
+  subFont,
+} from './headings.ts';
 import { yieldRules } from './headingYield.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
@@ -80,10 +91,22 @@ const labelFit = (z: number) =>
  * instead (`align: 'right'`).
  */
 const headingRules = (z: number) =>
-  `${HEADING_SIZES.map(
-    (size) =>
-      `.heading-${size} { font-size: ${num(headingFont(size, z))}px; }\n.heading-${size} .heading-sub { font-size: ${num(subFont(size, z))}px; }\n`,
-  ).join('')}.heading { --name-room: ${num(NAME_ROOM / z)}px; }\n.heading.is-selected { ${outline(2, 4, z)} }\n`;
+  `${HEADING_SIZES.map((size) => headingSizeRules(size, z)).join('')}.heading { --name-room: ${num(NAME_ROOM / z)}px; --sub-read: ${num((SUB_FLOOR * (DRAWN_LINE + SUB_GAP)) / z)}px; }\n.heading.is-selected { ${outline(2, 4, z)} }\n`;
+
+/**
+ * One size's type, and for a heading with something above it (`is-capped`, `--reach` and `--fit`, Headings.css) the same
+ * stopped where it would cover that, never under a readable size nor under its own (`cappedFont`, headings.ts).
+ */
+function headingSizeRules(size: HeadingSize, z: number): string {
+  const font = num(headingFont(size, z));
+  const read = num(SUB_FLOOR / z);
+  const capped = `max(${HEADING_SPEC[size].font}px, min(${font}px, max(var(--reach, 0px), var(--fit), ${read}px)))`;
+  return `.heading-${size} { font-size: ${font}px; }
+.heading-${size} .heading-sub { font-size: ${num(subFont(size, z))}px; }
+.heading-${size}.is-capped { font-size: ${capped}; }
+.heading-${size}.is-capped .heading-sub { font-size: max(${SUB_RATIO}em, ${read}px); }
+`;
+}
 
 /** The canvas's own board (Stage.css, Docs.css, Snapshot.css), which the published board's viewer draws with too. */
 export function boardSheets(

@@ -19,6 +19,7 @@ import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { HeadingCard, type HeadingEvents } from './HeadingCard.tsx';
+import type { Stands } from './headingStand.ts';
 import type { Yields } from './headingYield.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
@@ -172,7 +173,7 @@ function StageCards({
   noteEvents,
   headingEvents,
   yields,
-  gaps,
+  stands,
 }: {
   props: Props;
   linkTarget: string | null;
@@ -180,7 +181,7 @@ function StageCards({
   noteEvents: NoteEvents;
   headingEvents: HeadingEvents;
   yields: Yields;
-  gaps: Record<string, number>;
+  stands: Stands;
 }) {
   const { board } = props;
   return (
@@ -204,7 +205,7 @@ function StageCards({
           editing={props.editingNote === h.id}
           events={headingEvents}
           yieldRank={yields.rank.get(h.id)}
-          gap={gaps[h.id]}
+          {...stands[h.id]}
         />
       ))}
       {board.notes.map((n) => (
@@ -232,7 +233,7 @@ export function Stage(props: Props) {
   const [heights, setHeights] = useState<Heights>({});
   const canPan = spaceHeld || tool === 'hand';
   const { panning, handlers } = useStagePan(viewport, view, setView, canPan, onBackgroundClick);
-  const { gaps, yields, sheetsFor } = useHeadingYields(board.headings, board.frames, boardSheets);
+  const { stands, yields, sheetsFor } = useHeadingYields(board, boardSheets);
   useZoomStyle(view.z, sheetsFor);
   const { link, over, onConnectPress, onLinePointerDown, onHandlePointerDown } = useLinkDrag({
     viewport,
@@ -348,7 +349,7 @@ export function Stage(props: Props) {
           noteEvents={noteEvents}
           headingEvents={headingEvents}
           yields={yields}
-          gaps={gaps}
+          stands={stands}
         />
         {props.marker}
       </div>

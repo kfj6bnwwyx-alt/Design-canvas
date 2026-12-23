@@ -155,6 +155,18 @@ export const NOTE_SIZE = { width: 240, height: 120 };
 /** Degrees. */
 export const NOTE_ANGLE = -5;
 
+// How far a tilted note reaches beyond its untilted box.
+const NOTE_COS = Math.cos((NOTE_ANGLE * Math.PI) / 180);
+const NOTE_SIN = Math.abs(Math.sin((NOTE_ANGLE * Math.PI) / 180));
+export const NOTE_TILTED = {
+  width: NOTE_SIZE.width * NOTE_COS + NOTE_SIZE.height * NOTE_SIN,
+  height: NOTE_SIZE.width * NOTE_SIN + NOTE_SIZE.height * NOTE_COS,
+};
+export const NOTE_OVERHANG = {
+  x: (NOTE_TILTED.width - NOTE_SIZE.width) / 2,
+  y: (NOTE_TILTED.height - NOTE_SIZE.height) / 2,
+};
+
 export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
 export function deviceOf(frame: FrameModel): Device {

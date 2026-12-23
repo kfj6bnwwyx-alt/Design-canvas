@@ -53,14 +53,47 @@ export class SimilarCounts {
   private readonly listeners = new Set<Listener>();
   private n = 0;
   private changes = 0;
+  /** The screen with the selected element is loading afresh, and the element is being found again there. */
+  private followed: string | null = null;
 
   subject(): Subject | null {
     return this.subjectNow;
   }
 
-  /** What to ask each screen, or null while nothing is looked for. */
-  ask(): { requestId: string; likeness: Likeness } | null {
-    return this.asked;
+  /**
+   * What to ask each screen, or null while nothing is looked for. A screen that is finding the element again isn't
+   * asked yet: it would count the element itself, which isn't selected there.
+   */
+  ask(frameId?: string): { requestId: string; likeness: Likeness } | null {
+    return frameId !== undefined && frameId === this.followed ? null : this.asked;
+  }
+
+  /** The screen looking again for the selected element, after its page loaded. */
+  following(): string | null {
+    return this.followed;
+  }
+
+  /** The page holding the selected element is loading afresh. */
+  follow(frameId: string): void {
+    this.followed = frameId;
+    this.publish();
+  }
+
+  /**
+   * The element was picked again on the new page. If it looks as it did, the other screens' counts stand; if not,
+   * everything is counted afresh and `true` says to ask every screen.
+   */
+  rebind(selection: ElementSelection): boolean {
+    const { frameId, el } = selection;
+    this.followed = null;
+    if (!el.likeness || JSON.stringify(el.likeness) !== JSON.stringify(this.asked?.likeness)) {
+      if (el.likeness) this.start(selection);
+      else this.stop();
+      return true;
+    }
+    this.subjectNow = { elementId: el.id, frameId, page: el.page, selector: el.selector };
+    this.publish();
+    return false;
   }
 
   start({ frameId, el }: ElementSelection, now = Date.now()): void {
@@ -135,6 +168,7 @@ export class SimilarCounts {
 
   private clear(): void {
     this.subjectNow = null;
+    this.followed = null;
     this.asked = null;
     this.live.clear();
     this.saved.clear();

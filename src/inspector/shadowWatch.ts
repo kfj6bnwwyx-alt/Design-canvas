@@ -8,6 +8,7 @@ import { onRootMade } from './pageRoots.ts';
 
 export class ShadowWatch {
   private readonly roots = new WeakRoots(MAX_ROOTS);
+  private unlisten = () => {};
 
   constructor(
     private readonly observer: MutationObserver,
@@ -24,8 +25,13 @@ export class ShadowWatch {
   /** Watch the roots in `doc` now and those the page makes from now on. */
   start(doc: Document): void {
     const win = doc.defaultView;
-    if (win) onRootMade(win, (root) => this.watch([root]));
+    if (win) this.unlisten = onRootMade(win, (root) => this.watch([root]));
     this.watch(openRootsIn(doc));
+  }
+
+  /** Stop hearing of new roots. The observer is its owner's to disconnect. */
+  stop(): void {
+    this.unlisten();
   }
 
   /** Watch the roots in what `records` added. */

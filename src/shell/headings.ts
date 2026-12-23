@@ -65,6 +65,46 @@ export const NAME_ROOM = 24;
 export const liftAt = (gap: number | undefined, z: number): number =>
   gap === undefined ? 0 : Math.max(0, NAME_ROOM / z - Math.max(gap, NAME_ROOM));
 
+/**
+ * What is around a heading that stands under something (headingStand.ts): the `room` over its bottom edge to the bottom
+ * of that, how far it may go down instead (`under`, up to what is below it), and how large its type may be and still
+ * not `reach` what is above sideways.
+ */
+export interface Room {
+  room?: number;
+  under?: number;
+  reach?: number;
+}
+
+/** How far down a heading `height` tall goes at zoom `z` rather than cover what is above it: as far as it may. */
+export const dropAt = (height: number, z: number, at: Room & { gap?: number }): number =>
+  at.room === undefined ? 0 : Math.min(Math.max(0, height + liftAt(at.gap, z) - at.room), at.under ?? 0);
+
+/** How tall a heading of type `font` is drawn at zoom `z`, its second line included. */
+export const drawnHeight = (font: number, sub: boolean, z: number): number =>
+  font * DRAWN_LINE + (sub ? Math.max(font * SUB_RATIO, SUB_FLOOR / z) * (DRAWN_LINE + SUB_GAP) : 0);
+
+/** The largest type whose heading fits `avail` world px of height. Headings.css does the same sums. */
+export const fitFont = (avail: number, sub: boolean, z: number): number =>
+  sub
+    ? Math.min(
+        avail / (DRAWN_LINE + SUB_RATIO * (DRAWN_LINE + SUB_GAP)),
+        (avail - (SUB_FLOOR / z) * (DRAWN_LINE + SUB_GAP)) / DRAWN_LINE,
+      )
+    : avail / DRAWN_LINE;
+
+/**
+ * The type a heading is drawn at: `headingFont`, but it stops growing where, with what is under it, it would cover what
+ * is above it. It stays at least `SUB_FLOOR` px on screen even so, over what is above if need be, since a view of the
+ * whole board is read by its headings; and never under its own size.
+ */
+export function cappedFont(h: { size: HeadingSize; sub?: string }, z: number, at: Room & { gap?: number }): number {
+  const grown = headingFont(h.size, z);
+  if (at.room === undefined) return grown;
+  const fit = fitFont(at.room + (at.under ?? 0) - liftAt(at.gap, z), !!h.sub, z);
+  return Math.max(HEADING_SPEC[h.size].font, Math.min(grown, Math.max(at.reach ?? 0, fit, SUB_FLOOR / z)));
+}
+
 /** One line of text from anything typed or read: line breaks and runs of space become one space, cut to `max`. */
 export const oneLine = (v: unknown, max: number): string =>
   typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';

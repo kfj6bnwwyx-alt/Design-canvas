@@ -13,10 +13,26 @@
   white-space: nowrap;
   cursor: default;
   user-select: none;
-  /* Grown past its own size (--rest tall), it grows upward, and is raised clear of the name of a screen it stands
-     --gap over (headingStand.ts). --name-room is that name's room at the zoom (zoomStyle.ts). */
-  --up: calc(var(--rest, 100%) - 100% - max(0px, var(--name-room, 0px) - max(var(--gap, 1000000000px), 24px)));
+  /* Grown past its own size (--rest tall), it grows upward, and is raised (--lift) clear of the name of a screen it
+     stands --gap over (headingStand.ts). --name-room is that name's room at the zoom (zoomStyle.ts). Where that would
+     take it over what is above it (--room from its bottom edge), it goes down instead, as far as --under. */
+  --lift: max(0px, var(--name-room, 0px) - max(var(--gap, 1000000000px), 24px));
+  --up: calc(
+    var(--rest, 100%) -
+    100% -
+    var(--lift) +
+    min(max(0px, 100% + var(--lift) - var(--room, 10000000px)), var(--under, 0px))
+  );
   translate: 0 var(--up);
+  /* The largest type that fits between the two: it stops growing there (the zoom's size rules, zoomStyle.ts,
+     `headingRules`, never under a readable size). */
+  --avail: calc(var(--room, 10000000px) + var(--under, 0px) - var(--lift));
+  --fit: calc(var(--avail) / 1.1);
+}
+
+/* With a second line, which keeps its own floor (--sub-read is what that takes). */
+.heading:has(.heading-sub) {
+  --fit: min(calc(var(--avail) / 1.688), calc((var(--avail) - var(--sub-read, 0px)) / 1.1));
 }
 
 /* Ends at its point, so it grows away from the row it labels. */

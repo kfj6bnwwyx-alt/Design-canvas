@@ -67,7 +67,7 @@ export function ViewerStage(props: Props) {
     [],
   );
   const { panning, handlers } = useViewerPan(viewport, setView);
-  const { gaps, yields, sheetsFor } = useHeadingYields(board.headings, board.frames, viewerSheets);
+  const { stands, yields, sheetsFor } = useHeadingYields(board, viewerSheets);
   useZoomStyle(view.z, sheetsFor);
   const onClick = (e: MouseEvent<HTMLElement>) => {
     if (e.target instanceof Element && e.target.closest(ON_SOMETHING)) return;
@@ -110,7 +110,7 @@ export function ViewerStage(props: Props) {
         })}
         <ViewerConnectors board={board} heights={heights} ends={published.ends} pinRects={props.pinRects} z={view.z} />
         {(board.headings ?? []).map((h) => (
-          <ViewerHeading key={h.id} heading={h} yieldRank={yields.rank.get(h.id)} gap={gaps[h.id]} />
+          <ViewerHeading key={h.id} heading={h} yieldRank={yields.rank.get(h.id)} {...stands[h.id]} />
         ))}
         {board.notes.map((n) => (
           <ViewerNote key={n.id} note={n} onHeight={onHeight} />
