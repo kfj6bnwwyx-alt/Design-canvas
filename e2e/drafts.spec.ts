@@ -406,3 +406,49 @@ test("a draft's 14 days count from when its screen left the board", async ({ pag
   await expect.poll(age).toBeLessThan(60_000);
   await claude.close();
 });
+
+test('from_page reads a page no screen has shown, as the app serves it', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: {
+      name: 'Odd card',
+      from_page: '/similar.html',
+      selector: 'article#odd',
+      element_html: '<article class="card" id="odd"><h2>Now ordinary</h2></article>',
+    },
+  });
+  expect(reply.isError).toBeFalsy();
+  expect(JSON.stringify(reply.content)).toContain('as the app serves it');
+  await expect(screen(page, 1).locator('#odd h2')).toHaveText('Now ordinary');
+  await expect(screen(page, 1).locator('.card h2').first()).toHaveText('Orders');
+  // The app's own stylesheet still dresses it.
+  const border = (i: number) =>
+    screen(page, i)
+      .locator('#odd')
+      .evaluate((el) => getComputedStyle(el).borderTopStyle);
+  expect(await border(1)).toBe('solid');
+
+  // A page the app doesn't serve says why.
+  const missing = await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'Gone', from_page: '/nowhere.php?missing', selector: 'h1', element_html: '<h1>x</h1>' },
+  });
+  expect(missing.isError).toBe(true);
+  await claude.close();
+});
+
+test('from_page on a canvas with no app says there is no app', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4413/__canvas/mcp')));
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'P', from_page: '/pricing', selector: 'h1', element_html: '<h1>x</h1>' },
+  });
+  expect(reply.isError).toBe(true);
+  expect(JSON.stringify(reply.content)).toContain('no app (--no-app)');
+  await claude.close();
+});

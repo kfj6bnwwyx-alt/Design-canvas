@@ -38,6 +38,8 @@ const PAGES: Record<string, string> = {
     `<form method="post" action="/elsewhere"><button id="formaction" formaction="${SITE}/send" formtarget="_blank">a</button></form>`,
   ].join(''),
   '/about': '<h1>About</h1>',
+  // A page no screen shows, styled by the site's full address.
+  '/pricing': `<link rel="stylesheet" href="${SITE}/style.css"><h1>Pricing</h1><p class="plan">Basic</p>`,
   // Sent on by a script of its own as it loads, before the page has finished.
   '/send': '<h1>Sent</h1>',
   // A script that moves every visitor to the www address, this canvas's included.
@@ -48,15 +50,26 @@ const PAGES: Record<string, string> = {
 let site: http.Server;
 /** The writes the site itself was sent, by the host they were sent to. */
 let posts: string[] = [];
+/** What the site was asked for, with the cookie and the bypass header that came with it. */
+let asked: { url: string; cookie?: string; bypass?: string }[] = [];
 let canvas: ChildProcess;
 let project: string;
 
 test.beforeAll(async () => {
   site = http.createServer((req, res) => {
+    asked.push({
+      url: req.url ?? '',
+      cookie: req.headers.cookie,
+      bypass: req.headers['x-vercel-protection-bypass'] as string | undefined,
+    });
+    if (req.url === '/style.css') {
+      res.writeHead(200, { 'content-type': 'text/css' }).end('h1 { color: rgb(1, 2, 3); }');
+      return;
+    }
     if (req.method === 'POST') posts.push(`${req.headers.origin} ${req.url}`);
     const body = PAGES[(req.url ?? '/').split('?')[0]] ?? '<h1>None</h1>';
     res
-      .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      .writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'session=secret; path=/' })
       .end(`<!doctype html><html><head></head><body>${body}</body></html>`);
   });
   await new Promise<void>((resolve) => site.listen(SITE_PORT, resolve));
@@ -68,6 +81,7 @@ test.afterAll(() => {
 // A canvas and a board for each test: a screen a script moves is saved where it went, which the next test mustn't get.
 test.beforeEach(async ({ request }) => {
   posts = [];
+  asked = [];
   project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-review-'));
   canvas = spawn(
     'node',
@@ -87,7 +101,7 @@ test.beforeEach(async ({ request }) => {
       '--project',
       project,
     ],
-    { stdio: 'ignore' },
+    { stdio: 'ignore', env: { ...process.env, CANVAS_BYPASS_TOKEN: 'let-me-in' } },
   );
   await expect
     .poll(() =>
@@ -226,4 +240,23 @@ test('a script that moves every visitor to the www address is stopped there, not
   await inspectorStarted(page, 0);
   expect(await address(page)).toBe(`${APP}/canon`);
   expect(loads).toBe(1);
+});
+
+test('an element of a page of the site can be drawn over, from the page as a visitor gets it', async ({ page }) => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  await home(page);
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${PORT}/__canvas/mcp`)));
+  asked = [];
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: { name: 'Pro', from_page: '/pricing', selector: 'p.plan', element_html: '<p class="plan">Pro</p>' },
+  });
+  expect(reply.isError).toBeFalsy();
+  await expect(screen(page, 1).locator('.plan')).toHaveText('Pro');
+  await expect(screen(page, 1).locator('h1')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  // Asked for once as a visitor: with the preview's bypass and none of the cookies the site gave the canvas.
+  expect(asked.filter((a) => a.url === '/pricing')).toEqual([{ url: '/pricing', bypass: 'let-me-in' }]);
+  await claude.close();
 });

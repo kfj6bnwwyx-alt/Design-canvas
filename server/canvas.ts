@@ -439,6 +439,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     person,
     target: proxy.address,
     noApp: opts.noApp,
+    pageHeaders: opts.review?.headers,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     opts,

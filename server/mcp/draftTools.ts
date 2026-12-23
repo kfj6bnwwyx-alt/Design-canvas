@@ -11,7 +11,7 @@ import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { judgeRoute, whyNotRoute } from '../routeVerdict.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
-import { draftSource } from './draftSource.ts';
+import { draftSource, type PageSources } from './draftSource.ts';
 import { catchAllNote } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
@@ -21,6 +21,9 @@ export interface DraftOptions {
   /** What pages last showed, which an element is swapped into. */
   snapshots: Pick<SnapshotFiles, 'on' | 'lastSeen'>;
   addScreen: (r: ScreenRequest) => Promise<Refusable>;
+  noApp: boolean;
+  /** A page as the app serves it, to swap an element into where there's no saved copy. */
+  readPage: PageSources['readPage'];
   /** The pages the board's screens show, so a removed screen's draft is kept before it's drawn over. */
   boardPages: () => string[];
   /** Whether the app answers every path, so that serving the built page proves nothing. */
@@ -61,7 +64,7 @@ const DRAFT_SCREEN_SCHEMA = {
   from_page: pagePath()
     .optional()
     .describe(
-      'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it, or from a draft\'s file. Use it with selector and element_html, in place of html.',
+      'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it (or, with no saved copy, as the app serves it, with no scripts run), or from a draft\'s file. Use it with selector and element_html, in place of html.',
     ),
   selector: z
     .string()
@@ -98,7 +101,7 @@ type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, boardPages, setStatus }: DraftOptions,
+  { drafts, snapshots, addScreen, boardPages, noApp, readPage, setStatus }: DraftOptions,
   { name, html, from_page, selector, element_html, css, device, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
@@ -108,6 +111,8 @@ async function draftScreen(
     {
       keepsSnapshots: snapshots.on,
       lastSeen: (page, width) => snapshots.lastSeen(page, width),
+      noApp,
+      readPage,
       readDraft: (s) => drafts.read(s),
     },
   );

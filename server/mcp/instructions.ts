@@ -120,8 +120,9 @@ path, and pass force: true only for a page that is really there and that those r
 To draw an option or a redraw of one element of a page without sending the page (a live app page is far too large to
 send), call draft_screen with from_page (the page), selector (the one element, as the canvas names it) and
 element_html (its new outer HTML, plus css if it needs styles) instead of html. It is made from the page as the canvas
-last saw it (a saved copy, kept only while the app runs and not for a deployed site), or from a draft's file. It
-answers with why when there is no saved copy, or the selector fits none or several: then send the whole page as html.
+last saw it (a saved copy, kept only while the app runs and not for a deployed site), else as the app serves it to a
+visitor, with no scripts run, or from a draft's file. It answers with why when it has no page (--no-app, or the app
+doesn't serve it), or the selector fits none or several: then send the whole page as html.
 Files that change in .canvas/drafts/ by any other means (a script) reload on the board, but each tool call is the way
 to go: scripts and commands each ask the user.`,
 
