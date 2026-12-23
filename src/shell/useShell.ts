@@ -36,6 +36,7 @@ import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClipboardEvents } from './useClipboardEvents.ts';
+import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
@@ -187,6 +188,7 @@ export function useShell(): ShellView {
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
   const claude = useAskClaude(setPanelView, actions.reloadPage);
   useDraftChanges(actions.reloadPage);
+  useCodeChanges();
   const verifying = useMemo(
     // Under review an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
     () => verifyingScreens(config.review ? [] : edits.edits, editing.sentEdits.sent, frames, status.connected),

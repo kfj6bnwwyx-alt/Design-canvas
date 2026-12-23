@@ -170,3 +170,20 @@ test('nothing is woken while the board is being dragged, and it follows once the
   expect(asked.length).toBeGreaterThan(0);
   expect(Math.min(...asked.map((a) => a.at))).toBeGreaterThan(held + 4000);
 });
+
+test('with every screen of the changed pages resting and no page reloaded, a change to the source is seen', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await openBoard(page);
+  await fs.mkdir(path.join(project, 'src'), { recursive: true });
+  version = 4;
+  asked.length = 0;
+  mostInFlight = 0;
+  slow = 1500;
+  await fs.writeFile(path.join(project, 'src', 'page.css'), 'h1 { color: red }');
+  await sawChange(page, 4);
+  await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
+  expect(mostInFlight).toBeLessThanOrEqual(2);
+  slow = 0;
+});

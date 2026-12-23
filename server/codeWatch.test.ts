@@ -1,0 +1,125 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CodeChange } from '../src/shared/codeChange.ts';
+import { isCodePath, watchCode } from './codeWatch.ts';
+
+describe('isCodePath', () => {
+  it('takes what a page is made from, whatever the framework', () => {
+    for (const f of ['src/App.tsx', 'index.html', 'app/views/home.html.erb', 'a/b/Card.vue', 'style.css', 'en.json'])
+      expect(isCodePath(f), f).toBe(true);
+  });
+
+  it('leaves out packages, builds, hidden folders and what a running app writes', () => {
+    for (const f of [
+      'node_modules/x/index.js',
+      'packages/a/node_modules/x/index.js',
+      '.git/HEAD',
+      '.canvas/board.json',
+      '.next/server/app.js',
+      'dist/app.js',
+      'data/dev.db',
+      'server.log',
+      '.env',
+      'vite.config.ts.timestamp-1700-ab.mjs',
+      'Makefile',
+    ])
+      expect(isCodePath(f), f).toBe(false);
+  });
+});
+
+describe.each([
+  ['one watcher for the tree', process.platform !== 'linux'],
+  ['a watcher for each folder', false],
+])('watchCode with %s', (_name, recursive) => {
+  vi.setConfig({ testTimeout: 20_000 });
+  let root: string;
+  let stop: () => void;
+  let heard: CodeChange[];
+
+  const write = (file: string, text: string) => fs.writeFile(path.join(root, file), text);
+  const start = async (options = {}) => {
+    stop = await watchCode(root, (c) => void heard.push(c), { recursive, wait: 50, ...options });
+    // macOS starts hearing a moment after it's asked to: write until something is heard, and let that be over.
+    await vi.waitFor(
+      async () => {
+        await write('ready.js', String(Date.now()));
+        expect(heard.length).toBeGreaterThan(0);
+      },
+      { timeout: 8000, interval: 100 },
+    );
+    await vi.waitFor(
+      () => {
+        const quiet = Date.now() - heard[heard.length - 1].at;
+        expect(quiet).toBeGreaterThan(400);
+      },
+      { timeout: 8000 },
+    );
+    heard = [];
+  };
+  const isHeard = () => vi.waitFor(() => expect(heard.length).toBeGreaterThan(0), { timeout: 5000 });
+
+  beforeEach(async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-code-')));
+    await fs.mkdir(path.join(root, 'src/deep'), { recursive: true });
+    await fs.mkdir(path.join(root, 'node_modules/x'), { recursive: true });
+    await write('src/deep/a.css', 'a{}');
+    heard = [];
+  });
+
+  afterEach(async () => {
+    stop();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it('tells of a file changed deep in the project, with when it was written', async () => {
+    await start();
+    const before = Date.now();
+    await write('src/deep/a.css', 'a{color:red}');
+    await isHeard();
+    // A file system may keep whole milliseconds only.
+    expect(heard[0].from).toBeGreaterThanOrEqual(before - 1);
+    expect(heard[0].at).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('hears nothing of packages or of files that are not code, and still hears the code after them', async () => {
+    await start();
+    await write('node_modules/x/index.js', '1');
+    await write('src/app.log', 'line');
+    await write('src/deep/a.css', 'a{color:blue}');
+    await isHeard();
+    const { ctimeMs } = await fs.stat(path.join(root, 'src/deep/a.css'));
+    expect(heard[0].from).toBeCloseTo(ctimeMs, 0);
+  });
+
+  it('tells of a file removed, and of one in a folder made since', async () => {
+    await start();
+    await fs.rm(path.join(root, 'src/deep/a.css'));
+    await isHeard();
+    await fs.mkdir(path.join(root, 'src/new'));
+    await write('src/new/b.js', '1');
+    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(1), { timeout: 5000 });
+    heard = [];
+    await write('src/new/b.js', '2');
+    await isHeard();
+  });
+
+  it('says nothing once stopped', async () => {
+    await start();
+    await write('src/deep/a.css', 'b{}');
+    stop();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(heard).toEqual([]);
+  });
+});
+
+it('watches no more folders one by one than it may', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-code-')));
+  for (const d of ['a', 'b', 'c']) await fs.mkdir(path.join(root, d));
+  const watched = vi.fn(() => ({ on: vi.fn(), close: vi.fn() }));
+  const stop = await watchCode(root, () => {}, { recursive: false, maxFolders: 2, watch: watched as never });
+  expect(watched).toHaveBeenCalledTimes(2);
+  stop();
+  await fs.rm(root, { recursive: true, force: true });
+});

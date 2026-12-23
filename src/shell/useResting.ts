@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from 'react';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
+import { codeChanges } from './codeChanges.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
 import { planResting } from './resting.ts';
@@ -102,9 +103,14 @@ const calm = {
   appUp: () => snapshotStore.isAppUp(),
 };
 
-/** When the app's code may have changed under the snapshots: a live screen reloaded by the dev server, or the app coming back. */
-function staleSince(): number | null {
-  const times = [restingScreens.staleSince(), snapshotStore.cameBackAt()].filter((t): t is number => t !== null);
+/**
+ * When the app's code may have changed under the snapshots: its files changing, a live screen reloaded by the dev server,
+ * or the app coming back.
+ */
+function staleSince(now: number): number | null {
+  const times = [codeChanges.settled(now), restingScreens.staleSince(), snapshotStore.cameBackAt()].filter(
+    (t): t is number => t !== null,
+  );
   return times.length ? Math.max(...times) : null;
 }
 
@@ -123,7 +129,9 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
-  for (const id of screensToRefresh(cands, staleSince(), calm)) restingScreens.wake(id, true);
+  const refresh = screensToRefresh(cands, staleSince(now), calm);
+  if (refresh.length > 0) codeChanges.woke(now);
+  for (const id of refresh) restingScreens.wake(id, true);
   // Their pages are gone: nothing is to be applied to or measured in them until they load again. A screen the plan
   // chose but that stays live (Keep every screen live) has its page, and so is still heard.
   for (const id of restingScreens.rest(plan.rest)) o.pageLeaving(id);
