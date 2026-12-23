@@ -11,7 +11,9 @@ import { MAX_TRACKED, type TrackedEditsFile } from '../trackedEdits.ts';
 import { api, at, type Handler, onBody, type Route } from './route.ts';
 
 /** Keep a list a tab sent, unless it was built on another than the one kept: then the tab merges, and sends again. */
-function keepTracked(body: unknown, tracked: TrackedEditsFile, events: EventStream, res: http.ServerResponse) {
+async function keepTracked(body: unknown, tracked: TrackedEditsFile, events: EventStream, res: http.ServerResponse) {
+  // A change to the file not yet heard of is seen first, so this save doesn't write over it.
+  await tracked.refresh().catch(() => {});
   if (!isObject(body) || !Array.isArray(body.edits)) return json(res, { error: 'expected edits' }, 400);
   const { base, ...list } = body;
   if (tracked.isBehind(base)) return json(res, { conflict: true }, 409);
@@ -32,8 +34,13 @@ function keepTracked(body: unknown, tracked: TrackedEditsFile, events: EventStre
 function trackedRoute(tracked: TrackedEditsFile, events: EventStream): Handler {
   return (req, res) => {
     if (req.method === 'GET') {
-      res.setHeader(TRACKED_REVISION, tracked.revision());
-      return json(res, tracked.get());
+      return tracked
+        .refresh()
+        .catch(() => {})
+        .then(() => {
+          res.setHeader(TRACKED_REVISION, tracked.revision());
+          json(res, tracked.get());
+        });
     }
     if (req.method === 'DELETE')
       return tracked.clear().then(

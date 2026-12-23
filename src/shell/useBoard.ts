@@ -34,6 +34,7 @@ import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeS
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type KeptNotice, useKeptBoard } from './useKeptBoard.ts';
+import { useKeptEdits } from './useKeptEdits.ts';
 import { type PlacedMoves, usePlacedScreens } from './usePlacedScreens.ts';
 import { type MergedNotice, type SaveConflict, type ServerFixed, useSavedBoard } from './useSavedBoard.ts';
 
@@ -54,6 +55,8 @@ export interface BoardApi extends FrameSizesApi {
   mergedNotice: MergedNotice | null;
   /** A board file on disk couldn't be read while running, and what a save did about it (`useKeptBoard`); null otherwise. */
   keptNotice: KeptNotice | null;
+  /** The same of the saved edits' file (`useKeptEdits`). */
+  editsNotice: ReturnType<typeof useKeptEdits>;
   /** Put the whole board back as it was (undo). */
   restore: (to: Board) => void;
   /** Screens are gliding into place after a tidy. */
@@ -112,6 +115,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     project,
   );
   const keptNotice = useKeptBoard(!!target);
+  const editsNotice = useKeptEdits(!!target);
   const [tidying, setTidying] = useState(false);
   const { latest, change } = useChanges(board, setBoard);
   /** Every change goes through here, building on the last, even one made in the same tick. */
@@ -150,6 +154,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     saveTrouble,
     mergedNotice,
     keptNotice,
+    editsNotice,
     restore: (to) => change(() => to),
     ...frameSizes,
     tidying,

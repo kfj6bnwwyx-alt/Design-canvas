@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, open, renameScreen, screen } from './helpers.ts';
 
@@ -419,4 +420,43 @@ test('a tab whose connection comes back takes the save it missed, and keeps its 
   await other.unroute(EVENTS);
   await connected;
   await undoesItsNoteOnly(page, other);
+});
+
+const TRACKED_FILE = 'fixtures/vite-react/.canvas/tracked-edits.json';
+
+/** The edits file as it is, once it holds `count` edits. */
+async function editsFile(count: number) {
+  const read = async () => JSON.parse(await fs.readFile(TRACKED_FILE, 'utf8')) as { edits: unknown[] };
+  await expect.poll(async () => (await read().catch(() => ({ edits: [] }))).edits.length).toBe(count);
+  return read();
+}
+
+test('edits written to the file by something else are taken in, and the tab’s own are kept', async ({ page }) => {
+  await open(page);
+  await bump(page, 'h1', 'font-size');
+  const theirs = (await editsFile(1)).edits[0];
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => editedProps(page)).toEqual([]);
+  await bump(page, '.card-header', 'line-height');
+  const mine = await editsFile(1);
+
+  // What a pull does: the file now holds a teammate's edit beside this one.
+  await fs.writeFile(TRACKED_FILE, JSON.stringify({ ...mine, edits: [...mine.edits, theirs] }, null, 2));
+  await expect(page.locator('.edit-list > li')).toHaveCount(2);
+  await expect(screen(page, 0).locator('h1')).toHaveCSS('font-size', /px$/);
+
+  // The next change here keeps both.
+  await bump(page, '.card-header', 'font-size');
+  await expect
+    .poll(async () => (await editedProps(page)).map(String).sort())
+    .toEqual(['font-size', 'font-size,line-height']);
+
+  // A merge left with its markers is warned of, kept aside at the next change, and nothing is lost.
+  await fs.writeFile(TRACKED_FILE, '<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> theirs\n');
+  await expect(page.getByRole('alert').filter({ hasText: 'saved edits on disk' })).toBeVisible();
+  await bump(page, '.card-header', 'padding-top');
+  await expect(page.getByRole('alert').filter({ hasText: 'tracked-edits.json' })).toBeVisible();
+  await expect.poll(async () => (await editsFile(2)).edits.length).toBe(2);
+  expect(await fs.readFile(`${TRACKED_FILE}.unreadable`, 'utf8')).toContain('<<<<<<< HEAD');
+  await fs.rm(`${TRACKED_FILE}.unreadable`);
 });

@@ -9,11 +9,12 @@ import { isEdit } from '../shared/editParse.ts';
 import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import { isTokenName, tokenElementId } from '../shared/tokens.ts';
-import { TRACKED_REVISION } from '../shared/trackedEdits.ts';
+import { EDITS_VERSION, TRACKED_REVISION } from '../shared/trackedEdits.ts';
 import { changeKey, type Pair, type TrackedEdit, type ValuePair } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
 
-export const EDITS_VERSION = 1;
+export { EDITS_VERSION };
+
 const MAX_SAVED = 2_000_000;
 const MAX_EDITS = 500;
 

@@ -84,6 +84,7 @@ export interface BoardDomain
       | 'saveTrouble'
       | 'mergedNotice'
       | 'keptNotice'
+      | 'editsNotice'
       | 'moveItem'
       | 'setFrameHeight'
       | 'updateNote'
@@ -311,6 +312,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     saveTrouble: boards.saveTrouble,
     mergedNotice: boards.mergedNotice,
     keptNotice: boards.keptNotice,
+    editsNotice: boards.editsNotice,
     moveItem: boards.moveItem,
     setFrameHeight: boards.setFrameHeight,
     updateNote: boards.updateNote,
