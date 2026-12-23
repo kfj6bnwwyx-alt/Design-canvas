@@ -21,6 +21,7 @@ import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
+import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
@@ -51,6 +52,8 @@ export interface EditingApi {
   sentEdits: SentEditsApi;
   edits: EditsApi;
   sending: EditSendingApi;
+  /** Sent edits that undo took back, or couldn't. */
+  takenBack: TakenBackApi;
   /** What the source was seen to hold as edits verified. */
   ledger: SourceLedger;
   onMeasured: (msg: Measured) => void;
@@ -113,6 +116,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
+  const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const verification = useVerification({
@@ -179,6 +183,7 @@ export function useEditing({
     sentEdits,
     edits,
     sending,
+    takenBack,
     ledger: ledger.current,
     onMeasured: verification.answered,
     tokens,

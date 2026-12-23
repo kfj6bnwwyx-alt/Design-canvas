@@ -91,7 +91,8 @@ export function editRoutes({ edits, person, trackedEdits, events }: RouteOptions
       api('edits/withdraw'),
       onBody((body, res) => {
         const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : undefined;
-        edits.remove(ids, person);
+        if (body.unlessTaken) edits.takeBack(ids ?? [], person);
+        else edits.remove(ids, person);
         list(res);
       }),
       'POST',

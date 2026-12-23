@@ -263,7 +263,7 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 |---|---|
 | `V` / `H` / `I` | Inspect tool / Hand tool / Interact with the page |
 | `C` | Comment tool: click an element, a screen, a document's card or the canvas; `⌘↵` posts |
-| `⌘Z` / `⇧⌘Z` (or `⌘Y`) | Undo / redo (also in the toolbar). What Claude changes on the board within three seconds of its last change is one step, so a document and the note about it undo together; a click, a key or an undo of yours, on the board or in a screen, ends the step. A step that would change nothing is passed over |
+| `⌘Z` / `⇧⌘Z` (or `⌘Y`) | Undo / redo (also in the toolbar). What Claude changes on the board within three seconds of its last change is one step, so a document and the note about it undo together; a click, a key or an undo of yours, on the board or in a screen, ends the step. A step that would change nothing is passed over. Undoing an edit you sent that Claude hasn't picked up takes it back, and the list says so (or says Claude already has it); redo sends nothing |
 | `F` / `D` / `N` | Add a screen (frame) / a draft / a note |
 | `⇧N` | Add a doc, a page of Markdown |
 | `O` | Open or close the outline |
