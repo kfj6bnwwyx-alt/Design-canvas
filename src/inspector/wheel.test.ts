@@ -236,3 +236,16 @@ describe('the rest of a scroll the board carries on', () => {
     expect(first).not.toHaveBeenCalled();
   });
 });
+
+describe('a wheel over the page', () => {
+  // A page loaded under a resting pointer may hear no move, so the wheel is the first word that someone is here.
+  it('is told, one the board takes too, and not one the page made up', () => {
+    const turned = vi.fn();
+    const own = new PageWheel(() => {}, false, { trusted: (e) => !forged.has(e), turned });
+    cleanups.push(own.install(window));
+    spin(document.body);
+    expect(turned).toHaveBeenCalledTimes(1);
+    spin(document.body, { deltaY: 40 }, 16, true);
+    expect(turned).toHaveBeenCalledTimes(1);
+  });
+});

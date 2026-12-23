@@ -34,7 +34,7 @@ export function wakeOnPointer() {
   const wake = () => {
     if (started) loop?.wake();
   };
-  for (const type of ['pointermove', 'click']) window.addEventListener(type, wake, true);
+  for (const type of ['pointermove', 'click', 'wheel']) window.addEventListener(type, wake, true);
   // Leaving the page changes whether the screen is in use.
   document.addEventListener('pointerleave', wake);
   window.addEventListener('pointerout', (e) => leftWindow(e) && wake(), true);

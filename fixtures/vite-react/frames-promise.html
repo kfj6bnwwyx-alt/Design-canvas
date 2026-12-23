@@ -7,10 +7,15 @@
   <body>
     <!-- Pages that redraw every frame without ever asking for the next from inside one: after an `await`, or, with
          ?step, from an async function that hands itself to the next frame. When asked, app logic that waits for frames,
-         once and after a finite animation of over a second (e2e/frames.spec.ts). -->
+         once and after a finite animation of over a second. With ?scroll, a box that scrolls, with a bar driven by how
+         far it is scrolled, by a CSS scroll timeline (e2e/frames.spec.ts). -->
     <h1 id="title">Drawn through promises</h1>
     <p id="count">0</p>
     <p id="status">idle</p>
+    <div id="scroller" hidden style="height: 300px; overflow: auto">
+      <div id="bar" style="position: sticky; top: 0; height: 8px; background: #4f8cff"></div>
+      <div style="height: 3000px">Scroll me</div>
+    </div>
     <script>
       window.frameCount = 0;
       const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -29,6 +34,14 @@
           await nextFrame();
         }
       };
+      if (location.search.includes('scroll')) {
+        document.getElementById('scroller').hidden = false;
+        const style = document.createElement('style');
+        style.textContent =
+          '@keyframes grow { from { transform: scaleX(0) } to { transform: scaleX(1) } }' +
+          '#bar { transform-origin: left; animation: grow linear both; animation-timeline: scroll(nearest) }';
+        document.head.append(style);
+      }
       if (location.search.includes('step')) requestAnimationFrame(step);
       else void forever();
 

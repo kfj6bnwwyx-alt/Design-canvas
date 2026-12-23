@@ -128,6 +128,14 @@ export class Picker {
     return el && embedUnder(el, x, y);
   }
 
+  /**
+   * A wheel turned over the page is someone here, even with no move to say so: a page loaded under a resting pointer
+   * may hear none, and what's held in it should run.
+   */
+  wheeled(): void {
+    this.reportPointer(true, this.pointer.selection);
+  }
+
   /** Whether someone is using this screen: something in it is selected, or the pointer is over it. */
   get inUse(): boolean {
     return !!this.selected || this.pointer.page;
