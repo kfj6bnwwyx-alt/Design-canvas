@@ -36,7 +36,6 @@ export function DocReader({ slug, doc, comment, onClose }: Props) {
   }, []);
   const { title, body } = docParts(doc);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the backdrop closes it; Escape and the close button do from the keyboard
     <dialog
       ref={dialog}
       className="doc-reader doc-page"
