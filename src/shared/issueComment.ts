@@ -2,7 +2,7 @@
 // anywhere, so it opens GitHub's new-issue form filled in, and `canvas issues` reads the issue back as a thread.
 // The issue's body carries the anchor in a block GitHub doesn't show; strangers write these, so reading checks all.
 
-import { type CommentAnchor, describeAnchor, parseAnchor } from './comment.ts';
+import { type CommentAnchor, describeAnchor, pageOf, parseAnchor } from './comment.ts';
 import { isObject } from './guards.ts';
 import { isRepository } from './published.ts';
 import { clip } from './text.ts';
@@ -57,10 +57,8 @@ function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/--/g, '-\\u002d');
 }
 
-const pageOfAnchor = (a: CommentAnchor) => (a.kind === 'canvas' ? null : a.page);
-
 function footer(c: IssueComment): string {
-  const page = pageOfAnchor(c.anchor);
+  const page = pageOf(c.anchor);
   const board = c.board && c.board.length <= MAX_BOARD && /^https?:\/\//.test(c.board) && URL.canParse(c.board);
   const lines = [
     `Screen: ${oneLine(c.screen, MAX_LINE) || 'unnamed'}${c.breakpoint ? ` (${oneLine(c.breakpoint, 64)})` : ''}`,
@@ -117,7 +115,7 @@ const MAX_PAGE = 500;
 
 /** The anchor with its page cut short, as a last resort: it may no longer name a page the board has. */
 const shortPage = (a: CommentAnchor): CommentAnchor =>
-  a.kind === 'canvas' ? a : { kind: 'screen', page: head(a.page, MAX_PAGE), offset: a.offset };
+  'offset' in a ? { kind: 'screen', page: head(a.page, MAX_PAGE), offset: a.offset } : a;
 
 /** The address that opens GitHub's new-issue form, filled in and under what browsers and GitHub accept. */
 export function issueUrl(repository: string, comment: IssueComment): string {

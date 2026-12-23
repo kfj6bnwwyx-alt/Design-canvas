@@ -87,6 +87,11 @@ if (picked) {
     answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
   }
   say(answers.join(', '));
+} else if (process.env.CANVAS_FAKE_TAKES && prompt.includes('I sent edits from the canvas')) {
+  // Takes what it's given and applies none of it: a flow asks as another session meanwhile.
+  const { edits } = JSON.parse((await call('get_pending_edits', {})).content[0].text);
+  say(`got ${edits.map((e) => e.id).join(', ') || 'nothing'}`);
+  if (edits.some((e) => e.element?.text === 'hold the run')) await new Promise(() => {});
 } else if (replaces) {
   await call('draft_screen', { name: 'Built', html: page('Built by Claude'), replaces });
   say('I built your draft.');

@@ -6,6 +6,7 @@ import type { AppAddress } from '../appAddress.ts';
 import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
+import { withoutHiddenThreads } from '../comments/forClaude.ts';
 import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount, docsHiddenFromAI } from '../documents.ts';
@@ -114,7 +115,8 @@ export function mcpEndpoint({
       propose: claude.propose,
       suggest: claude.suggest,
       activity,
-      comments,
+      hiddenDocs: () => docsHiddenFromAI(stores.savedBoard.get()),
+      comments: withoutHiddenThreads(comments, () => docsHiddenFromAI(stores.savedBoard.get())),
       who: runs.who,
       drafts: { drafts, snapshots, promote: promoter({ ...promote, comments }) },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.

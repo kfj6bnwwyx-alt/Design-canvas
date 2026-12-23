@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CommentAnchor } from '../shared/comment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { type Connector, deviceOf, type FrameModel, sizeOf } from './board.ts';
+import { type Connector, type Doc, deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
@@ -18,6 +18,7 @@ const NO_LINES: Connector[] = [];
 
 interface Options {
   frames: FrameModel[] | undefined;
+  docs?: Doc[];
   /** The board's lines, whose ends on elements are followed with the pins. */
   connectors?: Connector[];
   sizes: Record<string, Size>;
@@ -83,7 +84,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     inspectors,
     agentMarks: opts.agentMarks,
   });
-  const placed = () => placePins(comments.threads, frames, sizes, connected, pinRects.get());
+  const placed = () => placePins(comments.threads, frames, sizes, connected, pinRects.get(), opts.docs);
 
   // A comment in hand is let go by a press elsewhere, as a selection is. One being written or moved is not: the press
   // is what places it.

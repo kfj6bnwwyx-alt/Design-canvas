@@ -2,6 +2,7 @@
 // left on the canvas sits at its own spot; a thread with neither is listed but has nowhere to point.
 
 import type { Thread } from '../shared/comment.ts';
+import { docPinSpot } from '../shared/docPins.ts';
 import type { PublishedBoard } from '../shared/published.ts';
 
 export interface PinSpot {
@@ -47,7 +48,23 @@ export function pinSpots(board: PublishedBoard): PinSpot[] {
     if (placed.has(thread.id) || thread.anchor.kind !== 'canvas') continue;
     spots.push({ thread, number: numbers.get(thread.id) ?? 0, screen: null, x: thread.anchor.x, y: thread.anchor.y });
   }
+  addDocSpots(spots, board, numbers);
   return spots;
+}
+
+/** A thread on a whole document sits on its card, on each card the board has of it. */
+function addDocSpots(spots: PinSpot[], board: PublishedBoard, numbers: Map<string, number>) {
+  const seen = new Map<string, number>();
+  for (const thread of board.threads) {
+    const a = thread.anchor;
+    if (a.kind !== 'doc') continue;
+    const nth = seen.get(a.slug) ?? 0;
+    seen.set(a.slug, nth + 1);
+    for (const card of board.board.docs ?? []) {
+      if (card.slug !== a.slug) continue;
+      spots.push({ thread, number: numbers.get(thread.id) ?? 0, screen: null, ...docPinSpot(card, nth) });
+    }
+  }
 }
 
 /** The ids of threads with a pin somewhere. */

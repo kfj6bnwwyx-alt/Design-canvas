@@ -14,7 +14,7 @@ import { registerHeadingTools } from './headingTools.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { registerLineTools } from './lineTools.ts';
 import { registerNoteTools } from './noteTools.ts';
-import { catchAllNote, whyPageMissing } from './pageCheck.ts';
+import { catchAllWarning, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
 import type { McpOptions } from './server.ts';
@@ -89,7 +89,10 @@ function registerAddTools(server: McpServer, options: BoardOptions) {
 
 type AddChecked = (r: ScreenRequest, allowMissing?: boolean) => ReturnType<BoardOptions['addScreen']>;
 
-function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: BoardOptions, add: AddChecked) {
+/** The pages whose existing was asked of the app, so that what it says can be doubted. */
+const checkedPages = (pages: string[], allowMissing?: boolean) => pages.filter((p) => checked(p, allowMissing));
+
+function registerAddScreen(server: McpServer, { setStatus, run, catchAll, routes }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screen',
     {
@@ -98,8 +101,8 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: Boar
         'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
         "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
         'comes into view instead of being added twice. A page the app answers with an error is refused. An app that ' +
-        "answers every path (a single-page app) can't be asked whether a page exists: the reply then carries a note " +
-        'saying to check with screenshot_page. If the page sends the screen to another address (a redirect), the reply ' +
+        "answers every path (a single-page app) can't be asked whether a page exists: for a page the project's " +
+        "routes don't name (or can't settle) the reply carries a note saying to check with screenshot_page. If the page sends the screen to another address (a redirect), the reply " +
         'says where it ended (endedAt) and which other screens already show that address (alsoShownBy). ' +
         'For several, use add_screens, then arrange_screens.',
       inputSchema: {
@@ -118,7 +121,7 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: Boar
         text: `${existed ? `Showed ${r.name ?? r.page} on the board` : `Added ${r.name ?? r.page} to the board`}`,
         page: r.page,
       });
-      const catchNote = checked(r.page, allow_missing) && (await catchAll()) && catchAllNote(`${r.page} exists`);
+      const catchNote = await catchAllWarning(checkedPages([r.page], allow_missing), catchAll, routes);
       const { endedAt, alsoShownBy, note: movedNote } = addedScreen(r.page, r.device ?? 'Laptop', moved);
       const note = [movedNote, catchNote].filter(Boolean).join(' ');
       return text({
@@ -134,7 +137,7 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll }: Boar
   );
 }
 
-function registerAddScreens(server: McpServer, { setStatus, run, catchAll }: BoardOptions, add: AddChecked) {
+function registerAddScreens(server: McpServer, { setStatus, run, catchAll, routes }: BoardOptions, add: AddChecked) {
   server.registerTool(
     'add_screens',
     {
@@ -168,8 +171,12 @@ function registerAddScreens(server: McpServer, { setStatus, run, catchAll }: Boa
         }
       }
       if (report.added.length) setStatus({ text: `Added ${report.added.length} screens to the board` });
-      const unchecked = !allow_missing && pages.some((p) => checked(p.page)) && (await catchAll());
-      return text({ ...report, ...(unchecked && { note: catchAllNote('these pages exist') }) });
+      const unchecked = checkedPages(
+        pages.map((p) => p.page),
+        allow_missing,
+      );
+      const note = await catchAllWarning(unchecked, catchAll, routes);
+      return text({ ...report, ...(note && { note }) });
     },
   );
 }
@@ -434,6 +441,8 @@ type BoardOptions = Required<
     | 'seen'
     | 'activity'
     | 'comments'
+    | 'taker'
+    | 'hiddenDocs'
     | 'suggest'
     | 'drafts'
     | 'docs'
@@ -443,7 +452,7 @@ type BoardOptions = Required<
     | 'routes'
   >
 > &
-  Pick<McpOptions, 'screenshot' | 'seen'> & {
+  Pick<McpOptions, 'screenshot' | 'seen' | 'routes'> & {
     /** It's a run the canvas started. */
     run: boolean;
   };

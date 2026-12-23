@@ -35,7 +35,7 @@ function screenPins(
   const found: string[] = [];
   for (const thread of threads) {
     const a = thread.anchor;
-    if (a.kind === 'canvas' || !samePage(a.page, page)) continue;
+    if (!('offset' in a) || !samePage(a.page, page)) continue;
     const r = a.kind === 'element' ? rects?.[thread.id] : { rect: { x: 0, y: 0, ...size }, moved: false };
     if (!r) continue;
     found.push(thread.id);

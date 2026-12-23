@@ -4,9 +4,10 @@
 // page; a canvas thread at its own spot.
 
 import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
+import { docPinSpot } from '../shared/docPins.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
-import { type FrameModel, sizeOf } from './board.ts';
+import { type Doc, type FrameModel, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 
 export interface PinSpot {
@@ -85,6 +86,15 @@ const screenSpots = (thread: Thread, offset: Offset, showing: FrameModel[], size
     moved: false,
   }));
 
+/** A pin on each card of a document: none when no card shows it. */
+const docSpots = (
+  thread: Thread,
+  slug: string,
+  nth: number,
+  docs: Pick<Doc, 'slug' | 'x' | 'y' | 'width'>[],
+): PinSpot[] =>
+  docs.filter((d) => d.slug === slug).map((d) => ({ thread, frameId: null, ...docPinSpot(d, nth), moved: false }));
+
 /** A pin on an element, where it's in view. `detached` when every screen that reported on it couldn't find it. */
 function elementSpots(
   thread: Thread,
@@ -119,13 +129,21 @@ export function placePins(
   sizes: Record<string, Size>,
   connected: Record<string, boolean>,
   rects: PinRects,
+  docs: Pick<Doc, 'slug' | 'x' | 'y' | 'width'>[] = [],
 ): PlacedPins {
   const spots: PinSpot[] = [];
   const detached = new Set<string>();
+  const onDoc = new Map<string, number>();
   for (const thread of threads) {
     const a: CommentAnchor = thread.anchor;
     if (a.kind === 'canvas') {
       spots.push({ thread, frameId: null, x: a.x, y: a.y, moved: false });
+      continue;
+    }
+    if (a.kind === 'doc') {
+      const nth = onDoc.get(a.slug) ?? 0;
+      onDoc.set(a.slug, nth + 1);
+      spots.push(...docSpots(thread, a.slug, nth, docs));
       continue;
     }
     const showing = frames.filter((f) => connected[f.id] && samePage(f.path, a.page));

@@ -2,7 +2,7 @@
 // on every screen showing its page. An element's pin needs the element found, which only a picture taken here does; a
 // spot on the canvas is placed by the viewer from the thread itself.
 
-import type { Thread } from '../../src/shared/comment.ts';
+import { pageOf, type Thread } from '../../src/shared/comment.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { type PublishedPin, type ScreenSource, screenSize } from '../../src/shared/published.ts';
 import type { FrameModel } from '../../src/shell/board.ts';
@@ -54,8 +54,8 @@ export function publishedPins(
   found: FoundElements,
 ): PublishedPin[] {
   return threads.flatMap((thread) => {
-    if (thread.anchor.kind === 'canvas') return [];
-    const page = thread.anchor.page;
+    const page = pageOf(thread.anchor);
+    if (page === null) return [];
     return frames.flatMap((frame) => {
       if (!samePage(page, frame.path)) return [];
       const spot = spotOn(thread, frame, sources[frame.id], found);

@@ -61,6 +61,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   onHeadingChange: () => {},
   docs: { bySlug: {}, loaded: false },
   onOpenDoc: () => {},
+  onCommentDoc: () => {},
   onDocChange: () => {},
   onConnect: () => {},
   onReconnect: () => {},

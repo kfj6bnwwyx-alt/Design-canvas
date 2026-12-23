@@ -194,6 +194,42 @@ describe('the canvas MCP server', () => {
     expect(plain.promoted).not.toHaveProperty('note');
   });
 
+  it('on an app that answers every path, warns about an added page only when its routes leave it in doubt', async () => {
+    const run = async (report: { paths: string[]; dynamic: boolean; read: boolean }) => {
+      const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+        catchAll: async () => true,
+        routes: async () => report,
+        addScreen: async () => null,
+      });
+      const [ours, theirs] = InMemoryTransport.createLinkedPair();
+      await server.connect(ours);
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(theirs);
+      const call = async (name: string, args: Record<string, unknown>) =>
+        JSON.parse(textOf(await client.callTool({ name, arguments: args })));
+      return {
+        known: await call('add_screen', { page: '/orders' }),
+        other: await call('add_screen', { page: '/nothing/here' }),
+        allKnown: await call('add_screens', { pages: [{ page: '/' }, { page: '/orders/' }] }),
+        mixed: await call('add_screens', { pages: [{ page: '/orders' }, { page: '/nope' }] }),
+      };
+    };
+    const missing = await run({ paths: ['/orders'], dynamic: false, read: true });
+    expect(missing.known).not.toHaveProperty('note');
+    expect(missing.other.note).toContain('/nothing/here exists');
+    expect(missing.other.note).toContain('screenshot_page');
+    expect(missing.allKnown).not.toHaveProperty('note');
+    expect(missing.mixed.note).toContain('/nope');
+    expect(missing.mixed.note).not.toContain('/orders');
+    // A route with a param could match, or no route could be read: nothing is settled, so it still says.
+    for (const unsure of [
+      { paths: ['/orders'], dynamic: true, read: true },
+      { paths: [], dynamic: false, read: false },
+    ]) {
+      expect((await run(unsure)).other.note).toContain('/nothing/here exists');
+    }
+  });
+
   it("on an app that answers every path, swaps only for a page the project's routes name, or any when told to", async () => {
     const swapped: string[] = [];
     const shown: { name: string; kind: 'screen'; page: string; device: string }[] = [];
