@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: frames through a timer</title>
+  </head>
+  <body>
+    <!-- A page that redraws itself at a rate of its own: each frame sets a timer, and the timer asks for the next frame
+         (e2e/frames.spec.ts). -->
+    <h1 id="title">Not drawn yet</h1>
+    <p id="count">0</p>
+    <p id="seconds">0</p>
+    <p id="once">waiting</p>
+    <script>
+      window.frameCount = 0;
+      const step = () => {
+        window.frameCount++;
+        document.getElementById('title').textContent = 'Drawn by a frame';
+        document.getElementById('count').textContent = String(window.frameCount);
+        setTimeout(() => requestAnimationFrame(step), 1000 / 30);
+      };
+      requestAnimationFrame(step);
+
+      // A clock that draws in a frame: what a page changes on a timer goes on.
+      const second = () => {
+        const el = document.getElementById('seconds');
+        el.textContent = String(Number(el.textContent) + 1);
+        setTimeout(() => requestAnimationFrame(second), 1000);
+      };
+      requestAnimationFrame(second);
+
+      // One frame asked for from a timer.
+      window.onceLater = () =>
+        setTimeout(() => {
+          requestAnimationFrame(() => (document.getElementById('once').textContent = 'done'));
+        }, 50);
+    </script>
+  </body>
+</html>
