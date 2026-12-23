@@ -6,6 +6,7 @@ import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
 import { stableClassNames } from './stateClasses.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
+import { variantClassesSetting } from './variantSetting.ts';
 
 const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
@@ -21,6 +22,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
   const r = el.getBoundingClientRect();
   const used = tokens ? usedTokens(el) : {};
   const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
+  const variantSet = tokens ? variantClassesSetting(el, STYLE_PROPS, MAX_RULES, true) : {};
   const fontToken = tokens ? fontTokenOf(el) : undefined;
   return {
     id,
@@ -40,6 +42,7 @@ export function snapshot(el: Element, id: string, overridden: StyleProp[], token
     ...(tokens && { likeness: describeLikeness(el) }),
     ...(Object.keys(used).length > 0 && { tokens: used }),
     ...(Object.keys(setBy).length > 0 && { setBy }),
+    ...(Object.keys(variantSet).length > 0 && { variantSet }),
     ...paintOf(el, cs),
     ...(fontToken && { fontToken }),
   };

@@ -37,3 +37,9 @@ export function widthRange(variant: string, breakpoints: Record<string, number>)
 
 /** Whether a screen `width` px wide is in the range. */
 export const appliesAt = (range: WidthRange, width: number): boolean => width >= range.min && width < range.max;
+
+/** A class's variant prefix (`dark:md:` of `dark:md:p-6`), empty for a plain one: cut at the `:`s outside brackets. */
+export function variantPrefix(cls: string): string {
+  const parts = cls.split(/:(?![^[]*\])/);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(':')}:` : '';
+}

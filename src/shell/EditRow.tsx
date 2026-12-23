@@ -190,6 +190,9 @@ export function EditRow({
           Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
         </p>
       )}
+      {t.putBack && state !== 'applied' && state !== 'verified' && (
+        <p className="edit-put-back">Undone here, but the code still has the change. Send this to put it back.</p>
+      )}
       {uncheckable && <p className="edit-unchecked">{uncheckable}</p>}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>

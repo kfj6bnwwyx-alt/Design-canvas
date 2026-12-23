@@ -1,76 +1,147 @@
-// Undo back past a verified edit that was changed again and sent (SPEC.md, "Verification"). The edit undo gives back is
-// the first one, but the source holds what the later ones sent: so the first edit's changes go from what the source
-// holds, not from what the page had before any. Undo's history never held what was sent; the edit undo leaves is one
-// record, since it verified (`verified`: it is in the source as it stands), and what the same edit left there as it
+// Undo back past an edit that is in the source (SPEC.md, "Verification"). Undo takes the board back; the source stays as
+// Claude left it. So the list undo leaves says what it would take for the source to match: each change goes from what the
+// source holds, not from what the page had before any, and a change undo took off altogether comes back as one that puts
+// the old value back, not yet sent, so board and code never disagree without saying so. Undo's history never held what
+// was sent; the edit undo leaves is one record (in the source as it stands), and what the same edit left there as it
 // verified before, in changes it has since let go of, is the other (sourceLedger.ts). Plain functions;
 // `useBoardHistory` asks as undo restores a list.
 
 import type { Change, TokenEdit } from '../shared/edit.ts';
-import type { Left } from './editRestart.ts';
-import { changeKey, isTokenTracked, type TrackedEdit } from './edits.ts';
-import { allLeftBy, type SourceLedger } from './sourceLedger.ts';
+import { tokenAgrees } from '../shared/tokens.ts';
+import { changeKey, isTokenTracked, type TrackedEdit, type ValuePair } from './edits.ts';
+import { type Source, type SourceLedger, type Sources, withSources } from './sourceLedger.ts';
 import { sameCssValue, sameTokenValueExactly } from './tokenValues.ts';
 
 const keyOf = (c: Change) => changeKey(c.prop, c.media);
 
-/** The change as it reads from what the source holds. */
-function rebaseChange(c: Change, left: Left): Change {
-  const { fromToken: _, ...rest } = c;
-  return { ...rest, from: left.payload, ...(left.token && { fromToken: left.token }) };
+/** What one property is to be changed to, taken from the undone step, or from before any edit when it has none. */
+interface Target {
+  change: Change;
+  values: ValuePair;
 }
 
-/** An element's edit with each change the source is known to hold a value for going from it; one back at it is dropped. */
-function rebaseElement(t: TrackedEdit, lefts: Map<string, Left>): TrackedEdit | null {
-  const values = { ...t.values };
-  const changes = t.edit.changes.flatMap((c) => {
-    const left = lefts.get(keyOf(c));
-    const mine = values[keyOf(c)];
-    if (!left || !mine) return [c];
-    if (sameCssValue(left.css, mine.to)) {
-      delete values[keyOf(c)];
-      return [];
-    }
-    values[keyOf(c)] = { from: left.css, to: mine.to, ...(left.token && { fromToken: left.token }) };
-    return [rebaseChange(c, left)];
-  });
-  if (!changes.length) return null;
-  const touched = changes.length !== t.edit.changes.length || changes.some((c, i) => c !== t.edit.changes[i]);
-  return touched ? { ...t, edit: { ...t.edit, changes } as TrackedEdit['edit'], values } : t;
-}
-
-/** A token's edit, going from the declaration the source holds; null when that is what it asks for. */
-function rebaseToken(t: TrackedEdit, lefts: Map<string, Left>): TrackedEdit | null {
-  const [change] = t.edit.changes;
-  const left = change && lefts.get(keyOf(change));
-  if (!left) return t;
-  if (sameTokenValueExactly(left.css, change.to)) return null;
-  // What the old start computed to says nothing of the new one.
-  const { computed: _, ...token } = (t.edit as TokenEdit).token;
+/** The change that takes a property the source holds back to what it held before any edit. */
+function putBack({ change, origin, ...left }: Source): Target {
+  const agrees = !!origin.token && tokenAgrees(origin.payload, origin.token);
   return {
-    ...t,
-    edit: { ...t.edit, token, changes: [{ ...change, from: left.css }] } as TrackedEdit['edit'],
-    values: { [keyOf(change)]: { from: left.css, to: change.to } },
+    change: {
+      ...change,
+      from: left.payload,
+      to: origin.payload,
+      ...(left.token && { fromToken: left.token }),
+      ...(agrees && { token: origin.token }),
+    },
+    values: { from: left.css, to: origin.css, ...(left.token && { fromToken: left.token }) },
   };
 }
 
+/** Whether two values are the same, as the kind of edit compares them. */
+const sameAs = (token: boolean) => (token ? sameTokenValueExactly : sameCssValue);
+
+/** The change as it reads from what the source holds; null when that is where it goes. */
+function fromSource({ change, values }: Target, left: Source, token: boolean): Target | null {
+  const same = sameAs(token);
+  if (same(left.css, values.to)) return null;
+  const { fromToken: _, ...rest } = change;
+  return {
+    change: {
+      ...rest,
+      from: token ? left.css : left.payload,
+      ...(!token && left.token && { fromToken: left.token }),
+    },
+    values: { from: left.css, to: values.to, ...(!token && left.token && { fromToken: left.token }) },
+  };
+}
+
+/** Each property's change from the source: the undone step's where it has one, else back to the start. */
+function targets(t: TrackedEdit | undefined, sources: Sources, token: boolean): Target[] {
+  const out: Target[] = [];
+  const own = new Set<string>();
+  for (const change of t?.edit.changes ?? []) {
+    const key = keyOf(change);
+    own.add(key);
+    const values = t?.values[key];
+    const left = sources.get(key);
+    if (!values) continue;
+    const next = left ? fromSource({ change, values }, left, token) : { change, values };
+    if (next) out.push(next);
+  }
+  for (const [key, source] of sources) {
+    if (!own.has(key) && !sameAs(token)(source.css, source.origin.css)) out.push(putBack(source));
+  }
+  return out;
+}
+
+/** The entry for an edit the undone step doesn't have: the one being left, with nothing of its conversation with Claude. */
+function revived(was: TrackedEdit): TrackedEdit {
+  const { notChosen: _, ...rest } = was;
+  const edit = { ...was.edit };
+  for (const gone of ['thread', 'rejected', 'note', 'reason', 'sentAt'] as const) delete edit[gone];
+  return { ...rest, edit };
+}
+
+/** What a token's computed start was says nothing of the new one. */
+function withoutComputed(t: TrackedEdit): TrackedEdit['edit'] {
+  if (!isTokenTracked(t)) return t.edit;
+  const { computed: _, ...token } = (t.edit as TokenEdit).token;
+  return { ...t.edit, token } as TrackedEdit['edit'];
+}
+
+const unchanged = (a: TrackedEdit, changes: Change[]) =>
+  a.edit.changes.length === changes.length && changes.every((c, i) => c === a.edit.changes[i]);
+
+/** The entry that says what it takes for the source to match the undone step; null when it already does. */
+function rebased(t: TrackedEdit | undefined, was: TrackedEdit, sources: Sources): TrackedEdit | null {
+  const next = targets(t, sources, isTokenTracked(was));
+  if (!next.length) return null;
+  const changes = next.map((n) => n.change);
+  if (t && unchanged(t, changes)) return t;
+  const base = t ?? revived(was);
+  const values = Object.fromEntries(next.map((n) => [keyOf(n.change), n.values]));
+  // A change the undone step never had is one that puts back what undo took off.
+  const had = new Set((t?.edit.changes ?? []).map(keyOf));
+  const back = changes.some((c) => !had.has(keyOf(c)));
+  const edit = { ...withoutComputed(base), changes } as TrackedEdit['edit'];
+  return { ...base, edit, values, ...(back && { putBack: true as const }) };
+}
+
 /**
- * The list undo (or redo) restores, with each edit that the state being left had verified re-based on what the source
- * holds: its changes start from there, and are dropped if they go back to it. A change the source was never seen to
- * hold (taken back before it was sent) is as it was, and so is an edit the left state doesn't have. The list itself
- * when nothing needed it, so a caller can tell.
+ * What the source holds for an edit the state being left has: what the ledger saw it leave, and what it holds as it
+ * stands if it is in the source now (applied or verified). The ledger is told of the second, for the undo after this.
+ */
+function sourcesFor(was: TrackedEdit, inSource: (t: TrackedEdit) => boolean, ledger: SourceLedger): Sources {
+  const before = ledger.get(was.edit.id);
+  if (!inSource(was)) return before ?? new Map();
+  const now = withSources(was, before);
+  ledger.set(was.edit.id, now);
+  return now;
+}
+
+/**
+ * The list undo (or redo) restores, given what the source holds for the edits in the state being left: each of their
+ * changes starts from there and is dropped if that is where it goes, and what undo took off comes back as a change to
+ * send. An edit `standing` says is exactly what Claude applied is as it was (redo), and so is one the source was never
+ * seen to hold. The list itself when nothing needed it, so a caller can tell.
  */
 export function rebaseUndone(
   to: TrackedEdit[],
   from: TrackedEdit[],
-  verified: (t: TrackedEdit) => boolean,
+  inSource: (t: TrackedEdit) => boolean,
   ledger: SourceLedger = new Map(),
+  standing: (t: TrackedEdit) => boolean = () => false,
 ): TrackedEdit[] {
-  const rebased = to.flatMap((t) => {
-    const was = from.find((f) => f !== t && f.edit.id === t.edit.id);
-    if (!was || !verified(was) || was.edit.changes === t.edit.changes) return [t];
-    const lefts = new Map([...(ledger.get(t.edit.id) ?? []), ...allLeftBy(was)]);
-    return (isTokenTracked(t) ? rebaseToken(t, lefts) : rebaseElement(t, lefts)) ?? [];
+  const out = to.flatMap((t) => {
+    const was = from.find((f) => f.edit.id === t.edit.id);
+    if (!was || was === t || standing(t) || was.edit.changes === t.edit.changes) return [t];
+    const sources = sourcesFor(was, inSource, ledger);
+    if (!sources.size) return [t];
+    return rebased(t, was, sources) ?? [];
   });
-  const unchanged = rebased.length === to.length && rebased.every((t, i) => t === to[i]);
-  return unchanged ? to : rebased;
+  const kept = new Set(to.map((t) => t.edit.id));
+  for (const was of from.filter((f) => !kept.has(f.edit.id))) {
+    const back = rebased(undefined, was, sourcesFor(was, inSource, ledger));
+    if (back) out.push(back);
+  }
+  const same = out.length === to.length && out.every((t, i) => t === to[i]);
+  return same ? to : out;
 }

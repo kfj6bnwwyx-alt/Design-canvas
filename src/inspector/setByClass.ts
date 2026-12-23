@@ -35,7 +35,7 @@ function declared(style: CSSStyleDeclaration, prop: StyleProp): 'important' | 'n
 }
 
 /** How the element's own inline style sets the prop: normal hides every normal rule, important hides every rule. */
-function inline(el: Element, prop: StyleProp): 'important' | 'normal' | null {
+export function inline(el: Element, prop: StyleProp): 'important' | 'normal' | null {
   const style = (el as HTMLElement).style;
   return style ? declared(style, prop) : null;
 }
@@ -43,7 +43,11 @@ function inline(el: Element, prop: StyleProp): 'important' | 'normal' | null {
 type Declared = Matched & Standing;
 
 /** The declarations of the prop in these rules that can still win over the element's own inline style. */
-function contenders(rules: (Matched & { order: number })[], prop: StyleProp, own: 'important' | 'normal' | null) {
+export function contenders(
+  rules: (Matched & { order: number })[],
+  prop: StyleProp,
+  own: 'important' | 'normal' | null,
+) {
   const found: Declared[] = [];
   if (own === 'important') return found;
   for (const r of rules) {

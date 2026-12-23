@@ -24,8 +24,8 @@ interface Options {
   actions: Pick<BoardActionsApi, 'navigate' | 'reloadPage'>;
   selection: Pick<SelectionApi, 'selection' | 'setSelection'>;
   layers: Layers;
-  /** Whether an edit is in the source and checked: what undo leaves is then what the source holds (undoRebase.ts). */
-  verified: (t: TrackedEdit) => boolean;
+  /** Whether an edit is in the source (applied or verified): what undo leaves is then told from there (undoRebase.ts). */
+  inSource: (t: TrackedEdit) => boolean;
   /** What the source was seen to hold as edits verified. */
   ledger?: SourceLedger;
   /** Says what went wrong, where other failures on the board are said. */
@@ -48,7 +48,7 @@ export function useBoardHistory({
   actions,
   selection,
   layers,
-  verified,
+  inSource,
   ledger,
   report,
   typedLost,
@@ -61,8 +61,8 @@ export function useBoardHistory({
   );
   const history = useUndo(snapshot, (to, from) => {
     boards.restore(to.board);
-    // An edit undone past a verified one that was changed again starts from what the source holds, not from its own start.
-    const restored = rebaseUndone(to.edits, from.edits, verified, ledger);
+    // The source stays as Claude left it: what undo takes off it comes back as a change to send.
+    const restored = rebaseUndone(to.edits, from.edits, inSource, ledger, inSource);
     if (restored !== to.edits) history.reshape((h) => ({ ...h, present: { ...h.present, edits: restored } }));
     edits.restore(restored);
     draftText.restore(to.drafts, from.drafts).catch(report);

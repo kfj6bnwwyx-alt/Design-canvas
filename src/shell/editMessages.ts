@@ -29,7 +29,7 @@ export const setStyleMessage = (
  */
 export const valuesFor = (
   scale: CssScale,
-  el: Pick<ElementSnapshot, 'classes' | 'tokens'>,
+  el: Pick<ElementSnapshot, 'classes' | 'tokens' | 'variantSet'>,
   prop: StyleProp,
   real: string,
   value: string,
@@ -46,7 +46,7 @@ export const valuesFor = (
   const kept = was ? was.token : el.tokens?.[prop];
   const fromToken = kept && !to.includes(`(${kept})`) ? kept : undefined;
   // A scoped edit reads the class of its own variant; only an all-widths one can be shadowed by another's.
-  const overriddenBy = !scope && width !== undefined ? scale.inForce?.(prop, el.classes, width) : null;
+  const overriddenBy = !scope && width !== undefined ? shadowingClass(scale, el, prop, width) : null;
   return {
     css: { from: real, to: value },
     payload: {
@@ -60,6 +60,22 @@ export const valuesFor = (
     },
   };
 };
+
+/**
+ * The class that sets the prop over the base class where the change is made: one under a width variant that applies at
+ * the screen's width, else one under another variant the page says is in force (`variantSet`).
+ */
+function shadowingClass(
+  scale: CssScale,
+  el: Pick<ElementSnapshot, 'classes' | 'variantSet'>,
+  prop: StyleProp,
+  width: number,
+): string | null {
+  const wide = scale.inForce?.(prop, el.classes, width);
+  if (wide) return wide;
+  const state = el.variantSet?.[prop];
+  return state && scale.stateVariant?.(state) ? state : null;
+}
 
 /** Props changed, for the panel's markers. */
 export const changedIn = (changes: Change[]): Set<string> => new Set(changes.map((c) => c.prop));

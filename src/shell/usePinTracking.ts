@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
 import type { Thread } from '../shared/comment.ts';
 import { agentRefsFor } from './agentPin.ts';
 import type { Connector, FrameModel } from './board.ts';
@@ -39,6 +39,8 @@ export function usePinTracking({
   // Re-renders only when a pin is found, moved or lost: not as pages scroll.
   useSyncExternalStore(pinRects.subscribe, () => statusOf(pinRects.get()));
   const tracked = useRef<Record<string, string>>({});
+  // A snapshot's load can change nothing else here (a newer one taking the place of the one shown), so it's counted.
+  const [loads, loaded] = useReducer((n: number) => n + 1, 0);
 
   // A resting screen out of view keeps its snapshot's frame while something is followed in it.
   useEffect(
@@ -46,7 +48,8 @@ export function usePinTracking({
     [frames, threads, connectors, openId],
   );
 
-  // Sent only when a screen's list changes.
+  // Sent only when a screen's list changes, or its page or snapshot is a new one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `loads` is why it runs again after a snapshot's load
   useEffect(() => {
     for (const f of frames) {
       if (!connected[f.id]) continue;
@@ -57,7 +60,7 @@ export function usePinTracking({
       tracked.current[f.id] = key;
       inspectors.send(f.id, { type: 'track-pins', pins });
     }
-  }, [frames, connected, reading, threads, connectors, openId, inspectors, agentMarks]);
+  }, [frames, connected, reading, threads, connectors, openId, inspectors, agentMarks, loads]);
 
   return {
     pinRects,
@@ -65,6 +68,14 @@ export function usePinTracking({
     pageLoaded: (frameId: string) => {
       delete tracked.current[frameId];
       pinRects.set(frameId, null);
+    },
+    /**
+     * A new load of a screen's snapshot: told its pins again. The boxes there are stand until it reports, being those
+     * of the same page, so no pin blinks off meanwhile.
+     */
+    followAgain: (frameId: string) => {
+      delete tracked.current[frameId];
+      loaded();
     },
   };
 }

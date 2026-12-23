@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { expect, type Page, request, test } from '@playwright/test';
 
@@ -70,7 +69,10 @@ test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: `http://localhost:${CANVAS}` });
 
 test.beforeAll(async () => {
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-resting-'));
+  // Not in the system's temporary folder, whose notice would lie over the screens these flows point at.
+  const projects = path.resolve('node_modules/.canvas-e2e');
+  await fs.mkdir(projects, { recursive: true });
+  project = await fs.mkdtemp(path.join(projects, 'resting-'));
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   await fs.mkdir(path.join(project, '.canvas'));
   const frames = Array.from({ length: SCREENS }, (_, i) => ({
@@ -405,7 +407,9 @@ test('a comment pinned on a resting screen keeps its pin, and its thread stays o
     const target = device(page, 6);
     await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
     await expect(live(page, 6)).toHaveCount(0);
-    // Resting, its pin is placed on it from its snapshot, whose inspector finds the element.
+    // Resting, its pin is placed on it from its snapshot, whose inspector finds the element. Waited for first: until
+    // the snapshot can be read, the pin seen may still be the live page's, which goes as the screen comes to rest.
+    await expect(snapshot(page, 6)).toHaveClass(/is-reading/, { timeout: 20_000 });
     await expect.poll(() => pinsOn(page, 6), { timeout: 20_000 }).toHaveLength(1);
 
     // Open from that pin. A comment open on a screen keeps it live (restingNeeds.ts), so the screen wakes.
@@ -422,6 +426,38 @@ test('a comment pinned on a resting screen keeps its pin, and its thread stays o
     await expect.poll(() => pinsOn(page, 6)).toHaveLength(1);
     const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
     expect(threads).toMatchObject([{ resolved: false }]);
+  } finally {
+    const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
+    for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
+  }
+});
+
+test('a resting screen still follows its comment pin when its snapshot is loaded anew', async ({ page }) => {
+  test.setTimeout(120_000);
+  expect((await page.request.post('/__canvas/api/comments', { data: headingThread })).ok()).toBe(true);
+  try {
+    await openBoard(page);
+    // Every screen that is going to rest has, so nothing else on the board changes from here.
+    await expect(resting(page)).toHaveCount(SCREENS - LIVE_LIMIT, { timeout: 30_000 });
+    await expect(device(page, 6)).toHaveClass(/is-resting/);
+    await expect(snapshot(page, 6)).toHaveClass(/is-reading/, { timeout: 20_000 });
+    await expect.poll(() => pinsOn(page, 6), { timeout: 20_000 }).toHaveLength(1);
+    const [before] = await pinsOn(page, 6);
+
+    // Its snapshot says it is ready a second time, as a newer one that takes its place does: the page in the frame is
+    // loaded anew, and its heading moved. The pin goes with it only if the new page was told to follow it.
+    const frame = snapshot(page, 6).locator('iframe');
+    const heading = frame.contentFrame().locator('h1');
+    await heading.evaluate((h) => h.setAttribute('data-old', ''));
+    await frame.evaluate((f: HTMLIFrameElement) => {
+      const { src } = f;
+      f.src = src;
+    });
+    await expect(frame.contentFrame().locator('h1:not([data-old])')).toHaveCount(1);
+    await heading.evaluate((h) => {
+      h.style.marginTop = '400px';
+    });
+    await expect.poll(async () => (await pinsOn(page, 6))[0]?.y ?? 0).toBeGreaterThan(before.y + 30);
   } finally {
     const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
     for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
