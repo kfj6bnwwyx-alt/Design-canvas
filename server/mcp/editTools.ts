@@ -7,6 +7,7 @@ import type { Edit } from '../../src/shared/edit.ts';
 import type { CommentStore } from '../comments.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
+import type { Taker } from '../editTakes.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
@@ -25,17 +26,50 @@ export function registerEditTools(
   comments: CommentStore | undefined,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
-  pictures?: Pick<EditPictures, 'has'>,
+  { pictures, taker = OUTSIDE }: { pictures?: Pick<EditPictures, 'has'>; taker?: Taker } = {},
 ) {
-  registerGetPendingEdits(server, store, comments, pictures);
-  registerMarkApplied(server, store, setStatus, who);
-  registerMarkFailed(server, store, who);
+  registerGetPendingEdits(server, store, comments, taker, pictures);
+  registerMarkApplied(server, store, setStatus, who, taker);
+  registerMarkFailed(server, store, who, taker);
+}
+
+/** A client that has no name of its own to be told apart by. */
+export const OUTSIDE: Taker = { id: 'outside', name: 'another connected session' };
+
+const TAKEN_NOTE =
+  'These edits are being applied by someone else: leave their source alone and mark nothing for them. ' +
+  'If they never get applied, the person can press Send again in the canvas.';
+
+/** The waiting edits that are now this asker's to apply, and those someone else has. */
+function takeFrom(store: EditStore, taker: Taker) {
+  store.takes.heard(taker);
+  const mine: Edit[] = [];
+  const taken: { id: string; by: string; since: string }[] = [];
+  for (const e of store.pending()) {
+    const held = store.takes.take(e.id, taker);
+    if (held) taken.push({ id: e.id, by: held.by.name, since: new Date(held.since).toISOString() });
+    else mine.push(e);
+  }
+  return { mine, taken };
+}
+
+/** The edit to report on, or why this asker can't: unknown, no longer waiting, or someone else's. */
+function toReport(store: EditStore, id: string, taker: Taker): Edit | string {
+  const e = store.get(id);
+  if (!e) return `No edit with id ${id}. Call get_pending_edits for the current list.`;
+  if (e.status !== 'pending') return `Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`;
+  const held = store.takes.heldFrom(id, taker);
+  if (held)
+    return `Edit ${id} is being applied by ${held.by.name}: don't apply it too, and tell the person if you did.`;
+  store.takes.heard(taker);
+  return e;
 }
 
 function registerGetPendingEdits(
   server: McpServer,
   store: EditStore,
   comments: CommentStore | undefined,
+  taker: Taker,
   pictures?: Pick<EditPictures, 'has'>,
 ) {
   server.registerTool(
@@ -46,7 +80,9 @@ function registerGetPendingEdits(
         'The visual edits the user sent from the canvas that are waiting to be applied to source, with the element ' +
         'each one targets and its changes (from → to), or, for an edit with a token instead of an element, the design ' +
         'token whose declaration is to change and the files that declare it, plus the comment threads the user asked you about that ' +
-        'are waiting for an answer. Empty when nothing is waiting.',
+        'are waiting for an answer. Empty when nothing is waiting. An edit is handed to whoever asks for it first; ' +
+        'those someone else has are listed under `taken`, not to be applied.',
+      // Asking does take the edits, but it changes nothing of the person's: a client needn't ask them first.
       annotations: { readOnlyHint: true },
     },
     async () => {
@@ -56,10 +92,12 @@ function registerGetPendingEdits(
             .filter(awaitingClaude)
             .map((t) => threadForClaude(t, comments))
         : [];
-      const edits = store.pending().map((e) => forClaude(e, pictures));
+      const { mine, taken } = takeFrom(store, taker);
+      const edits = mine.map((e) => forClaude(e, pictures));
       return text({
         edits,
         ...(edits.length && { editsNote: EDITS_NOTE }),
+        ...(taken.length && { taken, takenNote: TAKEN_NOTE }),
         comments: waiting,
         ...(waiting.length && { commentsNote: COMMENTS_NOTE }),
       });
@@ -72,6 +110,7 @@ function registerMarkApplied(
   store: EditStore,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
+  taker: Taker,
 ) {
   server.registerTool(
     'mark_applied',
@@ -90,10 +129,8 @@ function registerMarkApplied(
       },
     },
     async ({ id, note }) => {
-      const e = store.get(id);
-      if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
-      if (e.status !== 'pending')
-        return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
+      const e = toReport(store, id, taker);
+      if (typeof e === 'string') return error(e);
       const result = store.setStatus(id, 'applied', note, who());
       if (typeof result === 'string') return error(result);
       setStatus({ text: 'Applied an edit', ...(e.element && { page: e.element.page }) });
@@ -102,7 +139,7 @@ function registerMarkApplied(
   );
 }
 
-function registerMarkFailed(server: McpServer, store: EditStore, who: () => Actor) {
+function registerMarkFailed(server: McpServer, store: EditStore, who: () => Actor, taker: Taker) {
   server.registerTool(
     'mark_failed',
     {
@@ -116,10 +153,8 @@ function registerMarkFailed(server: McpServer, store: EditStore, who: () => Acto
       },
     },
     async ({ id, reason }) => {
-      const e = store.get(id);
-      if (!e) return error(`No edit with id ${id}. Call get_pending_edits for the current list.`);
-      if (e.status !== 'pending')
-        return error(`Edit ${id} is ${e.status}, not pending; it may have been resent or withdrawn.`);
+      const e = toReport(store, id, taker);
+      if (typeof e === 'string') return error(e);
       const result = store.setStatus(id, 'failed', reason, who());
       return typeof result === 'string' ? error(result) : text({ id, status: result.status });
     },

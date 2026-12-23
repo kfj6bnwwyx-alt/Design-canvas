@@ -5,12 +5,13 @@ import { CommentStore } from '../comments.ts';
 import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
+import { RUN_TAKER } from '../editTakes.ts';
 import type { EventStream } from '../events.ts';
 import { FitsFile } from '../fitsFile.ts';
 import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 
-type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'agentName'>;
+type Runs = HandOver & Pick<ClaudeRuns, 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(root: string, events: EventStream, activity: ActivityLog, claude: Runs) {
@@ -59,6 +60,8 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const comments = await openComments(root, events, activity, claude);
   const pictures = new EditPictures();
   const edits = await openEdits(root, events, activity, comments, claude, pictures);
+  // What a run took and didn't apply is free for whoever asks next.
+  claude.onRunEnded(() => edits.takes.releaseAll(RUN_TAKER));
   // The board itself, in .canvas/board.json: the same for every browser, and shared through git like comments.
   const savedBoard = new BoardFile(root);
   await savedBoard.load();

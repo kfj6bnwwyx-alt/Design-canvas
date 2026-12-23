@@ -136,7 +136,7 @@ Documents (`.canvas/docs/`) and the outline, in the canvas and in a published bo
 | Gap | What happens |
 |---|---|
 | One conversation, one request at a time | Later requests wait in line, so two screens can't be worked on at once |
-| Runs alongside a connected session | *Send to Claude* and `@Claude` start a run here even if another Claude Code session is connected over MCP, and both may pick up the same edits |
+| A take of an edit is only on the server | A sent edit goes to whoever asks first (`server/editTakes.ts`). What is left: the panel doesn't say who has it, and after 10 minutes can say it wasn't picked up when it was; a connected session that reconnects is told its own edits are taken for up to 10 minutes (*Send again* frees them); reading `.canvas/edits.json` without MCP isn't stopped; and a comment thread asked of Claude can still be answered by two | Say who has it on the edit's row; take threads the same way |
 | Allow is per kind of action | *Allow for this run* covers the same kind of change to a project file in the same folder, or every later command where commands run in the sandbox, until the run ends. A fetch, a command that asks for the network or to leave the sandbox, and a file that runs (a `package.json`, a script) still ask each time; with no sandbox, so does every command |
 | Options for an app page need rebuilding | A winning draft is a copy of the page, not your components, so Claude has to build it for real; a style variant doesn't |
 | Drafts have no behaviour | None of a draft's scripts run, so it shows a look, not how something works. A script could send its frame elsewhere with data in the address, and no policy stops that |

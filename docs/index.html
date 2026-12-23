@@ -93,7 +93,7 @@
 <ol>
   <li><span class="step"><strong>Add screens.</strong> Press <kbd>F</kbd>, then set the screen's page and device in the panel. For several at once, use <em>Several pages</em> in the toolbar's Add menu (it offers the pages your screens link to, the app's <code>/sitemap.xml</code> lists and its routes make (route files, or a React Router or Vue Router app's source read as text), so you can tick them and the sizes), <em>Add other sizes</em> in the panel, or ask Claude to add and lay them out. Right-click a screen for <em>Show at other sizes</em>: the page at one size or all of them, in a row beside it, which then drags as a set (hold <kbd>⌥</kbd> to move one alone).</span></li>
   <li><span class="step"><strong>Change things.</strong> Click an element, and adjust it in the panel. Changes are previews until they're sent, and never touch your source or your app's state.</span></li>
-  <li><span class="step"><strong>Send to Claude.</strong> Press <em>Send to Claude</em>. Claude starts by itself in the panel's Claude tab, and asks there before changing source or running most commands.</span></li>
+  <li><span class="step"><strong>Send to Claude.</strong> Press <em>Send to Claude</em>. Claude starts by itself in the panel's Claude tab, and asks there before changing source or running most commands. Each edit goes to whoever asks for it first, so that run and a session you connected don't both apply it; it is free again when the run ends without applying it, after 10 minutes with nothing from a connected session, or when you press <em>Send again</em>.</span></li>
   <li><span class="step"><strong>See it checked.</strong> Each edit ends up <em>Verified</em>, with what Claude changed, or <em>Failed</em>, with the difference, so you can send it again.</span></li>
 </ol>
 <p>You can also ask directly. Write <code>@Claude</code> in a comment, or point at a screen or element and press the small icon at its top right. <em>Explore options</em> draws several versions beside the screen to pick from.</p>
@@ -256,6 +256,7 @@
   <li><span class="step">Read <code>canvas://context</code> once per session: the project's breakpoints, design tokens, components and convention docs. A folder with no <code>package.json</code> still gets its stylesheets' <code>:root</code> tokens and <code>@media</code> widths, and <code>gaps</code> says what wasn't detected and where the canvas keeps its files.</span></li>
   <li><span class="step">Call <code>get_pending_edits</code>. It returns the edits and the comment threads waiting for you.</span></li>
   <li><span class="step">Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. <code>from</code> and <code>to</code> are classes under Tailwind or Bootstrap, and CSS values otherwise.</span></li>
+  <li><span class="step">Leave alone any edit listed under <code>taken</code>: someone else is applying it.</span></li>
   <li><span class="step">Call <code>mark_applied</code> with the <code>file:line</code> you changed, or <code>mark_failed</code> with why. The canvas re-measures the element in the running app, so report honestly.</span></li>
 </ol>
 
