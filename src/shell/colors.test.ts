@@ -71,7 +71,7 @@ describe('parseColor', () => {
     expect(parseColor('red')).toBeNull();
     expect(parseColor('currentcolor')).toBeNull();
     expect(parseColor('var(--brand)')).toBeNull();
-    expect(parseColor('color(display-p3 1 0 0)')).toBeNull();
+    expect(parseColor('color(rec2020 1 0 0)')).toBeNull();
   });
 });
 

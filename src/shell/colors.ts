@@ -2,7 +2,7 @@
 // most but oklch() and friends for a modern palette, so comparing or showing a
 // colour means reading all of those.
 
-import { type Linear, labToRgb, lchToLab, linearToByte, oklabToRgb } from './colorSpaces.ts';
+import { type Linear, labToRgb, lchToLab, linearToByte, oklabToRgb, p3ToRgb, toLinear } from './colorSpaces.ts';
 
 /** sRGB channels 0–255 (not rounded), alpha 0–1. */
 interface Srgb {
@@ -50,6 +50,22 @@ function fromHsl(h: number, s: number, l: number, alpha: string | undefined): Sr
   return { r: at(0), g: at(8), b: at(4), a: alpha === undefined ? 1 : channel(alpha, 1) };
 }
 
+/** `hwb()` as sRGB: hue in degrees, whiteness and blackness 0–100, scaled down together when they pass 100. */
+function fromHwb(h: number, w: number, k: number, alpha: string | undefined): Srgb {
+  const white = Math.max(0, w) / 100;
+  const black = Math.max(0, k) / 100;
+  const sum = white + black;
+  const pure = fromHsl(h, 100, 50, alpha);
+  const mix = (c: number) => (sum >= 1 ? (white / sum) * 255 : c * (1 - sum) + white * 255);
+  return { r: mix(pure.r), g: mix(pure.g), b: mix(pure.b), a: pure.a };
+}
+
+/** The `color()` spaces read, from their channels; a wider one is clipped to sRGB, which is what a well shows. */
+const SPACES: Record<string, (r: number, g: number, b: number) => Linear> = {
+  'srgb-linear': (r, g, b) => [r, g, b],
+  'display-p3': (r, g, b) => p3ToRgb(toLinear(r), toLinear(g), toLinear(b)),
+};
+
 /** Each colour function a browser reports, or that's common enough to be typed. */
 const READERS: Record<string, (args: string[]) => Srgb | null> = {
   rgb: ([r, g, b, a]) => ({
@@ -68,9 +84,13 @@ const READERS: Record<string, (args: string[]) => Srgb | null> = {
     const [a, b] = lchToLab(channel(c, 150), toRadians(channel(h, 360)));
     return fromLinear(labToRgb(channel(l, 100), a, b), alpha);
   },
-  // Only sRGB: a wide-gamut space would need its own matrix, so it reads as unknown.
-  color: ([space, r, g, b, a]) =>
-    space === 'srgb' ? fromSrgbFractions(channel(r, 1), channel(g, 1), channel(b, 1), a) : null,
+  hwb: ([h, w, k, a]) => fromHwb(channel(h, 360), channel(w, 100), channel(k, 100), a),
+  // Any other space would need its own matrix, so it reads as unknown.
+  color: ([space, ...rest]) => {
+    const [r, g, b] = rest.slice(0, 3).map((c) => channel(c, 1));
+    if (space === 'srgb') return fromSrgbFractions(r, g, b, rest[3]);
+    return SPACES[space] ? fromLinear(SPACES[space](r, g, b), rest[3]) : null;
+  },
 };
 READERS.rgba = READERS.rgb;
 READERS.hsl = ([h, sat, l, a]) => fromHsl(channel(h, 360), channel(sat, 100), channel(l, 100), a);

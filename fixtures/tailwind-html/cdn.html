@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A stylesheet from another origin</title>
+    <!-- The same server under another name, so another origin, and no `crossorigin`: the page shows its styles and no
+         script may read them (e2e/tokens.spec.ts). -->
+    <link rel="stylesheet" href="http://127.0.0.1:5176/cdn.css" />
+  </head>
+  <body>
+    <p class="cdn-note">Styled from another origin.</p>
+  </body>
+</html>

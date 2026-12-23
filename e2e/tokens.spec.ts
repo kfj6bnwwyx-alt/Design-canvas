@@ -771,3 +771,40 @@ test('a token the page declares again for some widths says so, is edited for its
   expect(edit.token.selector).toBeUndefined();
   expect(edit.changes).toEqual([{ prop: '--ref-a', from: '#ff8800', to: '#112233' }]);
 });
+
+/** Adds a fixture page to the board and waits for its screen, then lists its tokens with nothing chosen. */
+async function openPage(page: Page, path: string, ready: string) {
+  await page.goto('/__canvas/');
+  await expect(screen(page, 0).locator('.card-header')).toBeVisible();
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4411/__canvas/mcp')));
+  await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: path }] } });
+  await client.close();
+  await expect(screen(page, 1).locator(ready)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tokens')).toBeVisible();
+}
+
+test('names a stylesheet from another origin that can’t be read, and how to let it be', async ({ page }) => {
+  await openPage(page, '/cdn.html', '.cdn-note');
+  await expect(page.locator('.tokens-unreadable')).toContainText('127.0.0.1');
+  await expect(page.locator('.tokens-unreadable')).toContainText('crossorigin="anonymous"');
+  await expect(row(page, '--cdn-brand')).toHaveCount(0);
+});
+
+test('a theme switched on the body, or by enabling a stylesheet, is read again', async ({ page }) => {
+  await openPage(page, '/switch.html', '.switch-note');
+  const value = (name: string) => row(page, name).locator('input[type="color"]');
+  await expect(value('--switch-brand')).toHaveValue('#111111');
+  await expect(value('--switch-surface')).toHaveValue('#eeeeee');
+  await screen(page, 1)
+    .locator('body')
+    .evaluate((el) => el.classList.add('night'));
+  await expect(value('--switch-brand')).toHaveValue('#222222');
+  await screen(page, 1)
+    .locator('#alt')
+    .evaluate((el) => el.removeAttribute('disabled'));
+  await expect(value('--switch-surface')).toHaveValue('#333333');
+});

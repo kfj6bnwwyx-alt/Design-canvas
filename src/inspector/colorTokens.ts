@@ -19,7 +19,7 @@ export function resolveColor(doc: Document, value: string): string | null {
   return color || null;
 }
 
-const USE = /\b(hsla?|rgba?|oklch|oklab)\(\s*var\(\s*(--[\w-]+)\s*\)/gi;
+const USE = /\b(hsla?|rgba?|oklch|oklab|lab|lch|hwb)\(\s*var\(\s*(--[\w-]+)\s*\)/gi;
 
 /** What a walk of the stylesheets has left to look at. */
 interface Budget {

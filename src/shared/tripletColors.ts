@@ -2,14 +2,14 @@
 // `hsl(var(--primary))`. What is told from the page is here; showing and writing one is `src/shell/tripletColors.ts`.
 
 /** The colour functions a triplet is read and written for. */
-export type TripletFn = 'hsl' | 'rgb' | 'oklch' | 'oklab';
+export type TripletFn = 'hsl' | 'rgb' | 'oklch' | 'oklab' | 'lab' | 'lch' | 'hwb';
 
-export const TRIPLET_FNS: readonly TripletFn[] = ['hsl', 'rgb', 'oklch', 'oklab'];
+export const TRIPLET_FNS: readonly TripletFn[] = ['hsl', 'rgb', 'oklch', 'oklab', 'lab', 'lch', 'hwb'];
 
 /** The function a page's `hsla(` or `rgba(` is, or null for one a triplet isn't read for. */
 export function tripletFn(name: string): TripletFn | null {
-  const n = name.toLowerCase().replace(/a$/, '') as TripletFn;
-  return n === 'hsl' || n === 'rgb' || n === 'oklch' || n === 'oklab' ? n : null;
+  const n = name.toLowerCase().replace(/^(hsl|rgb)a$/, '$1') as TripletFn;
+  return TRIPLET_FNS.includes(n) ? n : null;
 }
 
 const PART = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:%|deg)?';

@@ -14,6 +14,7 @@ import {
   screensToRead,
   searchRows,
   tokenRows,
+  unreadableNotice,
 } from './tokenRows.ts';
 
 describe('groupOf', () => {
@@ -309,5 +310,14 @@ describe('tokenRows with colours the value does not show', () => {
     const [row] = tokenRows(live, edits);
     expect(row).toMatchObject({ group: 'colors', value: '#ff0000' });
     expect(row.look).toBeUndefined();
+  });
+});
+
+describe('unreadableNotice', () => {
+  it('names the hosts and the attribute that lets the canvas read them', () => {
+    expect(unreadableNotice([])).toBe('');
+    expect(unreadableNotice(['cdn.example.test'])).toContain('a stylesheet from cdn.example.test');
+    expect(unreadableNotice(['a.test', 'b.test'])).toContain('stylesheets from a.test, b.test');
+    expect(unreadableNotice(['a.test'])).toContain('crossorigin="anonymous"');
   });
 });

@@ -1,0 +1,12 @@
+/* For e2e/tokens.spec.ts (switch.html): a theme the root takes from a class on the body. */
+:root {
+  --switch-brand: #111111;
+  --switch-surface: #eeeeee;
+}
+:root:has(body.night) {
+  --switch-brand: #222222;
+}
+.switch-note {
+  color: var(--switch-brand);
+  background: var(--switch-surface);
+}
