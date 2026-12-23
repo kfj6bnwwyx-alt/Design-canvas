@@ -41,7 +41,7 @@ type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { t
 export interface MessageContext {
   boards: Pick<BoardApi, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
   camera: Pick<CameraApi, 'setView' | 'getView'>;
-  commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'pageLoaded' | 'pinRects' | 'startComment'>;
+  commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'followAgain' | 'pageLoaded' | 'pinRects' | 'startComment'>;
   edits: Pick<EditsApi, 'replay'>;
   selection: Pick<SelectionApi, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
   status: Pick<FrameStatusApi, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
@@ -215,7 +215,7 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
  * height or title of its own, and the live page's are still the screen's.
  */
 function snapshotReady(frameId: string, ctx: MessageContext): void {
-  ctx.commentFlow.pageLoaded(frameId);
+  ctx.commentFlow.followAgain(frameId);
   snapshotWindows.ready(frameId);
   ctx.sendSettings(frameId);
   // What was picked on the snapshot this one replaced, or on the one before the screen was last live, is picked again.

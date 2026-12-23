@@ -64,6 +64,8 @@ export interface CommentFlowApi {
   openFloating: (id: string, frameId: string | null) => void;
   /** A new page load follows its pins afresh. */
   pageLoaded: (frameId: string) => void;
+  /** A new load of a screen's snapshot is told its pins again, the ones drawn standing meanwhile. */
+  followAgain: (frameId: string) => void;
 }
 
 /** Writing, opening and moving comments: the thread open in the panel, a pin being written, and where pins are. */
@@ -74,7 +76,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
   const { openThread, setOpenThread, floating, setFloating, draft, setDraft, repinning, setRepinning } = focus;
   const [commentError, setCommentError] = useState('');
   const openId = floating?.id ?? openThread;
-  const { pinRects, pageLoaded } = usePinTracking({
+  const { pinRects, pageLoaded, followAgain } = usePinTracking({
     frames,
     connected,
     reading: opts.reading,
@@ -152,5 +154,6 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
       setFloating({ id, frameId });
     },
     pageLoaded,
+    followAgain,
   };
 }

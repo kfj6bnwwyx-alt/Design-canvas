@@ -12,7 +12,7 @@ const frame = { id: 'f1', path: '/__canvas-draft/plan', device: 'Laptop', x: 0, 
 function fakeContext() {
   return {
     boards: { board: { frames: [frame] }, pageLoaded: vi.fn(), updateFrame: vi.fn() },
-    commentFlow: { pageLoaded: vi.fn(), closeFloating: vi.fn(), startComment: vi.fn() },
+    commentFlow: { pageLoaded: vi.fn(), followAgain: vi.fn(), closeFloating: vi.fn(), startComment: vi.fn() },
     edits: { replay: vi.fn() },
     selection: {
       elementGone: vi.fn(),
@@ -236,7 +236,8 @@ describe('a screen’s snapshot', () => {
     snapshotWindows.welcomed('f1');
     handle({ type: 'ready', url: 'http://localhost:4430/__canvas-snapshot/s1', title: 'T' }, SNAPSHOT_FROM);
     expect(snapshotWindows.isReading('f1')).toBe(true);
-    expect(ctx.commentFlow.pageLoaded).toHaveBeenCalledExactlyOnceWith('f1');
+    expect(ctx.commentFlow.followAgain).toHaveBeenCalledExactlyOnceWith('f1');
+    expect(ctx.commentFlow.pageLoaded).not.toHaveBeenCalled();
     expect(ctx.sendSettings).toHaveBeenCalledExactlyOnceWith('f1');
     expect(ctx.status.pageLoaded).not.toHaveBeenCalled();
     expect(ctx.boards.pageLoaded).not.toHaveBeenCalled();
