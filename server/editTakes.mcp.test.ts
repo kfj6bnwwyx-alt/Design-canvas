@@ -155,6 +155,22 @@ describe('a run from the board and a connected session', () => {
     await post('edits/withdraw', {});
   });
 
+  it('gives a session that reconnected what it had taken, when it says which it was', async () => {
+    const first = await connect();
+    await post('edits', { edits: [edit('e_back', 'plain')] });
+    await allRunsOver();
+    const got = JSON.parse((await first('get_pending_edits')).text);
+    expect(got.holder).toEqual(expect.any(String));
+    const again = await connect();
+    const blind = await again('get_pending_edits');
+    expect(JSON.parse(blind.text).taken[0].by).toBe('a connected session');
+    const back = JSON.parse((await again('get_pending_edits', { holder: got.holder })).text);
+    expect(back.edits.map((e: Edit) => e.id)).toEqual(['e_back']);
+    expect(back.taken).toBeUndefined();
+    expect((await again('mark_applied', { id: 'e_back' })).error).toBe(false);
+    await post('edits/withdraw', {});
+  });
+
   it('frees it when it is sent again', async () => {
     const [first, second] = [await connect(), await connect()];
     await post('edits', { edits: [edit('e_again', 'plain')] });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Edit } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange } from './edits.ts';
-import { isStale, resendPayload, STALE_AFTER, staleIds, waitedFor } from './staleEdits.ts';
+import { holdLabel, isStale, resendPayload, STALE_AFTER, staleIds, waitedFor } from './staleEdits.ts';
 
 const NOW = 10_000_000;
 const tracked = () => recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), ctx(), null, 'v1', 'v1');
@@ -61,5 +61,20 @@ describe('resendPayload', () => {
     const e = edit({ id: 'z' });
     expect(resendPayload('z', [], { z: e }, () => undefined)).toEqual([e]);
     expect(resendPayload('nope', [], {}, () => undefined)).toEqual([]);
+  });
+});
+
+describe('an edit someone has', () => {
+  const e = edit();
+  const hold = (by: 'run' | 'session', until: number) => ({ [e.id]: { by, until } });
+
+  it('is not stale while the hold stands, and is once it lapses', () => {
+    expect(staleIds({ [e.id]: e }, NOW, false, hold('session', NOW + 1))).toEqual(new Set());
+    expect(staleIds({ [e.id]: e }, NOW, false, hold('session', NOW))).toEqual(new Set([e.id]));
+  });
+
+  it('says who has it, naming no session', () => {
+    expect(holdLabel({ by: 'run', until: NOW }, 'Claude')).toBe('Being applied by Claude’s run from the board');
+    expect(holdLabel({ by: 'session', until: NOW }, 'Claude')).toBe('Being applied by a connected session');
   });
 });

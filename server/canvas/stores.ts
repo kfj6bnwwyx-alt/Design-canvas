@@ -14,6 +14,19 @@ import { TrackedEditsFile } from '../trackedEdits.ts';
 import { type HandOver, handOverEdits, handOverThread, releaseThread, resolveIfVerified } from './handover.ts';
 import { claimThread, freeThread } from './threadTakes.ts';
 
+/** `say`, once after the changes of this turn are all in. */
+function soon(say: () => void): () => void {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    queueMicrotask(() => {
+      waiting = false;
+      say();
+    });
+  };
+}
+
 type Runs = HandOver & Pick<ClaudeRuns, 'onRequestStarting' | 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
@@ -82,6 +95,8 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const comments = await openComments(root, events, activity, claude, hidden, takes);
   const pictures = new EditPictures();
   const edits = await openEdits(root, events, activity, comments, claude, pictures, takes);
+  // Every tab is told who has what, once for a burst of changes.
+  takes.onChange(soon(() => events.send('edit-takes', edits.holds())));
   // What a run took and didn't apply is free for whoever asks next.
   claude.onRunEnded(() => edits.takes.releaseAll(RUN_TAKER));
   // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.

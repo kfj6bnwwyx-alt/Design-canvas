@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -54,6 +54,25 @@ test('an edit nobody picks up for a long while is flagged, and can be sent again
   await expect(notice).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('a sent edit says who is applying it, naming no session', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page, 0);
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  const state = page.locator('.edit-state');
+  await expect(state).toHaveText('Waiting for Claude');
+
+  const session = await connectClaude();
+  await session.callTool({ name: 'get_pending_edits', arguments: {} });
+  await expect(state).toHaveText('Being applied by a connected session');
+  // A tab opened later is told too.
+  await page.reload();
+  await expect(state).toHaveText('Being applied by a connected session');
+
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await session.close();
 });
 
 test('edits survive a reload, previewed again and with their status', async ({ page }) => {

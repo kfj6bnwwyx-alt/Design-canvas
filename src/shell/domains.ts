@@ -170,7 +170,7 @@ export interface EditsDomain
       | 'versionsOf'
       | 'sendVersion'
     >,
-    Pick<Sent, 'sent' | 'unreachable' | 'withdraw'>,
+    Pick<Sent, 'sent' | 'holds' | 'unreachable' | 'withdraw'>,
     Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
@@ -393,6 +393,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     versionsOf: sending.versionsOf,
     sendVersion: sending.sendVersion,
     sent: sentEdits.sent,
+    holds: sentEdits.holds,
     unreachable: sentEdits.unreachable,
     withdraw: sentEdits.withdraw,
     scale: editing.scale,

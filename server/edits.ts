@@ -1,9 +1,10 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
+import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
-import { EditTakes } from './editTakes.ts';
+import { EditTakes, RUN_TAKER } from './editTakes.ts';
 import {
   canvasFile,
   isFileError,
@@ -62,6 +63,14 @@ export class EditStore {
 
   get(id: string): Edit | undefined {
     return this.edits.get(id);
+  }
+
+  /** Who has each waiting edit, as the board is told: the run or a session, never which session. */
+  holds(): EditHolds {
+    const held = this.takes.holders(this.pending().map((e) => e.id));
+    return Object.fromEntries(
+      held.map(({ id, by, until }) => [id, { by: by.id === RUN_TAKER.id ? 'run' : 'session', until }]),
+    );
   }
 
   pending(): Edit[] {

@@ -1,5 +1,6 @@
 // Edits Claude never reports on: one sent and still waiting after a good while, with no run going, is flagged.
 import type { Edit } from '../shared/edit.ts';
+import { type EditHold, type EditHolds, holdOn } from '../shared/editHolds.ts';
 import { toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { withRejected } from './rejectedVersions.ts';
@@ -13,14 +14,23 @@ export function isStale(e: Edit | undefined, now: number, working: boolean): boo
   return now - e.sentAt >= STALE_AFTER;
 }
 
-/** The ids of the stale edits among those the server holds. */
-export function staleIds(sent: Record<string, Edit>, now: number, working: boolean): Set<string> {
+/** The ids of the stale edits among those the server holds. One someone has and is working on isn't stale. */
+export function staleIds(
+  sent: Record<string, Edit>,
+  now: number,
+  working: boolean,
+  holds: EditHolds = {},
+): Set<string> {
   return new Set(
     Object.values(sent)
-      .filter((e) => isStale(e, now, working))
+      .filter((e) => isStale(e, now, working) && !holdOn(holds, e.id, now))
       .map((e) => e.id),
   );
 }
+
+/** Who has a waiting edit, in the words for its row. */
+export const holdLabel = (hold: EditHold, agent: string): string =>
+  hold.by === 'run' ? `Being applied by ${agent}’s run from the board` : 'Being applied by a connected session';
 
 /** How long it has waited, in words: "12 min", "2 h". */
 export function waitedFor(e: Edit, now: number): string {

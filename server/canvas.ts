@@ -209,6 +209,7 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas, 
   ...(codeChanged && { 'code-changed': codeChanged }),
   claude: runs.state(),
   edits: stores.edits.list(),
+  'edit-takes': stores.edits.holds(),
   // A tab whose connection dropped may have missed a save: it looks if these aren't the ones it last had.
   'board-now': { savedAt: stampOf(stores.savedBoard.get()) },
   'tracked-edits': { revision: stores.trackedEdits.revision() },
