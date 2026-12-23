@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { addFromMenu, clearBoardBeforeEach, dragTo, middle, open } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, dragTo, middle, open, spendClock } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -576,6 +576,34 @@ test('opening a document and closing it leaves its file byte for byte as it was'
   expect(await fs.readFile(file, 'utf8')).toBe(written);
 });
 
+test('a list with a tag in it opens formatted, the tag in place, and is written back as it was', async ({ page }) => {
+  await open(page);
+  await fs.mkdir(DOCS, { recursive: true });
+  const text = '# Keys\n\n* Press <kbd>K</kbd> to *search*\n* Then wait\n\nLast para.\n';
+  await fs.writeFile(`${DOCS}/keys.md`, text);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('button', { name: /^Place keys on the board/i }).click();
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await reader.getByRole('button', { name: 'Edit' }).click();
+  await expect(richText(page).locator('li em')).toHaveText('search');
+  await expect(richText(page).locator('.md-html')).toHaveText(['<kbd>', '</kbd>']);
+  await expect(richText(page).locator('.md-kept')).toHaveCount(0);
+  // Another block changed: the list is as it was, byte for byte.
+  await richText(page).getByText('Last para.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' More');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/keys.md`, 'utf8')).toBe(text.replace('Last para.', 'Last para. More'));
+  // The list itself changed: its tag stays.
+  await richText(page).getByText('Then wait').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' a bit');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  expect(await fs.readFile(`${DOCS}/keys.md`, 'utf8')).toContain('- Press <kbd>K</kbd> to *search*\n- Then wait a bit');
+});
+
 test('editing one block formatted rewrites only that block; Source shows the Markdown and back loses nothing', async ({
   page,
 }) => {
@@ -836,6 +864,29 @@ test('a link to a heading scrolls the open document to it, and leaves the addres
   await reader.getByRole('link', { name: 'Jump to the end' }).click();
   await expect(heading).toBeInViewport();
   expect(page.url()).toBe(before);
+  await client.close();
+});
+
+test('a long document shows formatted to its end on a page too slow to read it in time', async ({ page }) => {
+  await open(page);
+  const client = await claude();
+  const sections = Array.from(
+    { length: 400 },
+    (_, i) => `## Part ${i}\n\n- **Item** ${i} with \`code\` &copy; and _more_ text`,
+  );
+  await client.callTool({
+    name: 'write_doc',
+    arguments: { title: 'Long one', text: `${sections.join('\n\n')}\n\n## The end\n\nDone **here**.` },
+  });
+  await expect(page.locator('.doc-card')).toHaveCount(1);
+  // A slow device, by its clock: the page's time to parse is up after the first part of the document.
+  await spendClock(page);
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await expect(reader.getByRole('heading', { name: 'The end' })).toHaveCount(1);
+  await expect(reader.locator('strong').last()).toHaveText('here');
+  await expect(reader.locator('li').last()).toHaveText('Item 399 with code © and more text');
+  await expect(reader).not.toContainText('without formatting');
   await client.close();
 });
 

@@ -115,3 +115,10 @@ export async function addFromMenu(page: Page, what: 'Several pages' | 'Draft' | 
   await page.getByRole('button', { name: 'Add more' }).click();
   await page.getByRole('menuitem', { name: new RegExp(`^${what}`) }).click();
 }
+
+/** Has the page's clock run a thousand times too fast, so what it may spend on work it measures is soon spent. */
+export const spendClock = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() * 1000;
+  });
