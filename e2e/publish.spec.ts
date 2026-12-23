@@ -244,6 +244,23 @@ test('a draft’s srcset and <source> pictures are copied with it', async ({ pag
   expect(srcset).toMatch(/^\.\.\/app\/[0-9a-f]{16}\.png 1x, \.\.\/app\/[0-9a-f]{16}\.png 2x$/);
 });
 
+test('a draft’s video poster, image button and SVG image are copied with it', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  const draft = await frameOf(page, 'f_draft');
+  const named = [
+    ['.app-poster', 'poster'],
+    ['.app-button', 'src'],
+    ['.app-svg', 'href'],
+  ];
+  for (const [selector, attr] of named) {
+    const address = await draft.locator(selector).getAttribute(attr);
+    expect(address, selector).toMatch(/^\.\.\/app\/[0-9a-f]{16}\.png$/);
+    const url = new URL(address ?? '', draft.url()).href;
+    const type = await page.evaluate((u) => fetch(u).then((r) => r.headers.get('content-type')), url);
+    expect(type, selector).toBe('image/png');
+  }
+});
+
 test('a draft that links the app’s stylesheet and logo is styled with --target, and plain without it', async ({
   page,
 }) => {
