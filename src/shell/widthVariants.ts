@@ -38,6 +38,12 @@ export function widthRange(variant: string, breakpoints: Record<string, number>)
 /** Whether a screen `width` px wide is in the range. */
 export const appliesAt = (range: WidthRange, width: number): boolean => width >= range.min && width < range.max;
 
+/** A variant that comes and goes with the pointer or the focus: `hover`, `focus-visible`, `group-hover/item`. */
+const PASSING = /^((group|peer)-)?(hover|focus(-visible|-within)?|active)(\/[\w-]+)?$/;
+
+/** Whether a variant prefix (`dark:hover:`) applies only while the element is pointed at, focused or pressed. */
+export const isPassing = (variant: string): boolean => variant.split(/:(?![^[]*\])/).some((s) => PASSING.test(s));
+
 /** A class's variant prefix (`dark:md:` of `dark:md:p-6`), empty for a plain one: cut at the `:`s outside brackets. */
 export function variantPrefix(cls: string): string {
   const parts = cls.split(/:(?![^[]*\])/);

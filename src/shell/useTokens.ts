@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PartReport } from '../shared/partTokens.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import { tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
+import { mergeParts } from './partRows.ts';
 import { ReadPacer } from './readPacer.ts';
 import { type TokenChange, tokenEdit, tokenValueOf } from './tokenEdits.ts';
 import { tokenTexts, typedValue } from './tokenRefs.ts';
@@ -22,6 +24,8 @@ interface Options {
   omitted: number;
   /** The hosts of stylesheets the page couldn't read. */
   unreadable?: string[];
+  /** What each screen's page declares on part of itself, by the screen's id. */
+  parts?: Record<string, PartReport>;
   /** Change a token's value: previewed everywhere and recorded as its edit. */
   change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
@@ -41,6 +45,8 @@ export interface TokensApi {
   omitted: number;
   /** The hosts of stylesheets the page couldn't read, whose tokens aren't listed. */
   unreadable: string[];
+  /** The tokens declared on part of the page: to be read, never among `rows`, so no field, reference or edit takes one. */
+  parts: PartReport;
   /** The page has been read at least once. */
   loaded: boolean;
   /** Read the page's tokens again. */
@@ -55,6 +61,8 @@ export interface TokensApi {
   rootChanged: () => void;
 }
 
+const NONE: Record<string, PartReport> = {};
+
 /**
  * The tokens of the page on the board: read from the live screens when one connects and when a token edit's state
  * changes (Claude applied it, it was discarded), and on `refresh`, then shown with the board's edits laid over.
@@ -67,6 +75,7 @@ export function useTokens({
   read,
   omitted,
   unreadable = [],
+  parts = NONE,
   change,
   discard,
   verified,
@@ -111,11 +120,14 @@ export function useTokens({
     };
   }, [ids, stateKey, again]);
 
+  // Of the screens the list is read from, so one taken off the board, or only checked for an edit, leaves nothing behind.
+  const partsHere = useMemo(() => mergeParts(ids.split(',').flatMap((id) => parts[id] ?? [])), [ids, parts]);
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
   return {
     rows,
     omitted,
     unreadable,
+    parts: partsHere,
     loaded: live !== null,
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {

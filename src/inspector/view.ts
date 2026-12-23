@@ -39,11 +39,11 @@ if (window.parent !== window && boards && !window.__canvasInspector) {
   afterParsing(() =>
     waitForWelcome(
       (origin) => isBoardOrigin(origin, boards),
-      (boardOrigin) => {
+      (boardOrigin, ticket) => {
         // The full inspector, injected by a local canvas, got there first.
         if (window.__canvasInspector) return;
         window.__canvasInspector = true;
-        start(boardOrigin);
+        start(boardOrigin, ticket);
       },
     ),
   );
@@ -54,8 +54,9 @@ function afterParsing(fn: () => void): void {
   else fn();
 }
 
-function start(boardOrigin: string): void {
-  const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, channel: CHANNEL }, boardOrigin);
+function start(boardOrigin: string, ticket?: string): void {
+  const envelope = ticket ? { channel: CHANNEL, ticket } : { channel: CHANNEL };
+  const send = (msg: InspectorMessage) => window.parent.postMessage({ ...msg, ...envelope }, boardOrigin);
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle();

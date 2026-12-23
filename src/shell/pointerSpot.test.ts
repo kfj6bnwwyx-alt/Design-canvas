@@ -108,6 +108,22 @@ describe('a frame whose pointer events the board never hears', () => {
     expect(covered.over(frame)).toBe(false);
   });
 
+  it('has the pointer wherever the last spot was when it is known to have gone in, until it is heard elsewhere', () => {
+    for (const reach of [0, 32]) {
+      const spot = pointerSpot(onTop, reach);
+      const frame = boxAt(100, 0, 100, 100);
+      spot.enter(frame);
+      expect(spot.over(frame)).toBe(true);
+      spot.seen({ isTrusted: true, clientX: 600, clientY: 50 });
+      expect(spot.over(frame)).toBe(false);
+      spot.enter(frame);
+      expect(spot.over(frame)).toBe(true);
+      spot.forget();
+      expect(spot.over(frame)).toBe(false);
+      frame.remove();
+    }
+  });
+
   it('is forgotten with the spot', () => {
     const spot = pointerSpot(onTop, 32);
     const frame = boxAt(100, 0, 100, 100);

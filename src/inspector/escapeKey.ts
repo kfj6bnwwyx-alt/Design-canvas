@@ -6,7 +6,7 @@
 import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { attempt } from './attempt.ts';
 import { popupOpen } from './expandedPopup.ts';
-import { OpenedSince, type PageWindow } from './openedSince.ts';
+import { OpenedSince, type PageWindow, type Shown } from './openedSince.ts';
 import { openRootsIn } from './openRoots.ts';
 import { watchOwnFrames } from './ownFrames.ts';
 
@@ -62,7 +62,7 @@ export function hearEscape(
   /** Whether a box the page opened is showing over it, taking the pointer (the default hit-tests the page). */
   showingOver?: (el: Element) => boolean,
 ): () => void {
-  const waiting = new Map<Event, Element[]>();
+  const waiting = new Map<Event, Shown[]>();
   /** What a page of ours is told of the key just after the page's handlers and a frame: `use` once, in time. */
   const afterFrame = (w: Window, use: () => void) => {
     let done = false;
@@ -76,14 +76,14 @@ export function hearEscape(
   const layered = (doc: Document) => layerOpen(doc) || layerOpen(win.document);
   const listenIn = (w: Window): (() => void) => {
     const opened = new OpenedSince(w as PageWindow, showingOver);
-    const visible = (el: Element) => attempt(() => opened.stillShowing(el), false);
+    const closed = (was: Shown) => attempt(() => opened.closed(was), false);
     const settle = (e: KeyboardEvent) => {
       const open = waiting.get(e);
       if (!waiting.delete(e) || e.defaultPrevented || layered(w.document)) return;
       if (!open?.length) return send({ type: 'escaped' });
-      // Something the page had open, and no mark of it: if it closed on this key, the key was the page's.
+      // Something the page may have opened, with no mark of it: if any closed on this key, the key was the page's.
       afterFrame(w, () => {
-        if (open.some(visible)) send({ type: 'escaped' });
+        if (!open.some(closed)) send({ type: 'escaped' });
       });
     };
     const capture = (e: KeyboardEvent) => {
@@ -96,16 +96,16 @@ export function hearEscape(
       // After the whole dispatch too: a part of the page may stop it before it bubbles up to `settle`.
       setTimeout(() => settle(e));
     };
-    // What the page opens from a press or a key on is what Esc may then close: watched from the first one in Interact.
+    // What the page opens is what Esc may then close: watched from the first press, key or pointer over it in Interact,
+    // heard before the page's own handlers, so a menu that opens under the pointer is seen to open.
     const input = (e: Event) => {
-      if (!trusted(e) || mode() !== 'interact' || (e instanceof KeyboardEvent && e.key === 'Escape')) return;
-      opened.arm();
-      opened.reset();
+      if (trusted(e) && mode() === 'interact') opened.arm();
     };
     w.addEventListener('keydown', capture, true);
     w.addEventListener('keydown', settle);
     w.addEventListener('keydown', input, true);
     w.addEventListener('pointerdown', input, true);
+    w.addEventListener('pointerover', input, true);
     return () =>
       attempt(() => {
         opened.stop();
@@ -113,6 +113,7 @@ export function hearEscape(
         w.removeEventListener('keydown', settle);
         w.removeEventListener('keydown', input, true);
         w.removeEventListener('pointerdown', input, true);
+        w.removeEventListener('pointerover', input, true);
       }, undefined);
   };
   const stopOwn = listenIn(win);

@@ -35,6 +35,11 @@ export interface CssScale {
    * the page can say whether it's in force.
    */
   stateVariant?(cls: string): boolean;
+  /**
+   * The class that sets `prop` only while the element is pointed at, focused or pressed (`hover:p-6`), or null. It is
+   * never what the page rests at, so it only adds words to a change (`variantOverride.ts`). Absent as `inForce` is.
+   */
+  passing?(prop: StyleProp, classes: string): string | null;
   /** Whether a class under a width variant (`md:p-6`) applies at a screen `width` px wide; false for any other class. */
   appliesAt?(cls: string, width: number): boolean;
   /** Whether `value` is on the framework's scale; false flags an edit for the guardrails. */

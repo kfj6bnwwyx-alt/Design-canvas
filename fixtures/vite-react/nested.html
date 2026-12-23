@@ -29,6 +29,16 @@
          menu; with ?plainstuck the box opens the same and ignores Esc. -->
     <button id="plain-toggle" type="button" hidden>Options</button>
     <div id="plain" style="display: none; position: fixed; top: 20px; right: 20px; width: 220px; height: 120px; z-index: 10; background: #fff; border: 1px solid #333">Options</div>
+    <!-- With ?flowmenu a list in the page's flow opens on the button; with ?hovermenu it opens as the pointer comes over
+         the button and stays. Both close on Esc and say nothing of it. -->
+    <nav id="flow-nav" hidden style="margin: 8px">
+      <button id="flow-toggle" type="button">Sections</button>
+      <ul id="flow-menu" hidden style="margin: 0; background: #ffd; border: 1px solid #333">
+        <li>First</li>
+        <li>Second</li>
+        <li>Third</li>
+      </ul>
+    </nav>
     <div class="tall"></div>
     <script>
       const feed = document.querySelector('.feed');
@@ -66,6 +76,19 @@
             if (e.key === 'Escape') plain.style.display = 'none';
           });
         }
+      }
+      const flow = /flowmenu|hovermenu/.exec(location.search)?.[0];
+      if (flow) {
+        const nav = document.getElementById('flow-nav');
+        const list = document.getElementById('flow-menu');
+        nav.hidden = false;
+        document.getElementById('title').after(nav);
+        nav.firstElementChild.addEventListener(flow === 'flowmenu' ? 'click' : 'mouseenter', () => {
+          list.hidden = false;
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') list.hidden = true;
+        });
       }
       if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
     </script>

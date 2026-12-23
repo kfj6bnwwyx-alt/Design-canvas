@@ -25,12 +25,16 @@ export function waitForShell(shellPort: string, onWelcome: (shellOrigin: string)
 }
 
 /** The same hello, for any rule about which origins may answer it: the canvas's port, or the boards a tag names. */
-export function waitForWelcome(accept: (origin: string) => boolean, onWelcome: (origin: string) => void): void {
+export function waitForWelcome(
+  accept: (origin: string) => boolean,
+  onWelcome: (origin: string, ticket?: string) => void,
+): void {
   const listen = (e: MessageEvent) => {
     if (e.source !== window.parent || !accept(e.origin)) return;
     if (!isEnvelope<ShellMessage>(e.data) || e.data.type !== 'welcome') return;
     window.removeEventListener('message', listen);
-    onWelcome(e.origin);
+    if (e.data.ticket) onWelcome(e.origin, e.data.ticket);
+    else onWelcome(e.origin);
   };
   window.addEventListener('message', listen);
   window.parent.postMessage({ channel: CHANNEL, type: 'hello' }, '*');

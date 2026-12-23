@@ -6,6 +6,7 @@
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
+import type { PartReport } from './partTokens.ts';
 import type { Likeness } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
@@ -193,7 +194,14 @@ export type InspectorMessage =
    * `MAX_TOKENS`; `omitted` is how many more it declares that aren't here (at least: absent from an inspector that
    * doesn't count).
    */
-  | { type: 'tokens-read'; requestId: string; tokens: LiveToken[]; omitted?: number; unreadable?: string[] }
+  | {
+      type: 'tokens-read';
+      requestId: string;
+      tokens: LiveToken[];
+      omitted?: number;
+      unreadable?: string[];
+      parts?: PartReport;
+    }
   /**
    * The page's root changed its class or attributes by itself (a script toggling `.dark`), so its tokens may be in
    * another theme: sent while the board follows the root (`follow-root`), at most once every quarter second.
@@ -265,7 +273,10 @@ export type InspectorMessage =
 
 export type ShellMessage =
   /** The canvas answering an inspector's hello, from the shell's origin. */
-  | { type: 'welcome' }
+  | {
+      type: 'welcome' /** A published draft's, sent back with every message (src/viewer/draftTickets.ts). */;
+      ticket?: string;
+    }
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
@@ -404,7 +415,7 @@ export type ShellMessage =
   /** Ask what some utility classes do to a property on this page (at most `MAX_PROBE`), answered with `classes-probed`. */
   | { type: 'probe-classes'; requestId: string; asks: ProbeAsk[] };
 
-type Envelope<M> = M & { channel: typeof CHANNEL };
+type Envelope<M> = M & { channel: typeof CHANNEL; ticket?: string };
 
 export function isEnvelope<M>(data: unknown): data is Envelope<M> {
   return typeof data === 'object' && data !== null && (data as { channel?: unknown }).channel === CHANNEL;

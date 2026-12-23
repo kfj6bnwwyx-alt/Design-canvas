@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
+import type { PartReport } from '../shared/partTokens.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { NO_PARTS } from './partRows.ts';
 import { TokenMemory } from './tokenMemory.ts';
 import { useLatest } from './useLatest.ts';
 import { useRequests } from './useRequests.ts';
@@ -25,6 +27,8 @@ export interface TokenReadsApi {
   omitted: number;
   /** The hosts of stylesheets some screen's page couldn't read (`unreadableSheets.ts`). */
   unreadable: string[];
+  /** What each screen's page last said it declares on part of itself, by the screen's id. */
+  parts: Record<string, PartReport>;
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
 }
@@ -43,6 +47,7 @@ export function useTokenReads(
   const [omitted, setOmitted] = useState(0);
   const unreadableBy = useRef(new Map<string, string[]>());
   const [unreadable, setUnreadable] = useState('');
+  const [parts, setParts] = useState<Record<string, PartReport>>({});
   const latest = useLatest(frames);
   const latestScopes = useLatest(scopes);
   const read = async (frameId: string) => {
@@ -70,6 +75,8 @@ export function useTokenReads(
     setOmitted(Math.max(0, ...omittedBy.current.values()));
     unreadableBy.current.set(frameId, answer.unreadable ?? []);
     setUnreadable([...new Set([...unreadableBy.current.values()].flat())].join('\n'));
+    const { parts: found = NO_PARTS } = answer;
+    setParts((known) => ({ ...known, [frameId]: found }));
     return answer.tokens;
   };
   return {
@@ -79,6 +86,7 @@ export function useTokenReads(
     reported: (f) => memory.current.heard(f.path),
     omitted,
     unreadable: unreadable ? unreadable.split('\n') : [],
+    parts,
     learned,
   };
 }

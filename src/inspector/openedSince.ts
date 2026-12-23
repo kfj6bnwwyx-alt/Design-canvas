@@ -1,9 +1,9 @@
-// What the page opened since the last press or key in it, for `Esc` (escapeKey.ts). A menu that closes on `Esc` and says
-// nothing of itself (no `aria-expanded`, no popover) is told apart from one that was never open by what was there to
-// close: something positioned (fixed, or absolute with a z-index of its own) that changed since the person last
-// pressed or typed in the page and is showing over it, taking the pointer. The page is watched from the first press or
-// key in it, for what changes, never walked: only what was touched is looked at, and `showing` of pageLayer.ts decides
-// whether it is showing. Beyond `MOST_TOUCHED` things touched between two presses nothing is known, and `Esc` is as it was.
+// What the page has changed lately, for `Esc` (escapeKey.ts). A menu that closes on `Esc` and says nothing of itself (no
+// `aria-expanded`, no popover) is told apart from one that was never open by what the key closed: something the page
+// had touched, that was showing and took the pointer, and isn't any more a moment after its handlers ran. It may be
+// placed over the page or stand in its flow, and may have been opened by a press, by the pointer coming over it or by a
+// timer. The page is watched from the first sign of someone in it, for what changes, never walked: only the last
+// `MOST_TOUCHED` things touched are looked at, and `showing` of pageLayer.ts decides whether one is showing.
 
 import { type LayerEnv, showing } from './pageLayer.ts';
 
@@ -11,10 +11,12 @@ import { type LayerEnv, showing } from './pageLayer.ts';
 export type PageWindow = Window & typeof globalThis;
 
 const MOST_TOUCHED = 200;
+/** Of an element whose class or attribute changed, how many children are looked at too: the menu in an `.open` item. */
+const CHILDREN = 6;
 /** How far up from a touched element its positioned box is looked for. */
 const LEVELS = 8;
 /** At most this many candidates are tested for showing: each costs a few hit tests. */
-const MOST_TESTED = 12;
+const MOST_TESTED = 24;
 
 const CHANGES: MutationObserverInit = {
   subtree: true,
@@ -47,10 +49,21 @@ const envOf = (win: PageWindow): LayerEnv => ({
   hit: (x, y, scope) => scope.elementsFromPoint(x, y),
 });
 
+/** Something the page had showing, and what tells whether it closed. */
+export interface Shown {
+  el: Element;
+  /** Placed over the page by itself, rather than standing in its flow. */
+  placed: boolean;
+  parent: Element | null;
+  /** How many children its parent had: one swapped for another (a ticker, a list drawn again) isn't one closed. */
+  siblings: number;
+}
+
 export class OpenedSince {
   private observer: MutationObserver | null = null;
+  /** What was touched, the latest last. */
   private touched = new Set<Element>();
-  private overflowed = false;
+  private readonly visible: (el: Element) => boolean;
 
   constructor(
     private readonly win: PageWindow,
@@ -60,21 +73,12 @@ export class OpenedSince {
     this.visible = visible ?? ((el) => showing(el, envOf(win)));
   }
 
-  private readonly visible: (el: Element) => boolean;
-
   /** Start watching, if not already: from here on the page's changes are noted. */
   arm(): void {
     if (this.observer || !this.win.MutationObserver) return;
     const observer = new this.win.MutationObserver((records) => this.note(records));
     this.observer = observer;
     observer.observe(this.win.document.documentElement, CHANGES);
-  }
-
-  /** A press or key in the page: what changes from now on is what it opened. */
-  reset(): void {
-    this.observer?.takeRecords();
-    this.touched.clear();
-    this.overflowed = false;
   }
 
   stop(): void {
@@ -85,34 +89,49 @@ export class OpenedSince {
 
   private note(records: MutationRecord[]): void {
     for (const r of records) {
-      if (this.touched.size >= MOST_TOUCHED) {
-        this.overflowed = true;
-        return;
-      }
-      if (r.type === 'attributes' && r.target instanceof this.win.Element) this.touched.add(r.target);
-      for (const n of r.addedNodes) if (n instanceof this.win.Element) this.touched.add(n);
+      if (r.type === 'attributes') this.touch(r.target);
+      else for (const n of r.addedNodes) this.touch(n);
     }
   }
 
-  /** Whether a box that was showing still is: in the page, and showing over it, taking the pointer. */
-  stillShowing(el: Element): boolean {
-    return el.isConnected && this.visible(el);
+  private touch(node: Node): void {
+    if (!(node instanceof this.win.Element)) return;
+    this.touched.delete(node);
+    this.touched.add(node);
+    if (this.touched.size <= MOST_TOUCHED) return;
+    const [oldest] = this.touched;
+    this.touched.delete(oldest);
   }
 
-  /**
-   * What the page has showing that it opened since the last press or key: positioned boxes that changed since and are
-   * showing over the page now, taking the pointer. Empty when nothing is known to have opened.
-   */
-  candidates(): Element[] {
+  /** What may have opened with a change to `el`: the box placed over the page around it, itself, and its children. */
+  private around(el: Element): Element[] {
+    const box = placedAround(this.win, el);
+    return [...(box ? [box] : []), el, ...Array.from(el.children).slice(0, CHILDREN)];
+  }
+
+  /** What the page changed lately and has showing now, taking the pointer: the latest first, a few at most. */
+  candidates(): Shown[] {
     this.note(this.observer?.takeRecords() ?? []);
-    if (this.overflowed) return [];
-    const boxes = new Set<Element>();
-    for (const el of this.touched) {
-      if (!el.isConnected) continue;
-      const box = placedAround(this.win, el);
-      if (box) boxes.add(box);
-      if (boxes.size >= MOST_TESTED) break;
+    const found = new Set<Element>();
+    for (const el of [...this.touched].reverse()) {
+      if (!el.isConnected) {
+        this.touched.delete(el);
+        continue;
+      }
+      for (const one of this.around(el)) if (found.size < MOST_TESTED) found.add(one);
+      if (found.size >= MOST_TESTED) break;
     }
-    return [...boxes].filter((el) => this.visible(el));
+    return [...found].filter(this.visible).map((el) => ({
+      el,
+      placed: positioned(this.win, el),
+      parent: el.parentElement,
+      siblings: el.parentElement?.childElementCount ?? 0,
+    }));
+  }
+
+  /** Whether something that was showing has closed: hidden, or taken out with nothing put in its place. */
+  closed({ el, placed, parent, siblings }: Shown): boolean {
+    if (el.isConnected) return !this.visible(el);
+    return placed || (!!parent?.isConnected && parent.childElementCount < siblings);
   }
 }

@@ -61,6 +61,24 @@ test('messages forged by a page with no inspector change nothing on the board', 
   await expect(page.locator('.viewer-element')).toHaveCount(0);
 });
 
+test('a wheel made up in a draft’s frame doesn’t pan the board, with the pointer just beside it', async ({ page }) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_draft');
+  const box = await page.locator('[data-screen-id=f_draft] iframe').boundingBox();
+  if (!box) throw new Error('no draft');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height + 15);
+  const view = await boardView(page);
+  const draft = await frameOf(page, 'f_draft');
+  // As a page the draft's link took the frame to could: it has the frame and its origin, not the inspector's ticket.
+  await draft.evaluate(() => {
+    const wheel = { dx: 0, dy: 100, zoom: false };
+    for (let i = 0; i < 3; i++) parent.postMessage({ channel: 'canvas', type: 'wheel', wheel, x: 5, y: 5 }, '*');
+  });
+  await page.waitForTimeout(400);
+  expect(await boardView(page)).toBe(view);
+});
+
 test('a live page on the board’s own origin is inspectable but can’t reach the board', async ({ page }) => {
   await openBoard(page, 'same');
   await expect(page.locator('[data-screen-id=f_tagged] iframe')).toHaveAttribute(

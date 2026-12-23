@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
+import { PartTokens } from './PartTokens.tsx';
+import { searchParts } from './partRows.ts';
 import { TokenValue } from './TokenFields.tsx';
 import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
@@ -8,13 +10,20 @@ import { linkChoices, offersLink } from './tokenLinks.ts';
 import { followsNote, groupRows, omittedNotice, searchRows, unreadableNotice } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
-type Props = Pick<TokensApi, 'rows' | 'omitted' | 'unreadable' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'>;
+type Props = Pick<
+  TokensApi,
+  'rows' | 'omitted' | 'unreadable' | 'parts' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'
+>;
+
+/** What the panel says when the page declares nothing it can change. */
+const noTokens = (parts: number): string =>
+  parts > 0 ? 'This page declares no tokens on its root or body.' : 'This page declares no tokens.';
 
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
  */
-export function TokensPanel({ rows, omitted, unreadable, loaded, refresh, set, reset, follow }: Props) {
+export function TokensPanel({ rows, omitted, unreadable, parts, loaded, refresh, set, reset, follow }: Props) {
   const [query, setQuery] = useState('');
   // While the list shows, a page that changes its own theme is read again (`follow-root`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: following starts with the panel and ends with it
@@ -38,6 +47,8 @@ export function TokensPanel({ rows, omitted, unreadable, loaded, refresh, set, r
   const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
   const groups = groupRows(found);
+  const count = rows.length + parts.list.length;
+  const matches = found.length + searchParts(parts.list, query).length;
   return (
     <section className="tokens" aria-label="Design tokens" ref={list}>
       <header className="tokens-head">
@@ -52,27 +63,27 @@ export function TokensPanel({ rows, omitted, unreadable, loaded, refresh, set, r
           <ReloadIcon />
         </button>
       </header>
+      {count > 0 && (
+        <input
+          type="search"
+          className="tokens-search"
+          placeholder="Search tokens"
+          aria-label="Search tokens"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
       {rows.length > 0 && (
-        <>
-          <input
-            type="search"
-            className="tokens-search"
-            placeholder="Search tokens"
-            aria-label="Search tokens"
-            spellCheck={false}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <p className="tokens-note">
-            A change shows in every screen. A token a theme sets again is edited for the theme that is showing.
-          </p>
-        </>
+        <p className="tokens-note">
+          A change shows in every screen. A token a theme sets again is edited for the theme that is showing.
+        </p>
       )}
       {omitted > 0 && <p className="tokens-note tokens-omitted">{omittedNotice(omitted)}</p>}
       {unreadable.length > 0 && <p className="tokens-note tokens-unreadable">{unreadableNotice(unreadable)}</p>}
       {!loaded && <p className="tokens-empty">Reading the page…</p>}
-      {loaded && rows.length === 0 && <p className="tokens-empty">This page declares no tokens.</p>}
-      {rows.length > 0 && found.length === 0 && <p className="tokens-empty">No tokens match “{query.trim()}”.</p>}
+      {loaded && rows.length === 0 && <p className="tokens-empty">{noTokens(parts.list.length)}</p>}
+      {count > 0 && matches === 0 && <p className="tokens-empty">No tokens match “{query.trim()}”.</p>}
       {groups.map((g) => (
         <section key={g.group} aria-label={g.label}>
           <h4 className="tokens-group">{g.label}</h4>
@@ -117,6 +128,7 @@ export function TokensPanel({ rows, omitted, unreadable, loaded, refresh, set, r
           </ul>
         </section>
       ))}
+      <PartTokens parts={parts} query={query} />
     </section>
   );
 }

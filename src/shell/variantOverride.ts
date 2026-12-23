@@ -20,6 +20,13 @@ export const overriddenLabel = (cls: string): string =>
 export const overriddenWarning = (cls: string): string =>
   `${overriddenLabel(cls)}: the change is to the base class, so the page keeps showing ${cls} here. Claude is told.`;
 
+/** The short label for a class that sets the prop only under the pointer, the focus or a press (`CssScale.passing`). */
+export const passingLabel = (cls: string): string => `${cls} also sets this`;
+
+/** What that means for the change. The page rests at the change, so it is checked as any other. */
+export const passingWarning = (cls: string): string =>
+  `${passingLabel(cls)}: while ${variantPrefix(cls)} applies, the page shows its value, not this change’s.`;
+
 /** What an applied edit's row says when no open screen can show its change. */
 export const NO_SCREEN_SHOWS_BASE =
   'A class under a variant sets this in every open screen, so the change to the base class can’t be seen to land. Open a screen where the base class applies.';

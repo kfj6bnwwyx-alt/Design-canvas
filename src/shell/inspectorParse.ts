@@ -4,6 +4,7 @@
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
+import { isPartReport } from '../shared/partTokens.ts';
 import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
@@ -164,6 +165,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
       (v) =>
         Array.isArray(v) && v.length <= MAX_UNREADABLE && v.every((h) => str(h) && (h as string).length <= MAX_HOST),
     ),
+    parts: optional(isPartReport),
   },
   'root-changed': {},
   'styles-changed': {
