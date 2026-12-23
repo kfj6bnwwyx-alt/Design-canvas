@@ -177,10 +177,15 @@ const EVERYTHING: BootstrapUnread = {
   colors: COLOR_NAMES,
 };
 
-/** What a customised compiled Bootstrap says where there is no Sass: each value that is not Bootstrap's own. */
-export async function readBuild(root: string): Promise<{ theme: BootstrapTheme; from: FromCompiled }> {
+/**
+ * What a customised compiled Bootstrap says where there is no Sass: each value that is not Bootstrap's own, and what it
+ * didn't settle, which only the live page can say (a build served from memory, or from a CDN, is not in the project).
+ */
+export async function readBuild(
+  root: string,
+): Promise<{ theme: BootstrapTheme; from: FromCompiled; ask: BootstrapUnread }> {
   // `$theme-colors` as unread is what has the build's own theme colours looked for.
   const all: BootstrapReading = { theme: {}, set: [], unread: ['$theme-colors'], ask: EVERYTHING };
-  const { theme, from } = withCompiled(all, await bootstrapSheets(root, 0));
-  return { theme, from };
+  const { theme, from, ask } = withCompiled(all, await bootstrapSheets(root, 0));
+  return { theme, from, ask: Object.keys(ask).length ? { whole: true, ...ask } : ask };
 }

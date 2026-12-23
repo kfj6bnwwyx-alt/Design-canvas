@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-bootstrap-memory",
+  "private": true,
+  "description": "Looks like a Bootstrap 5 project to detection, with no Sass and no built CSS in it (a dev server that keeps its CSS in memory): the canvas asks the page. Bootstrap isn't installed: the page's style tag hand-writes the few utilities it uses.",
+  "dependencies": {
+    "bootstrap": "^5.3.0"
+  }
+}

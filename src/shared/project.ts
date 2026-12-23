@@ -43,14 +43,17 @@ export interface BootstrapTheme {
   /** The corners `rounded-*` set, in px, for what the project changes: `$border-radius` and its sizes. */
   radii?: BootstrapRadii;
   /**
-   * What the Sass sets but the reader couldn't work out: the canvas asks the live page for these (the class that
-   * stands for each), and Bootstrap's defaults stand in until it answers or where it has no screen to ask.
+   * What the Sass sets but the reader couldn't work out, or everything where no source says what was changed: the
+   * canvas asks the live page for these (the class that stands for each), and Bootstrap's defaults stand in until it
+   * answers or where it has no screen to ask.
    */
   unread?: BootstrapUnread;
 }
 
 /** Which of a Bootstrap project's values couldn't be read from its Sass (`blame` in `server/detect/sassScope.ts`). */
 export interface BootstrapUnread {
+  /** No source says what was changed (no Sass that sets anything, no settled build), so the page is asked for all. */
+  whole?: true;
   /** `$spacer` or `$spacers`: `p-0` to `p-5`. */
   spacers?: true;
   /** The `fs-*` numbers (1 to 6) whose size couldn't be read. */

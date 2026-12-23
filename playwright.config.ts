@@ -65,6 +65,15 @@ export default defineConfig({
       url: 'http://localhost:4470/__canvas/',
     },
     {
+      command: 'node fixtures/plain-html/serve.mjs 5181 fixtures/bootstrap-memory',
+      url: 'http://localhost:5181',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5181 --port 4480 --app-port 4481 --draft-port 4482 --project fixtures/bootstrap-memory',
+      url: 'http://localhost:4480/__canvas/',
+    },
+    {
       command: 'node fixtures/plain-html/serve.mjs 5193 fixtures/tailwind-probe',
       url: 'http://localhost:5193',
     },

@@ -130,10 +130,11 @@ export function withProbed(theme: BootstrapTheme | undefined, probed: ProbedBoot
 }
 
 /** The detection note's words for what the page gave, and what it didn't. */
-export function noteFor(found: string[], missed: string[]): string | null {
+export function noteFor(found: string[], missed: string[], whole = false): string | null {
   if (!found.length && !missed.length) return null;
   const parts = [];
-  if (found.length) parts.push(`read from the live page, whose Sass couldn't be read: ${found.join(', ')}`);
+  const why = whole ? 'since no source says what changed' : "whose Sass couldn't be read";
+  if (found.length) parts.push(`read from the live page, ${why}: ${found.join(', ')}`);
   if (missed.length) parts.push(`the page gave nothing for ${missed.join(', ')}, which stay at Bootstrap's defaults`);
   return `Bootstrap ${parts.join('; ')}.`;
 }
