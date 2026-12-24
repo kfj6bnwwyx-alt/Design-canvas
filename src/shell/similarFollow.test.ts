@@ -3,7 +3,7 @@ import type { ElementSelection } from './selection.ts';
 import { SimilarCounts } from './similarCounts.ts';
 import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 
-const like = { tag: 'article', classes: ['card'], loose: [], shape: 'h2' };
+const like = { tag: 'article', classes: ['card'], loose: [], own: ['card'], shape: 'h2' };
 const selected = (id: string, likeness = like, frameId = 'a') =>
   ({
     kind: 'element',

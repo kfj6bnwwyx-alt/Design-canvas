@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { ElementSelection } from './selection.ts';
 import { GIVE_UP, reachOf, type ScreenCount, SimilarCounts, type Subject, tally } from './similarCounts.ts';
+import { totalText } from './similarText.ts';
 
-const like = { tag: 'article', classes: ['card'], loose: [], shape: 'h2' };
+const like = { tag: 'article', classes: ['card'], loose: [], own: ['card'], shape: 'h2' };
 const selected = (likeness: typeof like | undefined = like) =>
   ({
     kind: 'element',
@@ -127,6 +128,27 @@ describe('reachOf', () => {
       count: 2,
       screens: 1,
       atLeast: true,
+    });
+  });
+});
+
+describe('variants', () => {
+  it('are added up across screens and said with the total', () => {
+    const one = { state: 'counted' as const, capped: false };
+    const counts = [
+      { frameId: 'f_one', count: 2, variants: 1, ...one },
+      { frameId: 'f_two', count: 1, ...one },
+    ];
+    expect(tally(counts)).toMatchObject({ total: 3, variants: 1 });
+    expect(totalText(tally(counts))).toBe('3 on 2 screens, 1 variant');
+    const frames = [
+      { id: 'f_one', path: '/a' },
+      { id: 'f_two', path: '/b' },
+    ];
+    expect(reachOf({ elementId: 'e', frameId: 'f_one', page: '/a', selector: 'a' }, counts, frames)).toEqual({
+      count: 4,
+      variants: 1,
+      screens: 2,
     });
   });
 });

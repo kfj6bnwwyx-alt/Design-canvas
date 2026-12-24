@@ -132,3 +132,15 @@ describe('SimilarMarks', () => {
     expect(said).toHaveLength(1);
   });
 });
+
+describe('a variant', () => {
+  it('is found with those like it, and counted as one', () => {
+    document.body.innerHTML = '<a class="btn btn-primary"></a><a class="btn btn-danger"></a><a class="btn promo"></a>';
+    const [first, second] = document.querySelectorAll('a');
+    expect(findSimilar(describeLikeness(first as Element), first as Element, () => true)).toEqual({
+      els: [second],
+      variants: 1,
+      capped: false,
+    });
+  });
+});

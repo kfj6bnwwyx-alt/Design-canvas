@@ -143,7 +143,7 @@ const TABLE_STEPS = [
   alignColumn(null),
 ];
 /** The toolbar's buttons that make a list of one kind or another, or a quote. */
-const LIST_FORMATS = FORMATS.filter((f) => /list|Quote/.test(f.name));
+const LIST_FORMATS = FORMATS.filter((f) => /list|Quote|Task/.test(f.name));
 const MARK_KEYS = ['Mod-b', 'Mod-i', 'Mod-e', 'Mod-Shift-s'];
 
 /** Every place a caret can be: inside a text block. */

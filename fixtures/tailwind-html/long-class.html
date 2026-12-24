@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A very long class name</title>
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      .pt-\[var\(--very-long-spacing-token-name-that-the-card-header-uses-in-this-project\2c 12px\)\] {
+        padding-top: var(--very-long-spacing-token-name-that-the-card-header-uses-in-this-project, 12px);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <!-- The class that sets the padding is far too long for a row of the edits list (e2e/tailwind.spec.ts). -->
+      <div class="long-card pt-[var(--very-long-spacing-token-name-that-the-card-header-uses-in-this-project,12px)]">A card with a long class</div>
+    </main>
+  </body>
+</html>

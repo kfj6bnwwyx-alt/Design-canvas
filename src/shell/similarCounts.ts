@@ -9,7 +9,7 @@ import type { FrameModel } from './board.ts';
 import type { ElementSelection } from './selection.ts';
 
 type Found = Extract<InspectorMessage, { type: 'similar-found' }>;
-type Answer = Pick<Found, 'count' | 'capped' | 'settled'>;
+type Answer = Pick<Found, 'count' | 'variants' | 'capped' | 'settled'>;
 
 /** How long a screen is let take to say its count once it's asked, or woken, in ms: a page that never comes isn't waited for. */
 export const GIVE_UP = 20_000;
@@ -28,6 +28,8 @@ export interface ScreenCount {
   state: 'counted' | 'counting' | 'unknown';
   /** What it has said so far, if anything. */
   count: number | null;
+  /** How many of those are variants; absent where none are. */
+  variants?: number;
   capped: boolean;
 }
 
@@ -114,8 +116,8 @@ export class SimilarCounts {
   /** A screen said how many it has. One that answers an earlier question isn't heard. */
   answered(frameId: string, msg: Found, fromSnapshot: boolean): void {
     if (msg.requestId !== this.asked?.requestId) return;
-    const { count, capped, settled } = msg;
-    (fromSnapshot ? this.saved : this.live).set(frameId, { count, capped, settled });
+    const { count, variants, capped, settled } = msg;
+    (fromSnapshot ? this.saved : this.live).set(frameId, { count, variants, capped, settled });
     this.publish();
   }
 
@@ -141,6 +143,7 @@ export class SimilarCounts {
       frameId,
       state,
       count: a?.count ?? null,
+      ...(a?.variants && { variants: a.variants }),
       capped: a?.capped ?? false,
     });
     if (live?.settled) return as('counted', live);
@@ -183,6 +186,8 @@ export class SimilarCounts {
 
 export interface Tally {
   total: number;
+  /** How many of those are variants; absent where none are. */
+  variants?: number;
   /** Screens with at least one. */
   screens: number;
   /** There may be more: a cap was met, or a screen couldn't be counted. */
@@ -193,7 +198,9 @@ export interface Tally {
 
 /** The counts put together, as they are listed. */
 export function tally(counts: readonly ScreenCount[]): Tally {
+  const variants = counts.reduce((sum, c) => sum + (c.variants ?? 0), 0);
   return {
+    ...(variants && { variants }),
     total: counts.reduce((sum, c) => sum + (c.count ?? 0), 0),
     screens: counts.filter((c) => c.count).length,
     atLeast: counts.some((c) => c.capped || c.state === 'unknown'),
@@ -212,7 +219,7 @@ export function reachOf(
   frames: readonly Pick<FrameModel, 'id' | 'path'>[],
 ): SimilarReach {
   const pageOf = new Map(frames.map((f) => [f.id, pageKey(f.path)]));
-  const perPage = new Map<string, number>();
+  const perPage = new Map<string, { n: number; variants: number }>();
   let screens = 0;
   for (const c of counts) {
     const page = pageOf.get(c.frameId);
@@ -220,11 +227,18 @@ export function reachOf(
     // Its own screen leaves the selected one out of its count.
     const here = (c.count ?? 0) + (c.frameId === subject.frameId ? 1 : 0);
     if (here > 0) screens++;
-    perPage.set(page, Math.max(perPage.get(page) ?? 0, here));
+    if (here > (perPage.get(page)?.n ?? 0)) perPage.set(page, { n: here, variants: c.variants ?? 0 });
   }
-  const count = [...perPage.values()].reduce((sum, n) => sum + n, 0);
+  const sumOf = (key: 'n' | 'variants') => [...perPage.values()].reduce((sum, p) => sum + p[key], 0);
+  const count = sumOf('n');
   const { atLeast, waiting } = tally(counts);
-  return boundedReach({ count, screens, ...((atLeast || waiting > 0) && { atLeast: true as const }) });
+  const variants = sumOf('variants');
+  return boundedReach({
+    count,
+    ...(variants && { variants }),
+    screens,
+    ...((atLeast || waiting > 0) && { atLeast: true as const }),
+  });
 }
 
 /** The shell's own. */

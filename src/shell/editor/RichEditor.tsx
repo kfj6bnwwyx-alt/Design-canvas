@@ -67,6 +67,7 @@ function FormatButtons({ editor, onLink }: { editor: Editor; onLink: () => void 
           aria-label={f.name}
           title={f.keys ? `${f.name}  ${f.keys}` : f.name}
           aria-pressed={f.isOn(editor)}
+          disabled={f.can && !f.can(editor)}
           // Keep the selection in the text while the button is pressed.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => f.run(editor)}

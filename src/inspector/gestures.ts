@@ -25,10 +25,12 @@ export function forwardCanvasGestures(
   mode: () => InspectMode,
   /** The shortcuts this board has; the rest are left to the page. */
   forwards: (action: Action) => boolean = () => true,
+  /** A real wheel was turned over the page. */
+  turned?: () => void,
 ): WheelFocus {
   const endDrag = forwardMiddleDrag(send);
   // Unchosen until the board says otherwise (`set-focus`).
-  const wheel = new PageWheel(send, false);
+  const wheel = new PageWheel(send, false, { turned });
   wheel.install();
   const releaseSpace = forwardKeys(send, mode, forwards);
   // Esc in a page clicked into in Interact: the board's keys are the page's then (escapeKey.ts).

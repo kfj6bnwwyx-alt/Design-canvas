@@ -41,6 +41,8 @@ interface PageWheelOptions {
   now?: () => number;
   /** Whether an event came from the person, not the page's own script. */
   trusted?: (e: Event) => boolean;
+  /** Told of each real wheel over the page, whoever's it is. */
+  turned?: () => void;
 }
 
 export class PageWheel implements WheelFocus {
@@ -51,6 +53,7 @@ export class PageWheel implements WheelFocus {
   private offered = new Set<Event>();
   private readonly now: () => number;
   private readonly trusted: (e: Event) => boolean;
+  private readonly turned: () => void;
 
   constructor(
     private readonly send: Send,
@@ -59,6 +62,7 @@ export class PageWheel implements WheelFocus {
   ) {
     this.now = options.now ?? (() => performance.now());
     this.trusted = options.trusted ?? ((e) => e.isTrusted);
+    this.turned = options.turned ?? (() => {});
   }
 
   setFocus = (focused: boolean) => {
@@ -84,6 +88,7 @@ export class PageWheel implements WheelFocus {
   capture = (e: WheelEvent) => {
     // A wheel the page made up is the page's own business, never the board's.
     if (!this.trusted(e)) return;
+    this.turned();
     const wheel = normalizeWheel(e);
     const now = this.now();
     // A new gesture starts with nothing scrolling: only a wheel that scrolls something names what the board carries on.

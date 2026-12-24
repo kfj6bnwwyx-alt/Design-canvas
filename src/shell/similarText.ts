@@ -3,10 +3,11 @@ import type { ScreenCount, Tally } from './similarCounts.ts';
 
 const screensOf = (n: number): string => `${n} ${n === 1 ? 'screen' : 'screens'}`;
 
-/** "25 on 10 screens", with a + where there may be more. */
-export function totalText({ total, screens, atLeast }: Tally): string {
+/** "25 on 10 screens", with a + where there may be more, and how many of them are variants. */
+export function totalText({ total, variants, screens, atLeast }: Tally): string {
   if (total === 0) return atLeast ? 'None found' : 'None';
-  return `${total}${atLeast ? '+' : ''} on ${screensOf(screens)}`;
+  const found = `${total}${atLeast ? '+' : ''} on ${screensOf(screens)}`;
+  return variants ? `${found}, ${variants} ${variants === 1 ? 'variant' : 'variants'}` : found;
 }
 
 /** What is still to come, while anything is. */

@@ -119,3 +119,41 @@ it('`[ ] ` typed starts a list of bullets, not of numbers', () => {
   });
   expect(out).toBe('x\n\n- [ ] y\n');
 });
+
+describe('the task item button', () => {
+  it.each([
+    ['- one\n- two\n', 'two', '- one\n- [ ] two\n'],
+    ['- [ ] one\n- two\n- [x] three\n', 'two', '- [ ] one\n- [ ] two\n- [x] three\n'],
+    ['- [ ] one\n- [x] two\n', 'two', '- [ ] one\n- two\n'],
+    ['- [ ] one\n', 'one', '- one\n'],
+    ['1. one\n2. two\n', 'two', '1. one\n2. [ ] two\n'],
+    ['1. [ ] one\n2. [x] two\n', 'two', '1. [ ] one\n2. two\n'],
+    ['- a\n  - b\n  - c\n', 'c', '- a\n  - b\n  - [ ] c\n'],
+  ])('turns only the caret’s item of %j into a task and back', (body, at, out) => {
+    expect(markdownAfter(body, at, press('Task item'))).toBe(out);
+  });
+
+  it('can only be used in a list, and says whether the item is a task', () => {
+    const format = FORMATS.find((f) => f.name === 'Task item');
+    const state = (body: string, at: string) => {
+      markdownAfter(body, at, () => {});
+      return [format?.can?.(ed), format?.isOn(ed)];
+    };
+    expect(state('plain\n', 'plain')).toEqual([false, false]);
+    ed.destroy();
+    expect(state('- [ ] one\n- two\n', 'one')).toEqual([true, true]);
+    ed.destroy();
+    expect(state('- [ ] one\n- two\n', 'two')).toEqual([true, false]);
+  });
+
+  it('keeps the caret where it was, and is one step to undo', () => {
+    markdownAfter('- one\n- two\n', 'two', () => {
+      ed.view.dispatch(closeHistory(ed.state.tr));
+      press('Task item')();
+    });
+    const { $from } = ed.state.selection;
+    expect([$from.parent.textContent, $from.parentOffset]).toEqual(['two', 0]);
+    ed.commands.undo();
+    expect(ed.state.doc.child(0).type.name).toBe('bulletList');
+  });
+});

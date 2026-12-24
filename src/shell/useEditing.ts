@@ -10,6 +10,7 @@ import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
+import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
@@ -68,6 +69,10 @@ export interface EditingApi {
   onTokensRead: TokenReadsApi['answered'];
   /** Why an applied edit waits to be checked, in words for its row; null when nothing holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  /** Whether an applied edit waits because its element is gone, so the person is asked. */
+  gone: (t: TrackedEdit) => boolean;
+  /** The person's answer to that. */
+  say: (t: TrackedEdit, said: Said) => void;
   /** What a row says where the files its edit goes into look generated. */
   generated: (t: TrackedEdit) => string | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
@@ -191,7 +196,16 @@ export function useEditing({
     if (held) return held;
     return review ? WAITS_FOR_DEPLOY : null;
   };
+  const gone = (t: TrackedEdit) =>
+    sendState(t, sentEdits.sent[t.edit.id]) === 'applied' && verification.elementGone(t.edit.id);
+  const say = (t: TrackedEdit, said: Said) => {
+    const { status, reason } = saidOutcome(said);
+    if (status === 'failed') edits.restorePreview(t);
+    void sentEdits.setStatus(t.edit.id, status, reason, true);
+  };
   return {
+    gone,
+    say,
     scale,
     sentEdits,
     edits,

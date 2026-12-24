@@ -108,7 +108,10 @@ interface EditBase {
    */
   changes: Change[];
   status: EditStatus;
-  /** Why it failed: from `mark_failed(id, reason)`, or the measured difference after verification. */
+  /**
+   * Why it failed: from `mark_failed(id, reason)`, or the measured difference after verification. Also on a verified
+   * or failed edit the person decided by hand (its element was gone), saying which.
+   */
   reason?: string;
   /** What Claude says it changed, from `mark_applied(id, note)`, e.g. `src/Card.tsx:12 py-3 → pt-4 pb-3`. */
   note?: string;
