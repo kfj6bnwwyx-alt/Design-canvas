@@ -9,7 +9,12 @@ export function askTarget(selection: Selection | null, board: Board): AskTarget 
   const id = selection.kind === 'element' ? selection.frameId : selection.id;
   const frame = board.frames.find((f) => f.id === id);
   if (!frame) return null;
-  const base = { page: frame.path, device: frame.device, name: frameLabel(frame) };
+  const base = {
+    page: frame.path,
+    device: frame.device,
+    name: frameLabel(frame),
+    ...(frame.height !== undefined && { height: frame.height }),
+  };
   if (selection.kind !== 'element') return base;
   const { selector, text, html } = selection.el;
   return { ...base, element: { selector, text, html } };

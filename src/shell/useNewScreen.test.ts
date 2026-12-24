@@ -78,9 +78,16 @@ describe('useNewScreen drafting', () => {
     expect(options.ask).toHaveBeenCalledExactlyOnceWith({
       prompt: 'A pricing page',
       mode: 'change',
-      target: { page: '/__canvas-draft/new-draft', device: 'Mobile', name: 'New draft' },
+      target: { page: '/__canvas-draft/new-draft', device: 'Mobile', height: 600, name: 'New draft' },
     });
     expect(options.setTool).toHaveBeenCalledWith('inspect');
+  });
+
+  it('tells Claude the height that was drawn', async () => {
+    answers(true);
+    const { api, options } = setup();
+    await api.addDraft({ ...drawn, height: 640, box: { ...drawn.box, height: 640 } }, 'A pricing page');
+    expect(options.ask.mock.calls[0]).toMatchObject([{ target: { device: 'Mobile', height: 640 } }]);
   });
 
   it('adds an empty draft, and asks nothing, with no prompt', async () => {

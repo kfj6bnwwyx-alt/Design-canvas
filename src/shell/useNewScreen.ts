@@ -88,7 +88,13 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
   /** Ask for what was typed; a request that never got there hands the text back, since its form has gone. */
   const askFor = async (frame: FrameModel, prompt: string) => {
     const { ask, say } = latest.current;
-    const target = { page: frame.path, device: frame.device, name: frame.name ?? frame.device };
+    const { height } = frame;
+    const target = {
+      page: frame.path,
+      device: frame.device,
+      name: frame.name ?? frame.device,
+      ...(height !== undefined && { height }),
+    };
     const sent = await ask({ prompt, mode: 'change', target });
     if (!sent) say(`The request didn't reach Claude. Here is what you wrote, to copy: "${prompt}"`, true);
   };
