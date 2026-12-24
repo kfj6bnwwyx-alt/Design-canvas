@@ -97,7 +97,8 @@ export class EditStore {
     if (!e) return `No edit with id ${id}. Call get_pending_edits for the current list.`;
     const next: Edit = { ...e, status };
     delete next.reason;
-    if (status === 'failed' && detail) next.reason = detail;
+    // A failure says why; so does a check the person decided by hand.
+    if ((status === 'failed' || status === 'verified') && detail) next.reason = detail;
     if (status === 'applied' && detail) next.note = detail;
     if (status === 'pending') delete next.note;
     this.edits.set(id, next);

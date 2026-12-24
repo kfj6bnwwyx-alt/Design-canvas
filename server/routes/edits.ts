@@ -69,9 +69,10 @@ export function editRoutes({ edits, person, trackedEdits, events }: RouteOptions
     if (measured && current && current !== 'applied') {
       return json(res, { error: `edit ${body.id} is ${current}, not applied` }, 409);
     }
-    // From the shell, verified and failed come from measuring (the canvas); anything else is the person.
+    // From the shell, verified and failed come from measuring (the canvas), unless the person said so (`said`);
+    // anything else is the person.
     const reason = typeof body.reason === 'string' ? body.reason : undefined;
-    const result = edits.setStatus(body.id, status, reason, measured ? CANVAS : person);
+    const result = edits.setStatus(body.id, status, reason, measured && body.said !== true ? CANVAS : person);
     return typeof result === 'string' ? json(res, { error: result }, 404) : list(res);
   });
 

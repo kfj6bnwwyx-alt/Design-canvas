@@ -7,6 +7,7 @@ import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
 import { needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
+import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
 import type { CssScale } from './scaleCore.ts';
 import { boardClock } from './slowClock.ts';
@@ -46,6 +47,9 @@ interface Props {
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
   generated: (t: TrackedEdit) => string | null;
+  /** Its element is gone and the person is asked about it. */
+  gone: (t: TrackedEdit) => boolean;
+  onSay: (t: TrackedEdit, said: Said) => void;
   /** Open the comment thread an edit came from (one Claude suggested there). */
   onOpenThread: (id: string) => void;
 }
@@ -67,6 +71,8 @@ export function EditsList(props: Props) {
     isDetached,
     uncheckable,
     generated,
+    gone,
+    onSay,
     onOpenThread,
     takenBack,
   } = props;
@@ -99,6 +105,7 @@ export function EditsList(props: Props) {
               variant={t.group ? variantName(t.group) : undefined}
               detached={isDetached(t)}
               uncheckable={uncheckable(t)}
+              onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
               scaleName={scaleName}
               scale={scale}

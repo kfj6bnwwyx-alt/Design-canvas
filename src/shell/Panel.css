@@ -602,6 +602,23 @@
 .edit-taken-back,
 /* Said of an edit a build would overwrite, too. */
 .edit-generated,
+.edit-gone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--prose);
+}
+.edit-gone p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.edit-gone .link-btn {
+  color: var(--accent);
+  font-size: var(--prose);
+}
 .edit-unchecked {
   margin: 2px 0 0;
   color: var(--muted);

@@ -172,7 +172,7 @@ export interface EditsDomain
       | 'sendVersion'
     >,
     Pick<Sent, 'sent' | 'holds' | 'unreachable' | 'withdraw'>,
-    Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable' | 'generated'>,
+    Pick<EditingApi, 'scale' | 'scope' | 'scopeDevice' | 'uncheckable' | 'gone' | 'say' | 'generated'>,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
   /** Sent edits that undo took back, or couldn't. */
@@ -405,6 +405,8 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     withdraw: sentEdits.withdraw,
     scale: editing.scale,
     uncheckable: editing.uncheckable,
+    gone: editing.gone,
+    say: editing.say,
     generated: editing.generated,
     takenBack: editing.takenBack.notes,
     scope: editing.scope,

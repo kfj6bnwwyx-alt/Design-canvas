@@ -93,3 +93,30 @@ test('a reload that closes the dialog is remembered after the canvas tab reloads
   await claudeApplies(page);
   await waitsForTheDialog(page);
 });
+
+/** What the activity log says of the last event: who, what and the words kept with it. */
+const lastActivity = async (page: Page) => {
+  const events = await page.request.get('/__canvas/api/activity').then((r) => r.json());
+  return events.at(-1);
+};
+
+for (const [button, state, words, event] of [
+  ['It was removed on purpose', /^Verified: Removed on purpose/, 'Removed on purpose', 'verified'],
+  ['Something went wrong', /^Failed: Something went wrong/, 'Something went wrong', 'failed'],
+] as const) {
+  test(`an edit whose element is gone asks, and "${button}" decides it`, async ({ page }) => {
+    await sendDialogEdit(page);
+    fs.writeFileSync(app, withDialog('\n  const [seen] = useState(0);'));
+    await expect(screen(page, 0).locator('[role="dialog"]')).toHaveCount(0);
+    await claudeApplies(page);
+    await waitsForTheDialog(page);
+    const ask = page.getByRole('group', { name: 'Was the element removed on purpose?' });
+    await expect(ask).toBeVisible();
+    await ask.getByRole('button', { name: button }).click();
+    await expect(page.locator('.edit-state')).toHaveText(state);
+    await expect(ask).toHaveCount(0);
+    const [edit] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+    expect(edit).toMatchObject({ status: event, reason: expect.stringContaining(words) });
+    expect(await lastActivity(page)).toMatchObject({ event, who: { kind: 'person' }, detail: edit.reason });
+  });
+}

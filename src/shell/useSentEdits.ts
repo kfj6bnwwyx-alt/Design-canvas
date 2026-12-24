@@ -31,7 +31,8 @@ export interface SentEditsApi {
   withdraw: (ids?: string[]) => Promise<boolean>;
   /** Withdraw those still waiting that nobody has taken. Resolves to what the server then holds, or null. */
   takeBack: (ids: string[]) => Promise<Record<string, Edit> | null>;
-  setStatus: (id: string, status: EditStatus, reason?: string) => Promise<boolean>;
+  /** `said`: the person decided it, not a measurement. */
+  setStatus: (id: string, status: EditStatus, reason?: string, said?: boolean) => Promise<boolean>;
 }
 
 /**
@@ -72,7 +73,8 @@ export function useSentEdits(): SentEditsApi {
   const send = useCallback((edits: Edit[]) => attempt('', { edits }), [attempt]);
   const withdraw = useCallback((ids?: string[]) => attempt('/withdraw', { ids }), [attempt]);
   const setStatus = useCallback(
-    (id: string, status: EditStatus, reason?: string) => attempt('/status', { id, status, reason }),
+    (id: string, status: EditStatus, reason?: string, said?: boolean) =>
+      attempt('/status', { id, status, reason, said }),
     [attempt],
   );
 

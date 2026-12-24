@@ -5,6 +5,8 @@ import { useAgentName } from './agentName.ts';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
+import { GoneNotice } from './GoneNotice.tsx';
+import type { Said } from './goneSay.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import { StaleNotice } from './StaleNotice.tsx';
@@ -108,6 +110,8 @@ interface EditRowProps {
   onOpenThread: (id: string) => void;
   onResend: (id: string) => void;
   onWithdraw: (id: string) => void;
+  /** The element is gone: ask the person, and take the answer. */
+  onSay?: (said: Said) => void;
 }
 
 /** Why it waits to be checked, and whether a build would overwrite what it changes. */
@@ -165,6 +169,13 @@ function labelOf(
   return hold ? holdLabel(hold, agent) : `Waiting for ${agent}`;
 }
 
+/** Failed: why. Applied or verified: what Claude says it changed (file:line), or what the person said. */
+function stateWords(state: SendState, sent: Edit | undefined): string | undefined {
+  if (state === 'failed') return sent?.reason;
+  if (state === 'verified') return sent?.reason ?? sent?.note;
+  return state === 'applied' ? sent?.note : undefined;
+}
+
 /** An edit in the list: its element, its changes and where it stands. */
 export function EditRow({
   tracked: t,
@@ -181,14 +192,13 @@ export function EditRow({
   scaleName,
   scale,
   takenBack,
+  onSay,
   ...on
 }: EditRowProps) {
   const agent = useAgentName();
   const state = sendState(t, sent);
   const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, hold, agent);
-  // Failed: why. Applied or verified: what Claude says it changed (file:line).
-  const reason =
-    state === 'failed' ? sent?.reason : state === 'applied' || state === 'verified' ? sent?.note : undefined;
+  const reason = stateWords(state, sent);
   return (
     <li className={selected ? 'is-selected' : undefined}>
       <div className="edit-head">
@@ -241,6 +251,7 @@ export function EditRow({
       )}
       <UndoNotes putBack={t.putBack && state !== 'applied' && state !== 'verified'} takenBack={takenBack} />
       <Warnings uncheckable={uncheckable} generated={generated} />
+      {onSay && <GoneNotice onSay={onSay} />}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
         {label}
