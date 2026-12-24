@@ -101,3 +101,31 @@ export function swapsOf(edit: Edit): { swaps: ClassSwap[] } | { refused: NotASwa
   const touched = swaps.flatMap(({ from, to }) => [from, to]);
   return new Set(touched).size === touched.length ? { swaps } : { refused: 'clash' };
 }
+
+/** Why the one place an edit's classes are written wasn't found with certainty, in words that go after "Not found: ". */
+export const NOT_PLACED = {
+  none: 'no class list in the source is written out as the element has it',
+  several: 'the same class list is in more than one place',
+  tooMuch: 'there is more source than can be searched, so another place could be missed',
+  unread: 'a file or folder could not be read, so another place could be missed',
+  link: 'the project links to a folder or file outside it that was not searched',
+  notList: "the classes are in a string that isn't written as an attribute of a tag",
+  comment: 'the one place looks to be in a comment',
+  tag: 'the one place is on another kind of tag than the element',
+  outside: 'the one place is in a folder outside the project',
+  generated: 'the one place is in a file that looks generated',
+  file: "the one place is in a file the canvas doesn't write",
+} as const;
+export type NotPlaced = keyof typeof NOT_PLACED;
+
+/** What the canvas answers when asked where an edit's classes are written. */
+export type DirectAnswer =
+  | { found: { file: string; line: number; swaps: ClassSwap[] } }
+  | {
+      refused: {
+        reason: NotASwap | NotPlaced;
+        why: string;
+        /** How many places hold the element's class list, as far as was searched. */
+        count: number;
+      };
+    };
