@@ -458,6 +458,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),
+    editRoutes,
     drafts,
     claude,
     person,

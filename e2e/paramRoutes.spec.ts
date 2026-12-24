@@ -225,3 +225,69 @@ test('an edit says how many are like its element with each route counted once, a
     ['/orders/new', undefined],
   ]);
 });
+
+/** The project's saved edits: the page each was made on, and the props it changes. */
+async function savedEdits(page: Page) {
+  const held = await page.request.get('/__canvas/api/edits/tracked').then((r) => r.json());
+  return (held?.edits ?? []).map((t: { edit: { element: { page: string }; changes: { prop: string }[] } }) => [
+    t.edit.element.page,
+    ...t.edit.changes.map((c) => c.prop).sort(),
+  ]);
+}
+
+test("a picture of one order wears the edit waiting on another, and a page off the route doesn't", async ({ page }) => {
+  // Three pictures, each in a browser started for it: 3 s apiece at best, and over 15 on a busy machine.
+  test.setTimeout(150_000);
+  await openScreens(page, ['/orders/1', '/orders/2']);
+  await editTitle(page);
+  // Claude is shown what the project holds.
+  await expect.poll(() => savedEdits(page)).toEqual([['/orders/1', 'padding-top']]);
+  const picture = async (at: string, edits: boolean) => {
+    const parts = (await askTool('screenshot_page', { page: at, device: 'Mobile', edits })) as {
+      type: string;
+      text?: string;
+      data?: string;
+    }[];
+    return {
+      said: parts.map((p) => p.text ?? '').join(' '),
+      image: parts.find((p) => p.type === 'image')?.data,
+    };
+  };
+  const [worn, plain] = [await picture('/orders/2', true), await picture('/orders/2', false)];
+  expect(worn.said).toContain('wears 1 edit waiting');
+  expect(worn.image).toBeTruthy();
+  expect(worn.image).not.toBe(plain.image);
+  expect((await picture('/orders/new', true)).said).not.toContain('wears');
+});
+
+test('edits made in two browsers on two orders, at the same time, are one edit of the page they share', async ({
+  page,
+  browser,
+}) => {
+  await openScreens(page, ['/orders/1', '/orders/2']);
+  const context = await browser.newContext({ baseURL: 'http://localhost:4492' });
+  const other = await context.newPage();
+  // This one is never told of anything: it learns of the other's edit as its own save is held back.
+  await other.route('**/__canvas/api/events*', (route) => route.abort());
+  await other.goto('/__canvas/');
+  await expect(title(other, 1)).toBeVisible();
+  await inspectorStarted(other, 1);
+
+  await editTitle(page);
+  await expect.poll(() => savedEdits(page)).toEqual([['/orders/1', 'padding-top']]);
+  await expect(row(other)).toHaveCount(0);
+
+  await title(other, 1).click();
+  const bottom = other.locator('.field[title^="padding-bottom"] input');
+  await bottom.fill('28');
+  await bottom.press('Enter');
+  await expect.poll(() => savedEdits(page)).toEqual([['/orders/1', 'padding-bottom', 'padding-top']]);
+  for (const tab of [page, other]) {
+    await expect(row(tab)).toHaveCount(1);
+    for (const i of [0, 1]) {
+      await expect(title(tab, i)).toHaveCSS('padding-top', '20px');
+      await expect(title(tab, i)).toHaveCSS('padding-bottom', '28px');
+    }
+  }
+  await context.close();
+});

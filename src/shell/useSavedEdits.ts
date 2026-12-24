@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from 'react';
+import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { mergeEdits, sameEdits } from './editsMerge.ts';
 import {
@@ -29,6 +30,8 @@ interface EditsList {
   isSent?: (id: string) => boolean;
   /** Whether a sent edit is in the source, checked. */
   isVerified?: (t: TrackedEdit) => boolean;
+  /** Which addresses are one page for edits. */
+  pages?: EditPages;
 }
 
 /** What this tab knows of the project's edits. */
@@ -62,8 +65,8 @@ export function useSavedEdits(target: string | null, list: EditsList) {
   const takeIn = useCallback(
     ({ edits: theirs, revision }: ProjectEdits) => {
       const mine = latest.current;
-      const { isSent, isVerified } = now.current;
-      const merged = mergeEdits(known.current.base, mine, theirs, { isSent, isVerified });
+      const { isSent, isVerified, pages } = now.current;
+      const merged = mergeEdits(known.current.base, mine, theirs, { isSent, isVerified, pages });
       const next = sameEdits(merged, mine) ? mine : merged;
       known.current = { base: theirs, revision, settled: sameEdits(next, theirs) ? next : null };
       if (next !== mine) now.current.adopt(next);

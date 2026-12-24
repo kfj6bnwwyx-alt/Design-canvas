@@ -131,13 +131,14 @@ export function useEdits(
   const adopt = (merged: TrackedEdit[]) => {
     const before = latest.current;
     restoreList(work, merged, standing?.inSource);
-    setCarried((last) => ({ before, after: merged, n: (last?.n ?? 0) + 1 }));
+    setCarried((last) => ({ before, after: merged, pages, n: (last?.n ?? 0) + 1 }));
   };
   useSavedEdits(target, {
     edits,
     setEdits,
     latest,
     adopt,
+    pages,
     ...(standing && { isSent: standing.isSent, isVerified: standing.verified }),
   });
 

@@ -2,7 +2,9 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { knownFrom } from '../../src/shared/routeSetting.ts';
 import { parseBoard } from '../../src/shell/boardParse.ts';
+import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import type { AppAddress } from '../appAddress.ts';
 import { answersEveryPath } from '../catchAll.ts';
@@ -60,6 +62,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   pageHeaders?: Record<string, string>;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
+  /** Which addresses are one page for edits, as the board has it (`GET api/routes`). */
+  editRoutes: () => Promise<unknown>;
 }
 
 /** What Claude reaches over MCP. */
@@ -71,6 +75,7 @@ export function mcpEndpoint({
   appPort,
   draftPort,
   routes,
+  editRoutes,
   pageHeaders,
   ...promote
 }: McpWiring) {
@@ -84,7 +89,10 @@ export function mcpEndpoint({
   // The edits a picture of `page` wears, from what the canvas has saved.
   const dressOf = async (page: string) => {
     await stores.trackedEdits.refresh();
-    return dressFor(parseSavedEdits(stores.trackedEdits.get()), (id) => edits.get(id), page);
+    const tracked = parseSavedEdits(stores.trackedEdits.get());
+    // The routes are read only for an edit they could matter to.
+    const pages = tracked.length ? editPagesFor(knownFrom(await editRoutes().catch(() => null))) : NO_ROUTES;
+    return dressFor(tracked, (id) => edits.get(id), page, pages);
   };
   // What the board shows now: the open canvas's own report, or the saved board with no canvas open.
   const boardPages = () => {
