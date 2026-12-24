@@ -43,6 +43,8 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
 
   await picker.selectOption('claude');
   await expect(tab('Claude')).toBeVisible();
+  // It doesn't say what tokens it took in a way the canvas reads, so only the time shows.
+  await expect(page.locator('.claude-cost')).toHaveText(/^Took (under 1 s|\d+ s)$/);
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.getByText('no network')).toHaveCount(0);
 });
