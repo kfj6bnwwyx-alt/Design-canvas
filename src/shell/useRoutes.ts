@@ -31,7 +31,7 @@ async function askFor(change: RouteChange): Promise<{ setting: unknown } | strin
 export interface RoutesApi {
   /** Which addresses are one page for edits. */
   pages: EditPages;
-  /** Keep a route's addresses apart, or have them share edits again: saved in the project's `.canvas/routes.json`. */
+  /** Keep a route's addresses apart, have them share edits again, or say a route is one: saved in the project's `.canvas/routes.json`. */
   change: (change: RouteChange) => void;
 }
 

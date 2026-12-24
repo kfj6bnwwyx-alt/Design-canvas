@@ -14,6 +14,7 @@ import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
+import { routeOffer } from './routeOffer.ts';
 import { routeOfScreen, routeSwitch } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
@@ -127,6 +128,8 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
         said: routeOfScreen(frame, frames, edits.pages),
         choice: routeSwitch(frame, edits.pages),
         onShare: (route, shared) => edits.changeRoute({ route, as: shared ? 'shared' : 'apart' }),
+        offer: routeOffer(frame, frames, edits.pages),
+        onSame: (route) => edits.changeRoute({ route, as: 'same' }),
       }}
       canDelete={canDelete}
       onDevice={(device) => board.resizeFrame(frame.id, device)}

@@ -68,7 +68,8 @@ describe('useRoutes', () => {
     answer = routes(['/orders/:id'], false);
     const { result, unmount } = renderHook(() => useRoutes(trouble));
     await settle();
-    expect(result.current.pages).toBe(NO_ROUTES);
+    expect(result.current.pages.unread).toBe(true);
+    expect(result.current.pages.same('/orders/1', '/orders/2')).toBe(false);
     unmount();
   });
 

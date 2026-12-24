@@ -15,6 +15,8 @@ export interface EditPages {
   routeOf: (address: string) => string | null;
   /** The param route an address is on that the person keeps apart: its addresses share nothing. Null for any other. */
   apartOf: (address: string) => string | null;
+  /** The project's routes couldn't be read, so the person may be asked whether two addresses are one (routeOffer.ts). */
+  unread?: true;
 }
 
 /** Every address is its own page: no routes were read, or none has a param. */
@@ -26,7 +28,7 @@ export const NO_ROUTES: EditPages = {
 };
 
 export function editPagesFor(known: KnownRoutes): EditPages {
-  if (!known.patterns.length) return NO_ROUTES;
+  if (!known.patterns.length) return known.unread ? { ...NO_ROUTES, unread: true } : NO_ROUTES;
   // A draft's address is the canvas's own, whatever the app's routes would make of it.
   const isSibling = (a: string, b: string) =>
     !samePage(a, b) && draftSlug(a) === null && draftSlug(b) === null && sameRoute(known, a, b);
@@ -35,5 +37,6 @@ export function editPagesFor(known: KnownRoutes): EditPages {
     isSibling,
     routeOf: (address) => (draftSlug(address) === null ? (routeAt(known, address)?.route ?? null) : null),
     apartOf: (address) => (draftSlug(address) === null ? apartAt(known, address) : null),
+    ...(known.unread && { unread: true }),
   };
 }

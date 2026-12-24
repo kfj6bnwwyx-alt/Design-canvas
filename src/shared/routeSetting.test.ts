@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_READ } from './routePatterns.ts';
+import { NONE_READ, sameRoute } from './routePatterns.ts';
 import {
   changedLists,
   isRouteChange,
@@ -51,10 +51,16 @@ describe('changedLists', () => {
     expect(changedLists(apart, { route: '/orders/:id', as: 'shared' })).toEqual(none);
   });
 
+  it('says a route is one, which ends its being kept apart', () => {
+    const lists = { apart: ['/orders/:id'], same: [] };
+    expect(changedLists(lists, { route: '/orders/:id', as: 'same' })).toEqual({ apart: [], same: ['/orders/:id'] });
+  });
+
   it('refuses one more than the file may hold', () => {
     const full = { apart: many(MAX_ROUTE_ENTRIES), same: [] };
-    expect(changedLists(full, { route: '/orders/:id', as: 'apart' })).toContain('50 routes at most');
+    expect(changedLists(full, { route: '/orders/:id', as: 'apart' })).toContain('50 routes in each list');
     expect(changedLists(full, { route: '/r0/:id', as: 'apart' })).toHaveProperty('apart');
+    expect(changedLists({ apart: [], same: many(50) }, { route: '/orders/:id', as: 'same' })).toContain('50 routes');
   });
 
   it('is asked with a route and a known word only', () => {
@@ -70,6 +76,27 @@ describe('knownFrom', () => {
   it('is the routes read, with those kept apart', () => {
     expect(knownFrom(read)).toEqual({ paths: ['/orders/new'], patterns: ['/orders/:id'] });
     expect(knownFrom({ ...read, setting: { apart: ['/orders/:id'], same: [] } }).apart).toEqual(['/orders/:id']);
+  });
+
+  it('goes by what the person says is one, with the plain pages still each their own', () => {
+    const setting = { apart: [], same: ['/orders/:id'] };
+    const known = knownFrom({ read: false, paths: ['/orders/new'], patterns: ['/x/:id'], setting });
+    expect(known).toEqual({ paths: ['/orders/new'], patterns: ['/orders/:id'], unread: true });
+    expect(sameRoute(known, '/orders/1', '/orders/2')).toBe(true);
+    expect(sameRoute(known, '/orders/1', '/orders/new')).toBe(false);
+    // Kept apart, it is apart, whoever said it is one.
+    expect(sameRoute({ ...known, apart: ['/orders/:id'] }, '/orders/1', '/orders/2')).toBe(false);
+    expect(knownFrom({ ...read, setting: { apart: [], same: ['/shoes/:id'] } }).patterns).toEqual([
+      '/orders/:id',
+      '/shoes/:id',
+    ]);
+  });
+
+  it('keeps every plain page its own where there are too many for the routes to be used', () => {
+    const paths = ['/orders/new', ...Array.from({ length: 300 }, (_, i) => `/p${i}`)];
+    const known = knownFrom({ ...read, paths, setting: { apart: [], same: ['/orders/:id'] } });
+    expect(sameRoute(known, '/orders/1', '/orders/2')).toBe(true);
+    expect(sameRoute(known, '/orders/1', '/orders/new')).toBe(false);
   });
 
   it('is none while the setting can’t be used, as the server says or as the answer shows', () => {

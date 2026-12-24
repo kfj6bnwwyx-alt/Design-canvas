@@ -17,6 +17,8 @@ export interface KnownRoutes {
   patterns: string[];
   /** Those of them the person keeps apart: each address is a page of its own (routeSetting.ts). */
   apart?: string[];
+  /** The project's routes couldn't be read: two addresses are one route only where a person says so. */
+  unread?: true;
 }
 
 export const NONE_READ: KnownRoutes = { paths: [], patterns: [] };
@@ -108,6 +110,22 @@ export function sameRoute(known: KnownRoutes, a: string, b: string): boolean {
   if (samePage(a, b)) return true;
   const at = routeAt(known, a);
   return at !== null && at.key === routeAt(known, b)?.key;
+}
+
+/**
+ * The route two addresses would be on if the one segment they differ in were a param (`/orders/:id`): null where they
+ * differ in more, where nothing else is in the path (`/about` and `/pricing` are no route), or in the query. It says
+ * only what a person can be asked; nothing is grouped by it.
+ */
+export function patternBetween(a: string, b: string): string | null {
+  const byHash = isHashRoute(pageKey(a));
+  const [one, two] = [splitAddress(a, byHash), splitAddress(b, byHash)];
+  if (!one || !two || byHash !== isHashRoute(pageKey(b))) return null;
+  const [mine, theirs] = [one, two].map((s) => segmentsOf(withoutSlash(s.matched)));
+  const differ = mine.flatMap((s, i) => (s === theirs[i] ? [] : [i]));
+  if (mine.length < 2 || mine.length !== theirs.length || differ.length !== 1) return null;
+  const pattern = `${byHash ? '/#' : ''}/${mine.map((s, i) => (i === differ[0] ? ':id' : s)).join('/')}`;
+  return isRoutePattern(pattern) && sameRoute({ paths: [], patterns: [pattern] }, a, b) ? pattern : null;
 }
 
 /** The routes in a server's answer. Any that weren't read, or not wholly, are none: nothing is grouped on a guess. */

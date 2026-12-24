@@ -5,6 +5,7 @@ import {
   type KnownRoutes,
   NONE_READ,
   parseRoutes,
+  patternBetween,
   routeAt,
   sameRoute,
 } from './routePatterns.ts';
@@ -76,6 +77,31 @@ describe('a route kept apart', () => {
     expect(apartAt(k, '/orders/1')).toBe('/orders/:id');
     expect(apartAt(k, '/orders/new')).toBeNull();
     expect(apartAt(k, '/shoes/1')).toBeNull();
+  });
+});
+
+describe('patternBetween', () => {
+  it('is the route two addresses would share, the segment they differ in as its param', () => {
+    expect(patternBetween('/orders/1', '/orders/2')).toBe('/orders/:id');
+    expect(patternBetween('/orders/1/items?tab=a', '/orders/2/items/?tab=a')).toBe('/orders/:id/items');
+    expect(patternBetween('/#/orders/1', '/#/orders/2')).toBe('/#/orders/:id');
+  });
+
+  it('is none where they differ in more than that, or where nothing in the path is the same', () => {
+    for (const [a, b] of [
+      ['/orders/1', '/orders/1'],
+      ['/orders/1', '/orders/1#total'],
+      ['/orders/1', '/orders'],
+      ['/orders/1', '/shoes/2'],
+      ['/about', '/pricing'],
+      ['/', '/about'],
+      ['/orders/1?tab=a', '/orders/2?tab=b'],
+      ['/#/orders/1', '/orders/2'],
+      ['/a#/orders/1', '/b#/orders/2'],
+      ['/orders/', '/orders/2'],
+      ['/or$ders/1', '/or$ders/2'],
+    ])
+      expect(patternBetween(a, b), `${a} ${b}`).toBeNull();
   });
 });
 

@@ -90,7 +90,7 @@ export interface EditingApi {
   generated: (t: TrackedEdit) => string | null;
   /** Which addresses are one page for edits: those of a param route the project's code names. */
   pages: EditPages;
-  /** Say otherwise of a route: kept apart, or shared again. */
+  /** Say what's so of a route: kept apart, shared again, or one where the code couldn't be read to say. */
   changeRoute: RoutesApi['change'];
   /** What a row says of its element's param route; null when it's on none. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;

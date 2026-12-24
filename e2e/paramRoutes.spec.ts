@@ -11,6 +11,9 @@ test.setTimeout(60_000);
 const stylesheet = path.resolve('fixtures/param-routes/style.css');
 const original = fs.readFileSync(stylesheet, 'utf8');
 
+// Read as text by the canvas, never loaded: a test may write it so that it can't be read.
+const routes = path.resolve('fixtures/param-routes/src/routes.js');
+const routesOriginal = fs.readFileSync(routes, 'utf8');
 const setting = path.resolve('fixtures/param-routes/.canvas/routes.json');
 
 test.beforeEach(async ({ request }) => {
@@ -20,6 +23,7 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   fs.writeFileSync(stylesheet, original);
+  fs.writeFileSync(routes, routesOriginal);
   fs.rmSync(setting, { force: true });
   const held = await request.get('/__canvas/api/edits').then((r) => r.json());
   for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
@@ -167,4 +171,24 @@ test('a route can be kept apart from its line in the panel, and shared again', a
   fs.writeFileSync(setting, '{}');
   await expect(shared).toBeChecked();
   await expect(title(page, 1)).toHaveCSS('padding-top', '20px');
+});
+
+test("where the routes can't be read, two pages are one route once the person says so", async ({ page }) => {
+  // A router with a base path isn't read: its routes would be listed at addresses they don't have.
+  fs.writeFileSync(routes, routesOriginal.replace(']);', "], { basename: '/' });"));
+  await openScreens(page, ['/orders/1', '/orders/2']);
+  await editTitle(page);
+  await page.keyboard.press('Escape');
+  await page.locator('.device-label').first().click();
+  const offer = page.getByRole('button', { name: 'Same route as /orders/2?' });
+  await expect(offer).toBeVisible();
+  // Asking changes nothing.
+  await expect(title(page, 1)).toHaveCSS('padding-top', '12px');
+  expect(fs.existsSync(setting)).toBe(false);
+
+  await offer.click();
+  await expect(title(page, 1)).toHaveCSS('padding-top', '20px');
+  await expect(offer).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Edits apply to every /orders/:id page' })).toBeChecked();
+  expect(JSON.parse(fs.readFileSync(setting, 'utf8'))).toEqual({ apart: [], same: ['/orders/:id'] });
 });

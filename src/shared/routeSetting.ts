@@ -1,11 +1,13 @@
 // What the person has said of the project's param routes (SPEC.md, section 1b), kept in `.canvas/routes.json`:
-// `{ "apart": ["/orders/:id"], "same": [] }`. A route in `apart` has every address as a page of its own for edits. The
+// `{ "apart": ["/orders/:id"], "same": [] }`. A route in `apart` has every address as a page of its own for edits; one in
+// `same` is a route the project's code couldn't be read to have, which a person has said is one. The
 // file comes with a clone, so it's read as untrusted; all it decides is which screens share previews and edits. One that
 // can't be read whole is a problem, never an empty one: nothing is grouped until it's put right, since a route meant to
 // be kept apart would be joined.
 
 import { isObject } from './guards.ts';
-import { isRoutePattern, type KnownRoutes, NONE_READ, parseRoutes } from './routePatterns.ts';
+import { isPath } from './paths.ts';
+import { isRoutePattern, type KnownRoutes, moreStaticFirst, NONE_READ, parseRoutes } from './routePatterns.ts';
 
 /** The file, in the project's `.canvas/`. Shared through git, as the edits it groups are. */
 export const ROUTES_FILE = 'routes.json';
@@ -71,26 +73,48 @@ export function settingIn(answer: unknown): RouteSetting {
   return settingFrom(answer.setting);
 }
 
-/** What a person changes with the board: keep a route's addresses apart, or have them share edits again. */
+/**
+ * What a person changes with the board: keep a route's addresses apart, have them share edits again, or say that a route
+ * the project's code couldn't be read to have is one (`same`).
+ */
 export interface RouteChange {
   route: string;
-  as: 'apart' | 'shared';
+  as: 'apart' | 'shared' | 'same';
 }
 
 export const isRouteChange = (v: unknown): v is RouteChange =>
-  isObject(v) && isRoutePattern(v.route) && (v.as === 'apart' || v.as === 'shared');
+  isObject(v) && isRoutePattern(v.route) && (v.as === 'apart' || v.as === 'shared' || v.as === 'same');
+
+/** The list with a route in it once, at its end if it wasn't. */
+const withRoute = (list: string[], route: string) => (list.includes(route) ? list : [...list, route]);
 
 /** The lists with a change made, or why it can't be. */
 export function changedLists({ apart, same }: RouteLists, { route, as }: RouteChange): RouteLists | string {
-  const others = apart.filter((r) => r !== route);
-  if (as === 'shared') return { apart: others, same };
-  if (others.length >= MAX_ROUTE_ENTRIES) return `.canvas/${ROUTES_FILE} holds ${MAX_ROUTE_ENTRIES} routes at most.`;
-  return { apart: [...others, route], same };
+  const next = {
+    apart: as === 'apart' ? withRoute(apart, route) : apart.filter((r) => r !== route),
+    same: as === 'same' ? withRoute(same, route) : same,
+  };
+  const full = LISTS.some((name) => next[name].length > MAX_ROUTE_ENTRIES);
+  return full ? `.canvas/${ROUTES_FILE} holds ${MAX_ROUTE_ENTRIES} routes in each list at most.` : next;
 }
 
-/** The routes to group by, from the server's answer: those read of the project, less what the person keeps apart. */
+/** The plain pages in an answer, whether or not its routes can be used: a route a person named never takes one in. */
+const pagesIn = (answer: unknown): string[] =>
+  isObject(answer) && Array.isArray(answer.paths) ? answer.paths.filter(isPath) : [];
+
+/**
+ * The routes to group by, from the server's answer: those read of the project and those a person has said are one, less
+ * what the person keeps apart.
+ */
 export function knownFrom(answer: unknown): KnownRoutes {
-  const { apart, problem } = settingIn(answer);
+  const { apart, same, problem } = settingIn(answer);
   if (problem) return NONE_READ;
-  return { ...parseRoutes(answer), ...(apart.length > 0 && { apart }) };
+  const read = parseRoutes(answer);
+  const unread = isObject(answer) && answer.read === false;
+  return {
+    paths: same.length > 0 ? pagesIn(answer) : read.paths,
+    patterns: [...new Set([...read.patterns, ...same])].sort(moreStaticFirst),
+    ...(apart.length > 0 && { apart }),
+    ...(unread && { unread }),
+  };
 }
