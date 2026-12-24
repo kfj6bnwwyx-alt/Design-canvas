@@ -146,8 +146,8 @@ export function useShell(): ShellView {
 
   // Every screen and edited (or selected) element by name, kept on the server for resolve_name.
   const names = useMemo(
-    () => nameIndex(board?.frames ?? NO_FRAMES, status.titles, elementSel, edits.edits),
-    [board?.frames, status.titles, elementSel, edits.edits],
+    () => nameIndex(board?.frames ?? NO_FRAMES, status.titles, elementSel, edits.edits, editing.pages),
+    [board?.frames, status.titles, elementSel, edits.edits, editing.pages],
   );
   useBoardReports(board, names, sizes, docs.bySlug);
 
@@ -162,7 +162,7 @@ export function useShell(): ShellView {
   useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   useDeviceWindows(inspectors, board?.frames);
-  const similar = useSimilar(inspectors, frames, elementSel, names, selection.elementGone);
+  const similar = useSimilar(inspectors, frames, elementSel, names, selection.elementGone, editing.pages);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);

@@ -16,6 +16,9 @@ describe('editPagesFor', () => {
     expect(pages.same('/orders/new', '/orders/1')).toBe(false);
     expect(pages.routeOf('/orders/2')).toBe('/orders/:id');
     expect(pages.routeOf('/orders/new')).toBeNull();
+    expect(pages.keyOf('/orders/1#a')).toBe(pages.keyOf('/orders/2'));
+    expect(pages.keyOf('/orders/1?a=1')).not.toBe(pages.keyOf('/orders/2'));
+    expect(pages.keyOf('/orders/new#a')).toBe('/orders/new');
   });
 
   it("never takes a draft's address for one of the app's", () => {

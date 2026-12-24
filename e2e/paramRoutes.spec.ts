@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen } from './helpers.ts';
 
@@ -191,4 +193,35 @@ test("where the routes can't be read, two pages are one route once the person sa
   await expect(offer).toHaveCount(0);
   await expect(page.getByRole('switch', { name: 'Edits apply to every /orders/:id page' })).toBeChecked();
   expect(JSON.parse(fs.readFileSync(setting, 'utf8'))).toEqual({ apart: [], same: ['/orders/:id'] });
+});
+
+/** What Claude is answered by one of the canvas's tools. */
+async function askTool(name: string, args: Record<string, unknown> = {}) {
+  const claude = new Client({ name: 'e2e', version: '1.0.0' });
+  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4492/__canvas/mcp')));
+  const r = await claude.callTool({ name, arguments: args });
+  await claude.close();
+  return r.content as { type: string; text: string }[];
+}
+
+test('an edit says how many are like its element with each route counted once, and screens name theirs', async ({
+  page,
+}) => {
+  await openScreens(page, ['/orders/1', '/orders/2', '/orders/new']);
+  await title(page, 0).click();
+  await page.getByRole('switch', { name: /Show similar/ }).click();
+  // Every screen is still listed by itself: one other title on each of the other two.
+  await expect(page.locator('.similar-screens .similar-count')).toHaveText(['0', '1', '1']);
+  await expect(page.locator('.similar-status')).toHaveCount(0);
+  await setPaddingTop(page, '20');
+  const held = await sendEdit(page);
+  // The two orders are one component's page: one title there, and one on /orders/new.
+  expect(held.similar).toEqual({ count: 2, screens: 3 });
+
+  const screens = JSON.parse((await askTool('list_screens'))[0].text) as { page: string; route?: string }[];
+  expect(screens.map((s) => [s.page, s.route])).toEqual([
+    ['/orders/1', '/orders/:id'],
+    ['/orders/2', '/orders/:id'],
+    ['/orders/new', undefined],
+  ]);
 });

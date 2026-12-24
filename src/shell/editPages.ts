@@ -3,7 +3,7 @@
 // keeps the address it was made on, and with no routes read every address is its own page.
 
 import { draftSlug } from '../shared/drafts.ts';
-import { samePage } from '../shared/paths.ts';
+import { pageKey, samePage } from '../shared/paths.ts';
 import { apartAt, type KnownRoutes, routeAt, sameRoute } from '../shared/routePatterns.ts';
 
 export interface EditPages {
@@ -15,6 +15,8 @@ export interface EditPages {
   routeOf: (address: string) => string | null;
   /** The param route an address is on that the person keeps apart: its addresses share nothing. Null for any other. */
   apartOf: (address: string) => string | null;
+  /** What makes a page its own for edits: the same for two addresses of one route. */
+  keyOf: (address: string) => string;
   /** The project's routes couldn't be read, so the person may be asked whether two addresses are one (routeOffer.ts). */
   unread?: true;
 }
@@ -25,6 +27,7 @@ export const NO_ROUTES: EditPages = {
   isSibling: () => false,
   routeOf: () => null,
   apartOf: () => null,
+  keyOf: pageKey,
 };
 
 export function editPagesFor(known: KnownRoutes): EditPages {
@@ -36,6 +39,7 @@ export function editPagesFor(known: KnownRoutes): EditPages {
     same: (a, b) => samePage(a, b) || isSibling(a, b),
     isSibling,
     routeOf: (address) => (draftSlug(address) === null ? (routeAt(known, address)?.route ?? null) : null),
+    keyOf: (address) => (draftSlug(address) === null ? routeAt(known, address)?.key : null) ?? pageKey(address),
     apartOf: (address) => (draftSlug(address) === null ? apartAt(known, address) : null),
     ...(known.unread && { unread: true }),
   };

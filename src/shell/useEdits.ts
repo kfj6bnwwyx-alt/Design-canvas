@@ -114,7 +114,7 @@ export function useEdits(
   const context: EditContext = {
     ...ids,
     pages,
-    similarOf: similarReaches.of,
+    similarOf: (at) => similarReaches.of(at, pages),
     ...(standing && { verified: standing.verified }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };

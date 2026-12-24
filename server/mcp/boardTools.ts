@@ -42,7 +42,8 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
         'page, so what is below the first screenful is in it) or the one set, so you can put things under it (add_note ' +
         'with side "below") and reason about what is below the fold. ready: true means someone marked the screen ready ' +
         'for dev: its design is signed off. set, when a screen has one, is a number shared by the screens that are one ' +
-        'page shown at several sizes together (a set of sizes: they move as one on the board). draft is the file of a ' +
+        'page shown at several sizes together (a set of sizes: they move as one on the board). route, when a screen has one, is the param route its page is on ' +
+        '(/orders/:id): the pages of one route are one component, and share the edits made on any of them. draft is the file of a ' +
         "screen that isn't in the app yet.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
@@ -50,7 +51,7 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
     async () => {
       const screens = names()
         .filter((n) => n.kind === 'screen')
-        .map(({ name, page, device, height, ready, set }) => {
+        .map(({ name, page, device, height, ready, set, route }) => {
           const slug = draftSlug(page);
           return {
             name,
@@ -59,6 +60,7 @@ function registerScreenTools(server: McpServer, options: BoardOptions) {
             ...(height !== undefined && { height }),
             ...(ready && { ready }),
             ...(set !== undefined && { set }),
+            ...(route !== undefined && { route }),
             ...(slug && { draft: draftFile(slug) }),
           };
         });

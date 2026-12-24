@@ -90,7 +90,10 @@ export function useEditSending({
   /** To Claude, with how many elements are like each one edited as it was last counted, and the param route it's on. */
   const sendCounted = (list: Edit[]) => {
     const before = edits.edits;
-    const ready = told(withReach(list, similarReaches.of), (id) => before.find((t) => t.edit.id === id)?.group ?? '');
+    const ready = told(
+      withReach(list, (at) => similarReaches.of(at, pages)),
+      (id) => before.find((t) => t.edit.id === id)?.group ?? '',
+    );
     if (Array.isArray(ready)) return sentEdits.send(ready);
     // One discarded while the screens were asked isn't sent after all.
     const gone = (e: Edit) => before.some((t) => t.edit.id === e.id) && !board.current.some((t) => t.edit.id === e.id);

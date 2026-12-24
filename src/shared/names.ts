@@ -1,6 +1,8 @@
 // Readable names for screens and elements, shared by the shell (which makes
 // them) and the MCP server (which resolves them for Claude).
 
+import { isRoutePattern } from './routePatterns.ts';
+
 /** A named thing on the canvas. */
 export interface NamedThing {
   name: string;
@@ -19,6 +21,8 @@ export interface NamedThing {
   height?: number;
   /** A screen shown with others at other sizes: its set's number (from 1), the same for every screen of the set. */
   set?: number;
+  /** The param route a screen's page is on (`/orders/:id`), whose addresses share their edits. */
+  route?: string;
   /** The edit on this element, if there is one. */
   editId?: string;
 }
@@ -37,16 +41,22 @@ export const MAX_NAMED_HEIGHT = 100_000;
 const heightOf = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_NAMED_HEIGHT ? Math.round(v) : undefined;
 
-/** A name from untrusted JSON, or null; its height is kept only when it's one a screen could have. */
+/** A name from untrusted JSON, or null; its height, set and route are kept only when they're ones a screen could have. */
 function parseNamed(n: unknown): NamedThing | null {
   if (typeof n !== 'object' || n === null) return null;
   const t = n as NamedThing;
   const ok = typeof t.name === 'string' && (t.kind === 'screen' || t.kind === 'element');
   if (!ok || typeof t.page !== 'string' || typeof t.device !== 'string') return null;
-  const { height: reported, set: reportedSet, ...rest } = t;
+  const { height: reported, set: reportedSet, route: reportedRoute, ...rest } = t;
   const height = t.kind === 'screen' ? heightOf(reported) : undefined;
   const set = t.kind === 'screen' ? setOf(reportedSet) : undefined;
-  return { ...rest, ...(height !== undefined && { height }), ...(set !== undefined && { set }) };
+  const route = t.kind === 'screen' && isRoutePattern(reportedRoute) ? reportedRoute : undefined;
+  return {
+    ...rest,
+    ...(height !== undefined && { height }),
+    ...(set !== undefined && { set }),
+    ...(route !== undefined && { route }),
+  };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
