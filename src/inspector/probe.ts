@@ -1,4 +1,4 @@
-import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
+import type { NameProp, ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import { resolveByHand } from './byHand.ts';
 import { gapOf } from './snapshot.ts';
 
@@ -12,7 +12,7 @@ import { gapOf } from './snapshot.ts';
 const HOLD_MS = 1_000_000;
 
 /** The same reading as a snapshot, so values compare like for like. */
-export function readStyle(el: Element, prop: StyleProp): string {
+export function readStyle(el: Element, prop: NameProp): string {
   const cs = getComputedStyle(el);
   return prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
 }
@@ -50,7 +50,7 @@ const TEST_VALUES = [
  * animations, and every Bootstrap utility is one. Then the value read back
  * is the rule's, whatever was tried, and mustn't be taken for an answer.
  */
-function canMove(el: Element, prop: StyleProp, base: string): boolean {
+function canMove(el: Element, prop: NameProp, base: string): boolean {
   return TEST_VALUES.some((v) => CSS.supports(prop, v) && readUnder(el, prop, v, () => readStyle(el, prop)) !== base);
 }
 
@@ -80,7 +80,7 @@ export function resolveValue(el: Element, prop: StyleProp, value: string): Resol
  * move the property at all (an `!important` rule holding it would make anything seem to hold). How a `var(--x)` is
  * confirmed as where a value comes from (usedTokens.ts).
  */
-export function valueHolds(el: Element, prop: StyleProp, value: string): boolean {
+export function valueHolds(el: Element, prop: NameProp, value: string): boolean {
   if (!CSS.supports(prop, value)) return false;
   const base = readStyle(el, prop);
   return readUnder(el, prop, value, () => readStyle(el, prop)) === base && canMove(el, prop, base);

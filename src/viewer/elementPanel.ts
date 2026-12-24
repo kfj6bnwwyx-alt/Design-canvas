@@ -52,7 +52,7 @@ export interface ElementPanel {
     /** What set each side, for its tooltip. */
     sideFrom: Record<Ring, SideNames>;
     /** Each ring's names in a line (`.p-4`, or `top .pt-1, right and left .px-6`), when the page said any. */
-    from: Partial<Record<Ring, string>>;
+    from: Partial<Record<Ring | 'size', string>>;
   };
   type: PanelRow[];
   fill: PanelRow[];
@@ -129,11 +129,19 @@ export function ringLine(names: SideNames): string | undefined {
   return [...groups].map(([name, at]) => `${sideList(at)} ${name}`).join(', ');
 }
 
+/** What set the width and height: the name alone when one set both, else each after its side. */
+export function sizeLine(width: string | undefined, height: string | undefined): string | undefined {
+  if (width && width === height) return width;
+  const parts = [width && `width ${width}`, height && `height ${height}`].filter(Boolean);
+  return parts.length ? parts.join(', ') : undefined;
+}
+
 function boxFrom(by: Partial<Record<StyleProp, string>>): Pick<ElementPanel['box'], 'sideFrom' | 'from'> {
   const sideFrom = { margin: sideNames(by, 'margin'), padding: sideNames(by, 'padding') };
   const margin = ringLine(sideFrom.margin);
   const padding = ringLine(sideFrom.padding);
-  return { sideFrom, from: { ...(padding && { padding }), ...(margin && { margin }) } };
+  const size = sizeLine(by.width, by.height);
+  return { sideFrom, from: { ...(padding && { padding }), ...(margin && { margin }), ...(size && { size }) } };
 }
 
 const sides = (el: ElementSnapshot, name: Ring): Sides => ({

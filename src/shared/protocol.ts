@@ -43,6 +43,11 @@ export const STYLE_PROPS = [
 
 export type StyleProp = (typeof STYLE_PROPS)[number];
 
+/** A shape's own paint, which no other element has: named like the style props, but not one the panel edits. */
+export const PAINT_PROPS = ['fill', 'stroke'] as const;
+/** What a token or a class can be named for. */
+export type NameProp = StyleProp | (typeof PAINT_PROPS)[number];
+
 /** `comment`: like inspect (hover outlines, the app never sees clicks), but a click drops a comment pin. */
 export type InspectMode = 'inspect' | 'interact' | 'comment';
 
@@ -108,12 +113,12 @@ export interface ElementSnapshot {
    * a declaration that is whole one `var()` which the page confirmed (`src/inspector/usedTokens.ts`). A canvas
    * preview is an inline style, so a token chosen for a field is named here too.
    */
-  tokens?: Partial<Record<StyleProp, string>>;
+  tokens?: Partial<Record<NameProp, string>>;
   /**
    * For each prop the panel shows whose value comes from a rule that ends in a single class of the element's own
    * (`.p-3`, `.card .title`), that class's name, without the dot (`src/inspector/setByClass.ts`).
    */
-  setBy?: Partial<Record<StyleProp, string>>;
+  setBy?: Partial<Record<NameProp, string>>;
   /**
    * For each prop whose value the cascade takes from a class of the element's own under a variant (`dark:p-6`), that
    * class, as the page rests: not one that only the pointer or the focus brings about (`src/inspector/variantSetting.ts`).

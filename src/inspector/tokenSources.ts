@@ -1,4 +1,4 @@
-import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { type NameProp, PAINT_PROPS, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { fontParts } from './fontShorthand.ts';
 
 /** The sides, for the shorthands that hold them. */
@@ -32,11 +32,11 @@ const SHORTHANDS: Partial<Record<StyleProp, string[]>> = {
  * the Fill is `--surface`. A `font` shorthand gives its size, line height and weight the part that stands there, when that is one `var()`;
  * a `var()` that is the whole font names no longhand (`fontParts`, and `fontTokenOf` in usedTokens.ts).
  */
-const SOURCES = new Map<StyleProp, readonly string[]>(
-  STYLE_PROPS.map((prop) => [prop, [prop, ...(SHORTHANDS[prop] ?? [])]]),
+const SOURCES = new Map<NameProp, readonly string[]>(
+  [...STYLE_PROPS, ...PAINT_PROPS].map((prop) => [prop, [prop, ...(SHORTHANDS[prop as StyleProp] ?? [])]]),
 );
 
-export const sourcesOf = (prop: StyleProp): readonly string[] => SOURCES.get(prop) ?? [prop];
+export const sourcesOf = (prop: NameProp): readonly string[] => SOURCES.get(prop) ?? [prop];
 
 const CLOSER: Record<string, string> = { '(': ')', '[': ']' };
 
@@ -120,7 +120,7 @@ function boxPart(prop: string, source: string, parts: string[]): string[] {
  * as one, so only a value repeated through is plain; `background` can hold a colour among other parts, so each part is
  * offered and the page says which one is the colour. Anything else with more than one part names nothing.
  */
-export function partsFor(prop: StyleProp, source: string, value: string): string[] {
+export function partsFor(prop: NameProp, source: string, value: string): string[] {
   const text = value.trim();
   if (!text) return [];
   if (source === 'font') return fontPartFor(prop, text);
@@ -134,7 +134,7 @@ export function partsFor(prop: StyleProp, source: string, value: string): string
 }
 
 /** The `var()` of a `font` shorthand that lands in this prop, if it stands there as a whole part. */
-function fontPartFor(prop: StyleProp, text: string): string[] {
+function fontPartFor(prop: NameProp, text: string): string[] {
   const parts = fontParts(text);
   const part = { 'font-size': parts.size, 'line-height': parts.lineHeight, 'font-weight': parts.weight }[
     prop as 'font-size' | 'line-height' | 'font-weight'

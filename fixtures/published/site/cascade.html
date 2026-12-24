@@ -4,12 +4,17 @@
     <meta charset="utf-8" />
     <title>What set a value</title>
     <style>
+      :root { --card-w: 200px; --spot: #c53030; }
       body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
       main { padding: 40px 24px; }
       /* The box figure's sides: one class sets all the padding, another two sides of the margin. */
       .p-4 { padding: 16px; }
       .mx-2 { margin-left: 8px; margin-right: 8px; }
       .box { background: #e2e8f0; }
+      /* Size and a shape's paint, named like the rest: a width from a token, a height from a class, a painted shape. */
+      .sized { width: var(--card-w); }
+      .h-10 { height: 40px; }
+      .painted { fill: var(--spot); stroke: var(--spot); stroke-width: 3; }
       /* The cascade's layers and `!important`: each element's value is set by the class that wins by them, not by the
          heavier or later rule. */
       @layer low, high, lib;
@@ -33,6 +38,10 @@
         <p id="important" class="imp big">Important beats a heavier rule</p>
         <p id="reversed" class="lo hi">An important rule in the earlier layer wins</p>
       </div>
+      <div id="sized" class="sized h-10">Sized</div>
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <circle id="spot" class="painted" cx="24" cy="24" r="16" />
+      </svg>
     </main>
   </body>
 </html>

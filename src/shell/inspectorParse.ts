@@ -6,7 +6,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartReport } from '../shared/partTokens.ts';
-import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
@@ -56,6 +56,12 @@ const someProps =
   (v) =>
     isObject(v) && Object.entries(v).every(([prop, value]) => styleProp(prop) && check(value));
 
+/** Names for some of the style props or a shape's paint. */
+function someNames(check: Check): Check {
+  const known: readonly unknown[] = [...STYLE_PROPS, ...PAINT_PROPS];
+  return (v) => isObject(v) && Object.entries(v).every(([prop, value]) => known.includes(prop) && check(value));
+}
+
 const inspectMode: Check = (v) => v === 'inspect' || v === 'interact' || v === 'comment';
 const rect = shape({ x: num, y: num, width: num, height: num });
 const snapshot = shape({
@@ -74,7 +80,8 @@ const snapshot = shape({
   rootFontSize: optional(num),
   similar: num,
   likeness: optional(isLikeness),
-  tokens: optional(someProps(isTokenName)),
+  // A shape's `fill` and `stroke` are named too.
+  tokens: optional(someNames(isTokenName)),
 });
 const themeDeclaration = shape({
   selector: isThemeSelector,

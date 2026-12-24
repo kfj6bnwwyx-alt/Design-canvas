@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { boxNumber, colorText, elementPanel, panelFor, pictureNote, swatchOf, tidyLength } from './elementPanel.ts';
+import {
+  boxNumber,
+  colorText,
+  elementPanel,
+  panelFor,
+  pictureNote,
+  sizeLine,
+  swatchOf,
+  tidyLength,
+} from './elementPanel.ts';
 import { snapshot } from './testSnapshot.ts';
 
 describe('elementPanel', () => {
@@ -170,5 +179,14 @@ describe('a picture whose map was cut', () => {
     expect(pictureNote(picked, sources, () => false)).not.toContain('weren’t recorded');
     expect(pictureNote(picked, sources, () => true)).toContain('Some small elements on this page weren’t recorded');
     expect(pictureNote(picked, sources, () => true)).not.toContain('..');
+  });
+});
+
+describe('sizeLine', () => {
+  it('says one name when it set both sides, else each after its side', () => {
+    expect(sizeLine('.size-4', '.size-4')).toBe('.size-4');
+    expect(sizeLine('--w · .box', undefined)).toBe('width --w · .box');
+    expect(sizeLine('.w-4', '.h-8')).toBe('width .w-4, height .h-8');
+    expect(sizeLine(undefined, undefined)).toBeUndefined();
   });
 });
