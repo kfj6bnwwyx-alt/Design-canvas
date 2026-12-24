@@ -13,6 +13,8 @@ export interface NamedThing {
   text?: string;
   /** A screen someone marked ready for dev. */
   ready?: boolean;
+  /** A variant of a screen, which remove_screen leaves. */
+  variant?: boolean;
   /** A screen's height on the board now, in px: the one its page was fitted to, else the one set, else its device's. */
   height?: number;
   /** A screen shown with others at other sizes: its set's number (from 1), the same for every screen of the set. */

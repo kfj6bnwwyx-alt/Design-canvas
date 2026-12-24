@@ -43,9 +43,11 @@ export function useScreenCommands(options: Options): void {
 
   useServerEvent('remove-screens', (data) => {
     const request = parseRemoveScreens(data);
-    if (!request) return;
+    if (!request?.page) return;
     const { boards, selection, checkpoint } = latest.current;
-    const ids = screensToRemove(boards.board?.frames ?? [], request.page, request.device).map((f) => f.id);
+    const ids = screensToRemove(boards.board?.frames ?? [], request.page, request.device, request.frameId).map(
+      (f) => f.id,
+    );
     if (!ids.length) return;
     checkpoint();
     if (ids.includes(frameOfSelection(selection.selection) ?? '')) selection.setSelection(null);

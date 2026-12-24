@@ -7,6 +7,7 @@ import {
   tokenEntry,
   tokenTitle,
   typedChoice,
+  unreadFields,
 } from './tokenField.ts';
 
 describe('typedChoice', () => {
@@ -67,5 +68,15 @@ describe('partOfFont', () => {
     expect(partOfFont('font-size', false, '--font-body')).toBeUndefined();
     expect(partOfFont('padding-top', true, '--font-body')).toBeUndefined();
     expect(partOfFont('font-size', true, undefined)).toBeUndefined();
+  });
+});
+
+describe('unreadFields', () => {
+  it('says a field may not name its token, naming the hosts, and nothing when every sheet was read', () => {
+    expect(unreadFields([])).toBeNull();
+    expect(unreadFields(['cdn.test'])).toBe(
+      'Can’t read a stylesheet from cdn.test, so a field may not name the token its value comes from. The Tokens panel says how to let it be read.',
+    );
+    expect(unreadFields(['a.test', 'b.test'])).toContain('stylesheets from a.test, b.test');
   });
 });

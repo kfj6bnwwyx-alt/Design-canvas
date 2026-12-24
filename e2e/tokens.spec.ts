@@ -795,6 +795,19 @@ test('names a stylesheet from another origin that can’t be read, and how to le
   await expect(row(page, '--cdn-brand')).toHaveCount(0);
 });
 
+test('an element’s fields say when a stylesheet couldn’t be read, so a token’s name may be missing', async ({
+  page,
+}) => {
+  await openPage(page, '/cdn.html', '.cdn-note');
+  await screen(page, 1).locator('.cdn-note').click();
+  await expect(page.locator('.sel-name')).toHaveText('p.cdn-note');
+  await expect(page.locator('.sel-unread')).toContainText('127.0.0.1');
+  // An element of a page whose sheets are all read says nothing of it.
+  await screen(page, 0).locator('.card-header').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  await expect(page.locator('.sel-unread')).toHaveCount(0);
+});
+
 test('names a stylesheet another one imports from another origin, which can’t be read', async ({ page }) => {
   await openPage(page, '/cdn-import.html', '.cdn-note');
   await expect(page.locator('.tokens-unreadable')).toContainText('127.0.0.1');

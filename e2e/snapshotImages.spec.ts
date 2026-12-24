@@ -216,6 +216,8 @@ test('a resting screen looked at above 100% takes its pictures again, sharp enou
   test.setTimeout(150_000);
   // The first flow here stops the site; run by itself, this one finds it still up.
   if (!site) await startSite();
+  // None kept from before: a sharp one of this page would stay over the plain copies this starts from.
+  await fs.rm(path.join(project, '.canvas/snapshots'), { recursive: true, force: true });
   // Eight screens of one page: the two in the middle are the ones that rest.
   const at = [-2000, -1500, -1000, 1000, 1500, 2000, -250, 250];
   const frames = at.map((x, i) => ({ id: `z${i}`, path: '/few', device: 'Mobile', x, y: 0 }));
@@ -255,4 +257,9 @@ test('a resting screen looked at above 100% takes its pictures again, sharp enou
   for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+Equal');
   await page.waitForTimeout(10_000);
   expect((await kept()).takenAt).toBe(sharp.takenAt);
+
+  // The board opened again: every screen's page loads and sends a 100% copy of the same page, and the sharp one stays.
+  await page.goto('/__canvas/?rest-after=2000');
+  await expect.poll(async () => (await kept()).takenAt, { timeout: 60_000 }).toBeGreaterThan(sharp.takenAt);
+  expect((await kept()).widths).toEqual([360, 360]);
 });
