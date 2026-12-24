@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { flushSync } from 'react-dom';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
 import type { CanvasItem, FrameModel } from './board.ts';
 import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
@@ -8,6 +9,7 @@ import {
   boardEntries,
   docEntries,
   type ElementMenuActions,
+  FULL_BOARD,
   headingEntries,
   lineEntries,
   type MenuAt,
@@ -52,6 +54,7 @@ export interface BoardMenuProps {
     | 'deleteItem'
     | 'sizes'
     | 'docs'
+    | 'newScreen'
   >;
   selection: Pick<SelectionDomain, 'canvasSel' | 'selectClicked'>;
   claude: Pick<ClaudeDomain, 'focusAsk' | 'runs'>;
@@ -134,16 +137,26 @@ function entriesFor(item: CanvasItem | null, parts: Parts, menuAt: MenuAt): Menu
   return element ? withElement(element, elementActions(item.id, element, parts), whole) : whole;
 }
 
-function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
+/** The menu of open canvas: what goes on the board, at the spot it was opened on where that means something. */
+function emptyEntries(parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] {
   const { ready, view, board } = parts;
+  const at = menuAt && { x: menuAt.x, y: menuAt.y };
+  return boardEntries(
+    view.run,
+    { run: () => board.paste(at), why: pasteWhy(ready.board, board.sizes) },
+    {
+      run: () => {
+        if (at) board.newScreen.drawHere(at);
+      },
+      why: ready.board.frames.length >= MAX_SCREENS ? FULL_BOARD : null,
+    },
+  );
+}
+
+function bareEntriesFor(item: CanvasItem | null, parts: Parts, menuAt?: { x: number; y: number }): MenuEntry[] | null {
+  const { ready, board } = parts;
   const items = ready.board;
-  if (!item) {
-    const at = menuAt && { x: menuAt.x, y: menuAt.y };
-    return boardEntries(view.run, {
-      run: () => board.paste(at),
-      why: pasteWhy(items, board.sizes),
-    });
-  }
+  if (!item) return emptyEntries(parts, menuAt);
   if (item.kind === 'connector')
     return items.connectors.some((c) => c.id === item.id) ? lineEntries(() => board.deleteItem(item)) : null;
   if (item.kind === 'frame') {

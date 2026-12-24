@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
+import { screenDraw } from './screenDraw.ts';
 import { renderHook } from './testRender.ts';
 import { DRAFT_NOT_MADE, type NewScreenOptions, useNewScreen } from './useNewScreen.ts';
 
@@ -21,6 +22,7 @@ const setup = () => {
     reveal: vi.fn(),
     say: vi.fn(),
     setTool: vi.fn(),
+    worldAt: vi.fn(({ x, y }: { x: number; y: number }) => ({ x: x * 2, y: y * 2 })),
     ask: vi.fn(async () => true),
     noApp: false,
     unavailable: null,
@@ -49,6 +51,23 @@ describe('useNewScreen', () => {
     expect(options.checkpoint).not.toHaveBeenCalled();
     expect(options.say).toHaveBeenCalledWith("The screen wasn't added: Over Mobile.");
     expect(options.setTool).not.toHaveBeenCalled();
+  });
+
+  it('takes the board’s own point for a screen drawn here, at the size of the screen in use', () => {
+    const { api, addDrawn } = setup();
+    screenDraw.clear();
+    api.drawHere({ x: 500, y: 50 });
+    expect(screenDraw.pending()).toEqual({
+      phase: 'chosen',
+      drawn: { box: { x: 1000, y: 100, width: 390, height: 844 }, device: 'Mobile' },
+      anchor: { x: 1000, y: 100 },
+      why: null,
+    });
+    // Nothing is added until it's told what it shows.
+    expect(addDrawn).not.toHaveBeenCalled();
+    api.drawHere({ x: 0, y: 0 });
+    expect(screenDraw.pending()).toMatchObject({ why: 'Over Mobile' });
+    screenDraw.clear();
   });
 
   it('places a screen of a chosen size beside the one in use, and brings it into view', () => {

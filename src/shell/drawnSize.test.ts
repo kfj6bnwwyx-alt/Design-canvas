@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceForWidth, drawnLabel, snapDrawn } from './drawnSize.ts';
+import { deviceForWidth, drawnFrom, drawnLabel, snapDrawn } from './drawnSize.ts';
 
 const at = (x: number, y: number) => ({ x, y });
 
@@ -69,5 +69,19 @@ describe('drawnLabel', () => {
   it('says the device and the size the screen will be', () => {
     expect(drawnLabel(snapDrawn(at(0, 0), at(768, 1024), 1))).toBe('Tablet · 768 × 1024');
     expect(drawnLabel(snapDrawn(at(0, 0), at(768, 640), 1))).toBe('Tablet · 768 × 640');
+  });
+});
+
+describe('drawnFrom', () => {
+  it('is a screen of this size with its top left at the point', () => {
+    expect(drawnFrom({ x: 10.4, y: 20 }, { device: 'Mobile' })).toEqual({
+      box: { x: 10, y: 20, width: 390, height: 844 },
+      device: 'Mobile',
+    });
+    expect(drawnFrom({ x: 0, y: 0 }, { device: 'Tablet', height: 640 })).toEqual({
+      box: { x: 0, y: 0, width: 768, height: 640 },
+      device: 'Tablet',
+      height: 640,
+    });
   });
 });

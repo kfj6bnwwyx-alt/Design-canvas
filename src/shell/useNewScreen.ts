@@ -4,13 +4,15 @@ import { pageName } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { cardHeights } from './cardHeights.ts';
 import { drawnFrame, whyNotHere } from './drawnLanding.ts';
-import type { Drawn } from './drawnSize.ts';
+import { type Drawn, drawnFrom } from './drawnSize.ts';
 import { drawnBeside, type ScreenSize } from './newScreen.ts';
 import type { Tool } from './Stage.tsx';
+import { screenDraw } from './screenDraw.ts';
+import type { Point } from './shapes.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useLatest } from './useLatest.ts';
 import type { SelectionApi } from './useSelection.ts';
-import type { Box } from './viewport.ts';
+import { type Box, DEFAULT_DEVICE } from './viewport.ts';
 
 export const DRAFT_NOT_MADE = "Couldn't make a new draft. The canvas didn't save one, so nothing was added.";
 
@@ -24,6 +26,8 @@ export interface NewScreenOptions {
   /** Something an add couldn't do, said to the person; `keep` leaves it until dismissed. */
   say: (message: string, keep?: boolean) => void;
   setTool: (tool: Tool) => void;
+  /** The point of the board under a point of the window, or null off the board. */
+  worldAt: (client: Point) => Point | null;
   /** Ask Claude: whether the request reached the server. */
   ask: (request: AskRequest) => Promise<boolean>;
   /** The canvas has no app (`--no-app`): a new screen can only be a draft. */
@@ -35,6 +39,10 @@ export interface NewScreenOptions {
 export interface NewScreenApi extends Pick<NewScreenOptions, 'noApp' | 'unavailable'> {
   /** A screen showing `path` where it was drawn, which puts the Draw tool down. */
   addPage: (drawn: Drawn, path: string) => void;
+  /** Open the form for a screen with its top left under this point of the window, at the size of the screen in use. */
+  drawHere: (client: Point) => void;
+  /** The form chose another size for that screen. */
+  resizeHere: (anchor: Point, size: ScreenSize) => void;
   /** Where a screen of this size would land by the screen in use, on the board. */
   landing: (size: ScreenSize) => Box | null;
   /** A screen showing `path` at a size chosen by name, beside the screen in use, and brought into view. */
@@ -61,10 +69,20 @@ async function newDraftFile(): Promise<{ slug: string; name: string } | null> {
 export function useNewScreen(options: NewScreenOptions): NewScreenApi {
   const latest = useLatest(options);
 
+  const whyNot = (box: Box): string | null => {
+    const { board, sizes } = latest.current.boards;
+    return board ? whyNotHere(board, sizes, cardHeights.all(), box) : null;
+  };
+
+  const chooseHere = (anchor: Point, size: ScreenSize) => {
+    const drawn = drawnFrom(anchor, size);
+    screenDraw.choose(drawn, anchor, whyNot(drawn.box));
+  };
+
   /** Why it can't go there now, said; the board is read at the time, since it may have changed since it was drawn. */
   const refused = (drawn: Drawn): boolean => {
     const { boards, say } = latest.current;
-    const why = boards.board && whyNotHere(boards.board, boards.sizes, cardHeights.all(), drawn.box);
+    const why = whyNot(drawn.box);
     if (why) say(`The screen wasn't added: ${why}.`);
     return !boards.board || !!why;
   };
@@ -120,6 +138,12 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
     addPage: (drawn, path) => {
       if (land(drawn, path, pageName(path))) latest.current.setTool('inspect');
     },
+    drawHere: (client) => {
+      const anchor = latest.current.worldAt(client);
+      const device = latest.current.selection.active?.device ?? DEFAULT_DEVICE.name;
+      if (anchor) chooseHere(anchor, { device });
+    },
+    resizeHere: chooseHere,
     landing: (size) => beside(size)?.box ?? null,
     addPageAtSize: (size, path) => {
       const drawn = beside(size);

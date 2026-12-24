@@ -13,6 +13,10 @@ interface Props {
   frames: FrameModel[];
   /** When the size is chosen here too (the Add menu, not a drawn rectangle): the device to start at. */
   sizeFrom?: string;
+  /** Told each size as it's chosen. */
+  onSize?: (size: ScreenSize) => void;
+  /** Why the screen can't be added at that size, which holds the button. */
+  why?: string | null;
   /** The canvas has no app, so there are no pages to show: drafts only. */
   noApp: boolean;
   /** Why Claude can't run here, if so: a draft is then made empty. */
@@ -26,7 +30,7 @@ interface Props {
 type Shows = 'page' | 'draft';
 
 /** What a new screen shows, and its size where that wasn't drawn. */
-export function NewScreenForm({ frames, sizeFrom, noApp, unavailable, onPage, onDraft }: Props) {
+export function NewScreenForm({ frames, sizeFrom, onSize, why, noApp, unavailable, onPage, onDraft }: Props) {
   const [device, setDevice] = useState(sizeFrom ?? '');
   const [height, setHeight] = useState('');
   const [chosen, setChosen] = useState<Shows>('page');
@@ -36,7 +40,13 @@ export function NewScreenForm({ frames, sizeFrom, noApp, unavailable, onPage, on
   const size = sizeFrom ? { device, height: typedHeight(height) } : null;
   const path = typedPath(page);
   const wanted = prompt.trim();
-  const ready = shows === 'page' ? !!path : !!unavailable || !!wanted;
+  const ready = !why && (shows === 'page' ? !!path : !!unavailable || !!wanted);
+  /** A size field changed: keep it, and say the size as it stands. */
+  const resize = (nextDevice: string, nextHeight: string) => {
+    setDevice(nextDevice);
+    setHeight(nextHeight);
+    onSize?.({ device: nextDevice, height: typedHeight(nextHeight) });
+  };
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const switched = useRef(false);
   // Chosen by hand: the keyboard goes on into what it asks.
@@ -57,7 +67,15 @@ export function NewScreenForm({ frames, sizeFrom, noApp, unavailable, onPage, on
 
   return (
     <form className="new-screen" onSubmit={submit}>
-      {sizeFrom && <SizeFields device={device} onDevice={setDevice} height={height} onHeight={setHeight} />}
+      {sizeFrom && (
+        <SizeFields
+          device={device}
+          onDevice={(name) => resize(name, height)}
+          height={height}
+          onHeight={(text) => resize(device, text)}
+        />
+      )}
+      {why && <p className="new-screen-why">{why}</p>}
       {!noApp && (
         <ShowsChoice
           shows={shows}

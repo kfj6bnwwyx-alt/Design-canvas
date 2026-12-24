@@ -264,13 +264,27 @@ export interface BoardPaste {
   why: string | null;
 }
 
+/** Drawing a screen where the board was right-clicked: what it does, and why it can't now (null when it can). */
+export interface BoardDraw {
+  run: () => void;
+  why: string | null;
+}
+
 /** The empty board's menu: the toolbar's adding, pasting what was copied, and seeing everything. */
 export const boardEntries = (
   run: (action: 'add-frame' | 'add-draft' | 'add-note' | 'add-heading' | 'add-doc' | 'zoom-fit') => void,
   paste: BoardPaste,
+  draw: BoardDraw,
 ) =>
   [
     { kind: 'item', label: 'Add screen', keys: 'F', run: () => run('add-frame') },
+    {
+      kind: 'item',
+      label: 'Draw a screen here',
+      disabled: !!draw.why,
+      ...(draw.why && { hint: draw.why }),
+      run: draw.run,
+    },
     { kind: 'item', label: 'Add draft', keys: 'D', run: () => run('add-draft') },
     { kind: 'item', label: 'Add note', keys: 'N', run: () => run('add-note') },
     { kind: 'item', label: 'Add heading', keys: '⇧H', run: () => run('add-heading') },

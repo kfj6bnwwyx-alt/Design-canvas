@@ -48,5 +48,9 @@ export function snapDrawn(anchor: Point, point: Point, z: number): Drawn & { too
   };
 }
 
+/** A screen of a size chosen by name, its top left at `anchor`: one that wasn't dragged out. */
+export const drawnFrom = (anchor: Point, { device, height }: { device: string; height?: number }): Drawn =>
+  drawnAt(anchor, false, false, device, height);
+
 /** What the ghost says of the screen being drawn. */
 export const drawnLabel = ({ box, device }: Drawn): string => `${device} · ${box.width} × ${box.height}`;

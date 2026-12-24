@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NewScreenForm } from './NewScreenForm.tsx';
 import { render } from './testRender.ts';
 
-const form = (over: { noApp?: boolean; unavailable?: string | null }) => {
+const form = (over: {
+  noApp?: boolean;
+  unavailable?: string | null;
+  sizeFrom?: string;
+  onSize?: (size: unknown) => void;
+  why?: string | null;
+}) => {
   const onDraft = vi.fn();
   const view = render(
     createElement(NewScreenForm, {
@@ -46,6 +52,30 @@ describe('NewScreenForm where Claude can’t run', () => {
     expect(host.querySelector('input[aria-label="Page of the app"]')).toBeNull();
     expect(button('A page of the app')).toBeUndefined();
     expect(button('Empty draft').disabled).toBe(false);
+    unmount();
+  });
+});
+
+describe('NewScreenForm with the size chosen in it', () => {
+  it('says each size as it’s chosen, and adds nothing while it can’t go there', () => {
+    const onSize = vi.fn();
+    const { host, button, onDraft, unmount } = form({
+      sizeFrom: 'Mobile',
+      onSize,
+      why: 'Over Laptop',
+      unavailable: 'x',
+    });
+    const height = host.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    act(() => {
+      set?.call(height, '640');
+      height.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onSize).toHaveBeenLastCalledWith({ device: 'Mobile', height: 640 });
+    expect(host.textContent).toContain('Over Laptop');
+    act(() => button('draft it').click());
+    expect(button('Empty draft').disabled).toBe(true);
+    expect(onDraft).not.toHaveBeenCalled();
     unmount();
   });
 });

@@ -37,6 +37,15 @@ describe('screenDrawStore', () => {
     expect(store.pending()).toBeNull();
   });
 
+  it('takes a rectangle that was never dragged, with the point its size is chosen from, and why it can’t go', () => {
+    const store = screenDrawStore();
+    const drawn = { box: { x: 5, y: 6, width: 390, height: 844 }, device: 'Mobile' };
+    store.choose(drawn, { x: 5, y: 6 }, 'Over Laptop');
+    expect(store.pending()).toEqual({ phase: 'chosen', drawn, anchor: { x: 5, y: 6 }, why: 'Over Laptop' });
+    expect(store.cancel()).toBe(true);
+    expect(store.pending()).toBeNull();
+  });
+
   it('cancels a drag, which stops following the pointer, and a choice; with nothing pending there is nothing to cancel', () => {
     const store = screenDrawStore();
     expect(store.cancel()).toBe(false);
