@@ -84,6 +84,7 @@ describe('the approval card', () => {
         onAsk: vi.fn(),
         onApprove: vi.fn(),
         onStop: vi.fn(),
+        sayings: [],
         onClear: vi.fn(),
       } as never),
     );

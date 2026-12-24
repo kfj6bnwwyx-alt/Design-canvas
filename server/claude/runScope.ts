@@ -1,4 +1,4 @@
-import type { AskRequest } from '../../src/shared/claude.ts';
+import type { AskRequest, WaitReason } from '../../src/shared/claude.ts';
 import { type Edit, isTokenEdit } from '../../src/shared/edit.ts';
 import { pageKey } from '../../src/shared/paths.ts';
 
@@ -32,8 +32,21 @@ export function scopeOf(request: AskRequest | undefined, waiting: Edit[]): Scope
   return keys.length ? new Set(keys) : 'whole';
 }
 
+/** The things two requests are both about; none when either is the whole project. */
+const shared = (a: Scope, b: Scope): string[] =>
+  a === 'whole' || b === 'whole' ? [] : [...a].filter((key) => b.has(key));
+
+/** Why a request waits for this one, which is running, or undefined when it needn't. */
+export function waitsFor(waiting: Scope, running: Scope): WaitReason | undefined {
+  if (waiting === 'whole') return 'whole';
+  if (running === 'whole') return 'project';
+  const both = shared(waiting, running);
+  if (!both.length) return undefined;
+  if (both.some((key) => key.startsWith('page:'))) return 'page';
+  return both.some((key) => key.startsWith('doc:')) ? 'document' : 'edits';
+}
+
 /** Whether two requests could be after the same thing, so that one waits for the other. */
 export function overlaps(a: Scope, b: Scope): boolean {
-  if (a === 'whole' || b === 'whole') return true;
-  return [...a].some((key) => b.has(key));
+  return a === 'whole' || b === 'whole' || shared(a, b).length > 0;
 }

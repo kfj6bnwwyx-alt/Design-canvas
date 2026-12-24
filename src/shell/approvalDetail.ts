@@ -1,4 +1,5 @@
 import { type Approval, COMMAND_SCOPE, type Turn } from '../shared/claude.ts';
+import { requestName, runningTurns } from './runsView.ts';
 
 /** Past this many lines, what's being approved doesn't fit its box, and what's below the fold counts as much as the rest. */
 const LONG_LINES = 12;
@@ -19,12 +20,12 @@ export function longDetailNote(detail: string): string | null {
  */
 export function approvalFor(approval: Pick<Approval, 'turn'>, turns: Turn[]): string | null {
   const turn = turns.find((t) => t.id === approval.turn);
-  return turn ? (turn.title ?? turn.prompt).replace(/\s+/g, ' ').trim() : null;
+  return turn ? requestName(turn) : null;
 }
 
 /** Why a command asks each time while another run is going, for its card; null when there's nothing to say. */
 export function besideNote(approval: Pick<Approval, 'tool'>, turns: Turn[]): string | null {
-  const going = turns.filter((t) => t.status === 'running').length;
+  const going = runningTurns(turns).length;
   return approval.tool === 'Bash' && going > 1 ? 'Another request is running too, so every command asks.' : null;
 }
 

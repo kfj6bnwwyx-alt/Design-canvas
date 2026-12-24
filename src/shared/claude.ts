@@ -44,6 +44,14 @@ export interface ThreadContext {
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
 
+/**
+ * Why a request is waiting where more than one may run at once: another is on its page, on its document, applying edits
+ * or about the whole project, or this one is about the whole project; two are going already; or one ahead of it goes
+ * first.
+ */
+export const WAITS = ['page', 'document', 'edits', 'project', 'whole', 'full', 'behind'] as const;
+export type WaitReason = (typeof WAITS)[number];
+
 /** One piece of a reply: what Claude says, or something it did. */
 export interface TurnPart {
   kind: 'text' | 'tool';
@@ -64,6 +72,8 @@ export interface Turn {
   selector?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
+  /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
+  waits?: WaitReason;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
@@ -179,6 +189,11 @@ function parsePart(v: unknown): TurnPart | null {
   return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
 }
 
+const waitsOf = (v: unknown): Pick<Turn, 'waits'> => {
+  const waits = WAITS.find((w) => w === v);
+  return waits ? { waits } : {};
+};
+
 function parseTurn(v: unknown): Turn | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.prompt)) return null;
   const status = STATUSES.find((s) => s === v.status);
@@ -191,6 +206,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),
     ...(v.beside === true && { beside: true }),
+    ...waitsOf(v.waits),
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),

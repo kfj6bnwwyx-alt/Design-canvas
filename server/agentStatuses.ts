@@ -17,7 +17,16 @@ export class AgentStatuses {
   private readonly said = new Map<string, Said>();
   private shown: AgentStatus | null = null;
 
-  constructor(private readonly onChange: (latest: AgentStatus | null) => void) {}
+  constructor(
+    private readonly onChange: (latest: AgentStatus | null) => void,
+    /** Hears every change, whoever's. */
+    private readonly onAny: () => void = () => {},
+  ) {}
+
+  /** Everyone's, by who said it, the latest last. */
+  all(): { asker: string; status: AgentStatus }[] {
+    return [...this.said].map(([asker, { status }]) => ({ asker, status }));
+  }
 
   latest(): AgentStatus | null {
     return [...this.said.values()].at(-1)?.status ?? null;
@@ -33,6 +42,7 @@ export class AgentStatuses {
       this.said.set(asker, { status: parsed, fade });
     }
     this.tell();
+    this.onAny();
   }
 
   /** Only when what's shown is another: one that isn't the latest can go unseen. */

@@ -1,4 +1,5 @@
-import { overlaps, type Scope } from './runScope.ts';
+import type { WaitReason } from '../../src/shared/claude.ts';
+import { overlaps, type Scope, waitsFor } from './runScope.ts';
 
 /** The most runs that ever go at once: one person answers every question they ask, in one narrow panel. */
 export const MAX_RUNS = 2;
@@ -24,4 +25,14 @@ export function nextToStart(queued: Lane[], running: Lane[], limit: number): str
     ahead.push(lane);
   }
   return undefined;
+}
+
+/** Why each waiting request hasn't started, by id: what a running one has to do with it says more than how many go. */
+export function whyWaiting(queued: Lane[], running: Lane[], limit: number): Map<string, WaitReason> {
+  return new Map(
+    queued.map(({ id, scope }) => {
+      const its = running.map((r) => waitsFor(scope, r.scope)).find((why) => why !== undefined);
+      return [id, its ?? (running.length >= limit ? 'full' : 'behind')];
+    }),
+  );
 }

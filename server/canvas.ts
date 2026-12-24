@@ -219,6 +219,7 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas, 
   'tracked-edits': { revision: stores.trackedEdits.revision() },
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
+  agents: claude.sayings(),
   // Cards for documents Claude wrote while no board was open.
   ...claude.docCards.pending(),
 });

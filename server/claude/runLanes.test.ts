@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Lane, nextToStart, runsAtOnce } from './runLanes.ts';
+import { type Lane, nextToStart, runsAtOnce, whyWaiting } from './runLanes.ts';
 
 const lane = (id: string, ...keys: string[]): Lane => ({ id, scope: keys.length ? new Set(keys) : 'whole' });
 
@@ -32,6 +32,26 @@ describe('nextToStart', () => {
 
   it('starts nothing beside one about the whole project', () => {
     expect(nextToStart([lane('b', '/b')], [lane('a')], 2)).toBeUndefined();
+  });
+});
+
+describe('whyWaiting', () => {
+  const why = (queued: Lane[], running: Lane[]) => Object.fromEntries(whyWaiting(queued, running, 2));
+  const [a, b] = [lane('a', 'page:/a'), lane('b', 'page:/b')];
+
+  it('says what a running one has to do with it, before that two are going', () => {
+    const queued = [lane('same', 'page:/a'), lane('other', 'page:/c'), lane('all')];
+    expect(why(queued, [a, b])).toEqual({ same: 'page', other: 'full', all: 'whole' });
+  });
+
+  it('tells a document, a send and the whole project apart', () => {
+    expect(why([lane('x', 'doc:brief')], [lane('a', 'doc:brief')])).toEqual({ x: 'document' });
+    expect(why([lane('x', 'edits', 'page:/b')], [lane('a', 'edits', 'page:/a')])).toEqual({ x: 'edits' });
+    expect(why([lane('x', 'page:/b')], [lane('a')])).toEqual({ x: 'project' });
+  });
+
+  it('is behind another when nothing running is in its way', () => {
+    expect(why([lane('all'), lane('c', 'page:/c')], [a])).toEqual({ all: 'whole', c: 'behind' });
   });
 });
 

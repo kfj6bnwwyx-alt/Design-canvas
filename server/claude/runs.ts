@@ -21,7 +21,7 @@ import { ConversationFile } from './conversation.ts';
 import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
 import { RunQueue } from './queue.ts';
-import { nextToStart } from './runLanes.ts';
+import { type Lane, nextToStart, whyWaiting } from './runLanes.ts';
 import { RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
 import { type Scope, scopeOf } from './runScope.ts';
@@ -223,12 +223,20 @@ export class ClaudeRuns {
     const notice = [this.notice, this.noSandbox, denyNotice(this.denyCount)].filter(Boolean).join(' ') || null;
     return {
       unavailable: this.unavailable,
-      turns: this.turns,
+      turns: this.turnsShown(),
       approvals: this.approvals.list(),
       notice,
       agent: this.agent.id,
       agents: this.agents.map(({ id, name }) => ({ id, name })),
     };
+  }
+
+  /** Each waiting turn says why where more than one may run; where only one may, there's only one reason. */
+  private turnsShown(): Turn[] {
+    const queued = this.limit() > 1 ? this.queued() : [];
+    if (!queued.length) return this.turns;
+    const why = whyWaiting(queued, this.running.list(), this.limit());
+    return this.turns.map((t) => (why.has(t.id) ? { ...t, waits: why.get(t.id) } : t));
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
@@ -285,9 +293,12 @@ export class ClaudeRuns {
     const running = this.running.list();
     // One that was stopped is waited for: started beside it, the next would lose the conversation to a run that's over.
     if (running.some((r) => !isRunning(this.turns, r.id))) return undefined;
-    const queued = this.turns.filter(isWaiting).map(({ id }) => ({ id, scope: this.scopeNow(id) }));
-    const id = nextToStart(queued, running, this.limit());
+    const id = nextToStart(this.queued(), running, this.limit());
     return this.turns.find((t) => t.id === id);
+  }
+
+  private queued(): Lane[] {
+    return this.turns.filter(isWaiting).map(({ id }) => ({ id, scope: this.scopeNow(id) }));
   }
 
   private scopeNow = (id: string): Scope => scopeOf(this.queue.requestFor(id), this.editsWaiting());

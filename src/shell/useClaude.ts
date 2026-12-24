@@ -42,7 +42,8 @@ export interface ClaudeRunsApi extends ClaudeState {
   report: (err: Error) => void;
   /** `forRun`: also for what the request offered (the same kind of change in the same folder, or every command), until this run ends. */
   approve: (id: string, allow: boolean, forRun?: boolean) => Promise<unknown>;
-  stop: () => Promise<unknown>;
+  /** One turn, or everything with no id. */
+  stop: (id?: string) => Promise<unknown>;
   clear: () => Promise<unknown>;
   /** Switch agents, for what's asked from here on. */
   choose: (id: string) => Promise<unknown>;
@@ -109,7 +110,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     report,
     approve: (id: string, allow: boolean, forRun?: boolean) =>
       post('/approve', { id, allow, ...(forRun && { forRun }) }).catch(report),
-    stop: () => post('/stop').catch(report),
+    stop: (id?: string) => post('/stop', id === undefined ? {} : { id }).catch(report),
     clear: () => post('/clear').catch(report),
     choose: (id: string) => {
       setError(null);

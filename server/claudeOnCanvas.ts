@@ -1,4 +1,4 @@
-import type { AgentStatus } from '../src/shared/agentStatus.ts';
+import type { AgentSaying, AgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import type { AddHeadingRequest } from '../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
@@ -12,6 +12,7 @@ import type { Suggestion } from '../src/shared/suggestion.ts';
 import { AgentStatuses } from './agentStatuses.ts';
 import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
+import { turnOf } from './editTakes.ts';
 import type { EventStream } from './events.ts';
 import { whyBoardFull } from './mcp/boardFull.ts';
 import { planRemoval } from './mcp/screenRemoval.ts';
@@ -48,7 +49,10 @@ export class ClaudeOnCanvas {
     patience?: number,
     docQueue?: DocCardQueue,
   ) {
-    this.statuses = new AgentStatuses((latest) => events.send('agent', latest));
+    this.statuses = new AgentStatuses(
+      (latest) => events.send('agent', latest),
+      () => events.send('agents', this.sayings()),
+    );
     this.outcomes = new ShellOutcomes(patience, (tab) => events.hasTab(tab));
     this.docCards = new DocPlacements(events, docQueue);
   }
@@ -60,6 +64,13 @@ export class ClaudeOnCanvas {
   readonly names = () => this.currentNames;
   readonly boardNotes = () => this.notes;
   readonly status = () => this.statuses.latest();
+
+  /** What everyone says they're doing. A session is told apart from the runs, never by its id. */
+  readonly sayings = (): AgentSaying[] =>
+    this.statuses.all().map(({ asker, status }) => {
+      const turn = turnOf(asker);
+      return { ...status, ...(turn !== undefined && { turn }) };
+    });
 
   reportNames(body: unknown): number {
     this.currentNames = parseNames(body);

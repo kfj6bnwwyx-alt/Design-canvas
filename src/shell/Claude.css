@@ -157,6 +157,80 @@
   filter: brightness(1.15);
 }
 
+/* The runs going at once, above the conversation */
+.runs-strip {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.runs-strip-count {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.runs-strip ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runs-strip li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.runs-strip-show {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.runs-strip-show:hover {
+  background: var(--bg-input);
+}
+
+.runs-strip-about,
+.runs-strip-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runs-strip-status {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.runs-strip-stop {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.runs-strip-stop:hover {
+  filter: brightness(1.15);
+}
+
 /* The conversation */
 .claude-panel {
   display: flex;

@@ -317,6 +317,23 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       r.stop();
     });
 
+    it('says why each waits, but not where only one may run, nor in what is saved', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/c');
+      expect(r.state().turns.map((t) => t.waits)).toEqual([undefined, undefined, 'page', 'full']);
+      r.stop();
+      expect(r.state().turns.map((t) => t.waits)).toEqual([undefined, undefined, undefined, undefined]);
+      const one = await two({ atOnce: 1 });
+      ask(one.r, 'wait', '/a');
+      ask(one.r, 'wait', '/a');
+      expect(one.r.state().turns.at(-1)).toMatchObject({ status: 'queued' });
+      expect(one.r.state().turns.at(-1)?.waits).toBeUndefined();
+      one.r.stop();
+    });
+
     it('starts nothing beside a request for the whole project, nor past one that waits', async () => {
       const { r } = await two();
       ask(r, 'wait', '/a');
