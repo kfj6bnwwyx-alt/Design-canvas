@@ -44,7 +44,7 @@ export function BoardToolbar({ ready, view, selection, outline, onAddScreens, ne
       frames={ready.board.frames}
       device={ready.active.device}
       onAddScreens={onAddScreens}
-      onAddAtSize={newScreen.addPageAtSize}
+      newScreen={newScreen}
       canTidy={ready.board.frames.length > 1}
       canUndo={view.canUndo}
       canRedo={view.canRedo}

@@ -7,8 +7,8 @@ import type { FrameModel } from './board.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon } from './icons.tsx';
 import { NewScreenForm } from './NewScreenForm.tsx';
-import type { ScreenSize } from './newScreen.ts';
 import { useMenuNav } from './useMenuNav.ts';
+import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 /** What the menu adds in one click, each with the key that does the same. */
@@ -34,7 +34,7 @@ interface Props {
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
   /** One screen at a size of one's choosing. */
-  onAddAtSize: (size: ScreenSize, path: string) => void;
+  newScreen: NewScreenApi;
   run: (action: Action) => void;
 }
 
@@ -42,7 +42,7 @@ interface Props {
  * Everything the board can be given but a screen, which keeps its own button: several pages at once, a draft, a note, a
  * document. One control, with the names written out, rather than four more icons in the toolbar.
  */
-export function AddMenu({ frames, device, onAddScreens, onAddAtSize, run }: Props) {
+export function AddMenu({ frames, device, onAddScreens, newScreen, run }: Props) {
   const [open, setOpen] = useState<Open>('closed');
   const close = () => setOpen('closed');
   const ref = useOutsideClose(open !== 'closed', close);
@@ -50,7 +50,7 @@ export function AddMenu({ frames, device, onAddScreens, onAddAtSize, run }: Prop
   // The row that opened the pages or the size is gone: the keyboard carries on in what it opened.
   useEffect(() => {
     if (open === 'pages') ref.current?.querySelector<HTMLElement>('input, .hint')?.focus();
-    if (open === 'size') ref.current?.querySelector<HTMLElement>('select, input')?.focus();
+    if (open === 'size') ref.current?.querySelector<HTMLElement>('select, input, textarea')?.focus();
   }, [open, ref]);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
@@ -110,8 +110,14 @@ export function AddMenu({ frames, device, onAddScreens, onAddAtSize, run }: Prop
           <NewScreenForm
             frames={frames}
             sizeFrom={device}
+            noApp={newScreen.noApp}
+            unavailable={newScreen.unavailable}
             onPage={(path, size) => {
-              if (size) onAddAtSize(size, path);
+              if (size) newScreen.addPageAtSize(size, path);
+              close();
+            }}
+            onDraft={(prompt, size) => {
+              if (size) void newScreen.addDraftAtSize(size, prompt);
               close();
             }}
           />

@@ -22,9 +22,9 @@ import {
   UndoIcon,
 } from './icons.tsx';
 import type { Layers } from './layers.ts';
-import type { ScreenSize } from './newScreen.ts';
 import type { Tool } from './Stage.tsx';
 import { ThemeMenu } from './ThemeMenu.tsx';
+import type { NewScreenApi } from './useNewScreen.ts';
 import { ViewMenu } from './ViewMenu.tsx';
 import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
@@ -47,7 +47,7 @@ interface Props {
   /** The size of the screen in use. */
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
-  onAddAtSize: (size: ScreenSize, path: string) => void;
+  newScreen: NewScreenApi;
   canTidy: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -82,7 +82,7 @@ export function Toolbar(props: Props) {
         frames={props.frames}
         device={props.device}
         onAddScreens={props.onAddScreens}
-        onAddAtSize={props.onAddAtSize}
+        newScreen={props.newScreen}
         run={run}
       />
       <span className="tool-sep" />

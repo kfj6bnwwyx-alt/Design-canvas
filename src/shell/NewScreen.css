@@ -15,8 +15,62 @@
   gap: 6px;
 }
 
-.new-screen-label {
+.new-screen-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+/* In a menu too, whose buttons are rows of their own. */
+.new-screen .new-screen-choice button {
+  justify-content: center;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.new-screen .new-screen-choice button[aria-pressed="true"] {
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.new-screen .new-screen-choice button[aria-pressed="false"]:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.new-screen textarea {
+  width: 100%;
+  min-height: 46px;
+  max-height: 120px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--prose);
+  resize: none;
+  field-sizing: content;
+}
+
+.new-screen textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.new-screen-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--prose);
+  white-space: normal;
 }
 
 /* A menu's button is as tall as a row and dims in its own way: the form's is a button of its own. */

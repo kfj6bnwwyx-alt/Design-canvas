@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
 import { renderHook } from './testRender.ts';
-import { type NewScreenOptions, useNewScreen } from './useNewScreen.ts';
+import { DRAFT_NOT_MADE, type NewScreenOptions, useNewScreen } from './useNewScreen.ts';
 
 const first: FrameModel = { id: 'a', path: '/', device: 'Mobile', x: 0, y: 0 };
 const board: Board = { frames: [first], notes: [], connectors: [] };
@@ -21,6 +21,9 @@ const setup = () => {
     reveal: vi.fn(),
     say: vi.fn(),
     setTool: vi.fn(),
+    ask: vi.fn(async () => true),
+    noApp: false,
+    unavailable: null,
   } satisfies NewScreenOptions;
   const { result } = renderHook(() => useNewScreen(options));
   return { api: result.current, options, addDrawn, calls };
@@ -53,5 +56,63 @@ describe('useNewScreen', () => {
     api.addPageAtSize({ device: 'Tablet' }, '/about');
     expect(addDrawn.mock.calls[0][0]).toMatchObject({ device: 'Tablet', x: 470, y: 0 });
     expect(options.reveal).toHaveBeenCalledOnce();
+  });
+});
+
+describe('useNewScreen drafting', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answers = (ok: boolean) => {
+    const fetched = vi.fn(async () => ({ ok, json: async () => ({ slug: 'new-draft', name: 'New draft' }) }));
+    vi.stubGlobal('fetch', fetched);
+    return fetched;
+  };
+
+  it('makes no file until asked, then one screen, then asks Claude about it', async () => {
+    const fetched = answers(true);
+    const { api, options, addDrawn, calls } = setup();
+    expect(fetched).not.toHaveBeenCalled();
+    await api.addDraft(drawn, 'A pricing page');
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('/__canvas/api/drafts', { method: 'POST' });
+    expect(calls).toEqual(['checkpoint', 'add']);
+    expect(addDrawn.mock.calls[0][0]).toMatchObject({ path: '/__canvas-draft/new-draft', name: 'New draft', x: 1000 });
+    expect(options.ask).toHaveBeenCalledExactlyOnceWith({
+      prompt: 'A pricing page',
+      mode: 'change',
+      target: { page: '/__canvas-draft/new-draft', device: 'Mobile', name: 'New draft' },
+    });
+    expect(options.setTool).toHaveBeenCalledWith('inspect');
+  });
+
+  it('adds an empty draft, and asks nothing, with no prompt', async () => {
+    answers(true);
+    const { api, options, addDrawn } = setup();
+    await api.addDraft(drawn, '');
+    expect(addDrawn).toHaveBeenCalledOnce();
+    expect(options.ask).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing when the server makes no file, and says so', async () => {
+    answers(false);
+    const { api, options, addDrawn } = setup();
+    await api.addDraft(drawn, 'A pricing page');
+    expect(addDrawn).not.toHaveBeenCalled();
+    expect(options.checkpoint).not.toHaveBeenCalled();
+    expect(options.say).toHaveBeenCalledWith(DRAFT_NOT_MADE);
+    expect(options.ask).not.toHaveBeenCalled();
+  });
+
+  it('makes no file for a place that is taken', async () => {
+    const fetched = answers(true);
+    const { api } = setup();
+    await api.addDraft({ ...drawn, box: { ...drawn.box, x: 0 } }, 'A pricing page');
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('gives the text back when the request never reaches Claude', async () => {
+    answers(true);
+    const { api, options } = setup();
+    options.ask.mockResolvedValueOnce(false);
+    await api.addDraft(drawn, 'A pricing page');
+    await vi.waitFor(() => expect(options.say).toHaveBeenCalledWith(expect.stringContaining('A pricing page'), true));
   });
 });

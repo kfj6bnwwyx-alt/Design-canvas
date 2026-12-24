@@ -268,6 +268,9 @@ export function useShell(): ShellView {
     reveal: actions.reveal,
     say: trouble.say,
     setTool,
+    ask: claude.ask,
+    noApp: config.noApp,
+    unavailable: claude.runs.unavailable,
   });
   const renameDoc = useDocRenaming({
     failed: trouble.say,

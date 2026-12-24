@@ -170,7 +170,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         frames={ready.board.frames}
         view={camera}
         stage={view.viewport.current}
-        onPage={board.newScreen.addPage}
+        newScreen={board.newScreen}
       />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>

@@ -5,6 +5,7 @@ import type { Drawn } from './drawnSize.ts';
 import { NewScreenForm } from './NewScreenForm.tsx';
 import { screenDraw } from './screenDraw.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
+import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 import type { View } from './viewport.ts';
 
@@ -17,7 +18,7 @@ interface Props {
   frames: FrameModel[];
   view: View;
   stage: HTMLElement | null;
-  onPage: (drawn: Drawn, path: string) => void;
+  newScreen: NewScreenApi;
 }
 
 /** What the screen just drawn shows: a form in its rectangle. A press outside it, or Esc, drops the rectangle. */
@@ -26,7 +27,7 @@ export function DrawnChooser(props: Props) {
   return pending?.phase === 'chosen' ? <Chooser {...props} drawn={pending.drawn} /> : null;
 }
 
-function Chooser({ frames, view, stage, onPage, drawn }: Props & { drawn: Drawn }) {
+function Chooser({ frames, view, stage, newScreen, drawn }: Props & { drawn: Drawn }) {
   const ref = useOutsideClose(true, screenDraw.clear);
   const [measure, height] = useMeasuredHeight(FORM_HEIGHT);
   const box = useRef<HTMLDivElement>(null);
@@ -46,9 +47,15 @@ function Chooser({ frames, view, stage, onPage, drawn }: Props & { drawn: Drawn 
         <div ref={box} role="dialog" aria-label="New screen">
           <NewScreenForm
             frames={frames}
+            noApp={newScreen.noApp}
+            unavailable={newScreen.unavailable}
             onPage={(path) => {
               screenDraw.clear();
-              onPage(drawn, path);
+              newScreen.addPage(drawn, path);
+            }}
+            onDraft={(prompt) => {
+              screenDraw.clear();
+              void newScreen.addDraft(drawn, prompt);
             }}
           />
         </div>
