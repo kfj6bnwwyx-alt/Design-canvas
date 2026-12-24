@@ -3,9 +3,9 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAX_DRAFT } from '../src/shared/drafts.ts';
-import { type CanvasServer, startCanvas } from './canvas.ts';
+import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 
 // The canvas, the proxied app and the drafts are separate origins (three ports), so the app's
 // own scripts can't reach the canvas's window, storage or API.
@@ -214,6 +214,94 @@ describe('answering for the person', () => {
     expect((await approve({})).status).toBe(403);
     expect((await approve({ origin: 'http://localhost:1' })).status).toBe(403);
     expect((await approve({ origin: shell })).status).toBe(200);
+  });
+});
+
+describe('asking where an edit is written in the source', () => {
+  const CARD = '<div className="card p-4">Hi</div>';
+  const edit = {
+    id: 'e1',
+    framework: 'react',
+    css: 'tailwind',
+    status: 'pending',
+    element: {
+      source: null,
+      page: '/',
+      selector: '.card',
+      classes: 'card p-4',
+      text: 'Hi',
+      html: '<div class="card p-4">',
+    },
+    changes: [{ prop: 'padding-top', from: 'p-4', to: 'p-6' }],
+  };
+  let direct: CanvasServer | undefined;
+  let dir: string;
+
+  const startDirect = async (more: Partial<CanvasOptions> = {}) => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-direct-'));
+    await fs.writeFile(path.join(dir, 'package.json'), '{}');
+    await fs.writeFile(path.join(dir, 'Card.tsx'), CARD);
+    const { port } = upstream.address() as AddressInfo;
+    direct = await startCanvas({ target: `http://127.0.0.1:${port}`, port: 0, dev: false, project: dir, ...more });
+    return `http://localhost:${(direct.address() as AddressInfo).port}`;
+  };
+  const ask = (at: string, headers: Record<string, string>, body: unknown = { edit }) =>
+    fetch(`${at}/__canvas/api/edits/direct/find`, { method: 'POST', headers, body: JSON.stringify(body) });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    direct?.close();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("answers only the canvas's own page, and changes nothing", async () => {
+    vi.stubEnv('CANVAS_DIRECT', '1');
+    const own = await startDirect();
+    const itsApp = `http://localhost:${(direct!.app.address() as AddressInfo).port}`;
+    const itsDrafts = `http://localhost:${(direct!.draftsServer.address() as AddressInfo).port}`;
+    for (const headers of [{}, { origin: itsApp }, { origin: itsDrafts }, { origin: 'null' }] as Record<
+      string,
+      string
+    >[])
+      expect((await ask(own, headers)).status).toBe(403);
+    const found = await ask(own, { origin: own });
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ found: { file: 'Card.tsx', line: 1, swaps: [{ from: 'p-4', to: 'p-6' }] } });
+    expect(await fs.readFile(path.join(dir, 'Card.tsx'), 'utf8')).toBe(CARD);
+  });
+
+  it('says why an edit is not one to write, and refuses what is no edit', async () => {
+    vi.stubEnv('CANVAS_DIRECT', '1');
+    const own = await startDirect();
+    const answer = async (e: unknown) => (await ask(own, { origin: own }, { edit: e })).json();
+    const other = { ...edit, element: { ...edit.element, classes: 'p-4 other' } };
+    expect(await answer(other)).toMatchObject({ refused: { reason: 'none', count: 0 } });
+    const broader = { ...edit, changes: [{ prop: 'padding-top', from: 'p-4', to: 'pt-6' }] };
+    expect(await answer(broader)).toMatchObject({ refused: { reason: 'utility', count: 0 } });
+    expect((await ask(own, { origin: own }, { edit: { id: 'e1' } })).status).toBe(400);
+  });
+
+  it("isn't there unless it is turned on, nor where the source isn't what is shown", async () => {
+    const off = await startDirect();
+    expect((await ask(off, { origin: off })).status).toBe(404);
+    direct?.close();
+    await fs.rm(dir, { recursive: true, force: true });
+    vi.stubEnv('CANVAS_DIRECT', '1');
+    const drafts = await startDirect({ noApp: true, target: 'http://drafts.localhost/' });
+    expect((await ask(drafts, { origin: drafts })).status).toBe(404);
+  });
+
+  it('has no route that writes', async () => {
+    vi.stubEnv('CANVAS_DIRECT', '1');
+    const own = await startDirect();
+    for (const name of ['edits/direct', 'edits/direct/put-back']) {
+      const res = await fetch(`${own}/__canvas/api/${name}`, {
+        method: 'POST',
+        headers: { origin: own },
+        body: JSON.stringify({ edit }),
+      });
+      expect(res.status).toBe(404);
+    }
   });
 });
 
