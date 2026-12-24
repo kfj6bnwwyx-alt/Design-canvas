@@ -17,7 +17,9 @@ import {
 } from '../shared/similar.ts';
 import { pageArrived } from './arrival.ts';
 import { openRootsIn } from './openRoots.ts';
+import { selectorFor } from './selectorFor.ts';
 import { watchShadowChanges } from './similarWatch.ts';
+import { resolveSelector } from './snapshot.ts';
 import { stableClassNames } from './stateClasses.ts';
 
 /** How deep an element's shape goes. */
@@ -96,6 +98,17 @@ export function findSimilar(like: Likeness, except: Element | null, shown = show
 
 type Ask = NonNullable<Extract<ShellMessage, { type: 'show-similar' }>['ask']>;
 
+/** Half the size of the × at a match's top right corner. */
+const CROSS = 8;
+const onCorner = (r: DOMRect, x: number, y: number) => Math.abs(x - r.right) <= CROSS && Math.abs(y - r.top) <= CROSS;
+const currentPage = () => location.pathname + location.search + location.hash;
+
+/** The elements of this page the person has taken out. */
+function takenOutHere(except: Ask['except']): Set<Element | null> {
+  const here = (except ?? []).filter((t) => t.page === currentPage());
+  return new Set(here.map((t) => resolveSelector(t.selector)));
+}
+
 export class SimilarMarks {
   private ask: Ask | null = null;
   private els: Element[] = [];
@@ -135,6 +148,16 @@ export class SimilarMarks {
     }
   }
 
+  /**
+   * A press on an outline's × (the corner of a match) asks the board to take that match out; says whether it was one.
+   */
+  takeAt(x: number, y: number): boolean {
+    const el = this.els.findLast((e) => e.isConnected && onCorner(e.getBoundingClientRect(), x, y));
+    if (!el) return false;
+    this.send({ type: 'similar-taken-out', page: currentPage(), selector: selectorFor(el) });
+    return true;
+  }
+
   /** The selected element has left the page: what was there beside it isn't what the app puts in its place. */
   selectedLost(): void {
     this.beside = new Set(this.els);
@@ -172,8 +195,11 @@ export class SimilarMarks {
 
   private look(ask: Ask): void {
     const began = performance.now();
-    const { els, capped } = this.find(ask.likeness, this.selected());
+    const found = this.find(ask.likeness, this.selected());
     this.cost = performance.now() - began;
+    const gone = takenOutHere(ask.except);
+    const els = found.els.filter((el) => !gone.has(el));
+    const { capped } = found;
     this.els = els;
     this.update();
     // A page still arriving may have more to draw: what it has so far is told as that, and it's counted again.

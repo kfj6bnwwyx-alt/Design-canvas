@@ -16,6 +16,9 @@ export class Overlay {
   /** Holds a box per element like the selection, made as they're needed. */
   private readonly similar: HTMLElement;
 
+  /** Whether a match's outline carries a × that takes it out: the live page's inspector, which can hear it. */
+  takeable = false;
+
   constructor() {
     this.host = document.createElement('canvas-inspector-overlay');
     this.host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647';
@@ -24,6 +27,8 @@ export class Overlay {
       div { position: fixed; box-sizing: border-box; pointer-events: none; display: none; }
       .hover { outline: 1px dashed #4f8cff; background: rgba(79,140,255,.08); }
       .similar div { outline: 2px solid #a05cf0; background: rgba(160,92,240,.1); }
+      .similar.takeable div::after { content: '\u00d7'; position: absolute; top: -10px; right: -10px; width: 16px;
+             height: 16px; border-radius: 50%; background: #7c3bd0; color: #fff; font: 14px/15px sans-serif; text-align: center; }
       .selected { outline: 2px solid #4f8cff; }
       .margin { border-style: solid; border-color: rgba(246,165,80,.35); }
       .padding { border-style: solid; border-color: rgba(120,200,120,.4); }
@@ -63,6 +68,7 @@ export class Overlay {
    * tell past the closed shadow root.
    */
   drawSimilar(rects: DOMRect[]): boolean {
+    this.similar.classList.toggle('takeable', this.takeable);
     const boxes = this.similar.children;
     while (boxes.length < rects.length) this.similar.append(document.createElement('div'));
     let moved = false;

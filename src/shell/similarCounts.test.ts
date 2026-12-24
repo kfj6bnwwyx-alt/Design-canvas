@@ -80,6 +80,35 @@ describe('SimilarCounts', () => {
   });
 });
 
+describe('taking a match out', () => {
+  const frames = [
+    { id: 'a', path: '/p' },
+    { id: 'b', path: '/q' },
+  ];
+  const gone = { page: '/p', selector: 'main > article' };
+
+  it('asks again with it left out, and only that page’s screens lose their count', () => {
+    const { counts, id: requestId } = started();
+    counts.answered('a', found(requestId, 2), false);
+    counts.answered('b', found(requestId, 3), false);
+    counts.takeOut(gone, frames);
+    expect(counts.ask()?.except).toEqual([gone]);
+    expect(counts.takenOut()).toBe(1);
+    expect(counts.count('a', standing).count).toBeNull();
+    expect(counts.count('b', standing).count).toBe(3);
+  });
+
+  it('stays out the next time the same thing is looked for, until put back', () => {
+    const { counts } = started();
+    counts.takeOut(gone, frames);
+    counts.stop();
+    counts.start(selected(), 0);
+    expect(counts.ask()?.except).toEqual([gone]);
+    counts.putBack(frames);
+    expect(counts.ask()?.except).toBeUndefined();
+  });
+});
+
 const row = (frameId: string, count: number | null, extra: Partial<ScreenCount> = {}): ScreenCount => ({
   frameId,
   state: 'counted',

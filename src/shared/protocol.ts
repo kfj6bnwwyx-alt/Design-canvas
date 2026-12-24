@@ -7,7 +7,7 @@ import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
 import type { PartReport } from './partTokens.ts';
-import type { Likeness } from './similar.ts';
+import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
 export const CHANNEL = 'canvas';
@@ -267,6 +267,8 @@ export type InspectorMessage =
    * may be more to come.
    */
   | { type: 'similar-found'; requestId: string; count: number; capped: boolean; settled: boolean }
+  /** The × on a match's outline was pressed: the board leaves it out from here on. */
+  | { type: 'similar-taken-out'; page: string; selector: string }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** Every module the page has loaded, by path, where that's known for certain, or null once it no longer is (pageModules.ts). */
@@ -371,7 +373,7 @@ export type ShellMessage =
    * Outline every element like the one described, and count them (answered with `similar-found`); null takes the
    * outlines off. What's sent is a description, not a selector, so a screen of any page can answer. Throwaway.
    */
-  | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness } | null }
+  | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness; except?: TakenOut[] } | null }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

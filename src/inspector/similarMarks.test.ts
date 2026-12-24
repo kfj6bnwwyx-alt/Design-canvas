@@ -101,6 +101,25 @@ describe('SimilarMarks', () => {
     expect(said.at(-1)).toMatchObject({ count: 3 });
   });
 
+  it('leaves out what was taken out on this page, and not what was taken out on another', () => {
+    const { marks, said, ask } = start();
+    const page = location.pathname + location.search + location.hash;
+    marks.set({ ...ask, except: [{ page, selector: 'article:nth-of-type(2)' }] });
+    expect(said.at(-1)).toMatchObject({ count: 1 });
+    marks.set({ ...ask, except: [{ page: '/elsewhere', selector: 'article:nth-of-type(2)' }] });
+    expect(said.at(-1)).toMatchObject({ count: 2 });
+  });
+
+  it('asks for a match to be taken out only for a press on its corner', () => {
+    const { marks, said, ask } = start();
+    const second = document.querySelectorAll('article')[1];
+    second.getBoundingClientRect = () => new DOMRect(0, 100, 200, 50);
+    marks.set(ask);
+    expect(marks.takeAt(100, 120)).toBe(false);
+    expect(marks.takeAt(198, 102)).toBe(true);
+    expect(said.at(-1)).toMatchObject({ type: 'similar-taken-out' });
+  });
+
   it('goes on counting a page that is still arriving, and says when it has', () => {
     let there = false;
     const { marks, said, ask } = start(() => there);

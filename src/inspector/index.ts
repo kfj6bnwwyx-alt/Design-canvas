@@ -152,6 +152,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     () => picker.selected,
   );
   picker.onLost = () => similar.selectedLost();
+  picker.takeOut = (x, y) => similar.takeAt(x, y);
+  overlay.takeable = true;
   const use = new BoardUse();
   // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
   const tokenPreview = new TokenPreview();

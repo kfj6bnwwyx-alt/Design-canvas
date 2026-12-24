@@ -28,6 +28,10 @@ export interface SimilarApi extends Tally {
   list: SimilarScreen[];
   /** A screen's page, or its snapshot, has loaded: ask it too. */
   tell: (frameId: string) => void;
+  /** How many matches the person has taken out (the × on their outlines). */
+  takenOut: number;
+  /** Count them again. */
+  putBack: () => void;
   /** Changes with every answer, for what looks at the screens when it does (useResting.ts). */
   version: number;
 }
@@ -109,6 +113,13 @@ export function useSimilar(
     askAll();
   }, [left]);
 
+  // One taken out or put back: the screens are asked again, with what's left out now.
+  const takenOut = on ? similarCounts.takenOut() : 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the number changes
+  useEffect(() => {
+    if (on) askAll();
+  }, [takenOut]);
+
   const sums = tally(counts);
   // Kept as each screen answers, so an edit sent while some are still to come says what is known.
   const answered = counts.some((c) => c.frameId === subject?.frameId && c.count !== null);
@@ -125,5 +136,7 @@ export function useSimilar(
     list: counts.map((c) => ({ ...c, name: nameOf(c.frameId) })),
     tell,
     version,
+    takenOut,
+    putBack: () => similarCounts.putBack(frames),
   };
 }

@@ -191,6 +191,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+  'similar-taken-out': { page: str, selector: str },
   'similar-found': {
     requestId: str,
     count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
