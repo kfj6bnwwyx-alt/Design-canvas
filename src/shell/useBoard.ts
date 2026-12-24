@@ -83,6 +83,8 @@ export interface BoardApi extends FrameSizesApi {
   addFrame: (like: FrameModel) => FrameModel | null;
   addVariant: (source: FrameModel, name?: string) => FrameModel | null;
   addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
+  /** A screen made where it was drawn (drawnLanding.ts), its place and size already settled. */
+  addDrawn: (frame: FrameModel) => FrameModel | null;
   renameVariant: (id: string, name: string) => void;
   addNote: (x: number, y: number) => Note | null;
   /** A note wanted at x, y, moved to the nearest spot not on top of another note or a card (noteSpot.ts). */
@@ -204,6 +206,7 @@ export function useBoard(target: string | null, project: string | null = null): 
     addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name, cardHeights.all()), withFrame),
     addScreen: (path, device, name, optionOf) =>
       added((b) => screenOnPage(b, sizes, { path, device, name, optionOf }, cardHeights.all()), withFrame),
+    addDrawn: (frame) => added(() => frame, withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),
     addNoteNear: (x, y, view) => added((b) => noteNear(b, sizes, x, y, view), withNote),
