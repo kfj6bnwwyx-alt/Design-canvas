@@ -22,10 +22,14 @@ export function sourceFrame(p: Proposal, frames: FrameModel[], names: NamedThing
   return byName ?? byPath ?? active;
 }
 
-/** A screen already showing what's asked for (an ordinary one, on that page at that size), so none is added twice. */
+/**
+ * A screen already showing what's asked for (an ordinary one, on that page at that size, or with `anySize` at any), so
+ * none is added twice.
+ */
 export function existingScreen(r: ScreenRequest, frames: FrameModel[]): FrameModel | undefined {
   const device = r.device ?? DEFAULT_DEVICE.name;
-  return frames.find((f) => !f.variant && f.device === device && samePage(f.path, r.page));
+  const showing = frames.filter((f) => !f.variant && samePage(f.path, r.page));
+  return showing.find((f) => f.device === device) ?? (r.anySize ? showing[0] : undefined);
 }
 
 /** The screen a new option is for: an ordinary one, on that page. */

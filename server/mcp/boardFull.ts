@@ -13,6 +13,6 @@ export function whyBoardFull(screens: NamedThing[], r: ScreenRequest): string | 
   if (screens.length < MAX_SCREENS) return null;
   if (r.optionOf && !r.device) return null;
   const device = r.device ?? DEFAULT_DEVICE;
-  if (screens.some((n) => n.device === device && samePage(n.page, r.page))) return null;
+  if (screens.some((n) => (r.anySize || n.device === device) && samePage(n.page, r.page))) return null;
   return boardFullWhy(screens.length);
 }

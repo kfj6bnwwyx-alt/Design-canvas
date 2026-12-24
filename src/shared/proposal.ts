@@ -51,6 +51,11 @@ export interface ScreenRequest {
   device?: string;
   /** A height of its own, in px, which it keeps whatever its page does. */
   height?: number;
+  /**
+   * No size was named, so a screen showing the page at any size will do: one is added only when there is none. Set for a
+   * draft drawn again, whose screen may be any size.
+   */
+  anySize?: boolean;
   /** It's an option for choosing between: for the screen showing this page. */
   optionOf?: string;
 }
@@ -67,6 +72,7 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
     ...(name && { name }),
     ...(typeof r.device === 'string' && { device: r.device }),
     ...(height !== undefined && { height }),
+    ...(r.anySize === true && { anySize: true }),
     ...(typeof r.optionOf === 'string' && r.optionOf.startsWith('/') && { optionOf: r.optionOf }),
   };
 }

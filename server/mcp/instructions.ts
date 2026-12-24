@@ -118,7 +118,8 @@ someone has signed off as ready: true; treat their design as settled, and ask be
   drafts: `Drafts: when the user wants to see an idea before it's built, or there's no page or app to build it in, call
 draft_screen with a whole HTML page instead of changing source (give height, 200 to 20000 px, when the screen should
 be that tall rather than as tall as the page). It's a screen on the board at /__canvas-draft/<name>,
-kept in .canvas/drafts/<name>.html; list_screens gives the file. An edit or thread whose page is under /__canvas-draft/
+kept in .canvas/drafts/<name>.html; list_screens gives the file. To redraw it, give the same name and leave device out: its
+screen is updated, whatever size it is. An edit or thread whose page is under /__canvas-draft/
 belongs in that file, not in source: apply CSS values there, since a framework class in "to" may not exist in it. When
 the user wants a draft built for real, build the page in source as usual, then call promote_draft. On a single-page app
 it checks the page against the project's routes and refuses one they don't include, naming the close ones: fix the

@@ -31,6 +31,11 @@ describe('parseProposal', () => {
 });
 
 describe('parseScreenRequest', () => {
+  it('keeps that no size was named', () => {
+    expect(parseScreenRequest({ page: '/', anySize: true })?.anySize).toBe(true);
+    expect(parseScreenRequest({ page: '/', anySize: 'yes' })?.anySize).toBeUndefined();
+  });
+
   it('keeps a height, within what a screen can be', () => {
     const at = (height: unknown) => parseScreenRequest({ page: '/', height })?.height;
     expect(at(640)).toBe(640);
