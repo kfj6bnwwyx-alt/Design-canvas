@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { draftPage } from '../shared/drafts.ts';
+import { parseRoutes } from '../shared/routePatterns.ts';
+import { editPagesFor, NO_ROUTES } from './editPages.ts';
+
+const pages = editPagesFor(
+  parseRoutes({ read: true, paths: ['/orders/new'], patterns: ['/orders/:id', '/:section/:page'] }),
+);
+
+describe('editPagesFor', () => {
+  it('makes the addresses of a param route one page, and tells them from the same address', () => {
+    expect(pages.same('/orders/1', '/orders/2')).toBe(true);
+    expect(pages.isSibling('/orders/1', '/orders/2')).toBe(true);
+    expect(pages.same('/orders/1#a', '/orders/1')).toBe(true);
+    expect(pages.isSibling('/orders/1#a', '/orders/1')).toBe(false);
+    expect(pages.same('/orders/new', '/orders/1')).toBe(false);
+    expect(pages.routeOf('/orders/2')).toBe('/orders/:id');
+    expect(pages.routeOf('/orders/new')).toBeNull();
+  });
+
+  it("never takes a draft's address for one of the app's", () => {
+    expect(pages.routeOf(draftPage('plan'))).toBeNull();
+    expect(pages.same(draftPage('plan'), draftPage('idea'))).toBe(false);
+  });
+
+  it('is what the board did before it knew of routes, where none could be read', () => {
+    const unread = parseRoutes({ read: false, paths: [], patterns: ['/orders/:id'] });
+    expect(editPagesFor(unread)).toBe(NO_ROUTES);
+    expect(NO_ROUTES.same('/orders/1', '/orders/2')).toBe(false);
+    expect(NO_ROUTES.same('/orders/1#a', '/orders/1')).toBe(true);
+    expect(NO_ROUTES.routeOf('/orders/1')).toBeNull();
+  });
+});

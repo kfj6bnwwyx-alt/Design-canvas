@@ -1,0 +1,140 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { inspectorStarted, screen } from './helpers.ts';
+
+// The canvas in front of fixtures/param-routes, whose code names /orders/:id: /orders/1 and /orders/2 are one page for
+// edits, and /orders/new is another. Its pages load a changed stylesheet only when they load again.
+test.use({ baseURL: 'http://localhost:4492' });
+test.setTimeout(60_000);
+
+const stylesheet = path.resolve('fixtures/param-routes/style.css');
+const original = fs.readFileSync(stylesheet, 'utf8');
+
+test.beforeEach(async ({ request }) => {
+  await request.delete('/__canvas/api/board/saved');
+});
+
+test.afterEach(async ({ request }) => {
+  fs.writeFileSync(stylesheet, original);
+  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
+  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+});
+
+/** A board with a phone-sized screen on each of these pages, all of them drawn. */
+async function openScreens(page: Page, paths: string[]) {
+  const frames = paths.map((path, i) => ({ id: `f${i}`, path, device: 'Mobile', x: i * 520, y: 0 }));
+  await page.request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  for (const i of paths.keys()) {
+    await expect(screen(page, i).locator('.title')).toBeVisible();
+    await inspectorStarted(page, i);
+  }
+}
+
+const title = (page: Page, i: number) => screen(page, i).locator('.title');
+const row = (page: Page) => page.locator('.edit-list > li');
+
+async function setPaddingTop(page: Page, value: string) {
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill(value);
+  await top.press('Enter');
+}
+
+/** The title's padding on screen 0, from 12 to 20. */
+async function editTitle(page: Page) {
+  await title(page, 0).click();
+  await expect(page.locator('.sel-name')).toHaveText('h1.title');
+  await setPaddingTop(page, '20');
+  await expect(title(page, 0)).toHaveCSS('padding-top', '20px');
+}
+
+async function sendEdit(page: Page) {
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  return held;
+}
+
+const claudeSaysApplied = (page: Page, id: string) =>
+  page.request.post('/__canvas/api/edits/status', { data: { id, status: 'applied' } });
+
+test('an edit on one order shows on the others, is one edit, and is verified on both', async ({ page }) => {
+  await openScreens(page, ['/orders/1', '/orders/2', '/orders/new']);
+  await editTitle(page);
+  await expect(title(page, 1)).toHaveCSS('padding-top', '20px');
+  await expect(title(page, 2)).toHaveCSS('padding-top', '12px');
+  await expect(row(page).locator('.edit-route')).toHaveText('Route /orders/:id · made on /orders/1');
+
+  // Changed from the other order, it's the same edit.
+  await title(page, 1).click();
+  await expect(page.locator('.field[title^="padding-top"] input')).toHaveValue('20');
+  await setPaddingTop(page, '24');
+  await expect(title(page, 0)).toHaveCSS('padding-top', '24px');
+  await expect(row(page)).toHaveCount(1);
+
+  const held = await sendEdit(page);
+  expect(held.element).toMatchObject({ page: '/orders/1', route: '/orders/:id', alsoOn: ['/orders/2'] });
+
+  fs.writeFileSync(stylesheet, original.replace('padding-top: 12px', 'padding-top: 24px'));
+  await claudeSaysApplied(page, held.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 30_000 });
+  await expect(row(page)).toContainText('Also shows on /orders/2.');
+  // From the file each page loaded again, not from a preview.
+  for (const i of [0, 1]) {
+    await expect(title(page, i)).toHaveCSS('padding-top', '24px');
+    await expect(title(page, i)).not.toHaveAttribute('style', /padding-top/);
+  }
+});
+
+test('a row only one order has is said to be missing from the other, and is no failure', async ({ page }) => {
+  await openScreens(page, ['/orders/2', '/orders/1']);
+  await screen(page, 0).locator('.row').nth(2).click();
+  await expect(page.locator('.sel-name')).toHaveText('li.row');
+  await setPaddingTop(page, '14');
+  await expect(row(page)).toContainText('Not on /orders/1: no element like it there.', { timeout: 20_000 });
+  await expect(row(page).locator('.edit-detached')).toHaveCount(0);
+
+  const held = await sendEdit(page);
+  expect(held.element).not.toHaveProperty('alsoOn');
+  fs.writeFileSync(stylesheet, original.replace('padding-top: 8px', 'padding-top: 14px'));
+  await claudeSaysApplied(page, held.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 30_000 });
+  await expect(row(page)).toContainText('Not on /orders/1: no element like it there.');
+});
+
+test('a page that goes to another order by a link in it gets the edit there too', async ({ page }) => {
+  await openScreens(page, ['/orders/1']);
+  await editTitle(page);
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  await screen(page, 0).getByRole('link', { name: 'Next order' }).click();
+  await expect(title(page, 0)).toHaveText('Order #2');
+  await expect(title(page, 0)).toHaveCSS('padding-top', '20px');
+  await expect(row(page).locator('.edit-route')).toHaveText('Route /orders/:id · made on /orders/1');
+});
+
+test('an order still open verifies an edit whose own page is not', async ({ page }) => {
+  await openScreens(page, ['/orders/1', '/orders/2']);
+  await editTitle(page);
+  const held = await sendEdit(page);
+  // The screen it was made on goes elsewhere.
+  await page.keyboard.press('Escape');
+  await page.locator('.device-label').first().click();
+  const path = page.getByRole('combobox', { name: 'Page path' });
+  await path.fill('/orders/new');
+  await path.press('Enter');
+  await expect(title(page, 0)).toHaveText('New order');
+  fs.writeFileSync(stylesheet, original.replace('padding-top: 12px', 'padding-top: 20px'));
+  await claudeSaysApplied(page, held.id);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 30_000 });
+  await expect(title(page, 1)).not.toHaveAttribute('style', /padding-top/);
+});
+
+test("the screen's panel says the route and how many screens share its edits", async ({ page }) => {
+  await openScreens(page, ['/orders/1', '/orders/2', '/orders/new']);
+  await page.locator('.device-label').first().click();
+  const said = page.getByText('Route /orders/:id · edits are shared with 1 other screen');
+  await expect(said).toBeVisible();
+  await page.locator('.device-label').nth(2).click();
+  await expect(said).toHaveCount(0);
+});

@@ -54,6 +54,17 @@ describe('handleShellMessage', () => {
     expect(fakes.picker.select).not.toHaveBeenCalled();
   });
 
+  it('passes on that the page is another address of the route the edit was made on', () => {
+    const { fakes, all } = parts();
+    handleShellMessage({ type: 'reset', id: 'e1', selector: 'h1', text: 'Hi', html: '<h1>', sibling: true }, all);
+    expect(fakes.previews.reset).toHaveBeenCalledWith('e1', {
+      selector: 'h1',
+      text: 'Hi',
+      html: '<h1>',
+      sibling: true,
+    });
+  });
+
   it('reports the selection again after a reset, passing on how to find the element', () => {
     const { fakes, all } = parts();
     handleShellMessage({ type: 'reset', id: 'e1', selector: 'h1', text: 'Hi', html: '<h1>' }, all);

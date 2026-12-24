@@ -167,3 +167,19 @@ describe('isEdit for an edit that says how far it reaches', () => {
     expect(isEdit({ ...edit, similar })).toBe(false);
   });
 });
+
+describe('isEdit for an element on a param route', () => {
+  const on = (more: object) => ({ ...edit, element: { ...edit.element, ...more } });
+
+  it('takes the route and the other addresses the canvas names', () => {
+    expect(isEdit(on({ route: '/orders/:id', alsoOn: ['/orders/2', '/orders/3?tab=a'] }))).toBe(true);
+    expect(isEdit(on({ route: '/orders/:id' }))).toBe(true);
+  });
+
+  it('refuses a route with no param, one that is no path, and addresses off the app or too many', () => {
+    for (const route of ['/orders', '/orders/*', 'orders/:id', '//evil.example/:id', 7])
+      expect(isEdit(on({ route })), String(route)).toBe(false);
+    for (const alsoOn of ['/orders/2', ['//evil.example/2'], [3], Array(11).fill('/orders/2')])
+      expect(isEdit(on({ route: '/orders/:id', alsoOn })), String(alsoOn)).toBe(false);
+  });
+});

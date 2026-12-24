@@ -5,7 +5,9 @@ import type { Change } from '../shared/edit.ts';
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { sameColor } from './colors.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { changeKey, onPage, type TrackedEdit } from './edits.ts';
+import { siblingFrames } from './routeSay.ts';
 import { px } from './scaleCore.ts';
 import { type Compare, normalValue, PROPS } from './styleProps.ts';
 import { type Shadowed, shadowedEverywhere } from './variantOverride.ts';
@@ -15,6 +17,10 @@ import { deviceByName } from './viewport.ts';
 export interface Check {
   frameId: string;
   expected: Partial<Record<StyleProp, string>>;
+  /** The screen's address, where it is another one of the edit's param route: it can verify the edit, never fail it. */
+  sibling?: string;
+  /** The props no screen at the edit's own address can show: one of the other addresses has to. */
+  alone?: StyleProp[];
 }
 
 /**
@@ -22,24 +28,31 @@ export interface Check {
  * screen on the edit's page, with all-widths changes checked everywhere and a
  * breakpoint change only where the screen's device is in that range. Null
  * when some change has no screen to be checked in yet (the page isn't open, or
- * not at that device size).
+ * not at that device size). Screens on other addresses of the edit's param
+ * route are measured too, and one can stand in where its own can't show a
+ * change (siblingChecks.ts).
  */
 export function plan(
   t: TrackedEdit,
   frames: FrameModel[],
   connected: Record<string, boolean>,
   shadowed: Shadowed = () => false,
+  pages: EditPages = NO_ROUTES,
 ): Check[] | null {
   const showing = showingFrames(t, frames, connected);
+  const others = siblingsShowing(t, frames, connected, pages);
   const checks = new Map<string, Check>();
   let unseen = 0;
   for (const c of t.edit.changes) {
     const value = t.values[changeKey(c.prop, c.media)]?.to;
     if (value === undefined) continue;
-    const where = screensFor(c, showing, shadowed);
-    if (where === 'unseen') unseen++;
-    else if (where === null) return null;
-    else for (const f of where) expectIn(checks, f, c, value);
+    const own = screensFor(c, showing, shadowed);
+    const other = screensFor(c, others, shadowed);
+    const alone = !Array.isArray(own);
+    if (own === null && other === null) return null;
+    if (alone && !Array.isArray(other)) unseen++;
+    for (const f of screens(own)) expectIn(checks, f, c, value);
+    for (const f of screens(other)) expectIn(checks, f, c, value, { sibling: f.path, alone });
   }
   // Nothing checkable but changes no screen can show: not verified, and not failed either.
   return checks.size === 0 && unseen > 0 ? null : [...checks.values()];
@@ -57,12 +70,26 @@ function screensFor(c: Change, showing: readonly FrameModel[], shadowed: Shadowe
   return shadowedEverywhere(c, there, shadowed) ? 'unseen' : null;
 }
 
-/** Add what a change expects to the screen's check. */
-function expectIn(checks: Map<string, Check>, f: FrameModel, c: Change, value: string) {
-  const check = checks.get(f.id) ?? { frameId: f.id, expected: {} };
+const screens = (where: FrameModel[] | 'unseen' | null): FrameModel[] => (Array.isArray(where) ? where : []);
+
+/** Add what a change expects to the screen's check. `at` is for a screen on another address of the route. */
+function expectIn(
+  checks: Map<string, Check>,
+  f: FrameModel,
+  c: Change,
+  value: string,
+  at?: { sibling: string; alone: boolean },
+) {
+  const check: Check = checks.get(f.id) ?? { frameId: f.id, expected: {}, ...(at && { sibling: at.sibling }) };
   // An all-widths change is overridden by a breakpoint change on the same screen.
   if (!c.media && check.expected[c.prop as StyleProp] !== undefined) return;
   check.expected[c.prop as StyleProp] = value;
+  if (at) {
+    const { alone = [], ...rest } = check;
+    const props = [...alone.filter((p) => p !== c.prop), ...(at.alone ? [c.prop as StyleProp] : [])];
+    checks.set(f.id, { ...rest, ...(props.length && { alone: props }) });
+    return;
+  }
   checks.set(f.id, check);
 }
 
@@ -71,6 +98,14 @@ export function showingFrames(t: TrackedEdit, frames: readonly FrameModel[], con
   const inGroup = (f: FrameModel) => (t.group ? f.id === t.group : !f.variant);
   return frames.filter((f) => connected[f.id] && inGroup(f) && onPage(t, f.path));
 }
+
+/** The connected screens that show this edit on another address of its param route. */
+export const siblingsShowing = (
+  t: TrackedEdit,
+  frames: readonly FrameModel[],
+  connected: Record<string, boolean>,
+  pages: EditPages,
+) => siblingFrames(t, frames, pages).filter((f) => connected[f.id]);
 
 /** Half a pixel either way: fractional layout and rounding, not a real difference. */
 const PX_SLACK = 0.5;

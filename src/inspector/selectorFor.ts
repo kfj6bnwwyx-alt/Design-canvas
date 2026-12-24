@@ -4,7 +4,7 @@
 // nothing outside a root can find what is inside it without it.
 
 import { MAX_SELECTOR } from '../shared/elementMap.ts';
-import { stableClassNames } from './stateClasses.ts';
+import { stableClassNames } from '../shared/stateClasses.ts';
 
 /** The most levels written in one tree (the document's, or a shadow root's). */
 const LEVELS = 4;

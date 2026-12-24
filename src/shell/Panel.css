@@ -669,6 +669,8 @@
   color: var(--accent);
   font-size: var(--prose);
 }
+/* Which param route its element is on, and where else it shows. */
+.edit-route,
 .edit-unchecked {
   margin: 2px 0 0;
   color: var(--muted);

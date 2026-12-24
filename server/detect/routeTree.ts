@@ -26,17 +26,24 @@ const pathless = (node: RouteNode) => node.path === null || node.path === '';
 /** Whether a route at its own path is a page: it renders there alone, or it has an index route to fill its outlet. */
 const isPage = (node: RouteNode) => node.children.length === 0 || node.children.some((c) => c.index && !c.unknown);
 
-function collect(nodes: RouteNode[], base: string, out: Set<string>): void {
+/** A param that is a whole segment (`:id`): the only dynamic part a pattern may have. */
+const PARAM = /^:[\w-]+$/;
+
+/** Whether a path has a dynamic part a pattern can't say: a splat, an optional segment, a regex, a param mixed with text. */
+const isUnpatterned = (path: string) => path.split('/').some((part) => isDynamic(part) && !PARAM.test(part));
+
+/** `skips`: the routes, by their own path, to leave out with everything under them. */
+function collect(nodes: RouteNode[], base: string, out: Set<string>, skips: (path: string) => boolean): void {
   for (const node of nodes) {
     if (node.unknown) continue;
     if (node.index) {
       out.add(base);
       continue;
     }
-    if (!pathless(node) && isDynamic(node.path ?? '')) continue;
+    if (!pathless(node) && skips(node.path ?? '')) continue;
     const here = pathless(node) ? base : joinPath(base, node.path ?? '');
     if (!pathless(node) && isPage(node)) out.add(here);
-    collect(node.children, here, out);
+    collect(node.children, here, out, skips);
   }
 }
 
@@ -58,6 +65,13 @@ export function hasDynamicRoute(nodes: RouteNode[]): boolean {
 /** The static paths the routes make, each once, in the order they're first reached. The root is '/'. */
 export function pagesOf(nodes: RouteNode[]): string[] {
   const out = new Set<string>();
-  collect(nodes, '', out);
+  collect(nodes, '', out, isDynamic);
   return [...new Set([...out].map((p) => p || '/'))];
+}
+
+/** The param routes among them, as patterns (`/orders/:id`), each once, in the order they're first reached. */
+export function patternsOf(nodes: RouteNode[]): string[] {
+  const out = new Set<string>();
+  collect(nodes, '', out, isUnpatterned);
+  return [...out].filter((p) => p.includes('/:'));
 }

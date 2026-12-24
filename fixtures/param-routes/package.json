@@ -1,0 +1,9 @@
+{
+  "name": "param-routes-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-router-dom": "^7.0.0"
+  }
+}

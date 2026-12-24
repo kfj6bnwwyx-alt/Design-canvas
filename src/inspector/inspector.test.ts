@@ -219,6 +219,54 @@ describe('Previews', () => {
   });
 });
 
+describe('Previews on a page that went to another address of its route by itself', () => {
+  const title = (html: string) => ({ selector: 'h1.title', text: 'Order #1', html });
+  const pad = { type: 'set-style', prop: 'padding-top', value: '20px', media: null } as const;
+  const h1 = () => document.querySelector('h1') as HTMLElement;
+  const moved = { ...pad, id: 'x', ...title('<h1 class="title">Order #1</h1>'), sibling: true, moved: true } as const;
+
+  it("moves a preview onto the new address's element when the old one goes, its own elements included", async () => {
+    document.body.innerHTML = '<h1 class="title">Order #1</h1>';
+    const registry = new ElementRegistry();
+    const previews = new Previews(registry, () => {});
+    const id = registry.idOf(h1());
+    previews.set({ ...moved, id });
+    expect(h1().style.paddingTop).toBe('20px');
+    document.body.innerHTML = '<h1 class="title">Order #2</h1>';
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h1().style.paddingTop).toBe('20px');
+    // It is known by the same id from now on, so a later change and a reset reach it.
+    previews.set({ ...pad, id, ...title(''), value: '30px' });
+    expect(h1().style.paddingTop).toBe('30px');
+    previews.reset(id);
+    expect(h1().style.paddingTop).toBe('');
+  });
+
+  it('reports it detached when the new address has none like it, for this address alone', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'requestAnimationFrame'] });
+    try {
+      const told: string[] = [];
+      document.body.innerHTML = '<h1 class="title">Order #1</h1>';
+      const previews = new Previews(
+        new ElementRegistry(),
+        () => {},
+        (ids) => told.push(`-${ids}`),
+        (id) => told.push(`+${id}`),
+      );
+      previews.set(moved);
+      document.body.innerHTML = '<p>Nothing here</p>';
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(told).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(told).toEqual(['-x']);
+      previews.set(moved);
+      expect(told).toEqual(['-x', '+x']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('resolveAnchor: never the wrong element', () => {
   it('finds the edited button after its classes change, not a sibling with the old classes', () => {
     document.body.innerHTML =

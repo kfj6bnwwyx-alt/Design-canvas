@@ -20,6 +20,11 @@ export class Previews {
   private pending: { msg: SetStyle; until: number }[] = [];
   /** Gave up (reported detached), but retried whenever the page changes: a modal may open later. */
   private parked: SetStyle[] = [];
+  /**
+   * Put on as the page went to another address by itself, when what they were found on may be the old address's and
+   * about to go: found again if it does, until their deadline.
+   */
+  private moved: { msg: SetStyle; until: number }[] = [];
   private watcher: MutationObserver | null = null;
   private deadline: ReturnType<typeof setTimeout> | null = null;
   private retrying = false;
@@ -40,13 +45,28 @@ export class Previews {
   ) {}
 
   set(msg: SetStyle): void {
+    if (msg.moved) this.startOver(msg);
     if (!this.apply(msg)) this.hold(msg);
+    else if (msg.moved) {
+      this.moved.push({ msg, until: Date.now() + GIVE_UP_AFTER });
+      this.settle();
+    }
+  }
+
+  /** What was waiting for this change, or lost, on the address the page has left. */
+  private startOver(msg: SetStyle): void {
+    const other = (m: SetStyle) => m.id !== msg.id || m.prop !== msg.prop || m.media !== msg.media;
+    this.pending = this.pending.filter((p) => other(p.msg));
+    this.parked = this.parked.filter(other);
+    this.moved = this.moved.filter((m) => other(m.msg));
+    if (this.detached.delete(msg.id)) this.onAttached(msg.id);
   }
 
   /** Remove previews from one element (and anything queued for it), or from every element. */
   reset(id?: string, anchor?: AnchorRef): void {
     this.pending = id ? this.pending.filter((p) => p.msg.id !== id) : [];
     this.parked = id ? this.parked.filter((m) => m.id !== id) : [];
+    this.moved = id ? this.moved.filter((m) => m.msg.id !== id) : [];
     this.settle();
     if (!id) {
       this.overrides.resetAll();
@@ -100,15 +120,25 @@ export class Previews {
     this.retrying = true;
     nextFrame(() => {
       this.retrying = false;
+      this.followMoved();
       this.pending = this.pending.filter((p) => !this.apply(p.msg));
       this.parked = this.parked.filter((m) => !this.apply(m));
       this.settle();
     });
   };
 
+  /** Those whose element went with the old address wait for the new one's, for what is left of their time. */
+  private followMoved(): void {
+    const gone = this.moved.filter(({ msg }) => !this.registry.find(msg.id)?.isConnected);
+    if (!gone.length) return;
+    this.moved = this.moved.filter((m) => !gone.includes(m));
+    this.pending.push(...gone);
+  }
+
   private expire = (): void => {
     this.deadline = null;
     const now = Date.now();
+    this.moved = this.moved.filter((m) => m.until > now);
     const lost = this.pending.filter((p) => p.until <= now).map((p) => p.msg);
     this.pending = this.pending.filter((p) => p.until > now);
     this.parked.push(...lost);
@@ -120,7 +150,7 @@ export class Previews {
 
   /** Watch the page while anything waits or is parked; one timer for the nearest deadline. */
   private settle(): void {
-    const waiting = this.pending.length + this.parked.length > 0;
+    const waiting = this.pending.length + this.parked.length + this.moved.length > 0;
     if (waiting && !this.watcher) {
       this.watcher = new MutationObserver(this.retry);
       this.watcher.observe(document.documentElement, { childList: true, subtree: true });
@@ -130,8 +160,9 @@ export class Previews {
     }
     if (this.deadline) clearTimeout(this.deadline);
     this.deadline = null;
-    if (this.pending.length) {
-      const next = Math.min(...this.pending.map((p) => p.until));
+    const timed = [...this.pending, ...this.moved];
+    if (timed.length) {
+      const next = Math.min(...timed.map((p) => p.until));
       this.deadline = setTimeout(this.expire, Math.max(0, next - Date.now()));
     }
   }

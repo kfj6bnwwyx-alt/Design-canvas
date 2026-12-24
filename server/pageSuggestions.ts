@@ -34,6 +34,14 @@ export function pageSuggester(o: SuggesterOptions): () => Promise<PageSuggestion
   };
 }
 
+const NOTHING_READ: RouteReport = { paths: [], patterns: [], dynamic: false, read: false };
+
+/** What the project's own route files and router say, for grouping a param route's addresses: no sitemap, no app. */
+export const ownRoutes = (project: SuggesterOptions['project']) => async (): Promise<RouteReport> => {
+  const { root } = await project();
+  return (root && (await routeReport(root).catch(() => null))) || NOTHING_READ;
+};
+
 /**
  * Every page the project names, and whether that is the whole of them: its sitemap, route files and router together. A
  * sitemap adds pages it names and never proves one missing, since sitemaps are often partial (signed-in pages are left
@@ -45,6 +53,6 @@ export function routeKnowledge(o: SuggesterOptions): () => Promise<RouteReport> 
     const [sitemap, root] = await Promise.all([fromSitemap(o), o.project().then((p) => p.root)]);
     const files = root ? await routeReport(root).catch(() => null) : null;
     const paths = [...new Set([...sitemap, ...(files?.paths ?? [])])];
-    return { paths, dynamic: files?.dynamic ?? false, read: files?.read ?? false };
+    return { paths, patterns: files?.patterns ?? [], dynamic: files?.dynamic ?? false, read: files?.read ?? false };
   };
 }

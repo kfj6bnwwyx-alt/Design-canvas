@@ -5,7 +5,8 @@ import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { DeployLooks, LOOK_FOR } from './deployWait.ts';
-import { sendState } from './editSending.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
+import { type SendState, sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
 import { HeldChecks } from './heldChecks.ts';
 import {
@@ -17,6 +18,7 @@ import {
   type Seen,
   toReload,
 } from './reloadForCheck.ts';
+import { graceOver, type SiblingsSaid, siblingAsk, siblingsSaid, worthReload } from './siblingChecks.ts';
 import { tokenNameOf } from './tokenEdits.ts';
 import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useHeldLooks } from './useHeldLooks.ts';
@@ -56,6 +58,8 @@ interface Options {
    * no live reload) is reloaded once before the edit fails. Without it nothing is reloaded and nothing said.
    */
   pages?: Pages;
+  /** Which addresses are one page for edits: another one of the edit's route can verify it, never fail it. */
+  routes?: EditPages;
   /** Which screens show a variant's class where a change is to the base class's: the change is looked for in the others. */
   shadowed?: Shadowed;
   /** Whether a class is under a variant only the page can tell is in force (`dark:`, `hover:`). */
@@ -91,19 +95,27 @@ async function tokenProblemsNow(
 /** What one screen shows of a check: what differs, and which of it a class under a variant holds there. */
 function screenFindings(
   t: TrackedEdit,
-  { frameId, expected }: Check,
+  { frameId, expected, sibling }: Check,
   m: Measured | null,
   stateVariant: Options['stateVariant'],
 ): Finding[] {
+  const at = sibling === undefined ? {} : { sibling };
   if (!m?.found) {
-    const problem = notFoundOn(t.edit.element?.page);
-    return [{ frameId, problem, ...(m && { missing: true as const }) }];
+    const problem = notFoundOn(sibling ?? t.edit.element?.page);
+    return [{ frameId, problem, ...at, ...(m && { missing: true as const }) }];
   }
   return (Object.keys(expected) as (keyof Check['expected'])[]).flatMap((prop) => {
     const cls = m.variantSet?.[prop];
     const hidden = !!cls && !!stateVariant?.(cls);
     const problems = differences({ [prop]: expected[prop] }, m.styles, m.wanted);
-    return problems.map((problem) => ({ frameId, problem, ...(hidden && { hidden }) }));
+    return problems.map((problem) => ({
+      frameId,
+      problem,
+      ...at,
+      prop,
+      got: m.styles[prop],
+      ...(hidden && { hidden }),
+    }));
   });
 }
 
@@ -131,7 +143,7 @@ async function lookUntil(
   checks: Check[],
   probe: Probe,
   latest: { current: Options },
-  done: () => boolean,
+  done: (found: Finding[]) => boolean,
 ): Promise<Finding[] | null> {
   const id = t.edit.id;
   for (;;) {
@@ -142,7 +154,7 @@ async function lookUntil(
       if (now) latest.current.restorePreview(now);
       return null;
     }
-    if (!found.length || done()) return found;
+    if (!found.length || done(found)) return found;
     await new Promise((r) => setTimeout(r, RETRY_EVERY));
   }
 }
@@ -177,12 +189,14 @@ async function problemsOnceSettled(
       )
     : new Map<string, Seen>();
   const until = Date.now() + VERIFY_FOR;
-  const first = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
+  const landed = graceOver(checks);
+  const first = await lookUntil(t, checks, probe, latest, (found) => landed(found) || Date.now() > until);
   if (!first?.length || !pages) return first && settledAs(first);
   // An adopted sheet replaced is announced by nothing: the screens are asked to look before one is taken to have had no update.
   await pages.refresh?.([...new Set(first.map((f) => f.frameId))]);
-  // A value a variant's class holds is there whatever the page loaded: no reason to reload it.
-  const wrong = first.filter((f) => !f.hidden);
+  // A value a variant's class holds is there whatever the page loaded: no reason to reload it. A screen on another
+  // address of the route is loaded again for an old value as any is, but not for an element its record may not have.
+  const wrong = first.filter(worthReload);
   const { reload, ...left } = toReload(wrong, since, pages, latest.current.sent[t.edit.id]?.sentAt);
   if (!reload.length) return { ...settledAs(first), ...left };
   for (const frameId of reload) pages.reload(frameId);
@@ -236,6 +250,8 @@ export interface Verification {
   answered: (msg: Measured) => void;
   /** Why an applied edit was looked for and left Applied, for its row. */
   heldReason: (id: string) => string | undefined;
+  /** What the last check of an edit saw on the other addresses of its route. */
+  siblings: (id: string) => SiblingsSaid | undefined;
   /** Whether that reason is that the element is gone. */
   elementGone: (id: string) => boolean;
 }
@@ -254,17 +270,28 @@ export function useVerification(opts: Options): Verification {
   const [held] = useState(() => new HeldChecks((frameId) => latest.current.pages?.loads(frameId) ?? 0));
   /** Moves as an edit is held or let go, to look at the list again. */
   const [turn, setTurn] = useState(0);
+  const [said] = useState(() => new Map<string, SiblingsSaid>());
   const [reads] = useState(() => sharedReads((frameId) => latest.current.readTokens(frameId)));
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
     if (!t.edit.element) return Promise.resolve(null);
     const { selector, text, html } = t.edit.element;
+    const { frames, inspectors, routes = NO_ROUTES } = latest.current;
+    const at = siblingAsk(t, frames.find((f) => f.id === frameId)?.path, routes);
     return requests.ask((requestId) =>
-      latest.current.inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want }),
+      inspectors.send(frameId, { type: 'measure', requestId, selector, text, html, want, ...at }),
     );
   };
 
-  const expectedIn = (checks: Check[]) => checks.reduce((n, c) => n + Object.keys(c.expected).length, 0);
+  const expectedIn = (checks: Check[]) =>
+    checks.reduce((n, c) => (c.sibling === undefined ? n + Object.keys(c.expected).length : n), 0);
+
+  /** Remember what the other addresses of its route showed, for the edit's row. */
+  const note = (t: TrackedEdit, checks: Check[], found: Finding[]) => {
+    const seen = siblingsSaid(checks, found);
+    if (seen) said.set(t.edit.id, seen);
+    else said.delete(t.edit.id);
+  };
 
   /** Leave the edit Applied, saying why, until something that could change the answer does. */
   const hold = (t: TrackedEdit, checks: Check[], reason: string, missing: boolean) => {
@@ -282,8 +309,10 @@ export function useVerification(opts: Options): Verification {
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
+    note(t, checks, settled.found);
     const verdict = verdictOf({
       ...settled,
+      checks,
       expected: expectedIn(checks),
       departed: departedFor(t, checks),
       updated: updatedFor(t, checks),
@@ -291,11 +320,13 @@ export function useVerification(opts: Options): Verification {
     if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
+    // What was done to the pages at its own address: those of the others have no part in why it failed.
+    const own = (ids: string[]) => ids.some((id) => checks.some((c) => c.frameId === id && c.sibling === undefined));
     const outcome = {
-      reloaded: again || settled.reloaded.length > 0,
-      kept: settled.kept.length > 0,
-      updated: settled.updated.length > 0,
-      hot: settled.hot.length > 0,
+      reloaded: again || own(settled.reloaded),
+      kept: own(settled.kept),
+      updated: own(settled.updated),
+      hot: own(settled.hot),
     };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(verdict.problems, outcome));
   };
@@ -321,23 +352,33 @@ export function useVerification(opts: Options): Verification {
     const until = Date.now() + LOOK_FOR;
     const found = await lookUntil(t, checks, probe, latest, () => Date.now() > until);
     if (!found) return;
-    const verdict = verdictOf({ found, expected: expectedIn(checks), reloaded: [], before: found });
-    if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
-    if (verdict.kind === 'failed') latest.current.restorePreview(t);
+    note(t, checks, found);
+    const verdict = verdictOf({ found, checks, expected: expectedIn(checks), reloaded: [], before: found });
+    if (verdict.kind === 'held' && !verdict.unshown) return hold(t, checks, verdict.reason, verdict.missing);
+    if (verdict.kind !== 'verified') latest.current.restorePreview(t);
     else await latest.current.setStatus(t.edit.id, 'verified', undefined);
+  };
+
+  /** An edit that isn't applied any more is held for nothing; what its last check saw stands while that is its answer. */
+  const forget = (id: string, state: SendState) => {
+    looks.forget(id);
+    held.forget(id);
+    if (state !== 'verified' && state !== 'failed') said.delete(id);
   };
 
   /** The screens to check an edit in now, or null: it isn't applied, is being checked, has none, or waits for a deploy. */
   const checksFor = (t: TrackedEdit): Check[] | null => {
     const id = t.edit.id;
     // Only when the local edit is exactly what Claude got: a change made since would be checked, not the applied one.
-    if (sendState(t, opts.sent[id]) !== 'applied') {
-      looks.forget(id);
-      held.forget(id);
+    const state = sendState(t, opts.sent[id]);
+    if (state !== 'applied') {
+      forget(id, state);
       return null;
     }
     if (running.current.has(id)) return null;
-    const checks = isTokenTracked(t) ? tokenChecks(t, opts) : plan(t, opts.frames, opts.connected, opts.shadowed);
+    const checks = isTokenTracked(t)
+      ? tokenChecks(t, opts)
+      : plan(t, opts.frames, opts.connected, opts.shadowed, opts.routes);
     if (!checks || held.holds(id, t.edit.changes, checks)) return null;
     return opts.review && !looks.due(id, checks) ? null : checks;
   };
@@ -354,10 +395,15 @@ export function useVerification(opts: Options): Verification {
         .catch((err: Error) => console.warn(`canvas: couldn't check edit ${id}: ${err.message}`))
         .finally(() => running.current.delete(id));
     }
-  }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned, turn]);
+  }, [opts.edits, opts.sent, opts.frames, opts.connected, opts.learned, opts.routes, turn]);
 
   // An element the check lost may be opened again: the screens are asked, and the edit is checked once one has it.
   useHeldLooks(opts.edits, held, latest, measure, () => setTurn((n) => n + 1));
 
-  return { answered: requests.answered, heldReason: (id) => held.reason(id), elementGone: (id) => held.missing(id) };
+  return {
+    answered: requests.answered,
+    heldReason: (id) => held.reason(id),
+    siblings: (id) => said.get(id),
+    elementGone: (id) => held.missing(id),
+  };
 }

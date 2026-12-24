@@ -1,5 +1,6 @@
 // Versions of a page that weren't chosen: sent along with the one that was, as context Claude can see.
 import type { Edit, RejectedVersion } from '../shared/edit.ts';
+import type { EditPages } from './editPages.ts';
 import { onPage, type TrackedEdit } from './edits.ts';
 
 /** The most that go along: enough to see what was turned down, not a second copy of the page. */
@@ -10,9 +11,10 @@ export function rejectedFor(
   edits: TrackedEdit[],
   page: string,
   variantName: (group: string) => string | undefined,
+  pages?: EditPages,
 ): RejectedVersion[] {
   return edits
-    .filter((t) => t.notChosen && onPage(t, page))
+    .filter((t) => t.notChosen && onPage(t, page, pages))
     .slice(0, MAX_REJECTED)
     .map((t) => ({
       variant: t.group ? (variantName(t.group) ?? 'Variant') : 'Original',

@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import type { Action } from '../shared/input.ts';
+import { samePage } from '../shared/paths.ts';
 import type { ClickedElement, InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
@@ -48,7 +49,7 @@ export interface MessageContext {
   boards: Pick<BoardApi, 'board' | 'pageLoaded' | 'pageMeasured' | 'updateFrame'>;
   camera: Pick<CameraApi, 'setView' | 'getView'>;
   commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'followAgain' | 'pageLoaded' | 'pinRects' | 'startComment'>;
-  edits: Pick<EditsApi, 'replay'>;
+  edits: Pick<EditsApi, 'replay' | 'followPage'>;
   selection: Pick<SelectionApi, 'elementGone' | 'elementSel' | 'setActiveId' | 'setSelection'>;
   status: Pick<FrameStatusApi, 'elementAttached' | 'elementsDetached' | 'pageLoaded' | 'setTitle'>;
   inspectors: Inspectors;
@@ -388,6 +389,8 @@ function pageNavigated(
   const path = pagePath(msg.url, from);
   if (!path) return;
   pageAddress(frameId, frame?.path, path, ctx);
+  // No load comes for it, so its edits are put on now; a plain #anchor is the page it was on.
+  if (!frame || !samePage(frame.path, path)) ctx.edits.followPage(frameId, path, ctx.inSource);
   ctx.status.setTitle(frameId, msg.title);
   // A page that says where it is is there, whatever load its iframe fired for it (a change of hash fires one).
   frameHearing.alive(frameId);

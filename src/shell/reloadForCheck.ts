@@ -6,6 +6,11 @@
 export interface Finding {
   frameId: string;
   problem: string;
+  /** The screen is on another address of the edit's param route: this one (siblingChecks.ts). */
+  sibling?: string;
+  /** The property that differs, and what the page has for it. */
+  prop?: string;
+  got?: string;
   /** The page answered that the element isn't on it. */
   missing?: true;
   /** A class under a variant holds the property in that screen, so the change can't be seen there. */

@@ -2,6 +2,7 @@ import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { offerable } from './reanchor.ts';
 import type { EditsApi } from './useEdits.ts';
@@ -31,6 +32,7 @@ export function useReanchor(
   frames: FrameModel[],
   detached: FrameStatusApi['detached'],
   edits: Pick<EditsApi, 'edits' | 'reanchor'>,
+  pages?: EditPages,
 ): ReanchorApi {
   const requests = useRequests<Candidates>('c', ASK_TIMEOUT);
 
@@ -42,7 +44,7 @@ export function useReanchor(
     const answer = await requests.ask((requestId) =>
       inspectors.send(lost.id, { type: 'find-candidates', requestId, selector, text, html }),
     );
-    return offerable(edits.edits, t, answer?.elements ?? []).map((found) => ({ frameId: lost.id, el: found }));
+    return offerable(edits.edits, t, answer?.elements ?? [], pages).map((found) => ({ frameId: lost.id, el: found }));
   };
 
   return {

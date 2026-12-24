@@ -22,6 +22,10 @@ export interface EditElement {
   html: string;
   /** Elements on the page with the same tag and classes (1 = only this one): more suggests a shared component. */
   similar?: number;
+  /** The param route `page` is one address of (`/orders/:id`), where the project's code names one. */
+  route?: string;
+  /** Other addresses of that route on the board that have the element too, ten at most. */
+  alsoOn?: string[];
 }
 
 export interface Change {

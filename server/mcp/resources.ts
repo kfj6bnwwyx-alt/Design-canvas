@@ -168,6 +168,8 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     // A build overwrites these: change what they are made from. Folders are said too, for a search that finds them.
     ...(Object.keys(generated).length > 0 && { looksGenerated: generated }),
     ...(Object.keys(folders).length > 0 && { generatedFolders: folders }),
+    // The param route its page is one address of, where the project's code names one.
+    ...(e.element?.route && { route: e.element.route }),
     similarElements: e.element?.similar ?? 1,
     // What Show similar counted over every page on the board, where the person had it look.
     similarOnBoard: e.similar ?? null,

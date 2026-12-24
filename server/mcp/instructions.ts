@@ -13,7 +13,11 @@ export const GUIDES = {
    for one edit, how many similar elements the page has and which components and tokens it likely involves.
 1. Call get_pending_edits.
 2. For each edit, find the element in source: use element.source (file:line) when set, else search for its
-   classes, text and the html snippet; element.page is the route it was on. Never change a build's output, which
+   classes, text and the html snippet; element.page is the page it was on. When element.route is there
+   ("/orders/:id"), that page is one address of a param route and the change is for every one of them: change the
+   route's component, and never write anything that depends on the id. The text and html are that one record's, so
+   find the element by its classes and structure. element.alsoOn lists other addresses the canvas found it on; it
+   checks those the board shows too, and an edit fails only on the address it was made on. Never change a build's output, which
    the next build overwrites: canvas://edits/{id}/context lists "looksGenerated" (files it names that look made by a
    build) and "generatedFolders", and canvas://context says the same in project.notes. Find the source and change
    that; if there is none, say so with mark_failed. A folder is only said to look generated: if the project's own
@@ -198,7 +202,8 @@ Whatever you are asked to do here:
 Applying edits, when the user presses "Send to Claude" or asks you to:
 1. Call get_pending_edits.
 2. Find each element in source: element.source (file:line) when set, else its classes, text and html; element.page is
-   its route.
+   its page. With element.route ("/orders/:id") that page is one record of a param route: change the route's component
+   for all of them, and don't go by the record's own text.
 3. Apply each change. With a CSS framework (edit.css is "tailwind" or "bootstrap"), "from" is the class that sets the
    property today and "to" the class to use: "py-3 → pt-4" keeps py-3's bottom, so write "pt-4 pb-3". Without one they
    are CSS values. Keep an offScale value. A picked colour arrives as an arbitrary class (bg-[#1f6feb]): use the

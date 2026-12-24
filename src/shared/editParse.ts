@@ -1,5 +1,7 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
+import { isPath } from './paths.ts';
+import { isRoutePattern, MAX_ALSO_ON } from './routePatterns.ts';
 import { isSimilarReach } from './similar.ts';
 import {
   isMediaList,
@@ -32,10 +34,16 @@ function isChange(c: unknown): c is Change {
 /** A class under a variant (`md:p-6`): one word, with a prefix. */
 const isVariantClass = (v: unknown): boolean => str(v, 200) && /^\S+:\S+$/.test(v);
 
+/** The param route an element's page is on, and its other addresses: absent, or as the canvas writes them. */
+const isOnRoute = ({ route, alsoOn }: Record<string, unknown>): boolean =>
+  (route === undefined || isRoutePattern(route)) &&
+  (alsoOn === undefined || (Array.isArray(alsoOn) && alsoOn.length <= MAX_ALSO_ON && alsoOn.every(isPath)));
+
 function isElementEdit(e: Record<string, unknown>): boolean {
   if (!isObject(e.element) || e.token !== undefined) return false;
   if (e.similar !== undefined && !isSimilarReach(e.similar)) return false;
   const el = e.element;
+  if (!isOnRoute(el)) return false;
   return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
 }
 
