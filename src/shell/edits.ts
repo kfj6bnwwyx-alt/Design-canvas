@@ -1,7 +1,8 @@
 import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
-import { samePage } from '../shared/paths.ts';
+import { kindOf, sameKind } from '../shared/elementKind.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
 import { sameCssValueIn, unitsFor } from './unitSizes.ts';
 
@@ -32,9 +33,12 @@ export interface TrackedEdit {
 /** Whether this edit is about a design token's own value, board-wide, rather than an element (tokenEdits.ts). */
 export const isTokenTracked = (t: TrackedEdit): boolean => t.edit.token !== undefined;
 
-/** Whether this is an element edit on `page`. A token's edit is on no page: it is about a declaration. */
-export const onPage = (t: TrackedEdit, page: string): boolean =>
-  t.edit.element !== undefined && samePage(t.edit.element.page, page);
+/**
+ * Whether this is an element edit on `page`, or on another address of its route where `pages` knows of one. A token's
+ * edit is on no page: it is about a declaration.
+ */
+export const onPage = (t: TrackedEdit, page: string, pages: EditPages = NO_ROUTES): boolean =>
+  t.edit.element !== undefined && pages.same(t.edit.element.page, page);
 
 /** A change's two ends: payload values (classes or CSS) or raw CSS values. */
 export interface Pair {
@@ -72,6 +76,8 @@ export interface EditContext {
    * (editRestart.ts). Absent: none is.
    */
   verified?: (t: TrackedEdit) => boolean;
+  /** Which addresses are one page for edits. Absent: each is its own. */
+  pages?: EditPages;
   /** How many elements are like this one, where Show similar has counted them. */
   similarOf?: (el: Pick<ElementSnapshot, 'page' | 'selector'>) => SimilarReach | undefined;
 }
@@ -100,18 +106,34 @@ export function formatEditId(n: number, tag = SESSION_TAG): string {
 }
 
 /** What identifies an element across screens: the page's id for it, and its selector and page. */
-export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'>;
+export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'> & Partial<Pick<ElementSnapshot, 'html'>>;
 
 /**
  * The edit on an element within a group: by the page's id for it, else by
  * selector and page, since the same element in another screen of the group
- * (or a forked copy of an edit) carries a different id.
+ * (or a forked copy of an edit) carries a different id. On another address of
+ * its route the element also has to be of the same kind (its tag and classes),
+ * as the page there finds it (inspector/anchors.ts).
  */
-export function findEdit(edits: TrackedEdit[], el: ElementRef, group = ''): TrackedEdit | undefined {
+export function findEdit(
+  edits: TrackedEdit[],
+  el: ElementRef,
+  group = '',
+  pages: EditPages = NO_ROUTES,
+): TrackedEdit | undefined {
+  const here = (t: TrackedEdit) => t.group === group && t.edit.element?.selector === el.selector;
   return (
     edits.find((t) => t.elementId === el.id) ??
-    edits.find((t) => t.group === group && t.edit.element?.selector === el.selector && onPage(t, el.page))
+    edits.find((t) => here(t) && onPage(t, el.page)) ??
+    edits.find((t) => here(t) && onSiblingOf(t, el, pages))
   );
+}
+
+/** Whether the edit is on an element of this kind, on another address of this one's route. */
+function onSiblingOf(t: TrackedEdit, el: ElementRef, pages: EditPages): boolean {
+  if (!t.edit.element || !pages.isSibling(t.edit.element.page, el.page)) return false;
+  const [mine, other] = [kindOf(t.edit.element.html), kindOf(el.html)];
+  return mine !== null && other !== null && sameKind(mine, other);
 }
 
 /**
@@ -125,8 +147,9 @@ export function originalValue(
   scope: Scope | null,
   group = '',
   verified?: EditContext['verified'],
+  pages?: EditPages,
 ): string | undefined {
-  const t = findEdit(edits, el, group);
+  const t = findEdit(edits, el, group, pages);
   const value = t?.values[changeKey(prop, scope?.media)];
   return t && verified?.(t) ? value?.to : value?.from;
 }
@@ -143,8 +166,9 @@ export function originalToken(
   scope: Scope | null,
   group = '',
   verified?: EditContext['verified'],
+  pages?: EditPages,
 ): { token?: string } | undefined {
-  const t = findEdit(edits, el, group);
+  const t = findEdit(edits, el, group, pages);
   if (!t) return undefined;
   if (verified?.(t)) {
     const had = findChange(t.edit.changes, prop, scope);
@@ -188,7 +212,7 @@ export function recordChange(
   thread?: string,
 ): TrackedEdit[] {
   const key = changeKey(prop, scope?.media);
-  const existing = findEdit(edits, el, group);
+  const existing = findEdit(edits, el, group, ctx.pages);
   const { base, left } = baseFor(existing, el, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
   const started = startedAt(start, firstPayload, left);
   const { css } = started;
@@ -217,7 +241,9 @@ export function recordChange(
     if (t !== existing) return t;
     const { notChosen: _, putBack: __, ...rest } = t;
     const edit = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
-    return { ...rest, edit, values };
+    // Started over on another address of its route: it was made there, so it's found in that screen from now on.
+    const moved = edit.element && !onPage(t, edit.element.page) && frameId ? { frameId } : {};
+    return { ...rest, ...moved, edit, values };
   });
 }
 

@@ -14,7 +14,7 @@ function fakeContext() {
   return {
     boards: { board: { frames: [frame] }, pageLoaded: vi.fn(), updateFrame: vi.fn() },
     commentFlow: { pageLoaded: vi.fn(), followAgain: vi.fn(), closeFloating: vi.fn(), startComment: vi.fn() },
-    edits: { replay: vi.fn() },
+    edits: { replay: vi.fn(), followPage: vi.fn() },
     selection: {
       elementGone: vi.fn(),
       elementSel: null as { frameId: string } | null,
@@ -42,6 +42,22 @@ const handle = (msg: InspectorMessage, from: string) =>
 
 beforeEach(() => {
   ctx = fakeContext();
+});
+
+describe('a page that went to another address by itself', () => {
+  const to = (url: string) => handle({ type: 'navigated', url: `${origins.app}${url}`, title: 'T' }, origins.app);
+
+  it("has the edits of the address a page went to by itself put on it: it loads nothing, so 'ready' never comes", () => {
+    to('/orders/2');
+    expect(ctx.edits.followPage).toHaveBeenCalledExactlyOnceWith('f1', '/orders/2', ctx.inSource);
+    expect(ctx.edits.replay).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a spot on the page it was on', () => {
+    ctx.boards.board.frames = [{ ...frame, path: '/orders/2' }];
+    to('/orders/2#total');
+    expect(ctx.edits.followPage).not.toHaveBeenCalled();
+  });
 });
 
 describe('draft-text', () => {

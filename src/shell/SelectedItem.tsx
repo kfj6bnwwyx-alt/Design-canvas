@@ -14,6 +14,7 @@ import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
+import { routeOfScreen } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
 import { TokensPanel } from './TokensPanel.tsx';
@@ -101,7 +102,7 @@ interface ScreenProps {
     | 'setFrameHeight'
     | 'fitFrame'
   >;
-  edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion'>;
+  edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion' | 'pages'>;
 }
 
 /** A board action, or why it can't be done now. */
@@ -122,6 +123,7 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
       copySignal={copySignal}
       host={board.target ?? ''}
       connected={!!board.connected[frame.id]}
+      route={routeOfScreen(frame, frames, edits.pages)}
       canDelete={canDelete}
       onDevice={(device) => board.resizeFrame(frame.id, device)}
       onNavigate={(path) => board.navigate(frame.id, path)}

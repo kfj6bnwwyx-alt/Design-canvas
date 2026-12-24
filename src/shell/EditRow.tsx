@@ -10,6 +10,7 @@ import { GoneNotice } from './GoneNotice.tsx';
 import type { Said } from './goneSay.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
+import type { RouteNotes } from './routeSay.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import type { CssScale } from './scaleCore.ts';
 import { holdLabel } from './staleEdits.ts';
@@ -104,6 +105,8 @@ interface EditRowProps {
   reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked: a token no page declares, a change a variant's class shadows everywhere, a site not deployed yet. */
   uncheckable: string | null;
+  /** The param route its element is on, and what of it shows on the route's other addresses. */
+  route?: RouteNotes | null;
   /** What it would be written to looks made by a build. */
   generated?: string | null;
   scaleName: string;
@@ -193,6 +196,7 @@ export function EditRow({
   detached,
   reanchor,
   uncheckable,
+  route,
   generated,
   scaleName,
   scale,
@@ -228,6 +232,7 @@ export function EditRow({
           <CloseIcon />
         </button>
       </div>
+      {route && <p className="edit-route">{route.made}</p>}
       <ul className="changes">
         {t.edit.changes.map((c) => (
           <ChangeRow
@@ -251,6 +256,11 @@ export function EditRow({
       )}
       {detached && t.edit.element && <DetachedNote key={t.elementId} tracked={t} reanchor={reanchor} />}
       <UndoNotes putBack={t.putBack && state !== 'applied' && state !== 'verified'} takenBack={takenBack} />
+      {route?.others.map((note) => (
+        <p key={note} className="edit-route">
+          {note}
+        </p>
+      ))}
       <Warnings uncheckable={uncheckable} generated={generated} />
       {onSay && <GoneNotice onSay={onSay} />}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}

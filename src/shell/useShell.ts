@@ -233,6 +233,7 @@ export function useShell(): ShellView {
     viewport,
     selection: selection.selection,
     edits: edits.edits,
+    pages: editing.pages,
     verified: (t) => isVerified(t, editing.sentEdits.sent),
     sent: editing.sentEdits.sent,
     snapshotAgain: (frameId) => inspectors.send(frameId, { type: 'snapshot-again' }),

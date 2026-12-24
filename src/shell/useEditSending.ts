@@ -1,6 +1,7 @@
 import type { Edit } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { FrameModel } from './board.ts';
+import type { EditPages } from './editPages.ts';
 import { isInSource, needsSending, toPayload } from './editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from './edits.ts';
 import { undecided } from './editVersions.ts';
@@ -16,6 +17,8 @@ interface Options {
   sentEdits: Pick<SentEditsApi, 'send' | 'sent' | 'withdraw'>;
   connected: Record<string, boolean>;
   detached: Record<string, Set<string>>;
+  /** Which addresses are one page for edits. */
+  pages: EditPages;
 }
 
 export interface EditSendingApi {
@@ -38,12 +41,12 @@ export interface EditSendingApi {
 }
 
 /** Edits on their way to Claude: which to send, which versions to choose between, and taking them back. */
-export function useEditSending({ frames, edits, sentEdits, connected, detached }: Options): EditSendingApi {
+export function useEditSending({ frames, edits, sentEdits, connected, detached, pages }: Options): EditSendingApi {
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
   const inSource = (t: TrackedEdit) => !!t.notChosen || isInSource(t, sentEdits.sent);
   // Pages with several versions and none picked: their edits wait for "Send this version".
-  const held = undecided(edits.edits, inSource);
+  const held = undecided(edits.edits, inSource, pages);
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
   const resetElement = (elementId: string) => {
@@ -79,7 +82,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
 
   /** Versions of a frame's page that have edits: the ordinary screens' ('') and each variant's. */
   const versionsOf = (frame: FrameModel) =>
-    new Set(edits.edits.filter((t) => onPage(t, frame.path)).map((t) => t.group)).size;
+    new Set(edits.edits.filter((t) => onPage(t, frame.path, pages)).map((t) => t.group)).size;
 
   /**
    * Send one version of a page (this frame's): its edits go to Claude, the
@@ -96,10 +99,10 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
       .map((t) => t.edit.id);
     if (dropped.length) await sentEdits.withdraw(dropped);
     // A token's edit goes with whichever version is sent: it belongs to none of them.
-    const chosen = next.filter((t) => isTokenTracked(t) || (t.group === group && onPage(t, frame.path)));
+    const chosen = next.filter((t) => isTokenTracked(t) || (t.group === group && onPage(t, frame.path, pages)));
     const toSend = needsSending(chosen, sentEdits.sent);
     // What wasn't chosen goes along as context, marked as turned down.
-    const rejected = rejectedFor(next, frame.path, variantName);
+    const rejected = rejectedFor(next, frame.path, variantName, pages);
     if (toSend.length) await sendCounted(withRejected(toPayload(toSend, variantName), rejected));
   };
 
@@ -109,7 +112,7 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached }
     const ids = mine.map((t) => t.edit.id);
     // If this was the chosen version, the others on its page come back into play.
     const wasChosen = mine.length > 0 && mine.every((t) => !t.notChosen);
-    if (wasChosen && edits.edits.some((t) => t.notChosen && onPage(t, frame.path))) {
+    if (wasChosen && edits.edits.some((t) => t.notChosen && onPage(t, frame.path, pages))) {
       edits.reopen(frame.path);
     }
     edits.removeGroup(frame.id);

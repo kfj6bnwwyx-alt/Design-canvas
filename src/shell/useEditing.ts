@@ -8,10 +8,12 @@ import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
+import type { EditPages } from './editPages.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
+import { madeOn, notOnSiblings, type RouteNotes } from './routeSay.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
@@ -24,6 +26,7 @@ import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import { type ReanchorApi, useReanchor } from './useReanchor.ts';
+import { useRoutes } from './useRoutes.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
@@ -80,6 +83,10 @@ export interface EditingApi {
   say: (t: TrackedEdit, said: Said) => void;
   /** What a row says where the files its edit goes into look generated. */
   generated: (t: TrackedEdit) => string | null;
+  /** Which addresses are one page for edits: those of a param route the project's code names. */
+  pages: EditPages;
+  /** What a row says of its element's param route; null when it's on none. */
+  routeNotes: (t: TrackedEdit) => RouteNotes | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -118,11 +125,13 @@ export function useEditing({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework, target, {
-    verified: (t) => isVerified(t, sentEdits.sent),
-    inSource: (t) => isInSource(t, sentEdits.sent),
-    isSent: (id) => id in sentEdits.sent,
-  });
+  const pages = useRoutes();
+  const standing = {
+    verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
+    inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    isSent: (id: string) => id in sentEdits.sent,
+  };
+  const edits = useEdits(board, inspectors, scale, project.framework, target, standing, pages);
   // What each edit leaves in the source as it verifies, for undo to go from (undoRebase.ts).
   const ledger = useRef<SourceLedger>(new Map());
   useEffect(
@@ -135,8 +144,9 @@ export function useEditing({
     sentEdits,
     connected: status.connected,
     detached: status.detached,
+    pages,
   });
-  const reanchor = useReanchor(inspectors, frames, status.detached, edits);
+  const reanchor = useReanchor(inspectors, frames, status.detached, edits, pages);
   const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
@@ -211,7 +221,15 @@ export function useEditing({
     if (status === 'failed') edits.restorePreview(t);
     void sentEdits.setStatus(t.edit.id, status, reason, true);
   };
+  const routeNotes = (t: TrackedEdit): RouteNotes | null => {
+    const made = madeOn(t, pages);
+    if (made === null) return null;
+    const without = notOnSiblings(t, frames, pages, status);
+    return { made, others: without ? [without] : [] };
+  };
   return {
+    pages,
+    routeNotes,
     gone,
     say,
     scale,
