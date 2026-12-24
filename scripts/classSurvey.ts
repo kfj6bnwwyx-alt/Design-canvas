@@ -1,6 +1,10 @@
 // How a project writes its class lists, counted: what `directSwapSurvey.ts` prints. Pure.
 
-import { type ClassLiteral, classLiterals, placeOf, stringsOf } from '../server/direct/classLiterals.ts';
+import { choose, type Found, SourceLists, type Wanted, wantedOf } from '../server/direct/candidates.ts';
+import type { ClassLiteral } from '../server/direct/classLiterals.ts';
+import type { ClassCall } from '../server/direct/helperCalls.ts';
+import { isPhrase } from '../server/direct/ownText.ts';
+import { contentStart, fitsTag, isCommented, tagRound } from '../server/direct/tags.ts';
 
 /** A file's text, and what of it counts: `own` is source someone writes, the rest is only searched for the same lists. */
 export interface SurveyFile {
@@ -29,8 +33,12 @@ export interface Counts {
   /** Of those, the ones whose classes no other such list has, and the rest. */
   unique: number;
   duplicated: number;
-  /** Of the unique ones, those the search would be certain of: in no other string either, on a tag, in no comment. */
+  /** Of the lists, those the search would be certain of by their classes, and those by the text after the tag as well. */
   certain: number;
+  byText: number;
+  /** Strings always given to a helper that have a class the panel changes, and those the search would be certain of. */
+  given: number;
+  givenCertain: number;
   dynamic: Dynamic;
 }
 
@@ -49,6 +57,9 @@ const none = (): Counts => ({
   unique: 0,
   duplicated: 0,
   certain: 0,
+  byText: 0,
+  given: 0,
+  givenCertain: 0,
   dynamic: { helper: 0, expression: 0, templated: 0, bound: 0 },
 });
 
@@ -69,14 +80,14 @@ function dynamicIn(text: string, literals: ClassLiteral[], counts: Dynamic): voi
 const keyOf = (classes: string[]): string => [...new Set(classes)].sort().join(' ');
 
 interface Listed {
-  file: SurveyFile;
+  file: ReadFile;
   literal: ClassLiteral;
   classes: string[];
 }
 
 /** Which files have a word in them, a class being one: what keeps a large project from being gone through for each list. */
-function wordsOf(files: SurveyFile[]): Map<string, SurveyFile[]> {
-  const index = new Map<string, SurveyFile[]>();
+function wordsOf(files: ReadFile[]): Index {
+  const index: Index = new Map();
   for (const file of files) {
     for (const word of new Set(file.text.split(/[\s"'`]+/))) {
       const having = index.get(word);
@@ -87,35 +98,110 @@ function wordsOf(files: SurveyFile[]): Map<string, SurveyFile[]> {
   return index;
 }
 
-/** Whether a search for a list would find it here alone, and here on a tag. */
-function isCertain({ file, literal, classes }: Listed, index: Map<string, SurveyFile[]>): boolean {
-  const place = placeOf(file.text, literal);
-  if (place.tag === null || place.commented) return false;
-  // Whichever class is looked for finds the same strings, so the one in the fewest files will do.
-  const having = (name: string) => index.get(name) ?? [file];
-  const known = classes.reduce((a, b) => (having(b).length < having(a).length ? b : a));
-  let count = 0;
-  for (const { text } of having(known)) {
-    count += stringsOf(text, classes, known).length;
-    if (count > 1) return false;
+/** The classes the panel's fields change: what a swap would be of. */
+const CHANGED = /^(?:[\w-]+:)*-?(?:[pm][xytrblse]?|gap(?:-[xy])?|text|leading|rounded|font|fs|fw|w|h|opacity)-/;
+
+/** A file, with its lists read once. */
+interface ReadFile extends SurveyFile {
+  lists: SourceLists;
+}
+
+type Index = Map<string, ReadFile[]>;
+
+/** An element the page would show for a list in the source, as far as the source says. */
+interface Shown {
+  classes: string[];
+  tag: string | null | undefined;
+  text: string;
+}
+
+/** Searches of a project's files. What is found for an element's classes and tag is kept: most lists are repeated. */
+class Searches {
+  private readonly kept = new Map<string, Found<ReadFile>[]>();
+  constructor(readonly index: Index) {}
+
+  /** What a search for an element would choose, changing `from`. */
+  sole({ classes, tag, text }: Shown, from: string): Found<ReadFile> | null {
+    // A component may render anything.
+    const own = tag && fitsTag(tag, tag) ? tag : 'div';
+    const wanted = wantedOf({ classes: classes.join(' '), html: `<${own}>`, text }, [from]);
+    const key = `${own} ${from} ${keyOf(classes)}`;
+    const found = this.kept.get(key) ?? this.search(wanted);
+    this.kept.set(key, found);
+    return choose(found, wanted).sole;
   }
-  return true;
+
+  private search(wanted: Wanted): Found<ReadFile>[] {
+    return (this.index.get(wanted.from[0]) ?? []).flatMap((file) =>
+      file.lists.candidates(wanted).map((candidate) => ({ file, lists: file.lists, candidate })),
+    );
+  }
+}
+
+/** Whether what was chosen is this place, and one that is written to. */
+const isHere = (sole: Found<ReadFile> | null, file: ReadFile, start: number): boolean =>
+  sole?.file === file &&
+  sole.candidate.start === start &&
+  sole.candidate.classes !== null &&
+  sole.candidate.tag !== null &&
+  !isCommented(file.text, start);
+
+/** The text a tag holds first, or none. */
+function textAfter(text: string, at: number): string {
+  const tag = tagRound(text, at);
+  const from = tag && contentStart(text, tag.end);
+  return from
+    ? text
+        .slice(from, from + 500)
+        .split('<')[0]
+        .trim()
+    : '';
+}
+
+/** Whether a search would be certain of a list by its classes, or by its text too. */
+function certainOf(
+  { file, literal, classes }: Listed,
+  repeated: boolean,
+  searches: Searches,
+): 'certain' | 'byText' | null {
+  const text = textAfter(file.text, literal.at);
+  // One written more than once can only be told by its text, so nothing is looked for where that can't.
+  if (repeated && !isPhrase(text)) return null;
+  // Whichever class is looked for finds the same lists, so failing one the panel changes, the one in the fewest files.
+  const having = (name: string) => searches.index.get(name)?.length ?? 0;
+  const from = classes.find((c) => CHANGED.test(c)) ?? classes.reduce((a, b) => (having(b) < having(a) ? b : a));
+  const shown = { classes, tag: tagRound(file.text, literal.at)?.name, text: '' };
+  if (isHere(searches.sole(shown, from), file, literal.start)) return 'certain';
+  return text && isHere(searches.sole({ ...shown, text }, from), file, literal.start) ? 'byText' : null;
+}
+
+/** The strings always given to a helper in a call, and how many of them a search would be certain of. */
+function givenIn(file: ReadFile, { sure, tag }: ClassCall, searches: Searches): { given: number; certain: number } {
+  const classes = [...new Set(sure.flatMap((s) => s.classes.map((c) => c.name)))];
+  const changed = sure.flatMap(({ start, classes: own }) => {
+    const from = own.find((c) => CHANGED.test(c.name))?.name;
+    return from ? [{ start, from }] : [];
+  });
+  const certain = changed.filter(({ start, from }) =>
+    isHere(searches.sole({ classes, tag, text: '' }, from), file, start),
+  );
+  return { given: changed.length, certain: certain.length };
 }
 
 /** The class lists written out in some files, those with the same classes together. */
-function listsIn(files: { file: SurveyFile; literals: ClassLiteral[] }[]): Map<string, Listed[]> {
-  const lists = new Map<string, Listed[]>();
-  for (const { file, literals } of files) {
-    for (const literal of literals) {
+function listsIn(files: ReadFile[]): Map<string, Listed[]> {
+  const found = new Map<string, Listed[]>();
+  for (const file of files) {
+    for (const literal of file.lists.literals) {
       const classes = literal.classes.map((c) => c.name);
       const key = keyOf(classes);
       if (!key) continue;
-      const same = lists.get(key);
+      const same = found.get(key);
       if (same) same.push({ file, literal, classes });
-      else lists.set(key, [{ file, literal, classes }]);
+      else found.set(key, [{ file, literal, classes }]);
     }
   }
-  return lists;
+  return found;
 }
 
 /** Count the class lists of a project's files. */
@@ -127,21 +213,27 @@ export function surveyOf(files: SurveyFile[]): Survey {
     add(total);
     add(byExtension[file.ext]);
   };
-  const own = files.filter((f) => f.own).map((file) => ({ file, literals: classLiterals(file.text) }));
-  for (const { file, literals } of own) {
+  const read = files.map((file): ReadFile => ({ ...file, lists: new SourceLists(file.text) }));
+  const own = read.filter((f) => f.own);
+  const searches = new Searches(wordsOf(read));
+  for (const file of own) {
+    const calls = file.lists.calls.map((call) => givenIn(file, call, searches));
     count(file, (counts) => {
       counts.files++;
-      dynamicIn(file.text, literals, counts.dynamic);
+      dynamicIn(file.text, file.lists.literals, counts.dynamic);
+      for (const { given, certain } of calls) {
+        counts.given += given;
+        counts.givenCertain += certain;
+      }
     });
   }
-  const index = wordsOf(files);
   for (const same of listsIn(own).values()) {
-    const certain = same.length === 1 && isCertain(same[0], index);
-    for (const { file } of same) {
-      count(file, (counts) => {
+    for (const listed of same) {
+      const how = certainOf(listed, same.length > 1, searches);
+      count(listed.file, (counts) => {
         counts.static++;
         counts[same.length === 1 ? 'unique' : 'duplicated']++;
-        if (certain) counts.certain++;
+        if (how) counts[how]++;
       });
     }
   }

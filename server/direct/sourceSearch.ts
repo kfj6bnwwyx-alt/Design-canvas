@@ -5,14 +5,16 @@
 import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ClassSwap } from '../../src/shared/directSwap.ts';
+import { isBuildFolder } from '../../src/shared/looksGenerated.ts';
 import { isCodePath } from '../codeWatch.ts';
-import { findGenerated, whyGenerated } from '../detect/generated.ts';
+import { buildFolderOf, builtProjectFolder, type GeneratedCheck, generatedCheck } from '../detect/generated.ts';
 import { MAX_OUTSIDE, outsideCode } from '../detect/outsideCode.ts';
 import { hashOf, isSourceName, readSourceFile } from '../sourceFile.ts';
 import { decodeUtf8 } from '../utf8.ts';
-import { type ClassLiteral, classLiterals, lineOf, placeOf, sameClasses, stringsOf } from './classLiterals.ts';
+import { choose, type Found, SourceLists, type Wanted } from './candidates.ts';
+import { lineOf } from './classLiterals.ts';
 import type { SearchOutcome, SolePlace } from './swapPlan.ts';
+import { isCommented } from './tags.ts';
 
 /** What one search may use. Past any of them it stops, and is certain of nothing. */
 export interface Budget {
@@ -37,14 +39,22 @@ export const isSearched = (rel: string): boolean =>
 const isEntered = (rel: string): boolean => isCodePath(`${rel}/x.js`);
 
 /** A file to read: `rel` within `base`, which is the project or a folder outside it. */
-export interface Candidate {
+export interface SourceFile {
   base: string;
   rel: string;
 }
 
+/** A folder being listed, and what of it looks made by a build. */
+interface Tree {
+  base: string;
+  generated: GeneratedCheck;
+}
+
 /** The files of some folders that can hold a class list, and what stood in the way of listing them all. */
 export class SourceWalk {
-  readonly files: Candidate[] = [];
+  readonly files: SourceFile[] = [];
+  /** What looks made by a build, and so was left out: folders, and files in none of those. Nobody writes there. */
+  readonly built: SourceFile[] = [];
   incomplete: SearchOutcome['incomplete'] = null;
   private entries = 0;
   private readonly until: number;
@@ -67,24 +77,39 @@ export class SourceWalk {
     if (why === 'tooMuch' || !this.incomplete) this.incomplete = why;
   }
 
-  async list(base: string, dir = ''): Promise<void> {
+  /** List a folder's files, but for what looks made by a build. */
+  async list(base: string): Promise<void> {
+    await this.listIn({ base, generated: await generatedCheck(base) }, '');
+  }
+
+  private async listIn(tree: Tree, dir: string): Promise<void> {
     if (!this.goesOn()) return;
-    const entries = await fs.readdir(path.join(base, dir), { withFileTypes: true }).catch(() => null);
+    const entries = await fs.readdir(path.join(tree.base, dir), { withFileTypes: true }).catch(() => null);
     if (!entries) return this.missed('unread');
+    const names = new Set(entries.map((e) => e.name));
     for (const entry of entries) {
       if (++this.entries > this.budget.files * ENTRIES_PER_FILE) this.missed('tooMuch');
       if (!this.goesOn()) return;
-      await this.visit(base, dir ? `${dir}/${entry.name}` : entry.name, entry);
+      await this.visit(tree, dir ? `${dir}/${entry.name}` : entry.name, entry, names);
     }
   }
 
-  private async visit(base: string, rel: string, entry: Dirent): Promise<void> {
-    if (entry.isSymbolicLink()) await this.lookAtLink(base, rel);
-    else if (entry.isDirectory() && isEntered(rel)) await this.list(base, rel);
-    else if (entry.isFile() && isSearched(rel)) this.add({ base, rel });
+  private async visit(tree: Tree, rel: string, entry: Dirent, beside: Set<string>): Promise<void> {
+    if (entry.isSymbolicLink()) await this.lookAtLink(tree.base, rel);
+    else if (entry.isDirectory()) await this.visitFolder(tree, rel);
+    else if (entry.isFile() && isSearched(rel)) {
+      if (tree.generated.file(rel, beside)) this.built.push({ base: tree.base, rel });
+      else this.add({ base: tree.base, rel });
+    }
   }
 
-  private add(file: Candidate): void {
+  private async visitFolder(tree: Tree, rel: string): Promise<void> {
+    // Packages are not looked in either, and git ignores those too: they are no build of this project's.
+    if (isBuildFolder(rel) || (isEntered(rel) && tree.generated.folder(rel))) this.built.push({ base: tree.base, rel });
+    else if (isEntered(rel)) await this.listIn(tree, rel);
+  }
+
+  private add(file: SourceFile): void {
     if (this.files.length >= this.budget.files) this.missed('tooMuch');
     else this.files.push(file);
   }
@@ -101,7 +126,8 @@ export class SourceWalk {
       .join('/');
     const outside = within.startsWith('../') || within === '..' || path.isAbsolute(within);
     const searched = !outside && (stat.isDirectory() ? within === '' || isEntered(within) : isSearched(within));
-    if (!searched) this.missed('link');
+    const built = !outside && buildFolderOf(`${within}/x`) !== null;
+    if (!searched && !built) this.missed('link');
   }
 }
 
@@ -109,10 +135,10 @@ export class SourceWalk {
 export async function readAll(
   walk: SourceWalk,
   budget: Budget,
-  use: (file: Candidate, bytes: Buffer) => void,
+  use: (file: SourceFile, bytes: Buffer) => void,
 ): Promise<void> {
   let left = budget.bytes;
-  const read = async (file: Candidate) => {
+  const read = async (file: SourceFile) => {
     const at = path.join(file.base, file.rel);
     const size = (await fs.stat(at)).size;
     left -= size;
@@ -124,48 +150,29 @@ export async function readAll(
   }
 }
 
-/** One place with the classes: an attribute's whole value, or some other string. */
-interface Match {
-  file: Candidate;
-  text: string;
+/** A file that has one of the classes, as it was read. */
+interface ReadFile extends SourceFile {
   bytes: Buffer;
-  start: number;
-  literal: ClassLiteral | null;
-}
-
-/** The places in one file. */
-function matchesIn(file: Candidate, bytes: Buffer, text: string, classes: string[], from: string): Match[] {
-  const starts = stringsOf(text, classes, from);
-  if (!starts.length) return [];
-  const literals = new Map(
-    classLiterals(text)
-      .filter((l) =>
-        sameClasses(
-          l.classes.map((c) => c.name),
-          classes,
-        ),
-      )
-      .map((l) => [l.start, l]),
-  );
-  const all = new Set([...starts, ...literals.keys()]);
-  return [...all].map((start) => ({ file, text, bytes, start, literal: literals.get(start) ?? null }));
 }
 
 /** What the plan needs to know of the one place found. */
-async function lookAt(root: string, { file, text, bytes, start, literal }: Match, from: string): Promise<SolePlace> {
+async function lookAt(root: string, { file, lists, candidate }: Found<ReadFile>, from: string[]): Promise<SolePlace> {
+  const { start, classes, tag } = candidate;
   const inside = file.base === root;
-  const at = literal?.classes.find((c) => c.name === from)?.offset ?? start;
-  const hash = hashOf(bytes);
+  const at = classes?.find((c) => from.includes(c.name))?.offset ?? start;
   const source = inside ? await readSourceFile(root, file.rel) : null;
-  const generated = inside ? await findGenerated(root, [file.rel]) : null;
-  const own = generated?.projectFolder;
+  const own = builtProjectFolder(root);
+  const hash = hashOf(file.bytes);
   return {
     file: inside ? file.rel : null,
     hash,
-    line: lineOf(text, at),
-    classes: literal?.classes ?? null,
-    ...(literal ? placeOf(text, literal) : { tag: null, commented: false }),
-    generated: generated && (own ? `the project folder is named ${own}` : whyGenerated(generated, file.rel)),
+    line: lineOf(lists.text, at),
+    // None is chosen where a condition gives the class.
+    kind: candidate.kind as SolePlace['kind'],
+    classes,
+    tag,
+    commented: isCommented(lists.text, start),
+    generated: own && `the project folder is named ${own}`,
     unwritable: source && ('refused' in source ? source.refused : source.hash === hash ? null : 'changed'),
   };
 }
@@ -180,22 +187,23 @@ export async function listSource(root: string, budget: Budget, now?: () => numbe
   return walk;
 }
 
-/** Look for the places in the project's source that hold exactly these classes, one of which is the first swap's. */
+/** Look for the one place in the project's source that gives an element its classes. */
 export async function searchSource(
   root: string,
-  classes: string[],
-  [{ from }]: ClassSwap[],
+  wanted: Wanted,
   budget: Budget = BUDGET,
   now?: () => number,
 ): Promise<SearchOutcome> {
   const walk = await listSource(root, budget, now);
-  const matches: Match[] = [];
+  const found: Found<ReadFile>[] = [];
   await readAll(walk, budget, (file, bytes) => {
-    if (!bytes.includes(from)) return;
+    if (!wanted.from.some((name) => bytes.includes(name))) return;
     const text = decodeUtf8(bytes);
     if (text === null) return walk.missed('unread');
-    matches.push(...matchesIn(file, bytes, text, classes, from));
+    const lists = new SourceLists(text);
+    const read = { ...file, bytes };
+    found.push(...lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate })));
   });
-  const sole = matches.length === 1 ? await lookAt(root, matches[0], from) : null;
-  return { count: matches.length, incomplete: walk.incomplete, sole };
+  const { sole, ...choice } = choose(found, wanted);
+  return { ...choice, incomplete: walk.incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
 }

@@ -18,6 +18,9 @@ it('counts the lists written once, more than once, and not written out', () => {
     duplicated: 2,
     // `e f` is in another string too.
     certain: 2,
+    byText: 0,
+    given: 0,
+    givenCertain: 0,
     dynamic: { helper: 1, expression: 2, templated: 1, bound: 1 },
   });
   expect(Object.keys(byExtension)).toEqual(['tsx', 'vue']);
@@ -27,4 +30,13 @@ it('counts the lists written once, more than once, and not written out', () => {
 it('is certain of none in a comment, or on no tag', () => {
   const { total } = surveyOf([file('tsx', '{/* <p className="a" /> */} const className="b"')]);
   expect(total).toMatchObject({ static: 2, unique: 2, certain: 0 });
+});
+
+it('counts the lists told by the text after the tag, and what is always given to a helper', () => {
+  const { total } = surveyOf([
+    file('html', '<p class="a p-4">Pick the plan that suits you</p><p class="a p-4">Read more</p>'),
+    file('tsx', "cn('b m-2', on && 'm-3'); cn('c gap-2', x); cn('c gap-2'); cn('d', x)"),
+  ]);
+  // `d` is nothing the panel changes, and `c gap-2` is given twice.
+  expect(total).toMatchObject({ static: 2, certain: 0, byText: 1, given: 3, givenCertain: 1 });
 });

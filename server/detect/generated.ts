@@ -29,13 +29,18 @@ const SOURCES: Record<string, string[]> = {
   '.cjs': ['.cts'],
 };
 
-/** The file beside this one that it looks made from. */
-async function sourceBeside(root: string, file: string): Promise<string | null> {
+/** The files that, beside this one, are what it is made from. */
+function sourcesOf(file: string): string[] {
   const ext = path.posix.extname(file);
   const stem = file.slice(0, -ext.length);
   const names = (SOURCES[ext] ?? []).map((e) => stem + e);
   if (stem.endsWith('.min')) names.push(stem.slice(0, -'.min'.length) + ext);
-  for (const name of names) {
+  return names;
+}
+
+/** The file beside this one that it looks made from. */
+async function sourceBeside(root: string, file: string): Promise<string | null> {
+  for (const name of sourcesOf(file)) {
     const found = await fs.stat(path.join(root, name)).catch(() => null);
     if (found?.isFile()) return name;
   }
@@ -95,9 +100,34 @@ async function generatedFolders(root: string, ignored: (folder: string) => boole
   return found;
 }
 
+/** The project's `.gitignore`, as a question about a path. */
+const ignoresOf = async (root: string) =>
+  gitIgnores((await readOwnFile(root, path.join(root, '.gitignore')).catch(() => null)) ?? '');
+
+/** The name of the project's own folder, when it is a build's: everything in it may be output. */
+export const builtProjectFolder = (root: string): string | null => {
+  const own = path.basename(root);
+  return BUILD_NAMES.has(own) ? own : null;
+};
+
+/** Whether what a walk of a project comes to looks generated, by the same signs as `findGenerated`. */
+export interface GeneratedCheck {
+  folder: (rel: string) => boolean;
+  /** `beside`: the names in the file's folder. */
+  file: (rel: string, beside: Set<string>) => boolean;
+}
+
+export async function generatedCheck(root: string): Promise<GeneratedCheck> {
+  const ignores = await ignoresOf(root);
+  return {
+    folder: (rel) => whyFolder(rel, (folder) => ignores(folder, true)) !== null,
+    file: (rel, beside) => ignores(rel) || sourcesOf(path.posix.basename(rel)).some((name) => beside.has(name)),
+  };
+}
+
 /** What looks generated: the project's folders, and of the files the context names, the ones it isn't safe to change. */
 export async function findGenerated(root: string, named: string[]): Promise<Generated> {
-  const ignores = gitIgnores((await readOwnFile(root, path.join(root, '.gitignore')).catch(() => null)) ?? '');
+  const ignores = await ignoresOf(root);
   const folders = await generatedFolders(root, (folder) => ignores(folder, true));
   const files: Record<string, string> = {};
   for (const file of new Set(named)) {
@@ -107,8 +137,8 @@ export async function findGenerated(root: string, named: string[]): Promise<Gene
     else if (ignores(file)) files[file] = BY_GIT;
     else if (source) files[file] = `looks made from ${source}, beside it`;
   }
-  const own = path.basename(root);
-  return { folders, files, ...(BUILD_NAMES.has(own) && { projectFolder: own }) };
+  const own = builtProjectFolder(root);
+  return { folders, files, ...(own && { projectFolder: own }) };
 }
 
 const listed = (record: Record<string, string>) =>

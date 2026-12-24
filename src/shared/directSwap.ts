@@ -105,11 +105,14 @@ export function swapsOf(edit: Edit): { swaps: ClassSwap[] } | { refused: NotASwa
 /** Why the one place an edit's classes are written wasn't found with certainty, in words that go after "Not found: ". */
 export const NOT_PLACED = {
   none: 'no class list in the source is written out as the element has it',
-  several: 'the same class list is in more than one place',
+  several: 'more than one place could be what gives the element its classes',
+  conditional: 'the source gives the class by a condition, or works it out',
   tooMuch: 'there is more source than can be searched, so another place could be missed',
   unread: 'a file or folder could not be read, so another place could be missed',
   link: 'the project links to a folder or file outside it that was not searched',
   notList: "the classes are in a string that isn't written as an attribute of a tag",
+  part: "the class is in a string that may be only a part of the element's list",
+  split: 'the classes to change are not all written in the one place',
   comment: 'the one place looks to be in a comment',
   tag: 'the one place is on another kind of tag than the element',
   outside: 'the one place is in a folder outside the project',
@@ -125,7 +128,7 @@ export type DirectAnswer =
       refused: {
         reason: NotASwap | NotPlaced;
         why: string;
-        /** How many places hold the element's class list, as far as was searched. */
+        /** How many places may give the element its class list, as far as was searched. */
         count: number;
       };
     };

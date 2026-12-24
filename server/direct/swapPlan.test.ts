@@ -24,6 +24,7 @@ const sole: SolePlace = {
   file: 'src/Card.tsx',
   hash: 'h',
   line: 12,
+  kind: 'list',
   classes: [
     { name: 'm-2', offset: 40 },
     { name: 'card', offset: 44 },
@@ -36,6 +37,7 @@ const sole: SolePlace = {
 };
 const outcome = (place: Partial<SolePlace> = {}, more: Partial<SearchOutcome> = {}): SearchOutcome => ({
   count: 1,
+  conditional: false,
   incomplete: null,
   sole: { ...sole, ...place },
   ...more,
@@ -64,17 +66,49 @@ describe('planSwap', () => {
     expect(why(outcome({ tag }))).toBeNull();
   });
 
+  it('takes a helper’s string on no tag, and the one of several its text tells', () => {
+    expect(why(outcome({ kind: 'helper', tag: undefined }))).toBeNull();
+    expect(why(outcome({}, { count: 3 }))).toBeNull();
+  });
+
   it.each([
-    ['nothing found', { count: 0, incomplete: null, sole: null }, 'none', 0],
-    ['two places', { count: 2, incomplete: null, sole: null }, 'several', 2],
-    ['two places in a search that ended early', { count: 2, incomplete: 'tooMuch', sole: null }, 'several', 2],
+    ['nothing found', { count: 0, conditional: false, incomplete: null, sole: null }, 'none', 0],
+    ['two places', { count: 2, conditional: false, incomplete: null, sole: null }, 'several', 2],
+    [
+      'two places in a search that ended early',
+      { count: 2, conditional: false, incomplete: 'tooMuch', sole: null },
+      'several',
+      2,
+    ],
     ['one place in a search that ended early', outcome({}, { incomplete: 'tooMuch' }), 'tooMuch', 1],
     ['one place and a file not read', outcome({}, { incomplete: 'unread' }), 'unread', 1],
     ['one place and a link not followed', outcome({}, { incomplete: 'link' }), 'link', 1],
-    ['none, in a search that ended early', { count: 0, incomplete: 'tooMuch', sole: null }, 'tooMuch', 0],
+    [
+      'none, in a search that ended early',
+      { count: 0, conditional: false, incomplete: 'tooMuch', sole: null },
+      'tooMuch',
+      0,
+    ],
     ['a place outside the project', outcome({ file: null }), 'outside', 1],
     ['a generated file', outcome({ generated: 'git ignores it' }), 'generated', 1],
-    ['a string that is no attribute', outcome({ classes: null, tag: null }), 'notList', 1],
+    ['a string that is no attribute', outcome({ kind: 'string', classes: null, tag: null }), 'notList', 1],
+    ['a string with some of the classes', outcome({ kind: 'part', classes: null, tag: undefined }), 'part', 1],
+    ['a helper on a tag not told', outcome({ kind: 'helper', tag: null }), 'notList', 1],
+    ['a helper on another tag', outcome({ kind: 'helper', tag: 'span' }), 'tag', 1],
+    ['a helper with only one of its classes', outcome({ kind: 'helper', classes: sole.classes!.slice(1) }), 'split', 1],
+    ['a condition', { count: 1, conditional: true, incomplete: null, sole: null }, 'conditional', 1],
+    [
+      'a condition, in a search that ended early',
+      { ...outcome(), conditional: true, incomplete: 'link' },
+      'conditional',
+      1,
+    ],
+    [
+      'one of several, by its text, in a search that ended early',
+      outcome({}, { count: 3, incomplete: 'link' }),
+      'link',
+      3,
+    ],
     ['an attribute of no tag', outcome({ tag: null }), 'notList', 1],
     ['a comment', outcome({ commented: true }), 'comment', 1],
     ['another tag', outcome({ tag: 'span' }), 'tag', 1],

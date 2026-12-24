@@ -5,13 +5,42 @@ import type { Generated, ProjectContext } from './context.ts';
 import type { Edit } from './edit.ts';
 
 /** Folders a build writes, by name; `public/build` and the like are matched by their two last names. */
-export const BUILD_NAMES = new Set(['dist', 'build', 'out', '_site', '.next', '.nuxt', '.svelte-kit', '.output']);
+export const BUILD_NAMES = new Set([
+  'dist',
+  'build',
+  'out',
+  '_site',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.astro',
+  '.output',
+  '.vercel',
+  '.netlify',
+]);
 const BUILD_PATHS = ['public/build', 'public/dist', 'static/build', 'static/dist'];
+
+/** Folders whose own folders are named after pages and components, where `out-of-stock` is a page and no build. */
+const HOLDS_SOURCE = new Set(['src', 'app', 'pages', 'components', 'routes', 'views', 'content', 'templates']);
+/** Folders whose own folders are projects, where `build-tools` is one. */
+const HOLDS_PROJECTS = new Set(['packages', 'apps', 'libs', 'tools']);
+
+/** A build kept beside another under a name of its own: `dist-next`, `build-prod`, `out-tsc`. */
+function isNamedBuild(folder: string): boolean {
+  const parts = folder.split('/');
+  const name = parts.pop() ?? '';
+  // No word starts so. The other two are words, and so may name something people write.
+  if (/^dist-./.test(name)) return true;
+  return (
+    /^(?:build|out)-./.test(name) && !HOLDS_PROJECTS.has(parts.at(-1) ?? '') && !parts.some((p) => HOLDS_SOURCE.has(p))
+  );
+}
 
 export const BY_NAME = 'a build folder, by its name';
 
 export const isBuildFolder = (folder: string) =>
   BUILD_NAMES.has(folder.slice(folder.lastIndexOf('/') + 1)) ||
+  isNamedBuild(folder) ||
   BUILD_PATHS.some((p) => folder === p || folder.endsWith(`/${p}`));
 
 /** The folder, of those a path is in, that is a build folder by its name. */

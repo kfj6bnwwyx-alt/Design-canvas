@@ -3,6 +3,7 @@
 
 import { type DirectAnswer, swapsOf } from '../../src/shared/directSwap.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import { wantedOf } from './candidates.ts';
 import { searchSource } from './sourceSearch.ts';
 import { planSwap, refusal } from './swapPlan.ts';
 
@@ -10,8 +11,12 @@ import { planSwap, refusal } from './swapPlan.ts';
 export async function findSwap(root: string, edit: Edit): Promise<DirectAnswer> {
   const direct = swapsOf(edit);
   if ('refused' in direct) return refusal(direct.refused);
-  const classes = (edit.element?.classes ?? '').split(/\s+/).filter(Boolean);
-  const answer = planSwap(edit, await searchSource(root, classes, direct.swaps));
+  const { classes = '', html = '', text = '' } = edit.element ?? {};
+  const wanted = wantedOf(
+    { classes, html, text },
+    direct.swaps.map((s) => s.from),
+  );
+  const answer = planSwap(edit, await searchSource(root, wanted));
   if ('refused' in answer) return answer;
   return { found: { file: answer.plan.file, line: answer.plan.line, swaps: direct.swaps } };
 }

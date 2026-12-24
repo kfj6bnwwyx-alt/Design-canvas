@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hashOf } from '../sourceFile.ts';
+import { wantedOf } from './candidates.ts';
 import { type Budget, isSearched, searchSource } from './sourceSearch.ts';
 
 let root: string;
@@ -20,7 +21,8 @@ const elsewhere = async () => {
   return dir;
 };
 const search = (budget: Partial<Budget> = {}, now?: () => number) =>
-  searchSource(root, ['card', 'p-4'], [{ from: 'p-4', to: 'p-6' }], { ...ROOMY, ...budget }, now);
+  searchSource(root, CARD_WANTED, { ...ROOMY, ...budget }, now);
+const CARD_WANTED = wantedOf({ classes: 'card p-4', html: '<div class="card p-4">', text: 'Hi' }, ['p-4']);
 
 const CARD = '// é\nexport const Card = () => (\n  <div className="p-4 card">Hi</div>\n);\n';
 
@@ -41,11 +43,13 @@ describe('the one place', () => {
     await put('src/Other.tsx', '<div className="card p-40">');
     expect(await search()).toEqual({
       count: 1,
+      conditional: false,
       incomplete: null,
       sole: {
         file: 'src/a/b/c/d/e/f/g/h/i/Card.tsx',
         hash: hashOf(Buffer.from(CARD)),
         line: 3,
+        kind: 'list',
         classes: [
           { name: 'p-4', offset: CARD.indexOf('p-4') },
           { name: 'card', offset: CARD.indexOf('card"') },
@@ -67,17 +71,95 @@ describe('the one place', () => {
   });
 });
 
+describe('what a build makes', () => {
+  const BUILT = [
+    'dist/a.js',
+    'dist-next/_app/a.js',
+    'app/dist-share/index.html',
+    'build-prod/a.html',
+    'out-tsc/a.js',
+    '_site/index.html',
+    'www/deep/index.html',
+    'made.html',
+    'src/a.js',
+    'src/b.min.js',
+  ];
+
+  beforeEach(async () => {
+    await put('.gitignore', 'www/\nmade.html\n');
+    await put('src/a.ts', '');
+    await put('src/b.js', '');
+  });
+
+  it('is no other place, however many copies of the list are in it, and nothing is said to be missed', async () => {
+    for (const file of BUILT) await put(file, '<p class="card p-4">');
+    expect(await search()).toMatchObject({
+      count: 1,
+      incomplete: null,
+      sole: { file: expect.stringContaining('Card') },
+    });
+  });
+
+  it('is never the place', async () => {
+    await fs.rm(path.join(root, 'src/a/b'), { recursive: true });
+    for (const file of BUILT) await put(file, '<div class="card p-4">');
+    expect(await search()).toMatchObject({ count: 0, incomplete: null, sole: null });
+  });
+
+  it('takes nothing of the search’s budget', async () => {
+    for (let i = 0; i < 20; i++) await put(`dist-next/${i}.js`, '<p class="card p-4">');
+    expect(await search({ files: 4 })).toMatchObject({ count: 1, incomplete: null });
+  });
+
+  it('may be linked to, and hides nothing', async () => {
+    await put('dist-next/a.js', '');
+    await fs.symlink('../dist-next', path.join(root, 'src/latest'));
+    expect(await search()).toMatchObject({ count: 1, incomplete: null });
+  });
+
+  it('is not a page or a package that is only named like one', async () => {
+    await put('src/app/out-of-stock/page.tsx', '<p className="card p-4">');
+    await put('packages/build-tools/a.tsx', '<p className="card p-4">');
+    expect((await search()).count).toBe(3);
+  });
+
+  it('is said of a project whose own folder is named for one', async () => {
+    const dist = path.join(await elsewhere(), 'dist');
+    await put('index.html', '<div class="card p-4">', dist);
+    expect((await searchSource(dist, CARD_WANTED, ROOMY)).sole?.generated).toContain('named dist');
+  });
+});
+
+describe('a helper’s string', () => {
+  beforeEach(() => fs.rm(path.join(root, 'src'), { recursive: true }));
+
+  it('is the one place, wherever its call is', async () => {
+    const text = "const x = 1;\nexport const Card = (p) => <div className={cn('p-4', p.className)} />;\n";
+    await put('src/Card.tsx', text);
+    expect(await search()).toMatchObject({
+      count: 1,
+      sole: { file: 'src/Card.tsx', line: 2, kind: 'helper', classes: [{ name: 'p-4', offset: text.indexOf('p-4') }] },
+    });
+    await put('src/Other.tsx', "const other = 'p-4';");
+    expect(await search()).toMatchObject({ count: 2, sole: null });
+  });
+
+  it('is none where a condition gives the class, in any file', async () => {
+    await put('src/Card.tsx', "<div className={cn('p-4', x)} />");
+    await put('src/Other.tsx', "<div className={cn('card', on && 'p-4')} />");
+    expect(await search()).toMatchObject({ conditional: true, sole: null });
+  });
+});
+
 describe('another place', () => {
   it.each([
     ['another attribute', 'src/B.vue', '<p class="card p-4">'],
     ['a helper’s argument', 'src/B.tsx', "cn('card p-4', className)"],
     ['a constant', 'src/B.ts', 'const card = `card p-4`;'],
     ['a file only read', 'README.md', '`<p class="card p-4">`'],
-    ['a file git ignores', 'www/index.html', '<p class="card p-4">'],
   ])('is counted: %s', async (_name, file, text) => {
-    await put('.gitignore', 'www/\n');
     await put(file, text);
-    expect(await search()).toEqual({ count: 2, incomplete: null, sole: null });
+    expect(await search()).toEqual({ count: 2, conditional: false, incomplete: null, sole: null });
   });
 
   it('is counted twice in one file', async () => {
@@ -88,18 +170,6 @@ describe('another place', () => {
 
 describe('the one place, when it is no place to write', () => {
   beforeEach(() => fs.rm(path.join(root, 'src'), { recursive: true }));
-
-  it('says a file looks generated', async () => {
-    await put('.gitignore', 'www/\n');
-    await put('www/index.html', '<p class="card p-4">');
-    expect((await search()).sole?.generated).toContain('git ignores it');
-  });
-
-  it('says a script beside its source looks generated', async () => {
-    await put('src/a.js', '`<p class="card p-4">`');
-    await put('src/a.ts', '');
-    expect((await search()).sole?.generated).toContain('src/a.ts');
-  });
 
   it('names no folder outside the project', async () => {
     const pkg = await elsewhere();
