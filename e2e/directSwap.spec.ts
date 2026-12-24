@@ -68,6 +68,8 @@ test('writes the class where it is, and verifies once the static page has loaded
   await expect(state(page)).toContainText('Written by the canvas: index.html:9 pt-4 → pt-5');
   expect(now(STATIC.file)).toBe(originals.get(STATIC.file)?.toString().replace('card pt-4', 'card pt-5'));
   await expect(state(page)).toContainText('Verified', { timeout: 25_000 });
+  // None went to Claude.
+  await expect(page.getByRole('button', { name: 'Nothing to send' })).toBeDisabled();
   // From the file, not a preview.
   await expect(screen(page, 0).locator('.card')).toHaveClass('card pt-5');
   await expect(direct(page)).toHaveCount(0);

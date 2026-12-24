@@ -12,6 +12,7 @@ import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
+import { sendLabel } from './sendLabel.ts';
 import { boardClock } from './slowClock.ts';
 import { staleIds } from './staleEdits.ts';
 import { type TakenBackNote, takenBackText } from './takenBack.ts';
@@ -221,11 +222,7 @@ function EditsFoot({
   return (
     <footer className="edits-foot">
       <button type="button" className="primary" onClick={onSend} disabled={!toSend}>
-        {toSend
-          ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to ${agent}`
-          : edits.some((t) => held.has(t.edit.id))
-            ? 'Pick a version to send'
-            : 'All edits sent'}
+        {sendLabel(edits, sent, held, agent)}
       </button>
       {direct.allowed && <DirectSwitch on={direct.on} onToggle={direct.toggle} />}
     </footer>
