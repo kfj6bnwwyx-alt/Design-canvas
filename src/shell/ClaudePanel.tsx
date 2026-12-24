@@ -52,6 +52,7 @@ function TurnView({ turn }: { turn: Turn }) {
         {turn.about && <span className="claude-about">{turn.about}</span>}
         {turn.prompt}
       </div>
+      {turn.beside && <p className="claude-note">Started beside another run, without the earlier conversation</p>}
       {turn.parts.map((part, i) => (
         // Parts only ever grow at the end, so a position is a stable key.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above

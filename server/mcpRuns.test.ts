@@ -42,6 +42,7 @@ async function canvas(going: string | null = 'r1', stopped = false, addScreen?: 
   const taker = runTaker(going ?? '');
   const runs = {
     taker: () => (going ? taker : undefined),
+    isGoing: () => !!going,
     byToken: (token: string) => {
       if (!going || token !== TOKEN) return undefined;
       return stopped ? { taker } : { taker, approvals: approvals.of(going, NO_RULES) };

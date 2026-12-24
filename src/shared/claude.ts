@@ -30,6 +30,8 @@ export interface AskRequest {
   pick?: { name: string; page: string };
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
+  /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
+  edits?: true;
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -60,6 +62,8 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
+  /** Its run started beside another, so it's no part of the conversation before it. */
+  beside?: boolean;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
@@ -185,6 +189,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.about) && { about: v.about }),
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),
+    ...(v.beside === true && { beside: true }),
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),

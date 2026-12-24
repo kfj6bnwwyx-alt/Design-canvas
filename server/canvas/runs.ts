@@ -1,5 +1,6 @@
 import type { AgentId } from '../../src/shared/claude.ts';
 import type { Agent } from '../agents/types.ts';
+import { runsAtOnce } from '../claude/runLanes.ts';
 import { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { EventStream } from '../events.ts';
@@ -55,6 +56,8 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     disabled: whyNoRuns(w),
     others: w.otherAgents,
     agent: w.agent,
+    // Only by an environment variable while two at once is being built.
+    atOnce: runsAtOnce(process.env.CANVAS_RUNS_AT_ONCE),
     onState: (state) => w.events.send('claude', state),
     setStatus: w.claude.setStatus,
   });

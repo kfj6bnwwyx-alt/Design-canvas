@@ -130,6 +130,7 @@ export const APPLY_EDITS: AskRequest = {
   prompt:
     'I sent edits from the canvas. Call get_pending_edits, apply each to source, and report each with mark_applied or mark_failed.',
   mode: 'change',
+  edits: true,
 };
 
 /**

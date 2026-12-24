@@ -9,9 +9,10 @@ import {
   type Turn,
   type TurnStatus,
 } from '../../src/shared/claude.ts';
+import type { Edit } from '../../src/shared/edit.ts';
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
-import type { Agent, AgentRun, RunEvent } from '../agents/types.ts';
+import type { Agent, RunEvent } from '../agents/types.ts';
 import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { Approvals, type RunApprovals } from './approvals.ts';
@@ -19,15 +20,17 @@ import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
 import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
-import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
+import { nextToStart } from './runLanes.ts';
+import { RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
+import { type Scope, scopeOf } from './runScope.ts';
 import {
   ended,
   fromReply,
   isRunning,
+  isWaiting,
   newTurn,
-  nextQueued,
   type ToolsUnderway,
   withChange,
   withSaid,
@@ -48,18 +51,11 @@ interface RunsOptions {
   others?: Agent[];
   /** The one to use, whatever was used last. */
   agent?: AgentId;
+  /** How many of Claude's runs may go at once; one unless it says. Another agent's never go beside anything. */
+  atOnce?: number;
   onState: (state: ClaudeState) => void;
   /** What a run is doing, by whose run it is: its taker's id, as over MCP. */
   setStatus: (asker: string, status: AgentStatus | null) => void;
-}
-
-/** A run in progress, by the turn it answers. */
-interface Running {
-  id: string;
-  run: AgentRun;
-  /** What its MCP requests carry (`RUN_HEADER`): its own, so that one run is never taken for another. */
-  token: string;
-  approvals: RunApprovals;
 }
 
 /** What a caller over MCP that gave a run's token may act as. */
@@ -69,9 +65,16 @@ export interface RunAccess {
   approvals?: RunApprovals;
 }
 
+/** How a run starts: what it's about, and whether another was going, which leaves it out of the conversation. */
+interface Start {
+  scope: Scope;
+  beside: boolean;
+}
+
 /**
  * An agent working for the person at the board, Claude unless they choose another: one conversation, one request at a
- * time, each a run carrying on the last.
+ * time, each a run carrying on the last. With `atOnce` two of Claude's may go together, about different things
+ * (runLanes.ts): the one that starts beside another starts fresh, since two can't carry on the same conversation.
  */
 export class ClaudeRuns {
   readonly approvals: Approvals;
@@ -88,7 +91,7 @@ export class ClaudeRuns {
   private sandboxed = false;
   /** How many of the person's own deny rules the last run was held to, or the next will be. */
   private denyCount = 0;
-  private current: Running | null = null;
+  private readonly running = new RunningRuns();
   private readonly agents: Agent[];
   private agent: Agent;
   private seq = 0;
@@ -97,6 +100,8 @@ export class ClaudeRuns {
   private runEnded: (run: Taker) => void = () => {};
   /** Says why a keyed request mustn't start, if so. */
   private starting: (key: string, run: Taker) => string | undefined = () => undefined;
+  /** The sent edits a run on them would be given now. */
+  private editsWaiting: () => Edit[] = () => [];
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -179,16 +184,30 @@ export class ClaudeRuns {
     return null;
   }
 
-  /** Who the run in progress is, to what it takes on the board (editTakes.ts); undefined with none. */
-  readonly taker = (): Taker | undefined => (this.current ? runTaker(this.current.id) : undefined);
+  /**
+   * Who a caller is that can only say it's "the run" (`RUN_QUERY`): the one in progress. That's an agent other than
+   * Claude, which never has two going (`limit`), so with two there it's nobody.
+   */
+  readonly taker = (): Taker | undefined => {
+    const only = this.running.only();
+    return only && runTaker(only.id);
+  };
+
+  /** Whether this run's process is still there. */
+  readonly isGoing = (run: Taker): boolean => this.running.list().some((r) => runTaker(r.id).id === run.id);
 
   /** The run whose MCP requests carry this token, while its process is there; undefined for any other. */
   readonly byToken = (token: string): RunAccess | undefined => {
-    const { current } = this;
-    if (current?.token !== token) return undefined;
-    const going = isRunning(this.turns, current.id);
-    return { taker: runTaker(current.id), ...(going && { approvals: current.approvals }) };
+    const its = this.running.byToken(token);
+    if (!its) return undefined;
+    const going = isRunning(this.turns, its.id);
+    return { taker: runTaker(its.id), ...(going && { approvals: its.approvals }) };
   };
+
+  /** Where to look up which sent edits are waiting, which says what a request to apply them is about. */
+  onEditsWaiting(waiting: () => Edit[]): void {
+    this.editsWaiting = waiting;
+  }
 
   /** Hear a keyed request about to start, and say why it mustn't, if something else is working on it. */
   onRequestStarting(claim: (key: string, run: Taker) => string | undefined): void {
@@ -224,13 +243,13 @@ export class ClaudeRuns {
     this.runEnded = hear;
   }
 
-  /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
+  /** Queue a request, which starts straight away if nothing's in its way. Returns why not, or null. */
   ask(request: AskRequest, once?: string): string | null {
     if (this.unavailable) return this.unavailable;
     const waiting = once && this.queue.waiting(once);
     if (waiting) return this.askedAgain(waiting, request);
     const id = `r${Date.now().toString(36)}${++this.seq}`;
-    this.queue.add(id, buildPrompt(request), once);
+    this.queue.add(id, request, once);
     this.turns = withTurn(this.turns, newTurn(id, request));
     this.startNext();
     this.broadcast.now();
@@ -253,17 +272,38 @@ export class ClaudeRuns {
   }
 
   private startNext() {
-    if (this.current) return;
-    const next = nextQueued(this.turns);
-    if (next) this.run(next);
+    for (let next = this.next(); next; next = this.next()) this.begin(next);
   }
 
-  private run(turn: Turn, resume = this.sessionId) {
+  /** Only Claude's own runs go together: nothing is known of how another agent's would. */
+  private limit(): number {
+    return this.agent.id === 'claude' ? (this.o.atOnce ?? 1) : 1;
+  }
+
+  /** The turn to start now, if one can. */
+  private next(): Turn | undefined {
+    const running = this.running.list();
+    // One that was stopped is waited for: started beside it, the next would lose the conversation to a run that's over.
+    if (running.some((r) => !isRunning(this.turns, r.id))) return undefined;
+    const queued = this.turns.filter(isWaiting).map(({ id }) => ({ id, scope: this.scopeNow(id) }));
+    const id = nextToStart(queued, running, this.limit());
+    return this.turns.find((t) => t.id === id);
+  }
+
+  private scopeNow = (id: string): Scope => scopeOf(this.queue.requestFor(id), this.editsWaiting());
+
+  private begin(turn: Turn) {
+    const start: Start = { scope: this.scopeNow(turn.id), beside: this.running.size > 0 };
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     const key = this.queue.keyOf(turn.id);
     const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
+    if (start.beside) this.update(turn.id, (t) => ({ ...t, beside: true }));
+    this.run(turn, start, start.beside ? undefined : this.sessionId);
+  }
+
+  private run(turn: Turn, start: Start, resume?: string) {
     this.say(turn.id, { text: 'Working on it', ...(turn.page && { page: turn.page }) });
     const token = this.o.newToken?.() ?? randomUUID();
     const approvals = this.approvals.of(turn.id, this.denyRules());
@@ -281,15 +321,15 @@ export class ClaudeRuns {
       },
       {
         onEvent: (event) => {
-          said = this.take(turn, event, underway) || said;
+          said = this.take(turn, start, event, underway) || said;
         },
         onEnd: (end) => {
-          if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn);
+          if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn, start);
           else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail);
         },
       },
     );
-    this.current = { id: turn.id, run, token, approvals };
+    this.running.add({ id: turn.id, ...start, run, token, approvals });
   }
 
   /** Over before it began: the panel says why. */
@@ -304,16 +344,17 @@ export class ClaudeRuns {
   }
 
   /** Better a new conversation than failing every request from here on. */
-  private startOver(turn: Turn) {
+  private startOver(turn: Turn, start: Start) {
     this.sessionId = undefined;
-    this.run(turn, undefined);
+    this.run(turn, start);
   }
 
   /** One event from a run. Returns whether it produced anything the person sees. */
-  private take(turn: Turn, event: RunEvent, underway: ToolsUnderway): boolean {
+  private take(turn: Turn, { beside }: Start, event: RunEvent, underway: ToolsUnderway): boolean {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
+      if (beside) return false;
       this.sessionId = event.id;
       this.save();
       return false;
@@ -327,7 +368,7 @@ export class ClaudeRuns {
   }
 
   private finish(id: string, status: TurnStatus, detail: string) {
-    this.current = null;
+    this.running.delete(id);
     this.runEnded(runTaker(id));
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
@@ -351,9 +392,10 @@ export class ClaudeRuns {
     this.update(id, (t) => ({ ...t, status: 'stopped' }));
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
-    if (this.current?.id !== id) return;
+    const its = this.running.get(id);
+    if (!its) return;
     this.approvals.endRun(id, 'The person stopped this run.');
-    this.current.run.stop();
+    its.run.stop();
   }
 
   /** Start a new conversation. */
@@ -369,6 +411,6 @@ export class ClaudeRuns {
   /** The canvas is closing. */
   close(): void {
     this.broadcast.cancel();
-    this.current?.run.kill();
+    this.running.killAll();
   }
 }
