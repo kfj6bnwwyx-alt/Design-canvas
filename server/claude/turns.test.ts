@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Turn } from '../../src/shared/claude.ts';
-import { ended, fromReply, newTurn, nextQueued, type ToolsUnderway, withOpenStopped, withTurn } from './turns.ts';
+import { ended, fromReply, newTurn, nextQueued, type ToolsUnderway, withTurn } from './turns.ts';
 
 const turn = (id: string, status: Turn['status'], extra: Partial<Turn> = {}): Turn => ({
   id,
@@ -30,11 +30,6 @@ describe('queue helpers', () => {
   it('finds the first queued turn', () => {
     expect(nextQueued([turn('a', 'done'), turn('b', 'queued'), turn('c', 'queued')])?.id).toBe('b');
     expect(nextQueued([turn('a', 'running')])).toBeUndefined();
-  });
-
-  it('stops only what is still open', () => {
-    const out = withOpenStopped([turn('a', 'queued'), turn('b', 'running'), turn('c', 'done'), turn('d', 'failed')]);
-    expect(out.map((t) => t.status)).toEqual(['stopped', 'stopped', 'done', 'failed']);
   });
 });
 

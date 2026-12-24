@@ -30,7 +30,6 @@ import {
   nextQueued,
   type ToolsUnderway,
   withChange,
-  withOpenStopped,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -332,17 +331,21 @@ export class ClaudeRuns {
     this.broadcast.now();
   }
 
-  /** Stop the run in progress, and whatever's waiting behind it. */
-  stop(): void {
-    this.turns = withOpenStopped(this.turns);
-    // Only the run in progress has taken anything.
-    const run = this.taker() ?? runTaker('');
-    for (const key of this.queue.clear()) this.ended(key, run);
-    if (this.current) {
-      this.approvals.endRun(this.current.id, 'The person stopped this run.');
-      this.current.run.stop();
-    }
+  /** Stop one turn, running or still waiting, or with no `id` everything. One that's over already is left as it is. */
+  stop(id?: string): void {
+    const open = this.turns.filter((t) => isOpenTurn(t) && (id === undefined || t.id === id));
+    // What's waiting goes first, so a thread asked again isn't given up while the run on it is going.
+    for (const turn of open.reverse()) this.stopTurn(turn.id);
     this.broadcast.now();
+  }
+
+  private stopTurn(id: string) {
+    this.update(id, (t) => ({ ...t, status: 'stopped' }));
+    const key = this.queue.finished(id);
+    if (key) this.ended(key, runTaker(id));
+    if (this.current?.id !== id) return;
+    this.approvals.endRun(id, 'The person stopped this run.');
+    this.current.run.stop();
   }
 
   /** Start a new conversation. */

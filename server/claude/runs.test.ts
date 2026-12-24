@@ -198,6 +198,66 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     expect(r.approvals.list()).toEqual([]);
   });
 
+  describe('stopping one turn', () => {
+    const waits = `say('going'); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`;
+    const statuses = (r: ClaudeRuns) => r.state().turns.map((t) => t.status);
+
+    it('drops one that is waiting and leaves the run going, with what it asked', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      const ended: string[] = [];
+      r.onRequestEnded((key, run) => ended.push(`${key} ${run.id}`));
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' }, 'thread:t1');
+      r.ask({ prompt: 'two', mode: 'change' }, 'thread:t2');
+      r.ask({ prompt: 'three', mode: 'change' });
+      asks(r, 't1', 'Bash', { command: 'ls' });
+      const second = r.state().turns[1].id;
+      r.stop(second);
+      expect(statuses(r)).toEqual(['running', 'stopped', 'queued']);
+      expect(ended).toEqual([`thread:t2 ${runTaker(second).id}`]);
+      expect(r.approvals.list()).toHaveLength(1);
+      // The same can be asked for again.
+      r.ask({ prompt: 'two again', mode: 'change' }, 'thread:t2');
+      expect(statuses(r)).toEqual(['running', 'stopped', 'queued', 'queued']);
+      r.stop();
+      expect(statuses(r)).toEqual(['stopped', 'stopped', 'stopped', 'stopped']);
+    });
+
+    it('stops the one going, refuses what it asked, and goes on with the next', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' });
+      r.ask({ prompt: 'two', mode: 'change' });
+      const decision = asks(r, 't1', 'Bash', { command: 'ls' });
+      r.stop(r.state().turns[0].id);
+      await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
+      expect(statuses(r)).toEqual(['stopped', 'queued']);
+      await settled(r);
+      expect(statuses(r)).toEqual(['stopped', 'done']);
+      // What's over stays as it ended.
+      r.stop();
+      expect(statuses(r)).toEqual(['stopped', 'done']);
+    });
+
+    it('keeps a thread asked again while the run on it goes, and does nothing for a turn it does not know', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      const ended: string[] = [];
+      r.onRequestEnded((key) => ended.push(key));
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' }, 'thread:t1');
+      r.ask({ prompt: 'again', mode: 'change' }, 'thread:t1');
+      r.stop('nope');
+      expect(statuses(r)).toEqual(['running', 'queued']);
+      r.stop(r.state().turns[1].id);
+      expect(ended).toEqual([]);
+      r.stop();
+      expect(ended).toEqual(['thread:t1']);
+    });
+  });
+
   it('gives each run a token of its own, good only for that run, and lets it ask nothing once stopped', async () => {
     await fakeClaude(
       `say(args[args.indexOf('--mcp-config') + 1]); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`,
