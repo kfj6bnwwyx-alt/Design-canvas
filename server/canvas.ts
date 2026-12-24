@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import type http from 'node:http';
 import path from 'node:path';
@@ -259,10 +259,8 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
   const { proxy, root, config, keepsNothing } = project;
   const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
   await claude.docCards.load();
-  const token = randomUUID();
   const runs = await startRuns({
     root,
-    token,
     claudeBin: opts.claudeBin,
     otherAgents: opts.otherAgents,
     agent: opts.agent,
@@ -277,7 +275,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
   config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
   if (stores.trackedEdits.notice) config.notices.push(stores.trackedEdits.notice);
   events.onConnect(() => whatsGoingOn(runs, stores, claude, project.code.last()));
-  return { claude, token, runs, stores };
+  return { claude, runs, stores };
 }
 
 /** What watches or runs beside the canvas: the drafts' files, and the project's dev server; both go with it. */
@@ -415,7 +413,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const getShellPort = () => shellPort;
   const project = await openProject(opts, events);
   const { proxy, root, config, person, keepsNothing } = project;
-  const { claude, token, runs, stores } = await startClaude(opts, project, events, getShellPort);
+  const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort);
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
@@ -432,7 +430,6 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     snapshots,
     context,
     runs,
-    token,
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),

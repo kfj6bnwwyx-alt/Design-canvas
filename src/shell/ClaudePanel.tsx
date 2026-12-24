@@ -7,7 +7,7 @@ import {
   type ClaudeState,
   type Turn,
 } from '../shared/claude.ts';
-import { longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
+import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
 import './Claude.css';
@@ -87,16 +87,20 @@ function AgentPicker({ agent, agents, working, onChoose }: Pick<Props, 'agent' |
 
 function ApprovalCard({
   approval,
+  asked,
   name,
   onApprove,
 }: {
   approval: Approval;
+  /** The request it's for, in a few words. */
+  asked: string | null;
   name: string;
   onApprove: Props['onApprove'];
 }) {
   const long = longDetailNote(approval.detail);
   return (
     <div className="claude-approval" role="alert">
+      {asked && <span className="claude-about">For: {asked}</span>}
       <p>
         {name} wants to use <strong>{approval.tool}</strong>
       </p>
@@ -161,7 +165,7 @@ export function ClaudePanel(props: Props) {
           ))}
         </ul>
         {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} name={name} onApprove={props.onApprove} />
+          <ApprovalCard key={a.id} approval={a} asked={approvalFor(a, turns)} name={name} onApprove={props.onApprove} />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && (

@@ -1,5 +1,5 @@
 import { isObject } from '../../../src/shared/guards.ts';
-import type { Approvals } from '../../claude/approvals.ts';
+import type { RunApprovals } from '../../claude/approvals.ts';
 import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
 import { agentEnv } from '../env.ts';
@@ -22,7 +22,7 @@ const answer = (optionId: string | null) => ({
   outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' },
 });
 
-function requestHandler(approvals: Approvals, seen: Map<string, Json>) {
+function requestHandler(approvals: RunApprovals, seen: Map<string, Json>) {
   return async (method: string, params: Json): Promise<unknown> => {
     if (method !== 'session/request_permission') throw new Error(`The canvas doesn't handle ${method}.`);
     const update = isObject(params.toolCall) ? params.toolCall : {};

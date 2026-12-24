@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import {
@@ -13,10 +14,10 @@ import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, AgentRun, RunEvent } from '../agents/types.ts';
 import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
-import { Approvals } from './approvals.ts';
+import { Approvals, type RunApprovals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
-import { denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
+import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
@@ -40,7 +41,8 @@ interface RunsOptions {
   bin: string;
   /** Where its MCP config points, known once the canvas is listening. */
   mcpUrl: () => string;
-  token: string;
+  /** What a run about to start marks its MCP requests with, never given twice. */
+  newToken?: () => string;
   /** Why nothing can run on this canvas at all, if so. */
   disabled?: string;
   /** The other agents on this machine, which the person can choose instead of Claude. */
@@ -55,6 +57,16 @@ interface RunsOptions {
 interface Running {
   id: string;
   run: AgentRun;
+  /** What its MCP requests carry (`RUN_HEADER`): its own, so that one run is never taken for another. */
+  token: string;
+  approvals: RunApprovals;
+}
+
+/** What a caller over MCP that gave a run's token may act as. */
+export interface RunAccess {
+  taker: Taker;
+  /** Where it asks the person; missing once it was stopped, though its process hasn't gone yet. */
+  approvals?: RunApprovals;
 }
 
 /**
@@ -133,15 +145,15 @@ export class ClaudeRuns {
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
     this.noSandbox = this.unavailable ? null : await this.agent.caveat();
-    this.holdToRules();
+    this.denyRules();
     this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
   }
 
   /** The person's own deny rules, read again for each run. They're Claude Code's: another agent has its own. */
-  private holdToRules() {
+  private denyRules(): DenyRules {
     const rules = this.agent.id === 'claude' ? personalDenyRules(this.o.root) : NO_RULES;
-    this.approvals.holdTo(rules);
     this.denyCount = rules.count;
+    return rules;
   }
 
   /** Who's writing on the board over MCP: the one running, or else Claude, which is what connects from outside. */
@@ -169,6 +181,14 @@ export class ClaudeRuns {
 
   /** Who the run in progress is, to what it takes on the board (editTakes.ts); undefined with none. */
   readonly taker = (): Taker | undefined => (this.current ? runTaker(this.current.id) : undefined);
+
+  /** The run whose MCP requests carry this token, while its process is there; undefined for any other. */
+  readonly byToken = (token: string): RunAccess | undefined => {
+    const { current } = this;
+    if (current?.token !== token) return undefined;
+    const going = isRunning(this.turns, current.id);
+    return { taker: runTaker(current.id), ...(going && { approvals: current.approvals }) };
+  };
 
   /** Hear a keyed request about to start, and say why it mustn't, if something else is working on it. */
   onRequestStarting(claim: (key: string, run: Taker) => string | undefined): void {
@@ -233,7 +253,8 @@ export class ClaudeRuns {
     const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
-    this.holdToRules();
+    const token = this.o.newToken?.() ?? randomUUID();
+    const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
     const underway: ToolsUnderway = new Map();
     const run = this.agent.start(
@@ -241,10 +262,10 @@ export class ClaudeRuns {
         root: this.o.root,
         // Claude says it's a run in a header; another agent can only be given it in the address.
         mcpUrl: this.agent.id === 'claude' ? this.o.mcpUrl() : `${this.o.mcpUrl()}?${RUN_QUERY}`,
-        token: this.o.token,
+        token,
         sessionId: resume,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
-        approvals: this.approvals,
+        approvals,
       },
       {
         onEvent: (event) => {
@@ -256,7 +277,7 @@ export class ClaudeRuns {
         },
       },
     );
-    this.current = { id: turn.id, run };
+    this.current = { id: turn.id, run, token, approvals };
   }
 
   /** Over before it began: the panel says why. */
@@ -298,7 +319,7 @@ export class ClaudeRuns {
     this.runEnded(runTaker(id));
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
-    this.approvals.endRun('The run ended.');
+    this.approvals.endRun(id, 'The run ended.');
     this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
     this.save();
@@ -312,8 +333,10 @@ export class ClaudeRuns {
     // Only the run in progress has taken anything.
     const run = this.taker() ?? runTaker('');
     for (const key of this.queue.clear()) this.ended(key, run);
-    this.approvals.endRun('The person stopped this run.');
-    this.current?.run.stop();
+    if (this.current) {
+      this.approvals.endRun(this.current.id, 'The person stopped this run.');
+      this.current.run.stop();
+    }
     this.broadcast.now();
   }
 

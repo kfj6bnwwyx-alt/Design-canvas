@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaudeState } from '../../src/shared/claude.ts';
+import { runTaker } from '../editTakes.ts';
 import { ClaudeRuns } from './runs.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
@@ -35,17 +36,25 @@ ${script}`,
 function runs(more: Partial<ConstructorParameters<typeof ClaudeRuns>[0]> = {}) {
   const states: ClaudeState[] = [];
   const setStatus = vi.fn();
+  let started = 0;
   const r = new ClaudeRuns({
     root,
     bin,
     mcpUrl: () => 'http://localhost:1/mcp',
-    token: 't',
+    newToken: () => `t${++started}`,
     onState: (s) => states.push(s),
     setStatus,
     ...more,
   });
   return { r, states, setStatus };
 }
+
+/** Ask as the run with this token does, over MCP: the first a canvas starts has `t1`, the next `t2`. */
+const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>) => {
+  const approvals = r.byToken(token)?.approvals;
+  if (!approvals) throw new Error(`${token} may ask nothing`);
+  return approvals.request(tool, input);
+};
 
 const settled = (r: ClaudeRuns) =>
   vi.waitFor(() => expect(r.state().turns.every((t) => !['queued', 'running'].includes(t.status))).toBe(true), {
@@ -73,7 +82,7 @@ describe('ClaudeRuns', () => {
     expect(r.state().notice).toContain('2 of your own Claude Code deny rules apply');
     for (const rule of deny) expect(JSON.stringify(r.state())).not.toContain(rule);
     const draft = { file_path: path.join(root, '.canvas/drafts/a.html'), content: '' };
-    expect(await r.approvals.request('Write', draft)).toMatchObject({ behavior: 'deny' });
+    expect(await asks(r, 't1', 'Write', draft)).toMatchObject({ behavior: 'deny' });
     await settled(r);
     vi.unstubAllEnvs();
   });
@@ -172,7 +181,7 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     await r.load();
     r.ask({ prompt: 'one', mode: 'change' });
     r.ask({ prompt: 'two', mode: 'change' });
-    const decision = r.approvals.request('Bash', { command: 'ls' });
+    const decision = asks(r, 't1', 'Bash', { command: 'ls' });
     r.stop();
     await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
     expect(r.state().turns.map((t) => t.status)).toEqual(['stopped', 'stopped']);
@@ -183,10 +192,45 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'one', mode: 'change' });
-    const decision = r.approvals.request('Bash', { command: 'ls' });
+    const decision = asks(r, 't1', 'Bash', { command: 'ls' });
     await settled(r);
     await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
     expect(r.approvals.list()).toEqual([]);
+  });
+
+  it('gives each run a token of its own, good only for that run, and lets it ask nothing once stopped', async () => {
+    await fakeClaude(
+      `say(args[args.indexOf('--mcp-config') + 1]); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`,
+    );
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    const first = r.state().turns[0].id;
+    expect(r.byToken('t1')?.taker).toEqual(runTaker(first));
+    expect(r.byToken('t2')).toBeUndefined();
+    await settled(r);
+    expect(r.byToken('t1')).toBeUndefined();
+    expect(r.state().turns[0].parts[0].text).toContain('"x-canvas-run":"t1"');
+
+    r.ask({ prompt: 'wait', mode: 'change' });
+    expect(r.byToken('t1')).toBeUndefined();
+    expect(r.byToken('t2')?.approvals).toBeDefined();
+    const second = r.state().turns[1].id;
+    r.stop();
+    // Its process is still going: it keeps what it took until it's gone, and can ask for nothing more.
+    expect(r.byToken('t2')).toEqual({ taker: runTaker(second) });
+    await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
+  });
+
+  it('gives a run a token nobody could guess', async () => {
+    await fakeClaude(`say(args[args.indexOf('--mcp-config') + 1]);`);
+    const { r } = runs({ newToken: undefined });
+    await r.load();
+    for (const prompt of ['one', 'two']) r.ask({ prompt, mode: 'change' });
+    await settled(r);
+    const tokens = r.state().turns.map((t) => /"x-canvas-run":"([^"]+)"/.exec(t.parts[0].text)?.[1] ?? '');
+    for (const token of tokens) expect(token).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
+    expect(new Set(tokens).size).toBe(2);
   });
 
   it('ignores what a stopped run says on its way out', async () => {

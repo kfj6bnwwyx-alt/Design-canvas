@@ -12,7 +12,7 @@ import type { ArrangeRequest, RemoveScreensRequest } from '../../src/shared/scre
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
 import { CLAUDE } from '../activity.ts';
-import type { Approvals } from '../claude/approvals.ts';
+import type { RunApprovals } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
@@ -92,8 +92,10 @@ export interface McpOptions {
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */
   pictures?: Pick<EditPictures, 'get' | 'has'>;
-  /** Set only for a run the canvas started: its permission tool. */
-  approvals?: Approvals;
+  /** Set only for a run the canvas started, while it's going: its permission tool. */
+  approvals?: RunApprovals;
+  /** It says it's a run the canvas started, going or not: it may not load a page with a query or hash. */
+  run?: boolean;
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
@@ -126,6 +128,7 @@ export function createMcpServer(
     drafts,
     docs,
     approvals,
+    run = !!approvals,
     pictures,
     who = () => CLAUDE,
     taker = OUTSIDE,
@@ -136,7 +139,6 @@ export function createMcpServer(
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
   registerEditTools(server, store, comments, setStatus, who, { pictures, taker });
-  const run = !!approvals;
   registerBoardTools(server, store, {
     names,
     boardNotes,

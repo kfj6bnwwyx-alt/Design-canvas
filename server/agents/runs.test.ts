@@ -30,7 +30,6 @@ async function runs(agent?: 'codex' | 'devin', bin = CLAUDE) {
     root,
     bin,
     mcpUrl: () => 'http://localhost:1/mcp',
-    token: 't',
     onState: () => {},
     setStatus: () => {},
     others: [codexAgent(fixture('fake-codex.mjs')), devinAgent(fixture('fake-devin.mjs'))],

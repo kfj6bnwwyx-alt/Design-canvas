@@ -3,9 +3,9 @@ import type http from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { AgentStatus } from '../src/shared/agentStatus.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
-import type { Approvals } from './claude/approvals.ts';
 import { RUN_HEADER } from './claude/command.ts';
 import { RUN_QUERY } from './claude/runQuery.ts';
+import type { ClaudeRuns } from './claude/runs.ts';
 import type { EditStore } from './edits.ts';
 import { isRunTaker, type Taker } from './editTakes.ts';
 import { json, localHost } from './http.ts';
@@ -39,24 +39,35 @@ export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   opts: McpOptions = {},
-  runs?: { token: string; approvals: Approvals; taker: () => Taker | undefined },
+  runs?: Pick<ClaudeRuns, 'byToken' | 'taker'>,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
     // site, or the proxied app's own scripts on this origin) does. No DNS-rebound hostnames either.
     if (!localHost(req) || req.headers.origin !== undefined) return json(res, { error: 'forbidden' }, 403);
-    // Only runs the canvas started get the tool that asks the person; other clients have their own way to ask.
-    const ours = runs && req.headers[RUN_HEADER] === runs.token;
-    const taker = takerOf(req, res, ours || saysRun(req) ? runs?.taker() : undefined);
-    const approvals = ours ? runs.approvals : undefined;
+    // Only a run the canvas started, while it's going, gets the tool that asks the person, and only for itself; other
+    // clients have their own way to ask. What says it's a run and isn't one going is still held to what a run may load.
+    const token = req.headers[RUN_HEADER];
+    const access = typeof token === 'string' ? runs?.byToken(token) : undefined;
+    const taker = takerOf(req, res, access?.taker ?? (saysRun(req) ? runs?.taker() : undefined));
+    const approvals = access?.approvals;
     // What a session or run does on the board says it's still at work, so what it took stays its own.
     const setStatus = (status: AgentStatus | null) => {
       store.takes.heard(taker);
       opts.setStatus?.(status);
     };
-    const server = createMcpServer(store, context, { ...opts, taker, setStatus, ...(approvals && { approvals }) });
+    const server = createMcpServer(store, context, {
+      ...opts,
+      taker,
+      setStatus,
+      run: token !== undefined,
+      ...(approvals && { approvals }),
+    });
     // A run's calls can wait a long time on the person, so they answer over a stream that can show signs of life.
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !ours });
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: !approvals,
+    });
     res.on('close', () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});

@@ -67,6 +67,8 @@ export const COMMAND_SCOPE = 'any command';
 /** Something Claude wants to do that needs a yes first. */
 export interface Approval {
   id: string;
+  /** The turn whose run asks, by id. */
+  turn: string;
   tool: string;
   /** What it would touch or run. */
   detail: string;
@@ -191,7 +193,8 @@ export function parseTurns(data: unknown): Turn[] {
 
 function parseApproval(v: unknown): Approval | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
-  return { id: v.id, tool: v.tool, detail: v.detail, ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }) };
+  const turn = isText(v.turn) ? v.turn : '';
+  return { id: v.id, turn, tool: v.tool, detail: v.detail, ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }) };
 }
 
 function parseChoice(v: unknown): AgentChoice | null {
