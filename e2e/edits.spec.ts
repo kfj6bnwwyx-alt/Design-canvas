@@ -123,8 +123,6 @@ test('an edit not sent yet is in the project, so another browser opens the board
 });
 
 test('the activity log shows who sent, applied and withdrew an edit', async ({ page }) => {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   await open(page);
   await bumpHeaderFont(page, 0);
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
@@ -133,8 +131,7 @@ test('the activity log shows who sent, applied and withdrew an edit', async ({ p
   await expect(newest).toContainText('sent: font-size 14px → 24px');
 
   const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
-  const client = new Client({ name: 'e2e', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const client = await connectClaude();
   await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'src/App.tsx:20' } });
   await client.close();
   await expect(page.locator('.activity-list li').filter({ hasText: 'Claude applied' }).first()).toContainText(

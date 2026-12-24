@@ -1,4 +1,4 @@
-import { type AgentStatus, parseAgentStatus } from '../src/shared/agentStatus.ts';
+import type { AgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
 import type { AddHeadingRequest } from '../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
@@ -9,6 +9,7 @@ import { samePage } from '../src/shared/paths.ts';
 import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
 import type { Suggestion } from '../src/shared/suggestion.ts';
+import { AgentStatuses } from './agentStatuses.ts';
 import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
 import type { EventStream } from './events.ts';
@@ -18,9 +19,6 @@ import { ShellOutcomes } from './shellOutcomes.ts';
 
 /** Why it wasn't even tried; or else what the canvas said came of it, null if it never said. */
 export type Refusable = string | ShellOutcome | null;
-
-/** Claude's status fades after this long with no activity from it. */
-const STATUS_FADE = 60_000;
 
 /**
  * What Claude and the open canvas know about each other. The shell reports the names and notes on its board, and
@@ -39,8 +37,7 @@ export class ClaudeOnCanvas {
   private currentNames: NamedThing[] = [];
   // The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them.
   private notes: BoardNotes | null = null;
-  private currentStatus: AgentStatus | null = null;
-  private statusFade: NodeJS.Timeout | undefined;
+  private readonly statuses: AgentStatuses;
 
   readonly outcomes: ShellOutcomes;
   /** Cards for the documents Claude makes, on the open board or the next one. */
@@ -51,6 +48,7 @@ export class ClaudeOnCanvas {
     patience?: number,
     docQueue?: DocCardQueue,
   ) {
+    this.statuses = new AgentStatuses((latest) => events.send('agent', latest));
     this.outcomes = new ShellOutcomes(patience, (tab) => events.hasTab(tab));
     this.docCards = new DocPlacements(events, docQueue);
   }
@@ -61,7 +59,7 @@ export class ClaudeOnCanvas {
 
   readonly names = () => this.currentNames;
   readonly boardNotes = () => this.notes;
-  readonly status = () => this.currentStatus;
+  readonly status = () => this.statuses.latest();
 
   reportNames(body: unknown): number {
     this.currentNames = parseNames(body);
@@ -182,11 +180,6 @@ export class ClaudeOnCanvas {
 
   readonly canvasOpen = () => this.events.listeners > 0;
 
-  /** What Claude is doing: shown on the canvas, and gone a minute after it last did something. */
-  readonly setStatus = (status: AgentStatus | null) => {
-    this.currentStatus = parseAgentStatus(status);
-    this.events.send('agent', this.currentStatus);
-    clearTimeout(this.statusFade);
-    if (this.currentStatus) this.statusFade = setTimeout(() => this.setStatus(null), STATUS_FADE).unref();
-  };
+  /** What one run or session is doing (agentStatuses.ts): the latest said is shown on the canvas. */
+  readonly setStatus = (asker: string, status: AgentStatus | null) => this.statuses.set(asker, status);
 }

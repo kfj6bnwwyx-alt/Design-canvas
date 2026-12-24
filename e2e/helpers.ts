@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
 /** The page inside screen `i` (0-based). */
 export const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
@@ -89,11 +90,21 @@ export async function dragTo(page: Page, from: { x: number; y: number }, to: { x
 /** The world transform: changes whenever the canvas pans or zooms. */
 export const view = (page: Page) => page.locator('.world').evaluate((el) => (el as HTMLElement).style.transform);
 
-export async function connectClaude() {
+const MCP = 'http://localhost:4410/__canvas/mcp';
+/** The sessions flows connected as: what each says it's doing is its own, and lasts a minute on the shared canvas. */
+const sessions: string[] = [];
+const asSession = (id: string) => ({ 'mcp-session-id': id });
+
+/** `from`: `?from=run` to ask as the run the board has going, as another agent's does. */
+export async function connectClaude(from = '') {
+  const session = randomUUID();
+  sessions.push(session);
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${MCP}${from}`), { requestInit: { headers: asSession(session) } }),
+  );
   return client;
 }
 
@@ -103,10 +114,21 @@ export async function clearComments(page: Page) {
   for (const t of threads) await page.request.post('/__canvas/api/comments/delete', { data: { id: t.id } });
 }
 
+/** Take away what earlier flows' sessions said they were doing, as each of them would itself. */
+async function clearStatuses(request: APIRequestContext) {
+  for (const id of sessions.splice(0)) {
+    await request.post(MCP, {
+      headers: { ...asSession(id), accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'set_status', arguments: { text: '' } } },
+    });
+  }
+}
+
 // The board is saved in the project, not per browser, so each test starts by clearing it.
 export function clearBoardBeforeEach() {
   test.beforeEach(async ({ request }) => {
     await request.delete('/__canvas/api/board/saved');
+    await clearStatuses(request);
   });
 }
 

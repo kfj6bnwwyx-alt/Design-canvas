@@ -5,10 +5,7 @@ clearBoardBeforeEach();
 
 test('Claude adds screens to the board, and a repeat brings the same one back', async ({ page }) => {
   await open(page);
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-  const claude = new Client({ name: 'e2e', version: '1.0.0' });
-  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const claude = await connectClaude();
   const call = async (name: string, args: Record<string, unknown>) => {
     const r = await claude.callTool({ name, arguments: args });
     return JSON.parse((r.content as { text: string }[])[0].text);
@@ -200,14 +197,11 @@ test('a sent edit comes with a picture of its element, read by reference', async
 });
 
 test('shows a variant Claude proposes over MCP', async ({ page }) => {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   await open(page);
   await screen(page, 0).locator('.card-header').click();
   const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
 
-  const client = new Client({ name: 'e2e', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+  const client = await connectClaude();
   const result = await client.callTool({
     name: 'propose_variant',
     arguments: { screen: '/', name: 'Roomy', changes: [{ selector, prop: 'padding-top', value: '24px' }] },
@@ -222,14 +216,11 @@ test('shows a variant Claude proposes over MCP', async ({ page }) => {
 });
 
 test('two variants Claude proposes at once both appear', async ({ page }) => {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   await open(page);
   await screen(page, 0).locator('.card-header').click();
   const selector = ((await page.locator('.sel-head').getAttribute('title')) ?? '').split('\n')[0];
   const call = async (name: string, value: string) => {
-    const client = new Client({ name: 'e2e', version: '1.0.0' });
-    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+    const client = await connectClaude();
     const changes = [{ selector, prop: 'padding-top', value }];
     await client.callTool({ name: 'propose_variant', arguments: { screen: '/', name, changes } });
     await client.close();

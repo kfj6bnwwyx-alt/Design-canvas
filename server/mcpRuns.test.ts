@@ -35,7 +35,7 @@ afterEach(() => {
   for (const close of open.splice(0)) close();
 });
 
-async function canvas(going: string | null = 'r1', stopped = false) {
+async function canvas(going: string | null = 'r1', stopped = false, addScreen?: () => Promise<null>) {
   const store = new EditStore(null, () => {});
   store.send([edit]);
   const approvals = new Approvals('/project', () => {});
@@ -47,7 +47,8 @@ async function canvas(going: string | null = 'r1', stopped = false) {
       return stopped ? { taker } : { taker, approvals: approvals.of(going, NO_RULES) };
     },
   };
-  const handle = mcpHandler(store, async () => ({}) as never, {}, runs);
+  const setStatus = vi.fn();
+  const handle = mcpHandler(store, async () => ({}) as never, { setStatus, ...(addScreen && { addScreen }) }, runs);
   const server = http.createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   open.push(() => server.close());
@@ -59,7 +60,10 @@ async function canvas(going: string | null = 'r1', stopped = false) {
     open.push(() => void client.close());
     return client;
   };
-  return { store, approvals, connect };
+  const end = () => {
+    going = null;
+  };
+  return { store, approvals, setStatus, connect, end };
 }
 
 const takeAll = (client: Client) => client.callTool({ name: 'get_pending_edits', arguments: {} });
@@ -135,5 +139,34 @@ describe('what a run may load', () => {
     const session = await (await connect()).callTool(add);
     expect(JSON.stringify(refused.content)).toMatch(/validation/i);
     expect(JSON.stringify(session.content)).toContain('Adding screens is not available');
+  });
+});
+
+describe('a status', () => {
+  it('is kept by who said it: the run going, or that session', async () => {
+    const { setStatus, connect } = await canvas();
+    const say = { name: 'set_status', arguments: { text: 'Reading' } };
+    await (await connect({ [RUN_HEADER]: TOKEN })).callTool(say);
+    await (await connect({}, '?from=run')).callTool(say);
+    await (await connect({ 'mcp-session-id': 's1' })).callTool(say);
+    expect(setStatus.mock.calls.map(([asker]) => asker)).toEqual([runTaker('r1').id, runTaker('r1').id, 's1']);
+  });
+
+  it('is not taken from a run that ended while its call was under way', async () => {
+    for (const how of WAYS) {
+      let settle = (_: null) => {};
+      const added = new Promise<null>((resolve) => {
+        settle = resolve;
+      });
+      const addScreen = vi.fn(() => added);
+      const { setStatus, connect, end } = await canvas('r1', false, addScreen);
+      const run = await connect(...how);
+      const adding = run.callTool({ name: 'add_screen', arguments: { page: '/' } });
+      await vi.waitFor(() => expect(addScreen).toHaveBeenCalled());
+      end();
+      settle(null);
+      expect((await adding).isError).toBeFalsy();
+      expect(setStatus).not.toHaveBeenCalled();
+    }
   });
 });

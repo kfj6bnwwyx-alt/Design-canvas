@@ -34,11 +34,16 @@ function takerOf(req: http.IncomingMessage, res: http.ServerResponse, run: Taker
 /** The address another agent's run is given, since it can't send a header (runQuery.ts). */
 const saysRun = (req: http.IncomingMessage) => !!req.url?.endsWith(`?${RUN_QUERY}`);
 
+/** The tools' options, but for what the handler knows itself: who is asking, which a status is kept by. */
+type HandlerOptions = Omit<McpOptions, 'setStatus'> & {
+  setStatus?: (asker: string, status: AgentStatus | null) => void;
+};
+
 /** `POST /__canvas/mcp`: MCP over streamable HTTP, for `claude mcp add --transport http canvas <url>`. */
 export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
-  opts: McpOptions = {},
+  opts: HandlerOptions = {},
   runs?: Pick<ClaudeRuns, 'byToken' | 'taker'>,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
@@ -51,10 +56,12 @@ export function mcpHandler(
     const access = typeof token === 'string' ? runs?.byToken(token) : undefined;
     const taker = takerOf(req, res, access?.taker ?? (saysRun(req) ? runs?.taker() : undefined));
     const approvals = access?.approvals;
-    // What a session or run does on the board says it's still at work, so what it took stays its own.
+    // What a session or run does on the board says it's still at work, so what it took stays its own. A run can end
+    // while a call of its is under way (a new screen takes a while to settle), and has nothing more to say then.
     const setStatus = (status: AgentStatus | null) => {
+      if (isRunTaker(taker.id) && runs?.taker()?.id !== taker.id) return;
       store.takes.heard(taker);
-      opts.setStatus?.(status);
+      opts.setStatus?.(taker.id, status);
     };
     const server = createMcpServer(store, context, {
       ...opts,

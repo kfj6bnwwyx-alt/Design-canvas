@@ -50,7 +50,8 @@ interface RunsOptions {
   /** The one to use, whatever was used last. */
   agent?: AgentId;
   onState: (state: ClaudeState) => void;
-  setStatus: (status: AgentStatus | null) => void;
+  /** What a run is doing, by whose run it is: its taker's id, as over MCP. */
+  setStatus: (asker: string, status: AgentStatus | null) => void;
 }
 
 /** A run in progress, by the turn it answers. */
@@ -240,6 +241,10 @@ export class ClaudeRuns {
     this.turns = withChange(this.turns, id, change);
   }
 
+  private say(id: string, status: AgentStatus | null) {
+    this.o.setStatus(runTaker(id).id, status);
+  }
+
   private startNext() {
     if (this.current) return;
     const next = nextQueued(this.turns);
@@ -252,7 +257,7 @@ export class ClaudeRuns {
     const key = this.queue.keyOf(turn.id);
     const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
-    this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
+    this.say(turn.id, { text: 'Working on it', ...(turn.page && { page: turn.page }) });
     const token = this.o.newToken?.() ?? randomUUID();
     const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
@@ -309,7 +314,7 @@ export class ClaudeRuns {
     const reply = fromReply(event, underway);
     if (!reply) return false;
     if (reply.change) this.update(turn.id, reply.change);
-    if (reply.status) this.o.setStatus({ text: reply.status, ...(turn.page && { page: turn.page }) });
+    if (reply.status) this.say(turn.id, { text: reply.status, ...(turn.page && { page: turn.page }) });
     this.broadcast.soon();
     return true;
   }
@@ -321,7 +326,7 @@ export class ClaudeRuns {
     if (key) this.ended(key, runTaker(id));
     this.approvals.endRun(id, 'The run ended.');
     this.update(id, (t) => ended(t, status, detail));
-    this.o.setStatus(null);
+    this.say(id, null);
     this.save();
     this.startNext();
     this.broadcast.now();

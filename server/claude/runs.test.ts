@@ -101,8 +101,8 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
       { kind: 'text', text: 'Hello' },
       { kind: 'tool', text: 'Read a.ts' },
     ]);
-    expect(setStatus).toHaveBeenCalledWith({ text: 'Read a.ts', page: '/' });
-    expect(setStatus).toHaveBeenLastCalledWith(null);
+    expect(setStatus).toHaveBeenCalledWith(runTaker(turn.id).id, { text: 'Read a.ts', page: '/' });
+    expect(setStatus).toHaveBeenLastCalledWith(runTaker(turn.id).id, null);
   });
 
   it('sends the full prompt, while the panel shows what was typed', async () => {
