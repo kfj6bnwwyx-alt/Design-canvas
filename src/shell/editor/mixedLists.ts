@@ -36,6 +36,37 @@ function listAt({ $from, $to, from, to }: Selection, doc: PmNode): Placed | null
   return null;
 }
 
+/** The innermost list item around the caret. */
+export function itemAt({ $from }: Selection): Placed | null {
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth);
+    if (node.type.name === 'listItem' || node.type.name === 'taskItem') return { node, pos: $from.before(depth) };
+  }
+  return null;
+}
+
+/**
+ * Make the caret's item a task, or a task a plain item; the others stay as they are. A list of bullets that gets a task
+ * becomes one that can hold them, and back once it has none, the same list to Markdown. False outside a list.
+ */
+export function toggleTaskItem(tr: Transaction): boolean {
+  const at = itemAt(tr.selection);
+  if (!at) return false;
+  const { listItem, taskItem, bulletList, taskList } = tr.doc.type.schema.nodes;
+  const $item = tr.doc.resolve(at.pos);
+  const [list, listPos] = [$item.parent, $item.before()];
+  // Setting a node's kind keeps every position, so the caret stays where it was.
+  if (at.node.type === listItem) {
+    if (list.type === bulletList) tr.setNodeMarkup(listPos, taskList);
+    tr.setNodeMarkup(at.pos, taskItem, { checked: false });
+  } else {
+    tr.setNodeMarkup(at.pos, listItem);
+    const tasks = tr.doc.nodeAt(listPos)?.content.content.some((i) => i.type === taskItem);
+    if (list.type === taskList && !tasks) tr.setNodeMarkup(listPos, bulletList);
+  }
+  return true;
+}
+
 /** The list as another kind, every item of it that kind too, and the lists in them where the kind of item changes. */
 function remade(list: PmNode, type: NodeType, item: NodeType): PmNode {
   const deep = !isUniform(list, item);

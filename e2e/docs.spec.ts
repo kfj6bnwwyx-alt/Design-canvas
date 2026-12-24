@@ -1343,3 +1343,31 @@ test('the outline says when the project holds more documents than the canvas lis
   await Promise.all(names.slice(0, 5).map((n) => fs.rm(`${DOCS}/${n}.md`)));
   await expect(page.locator('.outline-notice')).toHaveCount(0);
 });
+
+test('the Task item button turns the one item at the caret into a checkbox and back', async ({ page }) => {
+  await open(page);
+  await newDoc(page, 'One task');
+  const text = richText(page);
+  const button = page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Task item' });
+  await page.keyboard.type('Intro.');
+  await page.keyboard.press('Enter');
+  // Outside a list there is no item to turn.
+  await expect(button).toBeDisabled();
+  await page.keyboard.type('- pack');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('ship');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(text.locator('li input[type=checkbox]')).toHaveCount(1);
+  expect(await savedAs(page)).toContain('- pack\n- [ ] ship');
+  if (process.env.CANVAS_SHOTS)
+    await page.getByRole('dialog').screenshot({ path: `${process.env.CANVAS_SHOTS}/task-item-button.png` });
+  // The caret stayed in the item: typing goes on in it, and the button turns it back.
+  await text.locator('li').nth(1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' it');
+  await button.click();
+  await expect(text.locator('li input[type=checkbox]')).toHaveCount(0);
+  expect(await savedAs(page)).toContain('- pack\n- ship it');
+});
