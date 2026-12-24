@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, middle, open } from './helpers.ts';
+import { clearBoardBeforeEach, fileSaves, middle, open } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -8,15 +8,6 @@ function boardSaves(page: Page) {
   const bodies: string[] = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/__canvas/api/board')) bodies.push(r.postData() ?? '');
-  });
-  return bodies;
-}
-
-/** Saves of the board's file from now on. */
-function fileSaves(page: Page) {
-  const bodies: string[] = [];
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().endsWith('/__canvas/api/board/saved')) bodies.push(r.postData() ?? '');
   });
   return bodies;
 }
