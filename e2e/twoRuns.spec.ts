@@ -6,46 +6,59 @@ import path from 'node:path';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { inspectorStarted } from './helpers.ts';
 
-// Two of Claude's runs going at once (SPEC.md, "Claude from the board"), which only `CANVAS_RUNS_AT_ONCE=2` allows. A
-// canvas of its own with that set, in front of a small app this file serves. `claude` is fixtures/fake-claude.mjs.
+// Two of Claude's runs going at once (SPEC.md, "Claude from the board"), as a canvas has it with nothing said, and one
+// at a time with `CANVAS_RUNS_AT_ONCE=1`. A canvas of its own for each, in front of a small app this file serves.
+// `claude` is fixtures/fake-claude.mjs.
 
 const APP = 5266;
 const CANVAS = 4616;
+const ONE_AT_A_TIME = 4687;
 
 let app: http.Server;
-let canvas: ChildProcess;
-let project: string;
+const canvases: ChildProcess[] = [];
+const projects: string[] = [];
 
 test.use({ baseURL: `http://localhost:${CANVAS}` });
 test.setTimeout(60_000);
 
-test.beforeAll(async () => {
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-two-runs-'));
+/** A canvas on this port and the two after it, with what it's told of how many may run: nothing, if undefined. */
+async function startCanvas(port: number, atOnce?: string) {
+  const project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-two-runs-'));
+  projects.push(project);
   await fs.writeFile(path.join(project, 'package.json'), '{}');
+  const args = ['bin/canvas.js', '--target', `http://localhost:${APP}`, '--port', String(port)];
+  args.push('--app-port', String(port + 1), '--draft-port', String(port + 2), '--project', project);
+  // Whatever this machine has set isn't what's being tested.
+  const { CANVAS_RUNS_AT_ONCE: _, ...env } = process.env;
+  canvases.push(
+    spawn('node', args, {
+      stdio: 'ignore',
+      env: { ...env, CANVAS_FAKE_TAKES: '1', ...(atOnce && { CANVAS_RUNS_AT_ONCE: atOnce }) },
+    }),
+  );
+  const up = () =>
+    fetch(`http://localhost:${port}/__canvas/`).then(
+      (r) => r.ok,
+      () => false,
+    );
+  await expect.poll(up, { timeout: 20_000 }).toBe(true);
+}
+
+test.beforeAll(async () => {
   app = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><title>App</title><body style="margin:120px 40px"><h1>${req.url}</h1></body>`);
   });
   await new Promise<void>((resolve) => app.listen(APP, '127.0.0.1', resolve));
-  const args = ['bin/canvas.js', '--target', `http://localhost:${APP}`, '--port', String(CANVAS)];
-  args.push('--app-port', String(CANVAS + 1), '--draft-port', String(CANVAS + 2), '--project', project);
-  canvas = spawn('node', args, {
-    stdio: 'ignore',
-    env: { ...process.env, CANVAS_RUNS_AT_ONCE: '2', CANVAS_FAKE_TAKES: '1' },
-  });
-  const up = () =>
-    fetch(`http://localhost:${CANVAS}/__canvas/`).then(
-      (r) => r.ok,
-      () => false,
-    );
-  await expect.poll(up, { timeout: 20_000 }).toBe(true);
+  await startCanvas(CANVAS);
 });
 
 test.afterAll(async () => {
-  canvas?.kill();
+  for (const canvas of canvases) canvas.kill();
   app?.closeAllConnections();
   app?.close();
-  await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  for (const project of projects)
+    await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 const post = (request: APIRequestContext, route: string, data: unknown = {}) =>
@@ -58,13 +71,13 @@ test.beforeEach(async ({ request }) => {
 test.afterEach(({ request }) => post(request, 'clear'));
 
 /** The board with a screen on each of two pages, and Claude's panel open. */
-async function open(page: Page) {
+async function open(page: Page, port = CANVAS) {
   await page.goto('/__canvas/');
   await inspectorStarted(page, 0);
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${CANVAS}/__canvas/mcp`)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/__canvas/mcp`)));
   for (const at of ['/a', '/b']) {
     const added = await client.callTool({ name: 'add_screen', arguments: { page: at, device: 'Mobile' } });
     expect(added.isError).toBeFalsy();
@@ -84,6 +97,7 @@ const strip = (page: Page) => page.getByRole('region', { name: 'Runs going' });
 const cards = (page: Page) => page.getByRole('alert').filter({ hasText: 'wants to' });
 const card = (page: Page, about: string) => cards(page).filter({ hasText: new RegExp(`For: .*${about}`) });
 const turn = (page: Page, prompt: string) => page.locator('.claude-turn', { hasText: prompt });
+const turnId = (page: Page, prompt: string) => turn(page, prompt).getAttribute('data-turn');
 const lines = (page: Page) => page.locator('.agent-line-row');
 const markers = (page: Page) => page.locator('.agent-marker .agent-avatar');
 
@@ -97,6 +111,7 @@ test('two requests about two pages both go, each with its own row, status, marke
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 
   await ask(page, 'hold beside, second', '/b');
+  await expect(strip(page)).toContainText('2 runs');
   await expect(strip(page).getByRole('listitem')).toHaveText([/first.*Looking at \/a/, /second.*Looking at \/b/]);
   await expect(lines(page)).toHaveText([/first · Looking at \/a/, /second · Looking at \/b/]);
   // Clear of the notices under it.
@@ -198,4 +213,46 @@ test('sent edits are applied beside a request on another page, and the next send
   await send('two-runs-2', '/c', '');
   await expect(sends.last()).toContainText('Waiting: a run is applying edits');
   await page.request.post('/__canvas/api/edits/withdraw', { data: { ids: ['two-runs-1', 'two-runs-2'] } });
+});
+
+test('a finished turn says how long it took and its tokens, a stopped one only how long, and a reload keeps both', async ({
+  page,
+}) => {
+  await open(page);
+  await ask(page, 'say hello, first', '/a');
+  const cost = (prompt: string) => turn(page, prompt).locator('.claude-cost');
+  const whole = /^Took (under 1 s|\d+ s) · 40\.1K tokens in, 1\.9K out$/;
+  const timeOnly = /^Took (under 1 s|\d+ s)$/;
+  await expect(cost('first')).toHaveText(whole);
+  await expect(cost('first')).toBeInViewport();
+  await expect(cost('first')).toHaveAttribute('title', /38,000 of them from the cache/);
+
+  await ask(page, 'hold beside, second', '/a');
+  await expect(turn(page, 'second')).toContainText('Working…');
+  await expect(cost('second')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(cost('second')).toHaveText(timeOnly);
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Claude' }).click();
+  await expect(cost('first')).toHaveText(whole);
+  await expect(cost('second')).toHaveText(timeOnly);
+});
+
+test.describe('with CANVAS_RUNS_AT_ONCE=1', () => {
+  test.use({ baseURL: `http://localhost:${ONE_AT_A_TIME}` });
+  test.beforeAll(() => startCanvas(ONE_AT_A_TIME, '1'));
+
+  test('a request about another page waits for the one going, and goes once that is stopped', async ({ page }) => {
+    await open(page, ONE_AT_A_TIME);
+    await ask(page, 'hold beside, first', '/a');
+    await expect(page.locator('.agent-line')).toHaveText(/Claude · Looking at \/a/);
+    await ask(page, 'say hello, second', '/b');
+    await expect(turn(page, 'second')).toContainText('Waiting for the last request to finish');
+    await expect(strip(page)).toHaveCount(0);
+
+    await page.request.post('/__canvas/api/claude/stop', { data: { id: await turnId(page, 'first') } });
+    await expect(turn(page, 'second')).toContainText('You said: say hello, second');
+    await expect(turn(page, 'second')).not.toContainText('Started beside');
+  });
 });

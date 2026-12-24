@@ -35,7 +35,7 @@ function takerOf(req: http.IncomingMessage, res: http.ServerResponse, run: Taker
 const saysRun = (req: http.IncomingMessage) => !!req.url?.endsWith(`?${RUN_QUERY}`);
 
 /** The tools' options, but for what the handler knows itself: who is asking, which a status is kept by. */
-type HandlerOptions = Omit<McpOptions, 'setStatus'> & {
+type HandlerOptions = Omit<McpOptions, 'setStatus' | 'claim'> & {
   setStatus?: (asker: string, status: AgentStatus | null) => void;
 };
 
@@ -68,6 +68,7 @@ export function mcpHandler(
       taker,
       setStatus,
       run: token !== undefined,
+      ...(access && { claim: access.claim }),
       ...(approvals && { approvals }),
     });
     // A run's calls can wait a long time on the person, so they answer over a stream that can show signs of life.

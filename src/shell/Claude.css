@@ -294,7 +294,8 @@
 }
 
 .claude-tool,
-.claude-note {
+.claude-note,
+.claude-cost {
   margin: 6px 0 0;
   color: var(--faint);
   font-size: var(--small);

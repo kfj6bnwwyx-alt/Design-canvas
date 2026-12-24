@@ -52,6 +52,22 @@ describe('readLine', () => {
     ]);
   });
 
+  it('takes the tokens a result gives, whether it worked or not', () => {
+    const usage = {
+      input_tokens: 120,
+      cache_creation_input_tokens: 2000,
+      cache_read_input_tokens: 38_000,
+      output_tokens: 1900,
+    };
+    const tokens = { in: 40_120, cached: 38_000, out: 1900 };
+    expect(readLine(line({ type: 'result', is_error: false, usage }))).toEqual([
+      { type: 'result', error: null, tokens },
+    ]);
+    expect(readLine(line({ type: 'result', is_error: true, result: 'No', usage }))).toEqual([
+      { type: 'result', error: 'No', tokens },
+    ]);
+  });
+
   it('skips anything else, and anything that is not JSON', () => {
     expect(readLine('not json')).toEqual([]);
     expect(readLine(line({ type: 'rate_limit_event' }))).toEqual([]);

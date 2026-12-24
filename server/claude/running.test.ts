@@ -6,6 +6,7 @@ const run = (id: string, token: string): Running => ({
   token,
   scope: 'whole',
   beside: false,
+  at: 0,
   approvals: { request: vi.fn() },
   run: { stop: vi.fn(), kill: vi.fn() },
 });

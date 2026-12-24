@@ -1,4 +1,5 @@
 import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
+import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
 import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
 
@@ -35,9 +36,10 @@ export function newTurn(id: string, request: AskRequest): Turn {
 }
 
 /** A running turn once its run has ended; any other has already been settled, by being stopped. */
-export function ended(t: Turn, status: TurnStatus, detail: string): Turn {
+export function ended(t: Turn, status: TurnStatus, detail: string, cost?: RunCost): Turn {
   if (t.status !== 'running') return t;
-  return { ...t, status, ...(status === 'failed' && { error: detail.slice(0, 2000) || 'Claude stopped.' }) };
+  const settled = { ...t, status, ...(cost && { cost }) };
+  return { ...settled, ...(status === 'failed' && { error: detail.slice(0, 2000) || 'Claude stopped.' }) };
 }
 
 /** A reply's text arrives in pieces, which join up until something else comes between them. */

@@ -2,9 +2,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
-import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
+import { draftFile, draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
+import { CLAIMED } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { RoutePages } from '../detect/routes.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
@@ -40,6 +41,8 @@ export interface DraftOptions {
   setStatus: (status: AgentStatus | null) => void;
   /** It's a run the canvas started. */
   run: boolean;
+  /** Makes a draft's file the caller's own; false when another run going is drawing it (fileClaims.ts). */
+  claim: (file: string) => boolean;
 }
 
 /** The file a draft goes in: the one it replaces, one named for what it's an option of, or one named for itself. */
@@ -103,11 +106,15 @@ const DRAFT_SCREEN_SCHEMA = {
 
 type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 
+/** For a new draft whose name another run has: the name is what they have in common, not the work. */
+const NAME_TAKEN =
+  'Another request from the canvas is drawing a draft of this name right now. If yours is another screen, give it another name. If you meant that draft, leave it and say so in your reply.';
+
 const UPDATED = "The draft's screen on the board was updated, and no screen was added.";
 
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, boardPages, noApp, readPage, whyNotKnown, setStatus }: DraftOptions,
+  { drafts, snapshots, addScreen, boardPages, noApp, readPage, whyNotKnown, setStatus, claim }: DraftOptions,
   { name, html, from_page, selector, element_html, css, device, height, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
@@ -126,6 +133,7 @@ async function draftScreen(
     },
   );
   if ('error' in source) return error(source.error);
+  if (!claim(draftFile(slug))) return error(replaces ? CLAIMED : NAME_TAKEN);
   const keptOld = await drafts.keepUnshown(slug, source.html, boardPages());
   const file = await drafts.write(slug, source.html);
   const page = draftPage(slug);
@@ -177,8 +185,9 @@ function whyNotPair(slug: string | null, draft: string, page: string): string | 
 
 function registerPromoteDraft(
   server: McpServer,
-  { promote, catchAll, routes, whyNotKnown, names, setStatus, run }: DraftOptions,
+  { promote, catchAll, routes, whyNotKnown, names, setStatus, run, claim }: DraftOptions,
 ) {
+  const swap = async (slug: string, page: string) => (claim(draftFile(slug)) ? promote(slug, page) : CLAIMED);
   server.registerTool(
     'promote_draft',
     {
@@ -222,7 +231,7 @@ function registerPromoteDraft(
             )
           : null;
       if (verdict?.kind === 'missing' && !force) return error(whyNotRoute(page, verdict.near));
-      const why = await promote(slug, page);
+      const why = await swap(slug, page);
       if (why) return error(why);
       setStatus({ text: `Swapped the draft for ${page}`, page });
       // A page the project's routes name needs no check; any other the app answers for may be nothing.

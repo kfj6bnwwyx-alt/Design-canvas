@@ -10,6 +10,7 @@ import {
   type TurnStatus,
 } from '../../src/shared/claude.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, RunEvent } from '../agents/types.ts';
@@ -22,7 +23,7 @@ import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyR
 import type { RunEnd } from './process.ts';
 import { RunQueue } from './queue.ts';
 import { type Lane, nextToStart, whyWaiting } from './runLanes.ts';
-import { RunningRuns } from './running.ts';
+import { type Running, RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
 import { type Scope, scopeOf } from './runScope.ts';
 import {
@@ -65,13 +66,17 @@ export interface RunAccess {
   taker: Taker;
   /** Where it asks the person; missing once it was stopped, though its process hasn't gone yet. */
   approvals?: RunApprovals;
+  /** Makes a file the canvas would write for it its own; false when the other run going has it (fileClaims.ts). */
+  claim: (file: string) => boolean;
 }
 
-/** How a run starts: what it's about, and whether another was going, which leaves it out of the conversation. */
-interface Start {
-  scope: Scope;
-  beside: boolean;
-}
+/** How a run starts: what it's about, whether another was going, which leaves it out of the conversation, and when. */
+type Start = Pick<Running, 'scope' | 'beside' | 'at'>;
+
+const costOf = ({ at }: Pick<Running, 'at'>, tokens?: RunTokens): RunCost => ({
+  ms: Math.round(performance.now() - at),
+  ...(tokens && { tokens }),
+});
 
 /**
  * An agent working for the person at the board, Claude unless they choose another: one conversation, one request at a
@@ -203,7 +208,8 @@ export class ClaudeRuns {
     const its = this.running.byToken(token);
     if (!its) return undefined;
     const going = isRunning(this.turns, its.id);
-    return { taker: runTaker(its.id), ...(going && { approvals: its.approvals }) };
+    const claim = (file: string) => this.approvals.claim(its.id, file);
+    return { taker: runTaker(its.id), claim, ...(going && { approvals: its.approvals }) };
   };
 
   /** Where to look up which sent edits are waiting, which says what a request to apply them is about. */
@@ -311,7 +317,8 @@ export class ClaudeRuns {
   private scopeNow = (id: string): Scope => scopeOf(this.queue.requestFor(id), this.editsWaiting());
 
   private begin(turn: Turn) {
-    const start: Start = { scope: this.scopeNow(turn.id), beside: this.running.size > 0 };
+    const beside = this.running.size > 0;
+    const start: Start = { scope: this.scopeNow(turn.id), beside, at: performance.now() };
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     const key = this.queue.keyOf(turn.id);
@@ -344,7 +351,7 @@ export class ClaudeRuns {
         },
         onEnd: (end) => {
           if (resume && !said && !end.ok && this.conversationGone(turn.id, end)) this.startOver(turn, start);
-          else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail);
+          else this.finish(turn.id, end.ok ? 'done' : 'failed', end.detail, costOf(start, end.tokens));
         },
       },
     );
@@ -386,14 +393,14 @@ export class ClaudeRuns {
     return true;
   }
 
-  private finish(id: string, status: TurnStatus, detail: string) {
+  private finish(id: string, status: TurnStatus, detail: string, cost?: RunCost) {
     this.running.delete(id);
     this.runEnded(runTaker(id));
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
     this.approvals.endRun(id, 'The run ended.');
     this.approvals.release(id);
-    this.update(id, (t) => ended(t, status, detail));
+    this.update(id, (t) => ended(t, status, detail, cost));
     this.say(id, null);
     this.save();
     this.startNext();
@@ -409,10 +416,11 @@ export class ClaudeRuns {
   }
 
   private stopTurn(id: string) {
-    this.update(id, (t) => ({ ...t, status: 'stopped' }));
+    const its = this.running.get(id);
+    // Stopped, it never says what tokens it took.
+    this.update(id, (t) => ({ ...t, status: 'stopped', ...(its && { cost: costOf(its) }) }));
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
-    const its = this.running.get(id);
     if (!its) return;
     this.approvals.endRun(id, 'The person stopped this run.');
     its.run.stop();

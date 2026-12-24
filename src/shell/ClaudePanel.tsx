@@ -11,6 +11,7 @@ import {
 import { clip } from '../shared/text.ts';
 import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
+import { costLine, costTitle } from './costLine.ts';
 import { RunsStrip } from './RunsStrip.tsx';
 import { runRows, waitingNote } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
@@ -70,6 +71,11 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.error && (
         <p className="claude-error" role="alert">
           {turn.error}
+        </p>
+      )}
+      {turn.cost && (
+        <p className="claude-cost" title={costTitle(turn.cost)}>
+          {costLine(turn.cost)}
         </p>
       )}
     </li>
@@ -154,8 +160,10 @@ export function ClaudePanel(props: Props) {
   const [text, setText] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const lastPart = turns.at(-1)?.parts.at(-1)?.text.length;
-  const follow = useFollowLog(end, `${turns.length} ${approvals.length}`, lastPart);
+  const last = turns.at(-1);
+  // Its words as they arrive, then the line under them saying what it took.
+  const lastLines = `${last?.parts.at(-1)?.text.length} ${!!last?.cost}`;
+  const follow = useFollowLog(end, `${turns.length} ${approvals.length}`, lastLines);
   const rows = runRows(turns, props.sayings);
 
   const send = () => {

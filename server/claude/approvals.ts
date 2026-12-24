@@ -178,12 +178,20 @@ export class Approvals {
   private allowed(run: Run, tool: string, input: Input): Decision {
     const file = fileOf(tool, input);
     if (!file) return allow(input);
-    if (!this.claims.claim(run.id, file)) return deny(CLAIMED);
+    return this.claim(run.id, file) ? allow(input) : deny(CLAIMED);
+  }
+
+  /**
+   * Make a file this run's, by a yes or because the canvas is about to write it for the run (a draft). False when the
+   * other has it. Whatever the other was asking about it is refused.
+   */
+  claim(runId: string, file: string): boolean {
+    if (!this.claims.claim(runId, file)) return false;
     for (const [id, w] of [...this.waiting]) {
-      const its = w.run === run ? null : fileOf(w.approval.tool, w.input);
+      const its = w.run.id === runId ? null : fileOf(w.approval.tool, w.input);
       if (its && this.claims.isTaken(w.run.id, its)) this.settle(id, () => deny(CLAIMED));
     }
-    return allow(input);
+    return true;
   }
 
   private ask(run: Run, tool: string, input: Input, grant: Grant | null, gone?: AbortSignal): Promise<Decision> {
