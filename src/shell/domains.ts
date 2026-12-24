@@ -29,6 +29,7 @@ import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
 import type { ContextMenuApi } from './useContextMenu.ts';
+import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
@@ -199,6 +200,8 @@ export interface EditsDomain
   list: TrackedEdit[];
   /** Sent edits that undo took back, or couldn't. */
   takenBack: TakenBackNote[];
+  /** Having the canvas write an edit that is only class swaps. */
+  direct: DirectSwapsApi;
   /** The design tokens of the page: listed, changed, reset. */
   tokens: TokensApi;
 }
@@ -411,9 +414,10 @@ export function selectionDomain(
   };
 }
 
-export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
+export function editsDomain(editing: EditingApi, ui: UiApi, direct: DirectSwapsApi): EditsDomain {
   const { edits, sending, sentEdits } = editing;
   return {
+    direct,
     list: edits.edits,
     tokens: editing.tokens,
     fileValues: editing.fileValues,

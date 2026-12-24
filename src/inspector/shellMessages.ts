@@ -62,6 +62,10 @@ function answerDescribe({ send, registry, previews }: InspectorParts, requestId:
   send({ type: 'described', requestId, element });
 }
 
+/** The element a question is about: asked with its markup, one whose classes changed since is found again. */
+const describedBy = (msg: Extract<ShellMessage, { type: 'describe' }>): Element | null =>
+  msg.html === undefined ? resolveSelector(msg.selector) : (resolveAnchor(msg)?.el ?? null);
+
 /** Offer the elements most like one that can't be found, for a person to pick from. */
 function answerCandidates(
   { send, registry, previews }: InspectorParts,
@@ -157,7 +161,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       });
       break;
     case 'describe':
-      answerDescribe(parts, msg.requestId, resolveSelector(msg.selector));
+      answerDescribe(parts, msg.requestId, describedBy(msg));
       break;
     case 'press-at':
       if (parts.replayPresses) picker.pressAt(msg.x, msg.y);

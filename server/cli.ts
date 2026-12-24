@@ -45,6 +45,8 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
                  Vercel preview's protection bypass in CANVAS_BYPASS_TOKEN if it needs one
       --no-app   No app to show: start with an empty canvas and draft screens on it
       --no-claude  Don't run an agent from the board; Claude can still connect over MCP
+      --no-direct  Never write a class swap to the source from the board; every edit goes
+                 to Claude. Without this the board has a switch for it, off to begin with
       --agent    Which agent runs from the board: claude (the default), codex or devin.
                  Codex and Devin are offered in the panel when they're installed
       --dev      Develop the canvas itself: shell via Vite with HMR
@@ -65,6 +67,7 @@ const parsed = parseCommand(
       'no-app': { type: 'boolean', default: false },
       also: { type: 'string', multiple: true, default: [] },
       'no-claude': { type: 'boolean', default: false },
+      'no-direct': { type: 'boolean', default: false },
       agent: { type: 'string' },
       allow: { type: 'string', multiple: true, default: [] },
       dev: { type: 'boolean', default: false },
@@ -182,6 +185,7 @@ try {
     also: values.also.length ? values.also : undefined,
     review: values.review ? reviewOptions() : undefined,
     claudeBin: values['no-claude'] ? undefined : (process.env.CANVAS_CLAUDE_BIN ?? 'claude'),
+    direct: !values['no-direct'],
     otherAgents,
     agent: chosenAgent,
     onBlocked: (b) =>

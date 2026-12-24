@@ -77,6 +77,8 @@ export interface CanvasOptions {
   claudeBin?: string;
   /** The other agents on this machine, which the person can choose. Only the command line looks for them. */
   otherAgents?: Agent[];
+  /** Whether the canvas may write simple class swaps itself (`--no-direct` says no). Default: it may, where `directSwapsOn` says. */
+  direct?: boolean;
   /** The agent asked for by name. */
   agent?: AgentId;
   /**
@@ -101,6 +103,8 @@ interface CanvasConfig {
   deployed: boolean;
   /** No app (`--no-app`): there are no pages to show, only drafts. */
   noApp: boolean;
+  /** Whether this canvas can write simple class swaps itself (`directSwapsOn`); the person still has to turn it on. */
+  direct: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
@@ -174,6 +178,7 @@ function firstConfig(
   noApp: boolean,
   person: string,
   root: string,
+  direct: boolean,
 ): CanvasConfig {
   return {
     project: projectKey(root),
@@ -186,6 +191,7 @@ function firstConfig(
     // With no app nothing is loaded from the target, so nothing waits for it.
     deployed: keepsCookies && !noApp,
     noApp,
+    direct,
     person,
     notice: null,
     notices: [],
@@ -265,7 +271,15 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
-  const config = firstConfig(proxy, safe, !!opts.review, !!opts.noApp, person.name, root);
+  const config = firstConfig(
+    proxy,
+    safe,
+    !!opts.review,
+    !!opts.noApp,
+    person.name,
+    root,
+    directSwapsOn(opts, proxy, root),
+  );
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
 }
@@ -336,12 +350,12 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
 }
 
 /**
- * Whether this canvas has direct class swaps (SPEC.md section 6b). Only by an environment variable while they're being
- * built, and only where the project's source is what the screens show: not for a deployed or remote site, a board of
- * drafts, or a home or root folder.
+ * Whether this canvas has direct class swaps (SPEC.md section 6b). Not with `--no-direct`, and only where the
+ * project's source is what the screens show: not for a deployed or remote site, a board of drafts, or a home or root
+ * folder. Each project's switch, off until someone turns it on, is the board's own (src/shell/directSetting.ts).
  */
-const directSwapsOn = (opts: CanvasOptions, { proxy, root }: Project): boolean =>
-  process.env.CANVAS_DIRECT === '1' && !opts.review && !opts.noApp && !proxy.keepsCookies && !isProtectedRoot(root);
+const directSwapsOn = (opts: CanvasOptions, proxy: Pick<TargetProxy, 'keepsCookies'>, root: string): boolean =>
+  opts.direct !== false && !opts.review && !opts.noApp && !proxy.keepsCookies && !isProtectedRoot(root);
 
 /** What the canvas has made by the time its servers are built. */
 interface Parts {
@@ -385,7 +399,7 @@ async function buildServers(parts: Parts) {
   const routes = canvasRoutes({
     config: () => config,
     root,
-    direct: directSwapsOn(opts, project),
+    direct: config.direct,
     events,
     claude,
     runs,

@@ -8,6 +8,7 @@ import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
+import { putBackIfWritten } from './directApi.ts';
 import type { EditPages } from './editPages.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
@@ -160,6 +161,13 @@ export function useEditing({
   const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
+  /** A failed edit that the canvas wrote itself is put back in the source, whoever found that it failed. */
+  const setStatus: SentEditsApi['setStatus'] = async (id, status, ...why) => {
+    const written = sentEdits.sent[id];
+    const taken = await sentEdits.setStatus(id, status, ...why);
+    if (taken && status === 'failed') await putBackIfWritten(written);
+    return taken;
+  };
   const verification = useVerification({
     shadowed,
     routes: pages,
@@ -170,7 +178,7 @@ export function useEditing({
     frames,
     connected: status.connected,
     inspectors,
-    setStatus: sentEdits.setStatus,
+    setStatus,
     clearPreview: edits.clearPreview,
     restorePreview: edits.restorePreview,
     readTokens: reads.read,
@@ -234,7 +242,7 @@ export function useEditing({
   const say = (t: TrackedEdit, said: Said) => {
     const { status, reason } = saidOutcome(said);
     if (status === 'failed') edits.restorePreview(t);
-    void sentEdits.setStatus(t.edit.id, status, reason, true);
+    void setStatus(t.edit.id, status, reason, true);
   };
   const routeNotes = (t: TrackedEdit): RouteNotes | null => {
     const made = madeOn(t, pages);

@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import type { Edit } from '../shared/edit.ts';
 import { type EditHolds, holdOn } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
+import { DirectSwitch } from './DirectNote.tsx';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
@@ -11,9 +12,11 @@ import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
+import { sendLabel } from './sendLabel.ts';
 import { boardClock } from './slowClock.ts';
 import { staleIds } from './staleEdits.ts';
 import { type TakenBackNote, takenBackText } from './takenBack.ts';
+import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { ReanchorApi } from './useReanchor.ts';
 
 interface Props {
@@ -29,6 +32,8 @@ interface Props {
   holds: EditHolds;
   /** Sent edits that undo took back, or couldn't. */
   takenBack: TakenBackNote[];
+  /** Having the canvas write an edit that is only class swaps. */
+  direct: DirectSwapsApi;
   onSend: () => void;
   /** The last thing sent didn't reach the server. */
   unreachable: boolean;
@@ -82,6 +87,7 @@ export function EditsList(props: Props) {
     onSay,
     onOpenThread,
     takenBack,
+    direct,
   } = props;
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
@@ -116,6 +122,8 @@ export function EditsList(props: Props) {
               route={routeNotes(t)}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
+              direct={direct.rowOf(t)}
+              onApply={direct.apply}
               scaleName={scaleName}
               scale={scale}
               onSelect={onSelect}
@@ -147,7 +155,7 @@ export function EditsList(props: Props) {
           </ol>
         </section>
       )}
-      <EditsFoot edits={edits} sent={sent} held={held} onSend={props.onSend} />
+      <EditsFoot edits={edits} sent={sent} held={held} onSend={props.onSend} direct={direct} />
       {props.unreachable && (
         <p className="edits-error" role="alert">
           Couldn’t reach the canvas server. Is it still running?
@@ -201,19 +209,22 @@ function EditsHead({
   );
 }
 
-function EditsFoot({ edits, sent, held, onSend }: Pick<Props, 'edits' | 'sent' | 'held' | 'onSend'>) {
+function EditsFoot({
+  edits,
+  sent,
+  held,
+  onSend,
+  direct,
+}: Pick<Props, 'edits' | 'sent' | 'held' | 'onSend' | 'direct'>) {
   const agent = useAgentName();
   const toSend = needsSending(edits, sent, held).length;
   if (!edits.length) return null;
   return (
     <footer className="edits-foot">
       <button type="button" className="primary" onClick={onSend} disabled={!toSend}>
-        {toSend
-          ? `Send ${toSend === 1 ? '1 edit' : `${toSend} edits`} to ${agent}`
-          : edits.some((t) => held.has(t.edit.id))
-            ? 'Pick a version to send'
-            : 'All edits sent'}
+        {sendLabel(edits, sent, held, agent)}
       </button>
+      {direct.allowed && <DirectSwitch on={direct.on} onToggle={direct.toggle} />}
     </footer>
   );
 }

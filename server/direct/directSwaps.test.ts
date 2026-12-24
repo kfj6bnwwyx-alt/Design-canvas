@@ -158,7 +158,51 @@ describe('two at once', () => {
   });
 });
 
+describe('an edit that takes back what was written for it, as undo leaves', () => {
+  const undone = { ...card, changes: [{ prop: 'padding-top', from: 'p-12', to: 'p-4' }] };
+
+  it('goes to the exact place, though a search finds more than one', async () => {
+    await direct.write(card);
+    // The same card again, in a file of its own: where the write was isn't in doubt.
+    await fs.writeFile(at('web/other.html'), HTML.replace('p-4', 'p-12'));
+    expect(await direct.find(undone)).toEqual({
+      found: { file: PAGE, line: 1, swaps: [{ from: 'p-12', to: 'p-4' }] },
+    });
+    expect(await direct.write(undone)).toHaveProperty('written.file', PAGE);
+    expect(await bytes()).toEqual(Buffer.from(HTML));
+    expect(edits.get('e1')).toMatchObject({ status: 'applied', changes: undone.changes });
+    // And that is a write of its own, which goes back too.
+    expect(await direct.write(card)).toHaveProperty('written.file', PAGE);
+  });
+
+  it('is looked for as any other once the file is not what was written', async () => {
+    await direct.write(card);
+    const now = { ...undone, element: { ...undone.element, classes: 'card p-12' } };
+    await fs.writeFile(at(PAGE), `<!-- theirs -->\n${await bytes()}`);
+    expect(await direct.write(now)).toMatchObject({ written: { file: PAGE, line: 2 } });
+    await direct.write(card);
+    await fs.writeFile(at(PAGE), 'nothing left');
+    expect(await why(direct.find(now))).toBe('none');
+  });
+
+  it('is not one that asks for anything else', async () => {
+    await direct.write(card);
+    const other = { ...undone, changes: [{ prop: 'padding-top', from: 'p-12', to: 'p-2' }] };
+    expect(await why(direct.find(other))).toBe('value');
+  });
+});
+
 describe('putting back', () => {
+  it('says on a failed edit that its change is still in the source, once, when it cannot', async () => {
+    await direct.write(card);
+    edits.setStatus('e1', 'failed', 'padding-top: wanted 48px, got 16px.');
+    await fs.appendFile(at(PAGE), 'x');
+    for (let i = 0; i < 2; i++) expect(await why(direct.putBack('e1'))).toBe('changed');
+    expect(edits.get('e1')?.reason).toBe(
+      'padding-top: wanted 48px, got 16px. Still in the source, not put back: the file changed since the canvas looked at it.',
+    );
+  });
+
   it('leaves the file as it was, to the byte, and the edit as one that isn’t in the source', async () => {
     await direct.write(card);
     expect(await direct.putBack('e1')).toEqual({
@@ -173,7 +217,7 @@ describe('putting back', () => {
 
   it('keeps why the check failed', async () => {
     await direct.write(card);
-    edits.setStatus('e1', 'failed', 'padding-top: wanted 48px, got 16px.');
+    edits.setStatus('e1', 'failed', 'padding-top: wanted 48px, got 16px');
     await direct.putBack('e1');
     expect(edits.get('e1')?.reason).toMatch(/^padding-top: wanted 48px, got 16px\. Put back by the canvas/);
   });

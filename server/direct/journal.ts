@@ -1,7 +1,9 @@
 // What the canvas wrote to the project's source this session, so that it can put exactly that back (SPEC.md section 6b).
 // In memory only: what a file held before the canvas last started is nobody's word but the file's. Pure.
 
+import type { Edit } from '../../src/shared/edit.ts';
 import type { PlacedSwap } from '../sourceFile.ts';
+import type { SwapPlan } from './swapPlan.ts';
 
 /** One write: the classes where they are now, and the file's hash since the last thing the canvas did to it. */
 export interface Written {
@@ -35,6 +37,16 @@ const landed = (made: PlacedSwap[]): PlacedSwap[] =>
 /** The swaps that take a write back. */
 export const undoing = ({ swaps }: Written): PlacedSwap[] =>
   swaps.map(({ offset, from, to }) => ({ offset, from: to, to: from }));
+
+/** Where to take back a write, for an edit that asks for exactly that: every class it put in, back to what was there. */
+export function wayBack(written: Written | undefined, edit: Edit): SwapPlan | null {
+  if (!written || !edit.element) return null;
+  const swaps = undoing(written);
+  const asked = edit.changes.every(({ from, to }) => swaps.some((s) => s.from === from && s.to === to));
+  if (!asked || swaps.length !== edit.changes.length) return null;
+  const { file, line, hash } = written;
+  return { file, line, hash, swaps };
+}
 
 /** The canvas's own writes, the latest of each edit, each kept true as the canvas writes to the same file again. */
 export class SwapJournal {

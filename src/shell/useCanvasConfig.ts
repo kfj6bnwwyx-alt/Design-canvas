@@ -16,6 +16,7 @@ interface CanvasConfig {
   review?: boolean;
   deployed?: boolean;
   noApp?: boolean;
+  direct?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
@@ -37,6 +38,8 @@ export interface ShellConfig {
   deployed: boolean;
   /** The canvas has no app (`--no-app`): there are no pages, only drafts. */
   noApp: boolean;
+  /** The canvas may write simple class swaps itself (not `--no-direct`, and the source is what the screens show). */
+  direct: boolean;
   /** Your name, for @mentions. */
   me: string;
   project: ProjectInfo;
@@ -64,6 +67,7 @@ export function useCanvasConfig(): ShellConfig {
   const [review, setReview] = useState(false);
   const [deployed, setDeployed] = useState(false);
   const [noApp, setNoApp] = useState(false);
+  const [direct, setDirect] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
@@ -84,6 +88,7 @@ export function useCanvasConfig(): ShellConfig {
         setReview(!!c.review);
         setDeployed(!!c.deployed);
         setNoApp(!!c.noApp);
+        setDirect(c.direct === true);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
         setNotices(textsOf(c.notices));
@@ -108,6 +113,7 @@ export function useCanvasConfig(): ShellConfig {
     review,
     deployed,
     noApp,
+    direct,
     me,
     project,
     context,

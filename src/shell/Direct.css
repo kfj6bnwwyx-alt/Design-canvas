@@ -1,0 +1,54 @@
+/* Having the canvas write an edit itself (DirectNote.tsx): a line in the edit's row, and the switch in the list's foot. */
+
+/* --muted, as an edit's ground may be tinted; a sentence, so --prose. */
+.edit-direct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 2px 6px 0 0;
+  color: var(--muted);
+  font-size: var(--prose);
+}
+
+.edit-direct .link-btn,
+.edit-list .is-selected .edit-direct .link-btn {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--accent);
+  font-size: var(--prose);
+}
+
+.edit-direct .link-btn:hover:not([aria-disabled="true"]) {
+  color: var(--text);
+}
+
+.edit-direct .link-btn[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.direct-action {
+  flex: none;
+}
+
+/* A long file name gives way; the button's title has the whole path. */
+.direct-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.direct-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+
+.direct-switch input {
+  margin: 0;
+  accent-color: var(--accent-fill);
+}

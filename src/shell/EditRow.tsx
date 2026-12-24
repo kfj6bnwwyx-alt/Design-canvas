@@ -3,7 +3,9 @@ import type { EditHold } from '../shared/editHolds.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { useAgentName } from './agentName.ts';
 import { DetachedNote } from './DetachedNote.tsx';
+import { DirectNote, WrittenNote } from './DirectNote.tsx';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
+import { type DirectRow, writtenFailure } from './directSwaps.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GoneNotice } from './GoneNotice.tsx';
@@ -109,6 +111,9 @@ interface EditRowProps {
   route?: RouteNotes | null;
   /** What it would be written to looks made by a build. */
   generated?: string | null;
+  /** What it says of having the canvas write it. */
+  direct: DirectRow | null;
+  onApply: (t: TrackedEdit) => void;
   scaleName: string;
   /** The project's scale, asked which of the element's classes set a changed prop only in passing. */
   scale?: CssScale;
@@ -183,6 +188,20 @@ function stateWords(state: SendState, sent: Edit | undefined): string | undefine
   return state === 'applied' ? sent?.note : undefined;
 }
 
+/** Where an edit stands, and what there is to say of it. */
+function StateLine(o: { state: SendState; notChosen?: boolean; label: string; sent: Edit | undefined }) {
+  const { state, notChosen, label, sent } = o;
+  const failure = state === 'failed' && !notChosen ? writtenFailure(sent) : null;
+  if (failure) return <WrittenNote failure={failure} />;
+  const reason = stateWords(state, sent);
+  return (
+    <p className={`edit-state is-${notChosen ? 'not-chosen' : state}`} title={reason}>
+      {label}
+      {reason && <span className="edit-reason">: {reason}</span>}
+    </p>
+  );
+}
+
 /** An edit in the list: its element, its changes and where it stands. */
 export function EditRow({
   tracked: t,
@@ -198,6 +217,7 @@ export function EditRow({
   uncheckable,
   route,
   generated,
+  direct,
   scaleName,
   scale,
   takenBack,
@@ -207,7 +227,6 @@ export function EditRow({
   const agent = useAgentName();
   const state = sendState(t, sent);
   const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, hold, agent);
-  const reason = stateWords(state, sent);
   return (
     <li className={selected ? 'is-selected' : undefined}>
       <div className="edit-head">
@@ -264,10 +283,8 @@ export function EditRow({
       <Warnings uncheckable={uncheckable} generated={generated} />
       {onSay && <GoneNotice onSay={onSay} />}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
-      <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
-        {label}
-        {reason && <span className="edit-reason">: {reason}</span>}
-      </p>
+      <DirectNote row={direct} onApply={() => on.onApply(t)} />
+      <StateLine state={state} notChosen={t.notChosen} label={label} sent={sent} />
     </li>
   );
 }
