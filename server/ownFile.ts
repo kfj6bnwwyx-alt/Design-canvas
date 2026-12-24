@@ -121,6 +121,9 @@ export function refuseWritesIn(root: string, on = true): void {
   else refused.delete(root);
 }
 
+/** Whether nothing is to be written under `root`. The guard on the project's source (sourceFile.ts) goes by it too. */
+export const writesRefusedIn = (root: string): boolean => refused.has(root);
+
 /** Make a folder of the project, a step at a time: going through a link would make folders wherever it leads. */
 export async function makeOwnFolder(root: string, dir: string): Promise<void> {
   if (refused.has(root)) throw new CanvasFolderRefused(root);

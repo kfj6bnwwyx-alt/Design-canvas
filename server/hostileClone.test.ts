@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type CanvasServer, startCanvas } from './canvas.ts';
+import { hashOf, readSourceFile, swapInSourceFile } from './sourceFile.ts';
 
 // What a repository can bring in its `.canvas/`. It isn't what the canvas would have written, and the canvas still starts.
 const STORES = ['board.json', 'edits.json', 'claude.json', 'activity.jsonl', 'comments.json'];
@@ -44,5 +45,30 @@ describe('a clone that brings something odd', () => {
     const { port } = running.address() as { port: number };
     const list = await (await fetch(`http://localhost:${port}/__canvas/api/edits`)).json();
     expect(JSON.stringify(list)).not.toContain('e1');
+  });
+
+  it("writes to no file its source links to, nor to the canvas's own by a source file's path", async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-')));
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-theirs-')));
+    const text = '<div class="p-4">';
+    await fs.writeFile(path.join(outside, 'page.html'), text);
+    await fs.symlink(outside, path.join(root, 'src'));
+    await fs.symlink(path.join(outside, 'page.html'), path.join(root, 'page.html'));
+    await fs.mkdir(path.join(root, '.canvas', 'drafts'), { recursive: true });
+    await fs.writeFile(path.join(root, '.canvas', 'drafts', 'a.html'), text);
+    await start();
+    const swaps = [{ offset: text.indexOf('p-4'), from: 'p-4', to: 'p-6' }];
+    for (const rel of [
+      'src/page.html',
+      'page.html',
+      '.canvas/drafts/a.html',
+      `../${path.basename(outside)}/page.html`,
+    ]) {
+      expect(await readSourceFile(root, rel)).toHaveProperty('refused');
+      expect(await swapInSourceFile(root, rel, hashOf(Buffer.from(text)), swaps)).toHaveProperty('refused');
+    }
+    expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
+    expect(await fs.readFile(path.join(root, '.canvas', 'drafts', 'a.html'), 'utf8')).toBe(text);
+    await fs.rm(outside, { recursive: true, force: true });
   });
 });
