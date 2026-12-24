@@ -44,7 +44,8 @@ export const GUIDES = {
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
    An edit may carry "similar" (similarOnBoard in canvas://edits/{id}/context): the user had the canvas count the
-   elements like this one, by tag, classes and structure, over the pages on the board. "count" includes this one, with
+   elements like this one, by tag, classes and structure, over the pages on the board ("variants" of them differ only by
+   one modifier class, such as btn-primary for btn-secondary). "count" includes this one, with
    each page counted once; "screens" is how many screens show one; "atLeast" means there may be more. A count above one
    means the element is probably one instance of a shared component or of repeated markup, and the user has seen the
    others outlined: change the shared source, so all of them change, unless the user's words say only this one. The

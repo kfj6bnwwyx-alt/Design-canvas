@@ -5,7 +5,9 @@
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import {
   hasClassesOf,
+  hasVariantClasses,
   isLike,
+  isVariant,
   type Likeness,
   type Look,
   likenessOf,
@@ -75,23 +77,52 @@ function showing(el: Element): boolean {
 
 export interface Found {
   els: Element[];
+  /** How many of them are variants; absent where none are. */
+  variants?: number;
   /** A cap was met, so there may be more. */
   capped: boolean;
 }
 
+const found = (els: Element[], variants: number, capped: boolean): Found => ({
+  els,
+  ...(variants && { variants }),
+  capped,
+});
+
 /** The elements showing on the page that are like the one described, less `except`, in the page and its open shadow roots. */
 export function findSimilar(like: Likeness, except: Element | null, shown = showing, looked = MAX_LOOKED): Found {
   const els: Element[] = [];
+  let variants = 0;
+  for (const el of candidates(like.tag, looked)) {
+    if (el === null) return found(els, variants, true);
+    const kind = el === except ? null : kindOf(like, el);
+    if (!kind || !shown(el)) continue;
+    if (els.length >= MAX_MATCHES) return found(els, variants, true);
+    els.push(el);
+    if (kind === 'variant') variants++;
+  }
+  return found(els, variants, false);
+}
+
+/** Every element of the tag in the page and its open shadow roots, ending with null if there are more than `looked`. */
+function* candidates(tag: string, looked: number): Generator<Element | null> {
   let left = looked;
   for (const root of [document, ...openRootsIn(document, MAX_ROOTS)]) {
-    for (const el of root.querySelectorAll(CSS.escape(like.tag))) {
-      if (left-- <= 0) return { els, capped: true };
-      if (el === except || !hasClassesOf(like, classesOf(el)) || !isLike(like, lookOf(el)) || !shown(el)) continue;
-      if (els.length >= MAX_MATCHES) return { els, capped: true };
-      els.push(el);
+    for (const el of root.querySelectorAll(CSS.escape(tag))) {
+      if (left-- <= 0) return yield null;
+      yield el;
     }
   }
-  return { els, capped: false };
+}
+
+/** Whether an element is like the one described, or a variant of it. */
+function kindOf(like: Likeness, el: Element): 'like' | 'variant' | null {
+  const classes = classesOf(el);
+  // The classes first: the shape is the dearer half.
+  if (!hasClassesOf(like, classes) && !hasVariantClasses(like, classes)) return null;
+  const look = lookOf(el);
+  if (isVariant(like, look)) return 'variant';
+  return isLike(like, look) ? 'like' : null;
 }
 
 type Ask = NonNullable<Extract<ShellMessage, { type: 'show-similar' }>['ask']>;
@@ -172,14 +203,21 @@ export class SimilarMarks {
 
   private look(ask: Ask): void {
     const began = performance.now();
-    const { els, capped } = this.find(ask.likeness, this.selected());
+    const { els, variants, capped } = this.find(ask.likeness, this.selected());
     this.cost = performance.now() - began;
     this.els = els;
     this.update();
     // A page still arriving may have more to draw: what it has so far is told as that, and it's counted again.
     const settled = this.arrived();
     if (!settled) this.lookLater(ask);
-    this.tell({ type: 'similar-found', requestId: ask.requestId, count: els.length, capped, settled });
+    this.tell({
+      type: 'similar-found',
+      requestId: ask.requestId,
+      count: els.length,
+      ...(variants && { variants }),
+      capped,
+      settled,
+    });
   }
 
   private tell(msg: InspectorMessage): void {

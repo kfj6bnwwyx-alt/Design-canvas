@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { boundedReach, isLike, isLikeness, isSimilarReach, type Look, likenessOf, MAX_SHAPE } from './similar.ts';
+import {
+  boundedReach,
+  isLike,
+  isLikeness,
+  isSimilarReach,
+  isVariant,
+  type Look,
+  likenessOf,
+  MAX_SHAPE,
+  stemOf,
+} from './similar.ts';
 
 const look = (classes: string, shape = 'h2,p', tag = 'article'): Look => ({
   tag,
@@ -13,6 +23,7 @@ describe('likenessOf', () => {
       tag: 'article',
       classes: ['card', 'wide'],
       loose: [],
+      own: ['card', 'wide'],
       shape: 'h2,p',
     });
   });
@@ -91,5 +102,46 @@ describe('isSimilarReach', () => {
       'five',
     ])
       expect(isSimilarReach(bad), JSON.stringify(bad)).toBe(false);
+  });
+});
+
+describe('a sibling variant', () => {
+  const like = likenessOf(look('btn btn-primary'), [look('btn btn-secondary')]);
+  const bare = likenessOf(look('btn btn-primary'), []);
+  const is = (classes: string) => isVariant(bare, look(classes));
+
+  it('differs from the selection in one modifier class: swapped, added or left out', () => {
+    expect(is('btn btn-danger')).toBe(true);
+    expect(is('btn btn-primary btn--wide')).toBe(true);
+    expect(is('btn')).toBe(true);
+    expect(isVariant(likenessOf(look('card'), []), look('card card--wide'))).toBe(true);
+    expect(isVariant(likenessOf(look('card:flat'), []), look('card:raised'))).toBe(true);
+  });
+
+  it('is not one with a class of no kin to the selection, two differences, another tag or shape, or none', () => {
+    expect(is('btn btn-primary promo')).toBe(false);
+    expect(is('btn btn-primary text-lg')).toBe(false);
+    expect(is('btn link-primary')).toBe(false);
+    expect(is('btn btn-danger btn--wide')).toBe(false);
+    expect(is('link btn-danger')).toBe(false);
+    expect(is('btn-primary btn btn')).toBe(false);
+    expect(isVariant(bare, look('btn btn-danger', 'h2,p', 'a'))).toBe(false);
+    expect(isVariant(bare, look('btn btn-danger', 'img'))).toBe(false);
+  });
+
+  it('counts the siblings that made a class loose, and leaves out a class that comes and goes by itself', () => {
+    expect(isVariant(like, look('btn btn-secondary'))).toBe(true);
+    const open = likenessOf(look('card'), [look('card is-open'), look('card')]);
+    expect(isVariant(open, look('card is-open'))).toBe(false);
+  });
+
+  it('takes the stem up to the last dash or colon', () => {
+    expect([stemOf('btn-primary'), stemOf('btn--ghost'), stemOf('a:b'), stemOf('card'), stemOf('-x')]).toEqual([
+      'btn',
+      'btn',
+      'a',
+      null,
+      null,
+    ]);
   });
 });
