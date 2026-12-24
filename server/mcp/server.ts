@@ -96,6 +96,8 @@ export interface McpOptions {
   pictures?: Pick<EditPictures, 'get' | 'has'>;
   /** Set only for a run the canvas started, while it's going: its permission tool. */
   approvals?: RunApprovals;
+  /** Makes a file the canvas would write for a run that run's own; false when another run has it. Only for a run. */
+  claim?: (file: string) => boolean;
   /** It says it's a run the canvas started, going or not: it may not load a page with a query or hash. */
   run?: boolean;
 }
@@ -132,6 +134,7 @@ export function createMcpServer(
     approvals,
     run = !!approvals,
     pictures,
+    claim = () => true,
     who = () => CLAUDE,
     taker = OUTSIDE,
   } = opts;
@@ -164,7 +167,7 @@ export function createMcpServer(
     run,
   });
   if (drafts)
-    registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run });
+    registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);

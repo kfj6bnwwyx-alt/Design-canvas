@@ -480,6 +480,7 @@ type BoardOptions = Required<
     | 'drafts'
     | 'docs'
     | 'approvals'
+    | 'claim'
     | 'pictures'
     | 'who'
     | 'routes'

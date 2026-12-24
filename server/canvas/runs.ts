@@ -84,7 +84,6 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     others: deployedTo(w) ? [] : w.otherAgents,
     deployedTo: deployedTo(w),
     agent: w.agent,
-    // Only by an environment variable while two at once is being built.
     atOnce: runsAtOnce(process.env.CANVAS_RUNS_AT_ONCE),
     onState: (state) => w.events.send('claude', state),
     setStatus: w.claude.setStatus,

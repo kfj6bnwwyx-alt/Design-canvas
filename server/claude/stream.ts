@@ -1,4 +1,6 @@
 import { isObject } from '../../src/shared/guards.ts';
+import type { RunTokens } from '../../src/shared/runCost.ts';
+import { tokensOf } from './runCost.ts';
 
 /** What matters to the panel in one line of Claude Code's stream-json output. */
 export type StreamEvent =
@@ -6,7 +8,7 @@ export type StreamEvent =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool-result'; id: string; failed: boolean }
-  | { type: 'result'; error: string | null };
+  | { type: 'result'; error: string | null; tokens?: RunTokens };
 
 type Json = Record<string, unknown>;
 
@@ -32,9 +34,11 @@ const resultsIn = (message: unknown): StreamEvent[] =>
     .map((b) => ({ type: 'tool-result', id: b.tool_use_id as string, failed: b.is_error === true }));
 
 function resultOf(line: Json): StreamEvent {
-  if (!line.is_error) return { type: 'result', error: null };
+  const tokens = tokensOf(line.usage);
+  const took = tokens && { tokens };
+  if (!line.is_error) return { type: 'result', error: null, ...took };
   const said = typeof line.result === 'string' && line.result ? line.result : 'Claude stopped with an error.';
-  return { type: 'result', error: said };
+  return { type: 'result', error: said, ...took };
 }
 
 /** The events in one line, none if it's something else or not JSON. Text comes from the deltas, tools whole. */

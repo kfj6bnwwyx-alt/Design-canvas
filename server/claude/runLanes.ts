@@ -4,8 +4,14 @@ import { overlaps, type Scope, waitsFor } from './runScope.ts';
 /** The most runs that ever go at once: one person answers every question they ask, in one narrow panel. */
 export const MAX_RUNS = 2;
 
-/** How many runs may go at once here: one, unless `CANVAS_RUNS_AT_ONCE=2` while two are being built. */
-export const runsAtOnce = (asked: string | undefined): number => (asked === String(MAX_RUNS) ? MAX_RUNS : 1);
+/**
+ * How many runs may go at once here: two, or one with `CANVAS_RUNS_AT_ONCE=1`. A number it can't have is taken as the
+ * nearest it can, and what is no number as if nothing was said.
+ */
+export function runsAtOnce(asked: string | undefined): number {
+  const n = asked?.trim() ? Number(asked) : Number.NaN;
+  return Number.isNaN(n) ? MAX_RUNS : Math.min(MAX_RUNS, Math.max(1, Math.floor(n)));
+}
 
 /** A request, running or waiting, and what it's about. */
 export interface Lane {

@@ -50,7 +50,8 @@ async function canvas(
     isGoing: () => !!going,
     byToken: (token: string) => {
       if (!going || token !== TOKEN) return undefined;
-      return stopped ? { taker } : { taker, approvals: approvals.of(going, NO_RULES) };
+      const claim = (file: string) => approvals.claim(taker.id, file);
+      return stopped ? { taker, claim } : { taker, claim, approvals: approvals.of(going, NO_RULES) };
     },
   };
   const setStatus = vi.fn();
@@ -234,5 +235,61 @@ describe('a page of a deployed site the canvas doesn’t know', () => {
     const session = await connect();
     await session.callTool({ name: 'screenshot_page', arguments: { page: '/secret' } });
     expect(asked).toEqual(['/known', '/secret']);
+  });
+});
+
+describe('a draft another run is drawing', () => {
+  const setup = async () => {
+    const wrote: string[] = [];
+    const drafts = {
+      drafts: {
+        write: async (slug: string) => {
+          wrote.push(slug);
+          return `.canvas/drafts/${slug}.html`;
+        },
+        keepUnshown: async () => null,
+      } as never,
+      snapshots: { on: false, lastSeen: async () => null } as never,
+      boardPages: () => [],
+      noApp: false,
+      readPage: async () => ({ error: 'no' }) as never,
+      promote: async (slug: string) => {
+        wrote.push(`promoted ${slug}`);
+        return null;
+      },
+    };
+    const made = await canvas('r1', false, async () => null, { drafts });
+    made.approvals.claim('other', '.canvas/drafts/checkout.html');
+    return { wrote, ...made };
+  };
+  const drawn = { name: 'Checkout', html: '<p>Hi</p>' };
+  const promoted = { draft: '/__canvas-draft/checkout', page: '/checkout' };
+
+  it('is neither drawn over nor swapped by this one, which is told how to go on', async () => {
+    const { connect, wrote } = await setup();
+    const run = await connect({ [RUN_HEADER]: TOKEN });
+    const again = await run.callTool({ name: 'draft_screen', arguments: drawn });
+    expect(again.isError).toBe(true);
+    expect(JSON.stringify(again.content)).toContain('another name');
+    const replacing = await run.callTool({
+      name: 'draft_screen',
+      arguments: { ...drawn, name: 'Mine', replaces: promoted.draft },
+    });
+    const swapped = await run.callTool({ name: 'promote_draft', arguments: promoted });
+    for (const answer of [replacing, swapped]) {
+      expect(answer.isError).toBe(true);
+      expect(JSON.stringify(answer.content)).toContain('changing this file right now');
+    }
+    expect(wrote).toEqual([]);
+    expect((await run.callTool({ name: 'draft_screen', arguments: { ...drawn, name: 'Mine' } })).isError).toBeFalsy();
+    expect(wrote).toEqual(['mine']);
+  });
+
+  it('is not held from a connected session, which has its own person', async () => {
+    const { connect, wrote } = await setup();
+    const session = await connect();
+    await session.callTool({ name: 'draft_screen', arguments: drawn });
+    await session.callTool({ name: 'promote_draft', arguments: promoted });
+    expect(wrote).toEqual(['checkout', 'promoted checkout']);
   });
 });

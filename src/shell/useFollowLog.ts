@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef } from 'react';
  * Keeps the end of a conversation in view as it grows. Someone who went to look at one turn isn't pulled away by words
  * of another still arriving: only something new to read or answer (`news`) takes them to the end again.
  */
-export function useFollowLog(end: RefObject<HTMLElement | null>, news: string, words: number | undefined) {
+export function useFollowLog(end: RefObject<HTMLElement | null>, news: string, words: string) {
   const looking = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows the conversation as it grows

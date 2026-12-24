@@ -168,6 +168,43 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     expect(r.state().turns[0]).toMatchObject({ status: 'failed', error: 'Out of credit' });
   });
 
+  describe('what a turn took', () => {
+    const usage = `usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 5 }`;
+
+    it('is its time and tokens once it is over, and is saved with it', async () => {
+      await fakeClaude(`say('ok'); emit({ type: 'result', is_error: prompt.includes('fail'), ${usage} });`);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'one', mode: 'change' });
+      expect(r.state().turns[0].cost).toBeUndefined();
+      r.ask({ prompt: 'fail', mode: 'change' });
+      await settled(r);
+      expect(r.state().turns.map((t) => t.status)).toEqual(['done', 'failed']);
+      for (const { cost } of r.state().turns)
+        expect(cost).toEqual({ ms: expect.any(Number), tokens: { in: 100, cached: 90, out: 5 } });
+      const kept = async () => {
+        const again = runs();
+        await again.r.load();
+        return again.r.state().turns.map((t) => t.cost);
+      };
+      await vi.waitFor(async () => expect(await kept()).toEqual(r.state().turns.map((t) => t.cost)));
+    });
+
+    it('is only the time where the run says nothing of tokens, or was stopped, and nothing where it never ran', async () => {
+      await fakeClaude(`say('ok'); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'one', mode: 'change' });
+      await settled(r);
+      r.ask({ prompt: 'wait', mode: 'change' });
+      r.ask({ prompt: 'never', mode: 'change' });
+      r.stop();
+      const [done, stopped, never] = r.state().turns.map((t) => t.cost);
+      for (const cost of [done, stopped]) expect(cost).toEqual({ ms: expect.any(Number) });
+      expect(never).toBeUndefined();
+    });
+  });
+
   it('reports a crash, with its error output', async () => {
     await fakeClaude(`console.error('Not logged in'); process.exit(1);`);
     const { r } = runs();
@@ -295,7 +332,7 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     const second = r.state().turns[1].id;
     r.stop();
     // Its process is still going: it keeps what it took until it's gone, and can ask for nothing more.
-    expect(r.byToken('t2')).toEqual({ taker: runTaker(second) });
+    expect(r.byToken('t2')).toEqual({ taker: runTaker(second), claim: expect.any(Function) });
     await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
   });
 
@@ -440,6 +477,26 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
       asks(r, 't2', 'Edit', file);
       expect(r.approvals.list()).toHaveLength(1);
+      r.stop();
+    });
+
+    it('gives a draft to the first run to draw it, by a tool of the canvas or its own, and refuses the other', async () => {
+      const { r } = await two({ root: await fs.realpath(root) });
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      const drawn = '.canvas/drafts/checkout.html';
+      expect(r.byToken('t1')?.claim(drawn)).toBe(true);
+      expect(r.byToken('t1')?.claim(drawn)).toBe(true);
+      expect(r.byToken('t2')?.claim(drawn)).toBe(false);
+      await expect(asks(r, 't2', 'Write', { file_path: drawn, content: '' })).resolves.toMatchObject({
+        behavior: 'deny',
+      });
+      const own = { file_path: '.canvas/drafts/own.html', content: '' };
+      await expect(asks(r, 't2', 'Write', own)).resolves.toMatchObject({ behavior: 'allow' });
+      expect(r.byToken('t1')?.claim(own.file_path)).toBe(false);
+      r.stop(r.state().turns[0].id);
+      await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
+      expect(r.byToken('t2')?.claim(drawn)).toBe(true);
       r.stop();
     });
 

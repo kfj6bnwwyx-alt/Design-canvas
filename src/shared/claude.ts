@@ -1,6 +1,7 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { parseCost, type RunCost } from './runCost.ts';
 
 // Claude inside the canvas: what people ask for from the board, and how a run looks while it happens.
 
@@ -80,6 +81,8 @@ export interface Turn {
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
+  /** What its run took, once that's over; missing for one that never ran. */
+  cost?: RunCost;
 }
 
 /** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
@@ -203,6 +206,7 @@ function parseTurn(v: unknown): Turn | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.prompt)) return null;
   const status = STATUSES.find((s) => s === v.status);
   if (!status) return null;
+  const cost = parseCost(v.cost);
   return {
     id: v.id,
     prompt: v.prompt,
@@ -215,6 +219,7 @@ function parseTurn(v: unknown): Turn | null {
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),
+    ...(cost && { cost }),
   };
 }
 
