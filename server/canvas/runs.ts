@@ -1,10 +1,12 @@
 import type { AgentId } from '../../src/shared/claude.ts';
 import type { Agent } from '../agents/types.ts';
+import { runsAtOnce } from '../claude/runLanes.ts';
 import { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import type { EventStream } from '../events.ts';
 import { isThisMachine } from '../http.ts';
 import { MCP_PATH } from '../mcp.ts';
+import { isProtectedRoot } from '../protectedRoot.ts';
 import type { ReviewOptions } from '../proxy.ts';
 import { LOOPBACK } from './servers.ts';
 
@@ -20,10 +22,31 @@ interface RunsWiring {
   /** What the canvas shows. */
   target: URL;
   noApp?: boolean;
+  /** The person said the project's folder is the source of the deployed site (`CanvasOptions.sourceHere`). */
+  sourceHere?: boolean;
   events: EventStream;
   claude: ClaudeOnCanvas;
   /** The canvas's port, known for certain once it's listening. */
   shellPort: () => number;
+}
+
+type Where = Pick<RunsWiring, 'review' | 'target' | 'noApp' | 'sourceHere'>;
+
+const isElsewhere = ({ review, target, noApp }: Where) => !!review || (!noApp && !isThisMachine(target.hostname));
+
+/** The host of the deployed site whose source is here, where Claude works on that; undefined for an app on this machine. */
+export const deployedTo = (w: Where): string | undefined =>
+  w.sourceHere && isElsewhere(w) ? w.target.host : undefined;
+
+/** Why Claude can't work on the source of a deployed site from here, though the person said it's here. */
+function whyNotSource({ noApp, root, agent }: Pick<RunsWiring, 'noApp' | 'root' | 'agent'>): string | undefined {
+  if (noApp) return "Claude can't work on a deployed site's source with no app (--no-app).";
+  if (isProtectedRoot(root)) {
+    return `Claude doesn't take ${root} for a site's source: it's a home or root folder. Name the project with --project.`;
+  }
+  // What each may do was worked out for an app on this machine, and only Claude's limits were looked at again.
+  if (agent && agent !== 'claude') return "Only Claude can work on a deployed site's source.";
+  return undefined;
 }
 
 /** Why Claude can't be run from this canvas, if so. */
@@ -33,14 +56,19 @@ export function whyNoRuns({
   target,
   noApp,
   root,
-}: Pick<RunsWiring, 'claudeBin' | 'review' | 'target' | 'noApp' | 'root'>): string | undefined {
+  sourceHere,
+  agent,
+}: Pick<RunsWiring, 'claudeBin' | 'review' | 'target' | 'noApp' | 'root' | 'sourceHere' | 'agent'>):
+  | string
+  | undefined {
   if (!claudeBin) return 'Claude is switched off on this canvas.';
   // The rules keeping secrets from a run's commands are patterns, starting with this folder's path.
   if (/[*?[\]{}]/.test(root)) {
     return `Claude doesn't run in a folder with any of * ? [ ] { } in its path, since its commands could then read your secrets: ${root}`;
   }
   // What's on its pages would go into prompts, and a page Claude was shown would tell that site what it asked for.
-  if (review || (!noApp && !isThisMachine(target.hostname))) {
+  if (isElsewhere({ review, target, noApp })) {
+    if (sourceHere) return whyNotSource({ noApp, root, agent });
     return "Claude doesn't run for a site on another machine: its pages aren't yours, and there's no source here to change.";
   }
   return undefined;
@@ -53,8 +81,11 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     bin: w.claudeBin ?? 'claude',
     mcpUrl: () => `http://${LOOPBACK}:${w.shellPort()}${MCP_PATH}`,
     disabled: whyNoRuns(w),
-    others: w.otherAgents,
+    others: deployedTo(w) ? [] : w.otherAgents,
+    deployedTo: deployedTo(w),
     agent: w.agent,
+    // Only by an environment variable while two at once is being built.
+    atOnce: runsAtOnce(process.env.CANVAS_RUNS_AT_ONCE),
     onState: (state) => w.events.send('claude', state),
     setStatus: w.claude.setStatus,
   });

@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaudeState } from '../../src/shared/claude.ts';
+import type { Edit } from '../../src/shared/edit.ts';
+import type { Agent } from '../agents/types.ts';
 import { runTaker } from '../editTakes.ts';
 import { ClaudeRuns } from './runs.ts';
 
@@ -280,6 +282,204 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     // Its process is still going: it keeps what it took until it's gone, and can ask for nothing more.
     expect(r.byToken('t2')).toEqual({ taker: runTaker(second) });
     await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
+  });
+
+  describe('two at once', () => {
+    const waits = `emit({ type: 'system', subtype: 'init', session_id: prompt.includes('side') ? '${S2}' : '${S1}' });
+say(args.includes('--resume') ? 'resumed ' + args.at(-1) : 'fresh');
+if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`;
+    const statuses = (r: ClaudeRuns) => r.state().turns.map((t) => t.status);
+    const on = (page: string) => ({ target: { page, device: 'Laptop', name: page } });
+    const ask = (r: ClaudeRuns, prompt: string, page?: string, once?: string) =>
+      r.ask({ prompt, mode: 'change', ...(page && on(page)) }, once);
+    const said = (r: ClaudeRuns, n: number) =>
+      vi.waitFor(() => expect(r.state().turns[n].parts[0]?.text).toBeTruthy(), { timeout: 5000 });
+
+    async function two(more: Parameters<typeof runs>[0] = {}) {
+      await fakeClaude(waits);
+      const made = runs({ atOnce: 2, ...more });
+      await made.r.load();
+      return made;
+    }
+
+    it('starts two about different pages, and makes one about a page being worked on wait', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/c');
+      expect(statuses(r)).toEqual(['running', 'running', 'queued', 'queued']);
+      // The first over, both of the others could go, and there's room for one: the one asked first.
+      r.stop(r.state().turns[0].id);
+      await vi.waitFor(() => expect(statuses(r)).toEqual(['stopped', 'running', 'running', 'queued']), {
+        timeout: 5000,
+      });
+      r.stop();
+    });
+
+    it('says why each waits, but not where only one may run, nor in what is saved', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/c');
+      expect(r.state().turns.map((t) => t.waits)).toEqual([undefined, undefined, 'page', 'full']);
+      r.stop();
+      expect(r.state().turns.map((t) => t.waits)).toEqual([undefined, undefined, undefined, undefined]);
+      const one = await two({ atOnce: 1 });
+      ask(one.r, 'wait', '/a');
+      ask(one.r, 'wait', '/a');
+      expect(one.r.state().turns.at(-1)).toMatchObject({ status: 'queued' });
+      expect(one.r.state().turns.at(-1)?.waits).toBeUndefined();
+      one.r.stop();
+    });
+
+    it('starts nothing beside a request for the whole project, nor past one that waits', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait');
+      ask(r, 'wait', '/b');
+      expect(statuses(r)).toEqual(['running', 'queued', 'queued']);
+      r.stop(r.state().turns[0].id);
+      await vi.waitFor(() => expect(statuses(r)).toEqual(['stopped', 'running', 'queued']), { timeout: 5000 });
+      r.stop();
+    });
+
+    it('starts a send beside a thread on another page, by the edits there are when it starts', async () => {
+      const { r } = await two();
+      const edits = [{ id: 'e1', element: { page: '/a' } } as Edit];
+      r.onEditsWaiting(() => edits);
+      ask(r, 'wait', '/b', 'thread:t1');
+      r.ask({ prompt: 'wait', mode: 'change', edits: true }, 'edits');
+      expect(statuses(r)).toEqual(['running', 'running']);
+      r.stop();
+
+      await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
+      await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
+      ask(r, 'wait', '/a', 'thread:t2');
+      r.ask({ prompt: 'wait', mode: 'change', edits: true }, 'edits');
+      expect(statuses(r).slice(2)).toEqual(['running', 'queued']);
+      r.stop();
+    });
+
+    it('starts the one beside fresh, says so, and keeps the conversation the other’s', async () => {
+      const { r } = await two();
+      ask(r, 'first', '/a');
+      await settled(r);
+      ask(r, 'wait', '/a');
+      ask(r, 'side wait', '/b');
+      await said(r, 1);
+      await said(r, 2);
+      const [, main, side] = r.state().turns;
+      expect(main.parts[0].text).toBe(`resumed ${S1}`);
+      expect(main.beside).toBeUndefined();
+      expect(side.parts[0].text).toBe('fresh');
+      expect(side.beside).toBe(true);
+      r.stop();
+      await vi.waitFor(() => expect(r.byToken('t3')).toBeUndefined(), { timeout: 5000 });
+      await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
+      // What's asked next carries on the first conversation, not the one that ran beside it.
+      ask(r, 'third', '/b');
+      await settled(r);
+      expect(r.state().turns[3].parts[0].text).toBe(`resumed ${S1}`);
+      await vi.waitFor(
+        async () => {
+          const saved = JSON.parse(await fs.readFile(path.join(root, '.canvas', 'claude.json'), 'utf8'));
+          expect(saved.sessionId).toBe(S1);
+          expect(saved.turns[2].beside).toBe(true);
+        },
+        { timeout: 5000 },
+      );
+    });
+
+    it('stops one and leaves the other going, with what it asked', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      const first = asks(r, 't1', 'Bash', { command: 'ls' });
+      asks(r, 't2', 'Bash', { command: 'ls' });
+      const [a, b] = r.state().turns.map((t) => t.id);
+      r.stop(a);
+      await expect(first).resolves.toMatchObject({ behavior: 'deny' });
+      expect(statuses(r)).toEqual(['stopped', 'running']);
+      expect(r.approvals.list().map((x) => x.turn)).toEqual([b]);
+      await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
+      expect(r.byToken('t2')?.taker).toEqual(runTaker(b));
+      expect(r.isGoing(runTaker(a))).toBe(false);
+      expect(r.isGoing(runTaker(b))).toBe(true);
+      r.stop();
+      expect(statuses(r)).toEqual(['stopped', 'stopped']);
+    });
+
+    it('keeps a file for the run changing it until that run’s process has gone', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      const file = { file_path: 'src/Button.tsx' };
+      const first = asks(r, 't1', 'Edit', file);
+      r.approvals.answer(r.approvals.list()[0].id, true);
+      await expect(first).resolves.toMatchObject({ behavior: 'allow' });
+      r.stop(r.state().turns[0].id);
+      await expect(asks(r, 't2', 'Edit', file)).resolves.toMatchObject({ behavior: 'deny' });
+      expect(r.approvals.list()).toEqual([]);
+      await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
+      asks(r, 't2', 'Edit', file);
+      expect(r.approvals.list()).toHaveLength(1);
+      r.stop();
+    });
+
+    it('waits for a stopped run to go rather than start beside it without the conversation', async () => {
+      const { r } = await two();
+      ask(r, 'first', '/a');
+      await settled(r);
+      ask(r, 'wait', '/a');
+      r.stop();
+      ask(r, 'next', '/b');
+      expect(statuses(r)).toEqual(['done', 'stopped', 'queued']);
+      await settled(r);
+      expect(r.state().turns[2]).toMatchObject({ status: 'done', parts: [{ text: `resumed ${S1}` }] });
+      expect(r.state().turns[2].beside).toBeUndefined();
+    });
+
+    it('has no one run to be, for a caller that can only say it is the run', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      expect(r.taker()).toEqual(runTaker(r.state().turns[0].id));
+      ask(r, 'wait', '/b');
+      expect(r.taker()).toBeUndefined();
+      r.stop();
+    });
+
+    it('is only for Claude: another agent’s requests go one at a time, and it can’t be chosen while any goes', async () => {
+      const ends: (() => void)[] = [];
+      const codex: Agent = {
+        id: 'codex',
+        name: 'Codex',
+        whyUnavailable: async () => null,
+        caveat: async () => null,
+        isSessionGone: () => false,
+        start: (_setup, { onEnd }) => {
+          const end = () => onEnd({ ok: true, detail: '', stderr: '' });
+          ends.push(end);
+          return { stop: end, kill: () => {} };
+        },
+      };
+      const { r } = await two({ others: [codex] });
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      expect(await r.choose('codex')).toContain('Wait for this request');
+      r.stop();
+      expect(await r.choose('codex')).toBeNull();
+      ask(r, 'one', '/a');
+      ask(r, 'two', '/b');
+      // Not beside Claude's, which are on their way out, nor beside each other.
+      expect(ends).toHaveLength(0);
+      await vi.waitFor(() => expect(ends).toHaveLength(1), { timeout: 5000 });
+      expect(statuses(r).slice(2)).toEqual(['running', 'queued']);
+      expect(r.taker()).toEqual(runTaker(r.state().turns[2].id));
+      ends[0]();
+      expect(statuses(r).slice(2)).toEqual(['done', 'running']);
+    });
   });
 
   it('gives a run a token nobody could guess', async () => {

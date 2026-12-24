@@ -5,7 +5,7 @@ import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
 /** How much of the conversation the panel keeps. */
 const MAX_TURNS = 40;
 
-export const nextQueued = (turns: Turn[]) => turns.find((t) => t.status === 'queued');
+export const isWaiting = (t: Turn) => t.status === 'queued';
 
 export const isRunning = (turns: Turn[], id: string) => turns.some((t) => t.id === id && t.status === 'running');
 

@@ -24,3 +24,19 @@ export function parseAgentStatus(data: unknown): AgentStatus | null {
   }
   return status;
 }
+
+/** One of everyone who says what they're doing: a run the board started, by its turn, or a connected session. */
+export interface AgentSaying extends AgentStatus {
+  /** The turn whose run says it; missing for a session, which the board can't tell from another. */
+  turn?: string;
+}
+
+/** What everyone says, the latest last, from a server event; anything malformed is left out. */
+export function parseAgentSayings(data: unknown): AgentSaying[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((one: unknown) => {
+    const status = parseAgentStatus(one);
+    const { turn } = (one ?? {}) as { turn?: unknown };
+    return status ? [{ ...status, ...(typeof turn === 'string' && { turn }) }] : [];
+  });
+}

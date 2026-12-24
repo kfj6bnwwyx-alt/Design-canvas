@@ -28,7 +28,8 @@ function soon(say: () => void): () => void {
   };
 }
 
-type Runs = HandOver & Pick<ClaudeRuns, 'onRequestStarting' | 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
+type Runs = HandOver &
+  Pick<ClaudeRuns, 'onEditsWaiting' | 'onRequestStarting' | 'onRequestEnded' | 'onRunEnded' | 'agentName'>;
 
 /** Comment threads, in .canvas/comments.json: shared through git, so a pull shows up while running. */
 async function openComments(
@@ -98,6 +99,8 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const comments = await openComments(root, events, activity, claude, hidden, takes);
   const pictures = new EditPictures();
   const edits = await openEdits(root, events, activity, comments, claude, pictures, takes);
+  // What a request to apply them is about, for whether it may start beside another.
+  claude.onEditsWaiting(() => edits.free());
   // Every tab is told who has what, once for a burst of changes.
   const holds = () => ({ ...edits.holds(), ...threadHolds(takes, comments.list()) });
   takes.onChange(soon(() => events.send('edit-takes', holds())));

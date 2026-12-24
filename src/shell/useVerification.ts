@@ -65,7 +65,7 @@ interface Options {
   /** Whether a class is under a variant only the page can tell is in force (`dark:`, `hover:`). */
   stateVariant?: (cls: string) => boolean;
   /** The screens show a deployed site: an edit they don't show yet waits for a deploy, and never fails for it. */
-  review?: boolean;
+  deployed?: boolean;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
@@ -305,7 +305,7 @@ export function useVerification(opts: Options): Verification {
     const probe: Probe = isTokenTracked(t)
       ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
       : (edit, found) => problemsNow(edit, found, measure, latest.current.stateVariant);
-    if (latest.current.review) return lookAtDeployed(t, checks, probe);
+    if (latest.current.deployed) return lookAtDeployed(t, checks, probe);
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
@@ -380,7 +380,7 @@ export function useVerification(opts: Options): Verification {
       ? tokenChecks(t, opts)
       : plan(t, opts.frames, opts.connected, opts.shadowed, opts.routes);
     if (!checks || held.holds(id, t.edit.changes, checks)) return null;
-    return opts.review && !looks.due(id, checks) ? null : checks;
+    return opts.deployed && !looks.due(id, checks) ? null : checks;
   };
 
   // Start on every edit that's newly applied and has screens to check in; others wait for one.

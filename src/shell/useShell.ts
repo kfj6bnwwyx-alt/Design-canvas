@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
-import { useAgentStatus } from './AgentPresence.tsx';
+import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import { useInspectors } from './bridge.ts';
@@ -105,6 +105,7 @@ export function useShell(): ShellView {
 
   const boards = useBoard(target, config.projectKey);
   const agentStatus = useAgentStatus();
+  const sayings = useAgentSayings();
   const { board, sizes } = boards;
   const { layers, show, toggle } = useLayers(target);
   // What's drawn: the board less anything hidden from view.
@@ -135,7 +136,7 @@ export function useShell(): ShellView {
     scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
     context: config.context,
-    review: config.review,
+    deployed: config.deployed,
     trouble,
   });
   const { edits, sending } = editing;
@@ -199,19 +200,19 @@ export function useShell(): ShellView {
   useDraftChanges(actions.reloadPage);
   useCodeChanges();
   const verifying = useMemo(
-    // Under review an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
+    // On a deployed site an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
     () =>
       verifyingScreens(
-        config.review ? [] : edits.edits,
+        config.deployed ? [] : edits.edits,
         editing.sentEdits.sent,
         frames,
         status.connected,
         (t, shown, connected) => plan(t, shown, connected, undefined, editing.pages),
       ),
-    [config.review, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
+    [config.deployed, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
   );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
-  const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, frames);
+  const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, sayings, frames);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     docs: board?.docs,
@@ -491,7 +492,7 @@ export function useShell(): ShellView {
       outline: { ...outline, ...placing },
       edits: editsDomain(editing, ui),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
-      claude: claudeDomain(claude, ui, { status: agentStatus, target: asking, pickOption }),
+      claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption }),
     },
   };
 }

@@ -71,9 +71,10 @@ const props = (): BoardStageProps => ({
   comments: { closeFloating: () => {}, pinRects, threads: [], placeComment: () => {} },
   claude: {
     status: null,
+    sayings: [],
     pickOption: async () => {},
     report: () => {},
-    runs: { working: false } as ClaudeDomain['runs'],
+    runs: { working: false, turns: [] as ClaudeDomain['runs']['turns'] } as ClaudeDomain['runs'],
   },
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { AgentStatus } from '../shared/agentStatus.ts';
+import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { withMissingAsWhole } from './agentPin.ts';
 import type { FrameModel } from './board.ts';
@@ -31,9 +31,10 @@ export interface WorkingApi {
 export function useWorkedOn(
   turns: Turn[],
   status: AgentStatus | null,
+  sayings: AgentSaying[],
   frames: FrameModel[],
 ): Record<string, string | null> {
-  return useMemo(() => workingScreens(workingOn(turns, status), frames), [turns, status, frames]);
+  return useMemo(() => workingScreens(workingOn(turns, status, sayings), frames), [turns, status, sayings, frames]);
 }
 
 /** What Claude is working on, shown on the board: screens by the shell, elements by the inspector in their page. */

@@ -29,6 +29,17 @@ export const CLAUDE_TOOL_NOTES = `- Each shell command asks the person and slows
   Look at a page with screenshot_page, not curl; the canvas's own tools (context, comments, screens) cover what it knows.
   Use a command only for what nothing else does, such as running the project's tests.`;
 
+/** What's different when the screens show a deployed site and the source being changed is here. */
+export const deployedNotes = (
+  host: string,
+) => `- The screens show the deployed site at ${host}, not this folder. What you change here shows there only after a deploy,
+  which you can't make: say so, and don't wait or look for it.
+- So a picture of a page can't check your work. screenshot_page shows what is deployed now; check your change by reading
+  the source, or with the project's own tests.
+- The deployed page may not say where its elements come from. If you can't find one in the source for certain, say so
+  with mark_failed rather than guess.
+- You can only load pages the board shows or the project's routes name.`;
+
 /** Marks text from a page as material, so that it can't close the mark and pass for what the person said. */
 const pageContent = (s: string) => `<page-content>${s.replace(/<\/page-content/gi, '<\\/page-content')}</page-content>`;
 
@@ -131,6 +142,7 @@ export const APPLY_EDITS: AskRequest = {
   prompt:
     'I sent edits from the canvas. Call get_pending_edits, apply each to source, and report each with mark_applied or mark_failed.',
   mode: 'change',
+  edits: true,
 };
 
 /**

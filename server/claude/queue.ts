@@ -1,34 +1,43 @@
+import type { AskRequest } from '../../src/shared/claude.ts';
+import { buildPrompt } from './prompt.ts';
+
 /** What's kept for requests while they wait, beyond the turn the panel shows. */
 export class RunQueue {
   /** Requests that shouldn't be queued twice, by key, while they wait. */
   private readonly queuedOnce = new Map<string, string>();
   /** The key of every request not over yet, to say which it was when it ends. */
   private readonly keys = new Map<string, string>();
-  /** What each waiting request tells Claude, which is more than the panel shows. */
-  private readonly prompts = new Map<string, string>();
+  /** Each request not over yet, as it was asked, which is more than the panel shows. */
+  private readonly requests = new Map<string, AskRequest>();
 
   /** The turn waiting with this key, if one is. */
   waiting(once: string): string | undefined {
     return this.queuedOnce.get(once);
   }
 
-  add(id: string, prompt: string, once?: string) {
+  add(id: string, request: AskRequest, once?: string) {
     if (once) {
       this.queuedOnce.set(once, id);
       this.keys.set(id, once);
     }
-    this.prompts.set(id, prompt);
+    this.requests.set(id, request);
   }
 
+  requestFor(id: string): AskRequest | undefined {
+    return this.requests.get(id);
+  }
+
+  /** What it tells Claude. */
   promptFor(id: string): string | undefined {
-    return this.prompts.get(id);
+    const request = this.requests.get(id);
+    return request && buildPrompt(request);
   }
 
   keyOf(id: string): string | undefined {
     return this.keys.get(id);
   }
 
-  /** It's running or dropped, so the same request can be queued again. Its prompt stays, in case the run has to start over. */
+  /** It's running or dropped, so the same request can be queued again. The request stays, in case the run has to start over. */
   started(id: string) {
     for (const [key, queued] of this.queuedOnce) if (queued === id) this.queuedOnce.delete(key);
   }
@@ -36,7 +45,7 @@ export class RunQueue {
   /** It's over. Returns its key, if it has one and nothing else is using it. */
   finished(id: string): string | undefined {
     this.started(id);
-    this.prompts.delete(id);
+    this.requests.delete(id);
     const key = this.keys.get(id);
     this.keys.delete(id);
     // Another request with that key is still to come, so it isn't over.

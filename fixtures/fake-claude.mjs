@@ -125,6 +125,19 @@ if (picked) {
     answers.push(`${file_path} ${JSON.parse(answer.content[0].text).behavior}`);
   }
   say(answers.join(', '));
+} else if (prompt.includes('hold beside')) {
+  // Says where it is and goes on for good, for a flow to look at two of these going, and stop one.
+  const on = prompt.match(/\(page <page-content>([^<]+)<\/page-content>/)?.[1];
+  await call('set_status', { text: `Looking at ${on}`, ...(on && { page: on }) });
+  say('Working on it.');
+  await new Promise(() => {});
+} else if (prompt.includes('change the shared file')) {
+  // One file that two runs both want: what it was told is what a flow reads. The first goes on having it.
+  const input = { file_path: 'src/shared.css' };
+  const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Edit', input } });
+  const { behavior, message } = JSON.parse(answer.content[0].text);
+  say(message ?? behavior);
+  if (behavior === 'allow') await new Promise(() => {});
 } else if (prompt.includes('hold the thread')) {
   // Works on the thread and never answers: a flow asks as another session meanwhile.
   say('Working on it.');

@@ -68,6 +68,11 @@ export interface CanvasOptions {
   noApp?: boolean;
   /** The target is a deployed site being reviewed, so safe mode is on and no source is expected to change here. */
   review?: ReviewOptions;
+  /**
+   * The project's folder is the source of the deployed site the target is, so Claude may be asked to change it. Being
+   * built: no option of the command line sets it, and nothing in the project's files may.
+   */
+  sourceHere?: boolean;
   /** The `claude` command for working from the board; without it, Claude only comes in over MCP. */
   claudeBin?: string;
   /** The other agents on this machine, which the person can choose. Only the command line looks for them. */
@@ -92,6 +97,8 @@ interface CanvasConfig {
   allow: string[];
   /** Reviewing a deployed site. */
   review: boolean;
+  /** The target is a site on another machine, reviewed or not, so a change to the source shows only once it's deployed. */
+  deployed: boolean;
   /** No app (`--no-app`): there are no pages to show, only drafts. */
   noApp: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
@@ -161,7 +168,7 @@ async function listenOr(
 }
 
 function firstConfig(
-  target: URL,
+  { target, keepsCookies }: Pick<TargetProxy, 'target' | 'keepsCookies'>,
   safe: ReturnType<typeof safeMode>,
   review: boolean,
   noApp: boolean,
@@ -176,6 +183,8 @@ function firstConfig(
     safe: !!safe,
     allow: safe ? safe.allow : [],
     review,
+    // With no app nothing is loaded from the target, so nothing waits for it.
+    deployed: keepsCookies && !noApp,
     noApp,
     person,
     notice: null,
@@ -222,6 +231,7 @@ const whatsGoingOn = (runs: ClaudeRuns, stores: Stores, claude: ClaudeOnCanvas, 
   'tracked-edits': { revision: stores.trackedEdits.revision() },
   comments: { threads: stores.comments.list(), rev: stores.comments.revision() },
   agent: claude.status(),
+  agents: claude.sayings(),
   // Cards for documents Claude wrote while no board was open.
   ...claude.docCards.pending(),
 });
@@ -255,7 +265,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
-  const config = firstConfig(proxy.target, safe, !!opts.review, !!opts.noApp, person.name, root);
+  const config = firstConfig(proxy, safe, !!opts.review, !!opts.noApp, person.name, root);
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
 }
@@ -274,6 +284,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
     review: opts.review,
     target: proxy.target,
     noApp: opts.noApp,
+    sourceHere: opts.sourceHere,
     events,
     claude,
     shellPort,
@@ -465,6 +476,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     target: proxy.address,
     noApp: opts.noApp,
     pageHeaders: opts.review?.headers,
+    visitor: proxy.keepsCookies ? proxy.visitor.cookie : undefined,
+    onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     opts,

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { docPinSpot } from '../shared/docPins.ts';
-import { AgentMarker } from './AgentPresence.tsx';
+import { AgentMarkers } from './AgentPresence.tsx';
 import { cardHeights } from './cardHeights.ts';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotHere } from './drawnLanding.ts';
@@ -40,7 +40,7 @@ export interface BoardStageProps {
   >;
   selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
   comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment' | 'threads'>;
-  claude: Pick<ClaudeDomain, 'status' | 'pickOption' | 'report' | 'runs'>;
+  claude: Pick<ClaudeDomain, 'status' | 'sayings' | 'pickOption' | 'report' | 'runs'>;
   /** Drawn over the board in screen px. */
   children?: ReactNode;
 }
@@ -84,7 +84,16 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
       onReloadFrame={board.reloadFrame}
       onSnapshotBack={board.snapshotBack}
       onPick={(id) => claude.pickOption(id).catch(claude.report)}
-      marker={<AgentMarker status={claude.status} board={ready.board} sizes={board.sizes} rects={comments.pinRects} />}
+      marker={
+        <AgentMarkers
+          status={claude.status}
+          sayings={claude.sayings}
+          turns={claude.runs.turns}
+          board={ready.board}
+          sizes={board.sizes}
+          rects={comments.pinRects}
+        />
+      }
       onEditNote={board.setEditingNote}
       onNoteChange={board.updateNote}
       onHeadingChange={board.updateHeading}

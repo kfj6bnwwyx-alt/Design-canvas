@@ -586,6 +586,19 @@
   white-space: nowrap;
 }
 
+/* With several runs going, a row for each */
+.agent-line.is-several {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.agent-line-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+}
+
 .ui-hidden .agent-line {
   opacity: 0;
 }
@@ -722,4 +735,9 @@
 
 .ui-hidden .notice-stack {
   opacity: 0;
+}
+
+/* The notices start under the line, and so under the second row too */
+.agent-line.is-several ~ .notice-stack {
+  top: 68px;
 }

@@ -26,6 +26,9 @@ export const runTaker = (turn: string): Taker => ({
   name: 'the run started from the board',
 });
 
+/** The turn a run's taker is for; undefined for a session. */
+export const turnOf = (id: string): string | undefined => (isRunTaker(id) ? id.slice(RUN_PREFIX.length) : undefined);
+
 /** Whether this is the id of a run the canvas started, whichever, rather than a connected session's. */
 export const isRunTaker = (id: string): boolean => id.startsWith(RUN_PREFIX);
 

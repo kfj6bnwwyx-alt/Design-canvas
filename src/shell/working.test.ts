@@ -39,6 +39,45 @@ describe('workingOn', () => {
   });
 });
 
+describe('workingOn, with two runs going', () => {
+  const two = [turn({ id: 'r1', page: '/a', selector: '.x' }), turn({ id: 'r2', page: '/b' })];
+
+  it('is what each was asked about, with what each says itself', () => {
+    const sayings = [
+      { turn: 'r1', text: 'Looking', page: '/c' },
+      { turn: 'r2', text: 'Looking', page: '/b', selector: '.y' },
+    ];
+    expect(workingOn(two, sayings[1], sayings)).toEqual([
+      { page: '/a', selector: '.x' },
+      { page: '/c' },
+      { page: '/b', selector: '.y' },
+    ]);
+  });
+
+  it('is also what a connected session says, whoever spoke last', () => {
+    const sayings = [
+      { text: 'Reading', page: '/d' },
+      { turn: 'r1', text: 'Looking' },
+    ];
+    expect(workingOn(two, sayings[1], sayings)).toContainEqual({ page: '/d' });
+  });
+
+  it('is the whole page where two are on different parts of it', () => {
+    const sayings = [{ text: 'Reading', page: '/a', selector: '.z' }];
+    expect(workingOn(two, sayings[0], sayings)).toEqual([{ page: '/a' }, { page: '/b' }]);
+    const same = [{ text: 'Reading', page: '/a', selector: '.x' }];
+    expect(workingOn(two, same[0], same)).toContainEqual({ page: '/a', selector: '.x' });
+  });
+
+  it('goes by the latest said alone with one run, whatever else is said', () => {
+    const sayings = [
+      { text: 'Reading', page: '/d' },
+      { turn: 'r1', text: 'Looking' },
+    ];
+    expect(workingOn([two[0]], sayings[1], sayings)).toEqual([{ page: '/a', selector: '.x' }]);
+  });
+});
+
 describe('workingScreens', () => {
   const frames = [frame('a', '/a'), frame('a2', '/a?x=1'), frame('b', '/b')];
 
