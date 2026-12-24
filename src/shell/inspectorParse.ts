@@ -165,6 +165,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   attached: { id: str },
   'page-leaving': { ids: listOf(str) },
   described: { requestId: str, element: nullOr(snapshot) },
+  candidates: { requestId: str, elements: listOf(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'tokens-read': {
     requestId: str,

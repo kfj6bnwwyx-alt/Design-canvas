@@ -16,6 +16,7 @@ import {
   type TrackedEdit,
 } from './edits.ts';
 import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
+import { reanchored } from './reanchor.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { recordToken, type TokenChange, tokenEdit } from './tokenEdits.ts';
@@ -163,6 +164,22 @@ export function restoreList(
   for (const t of latest.current) if (!after.has(shownAs(t))) previews.resetIn(t);
   changeEdits(() => to);
   for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen && !skip(t)) previews.restorePreview(t);
+}
+
+/** Move an edit onto the element picked for it: its old previews go, and it previews on the new one. */
+export function reanchorEdit(
+  { latest, previews, changeEdits }: EditWork,
+  id: string,
+  el: ElementSnapshot,
+  frameId: string,
+) {
+  const t = latest.current.find((e) => e.edit.id === id);
+  if (!t) return;
+  const next = reanchored(t, el, frameId);
+  if (next === t) return;
+  previews.resetIn(t);
+  changeEdits((list) => list.map((e) => (e === t ? next : e)));
+  previews.restorePreview(next);
 }
 
 export function resetEverything({ frames, inspectors, latest, previews, changeEdits }: EditWork) {

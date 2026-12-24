@@ -184,6 +184,8 @@ export type InspectorMessage =
   | { type: 'attached'; id: string }
   /** The page is going (a reload, a link): the previewed elements it has as it does. */
   | { type: 'page-leaving'; ids: string[] }
+  /** The answer to `find-candidates`: the likeliest elements for one that can't be found, for a person to pick from. */
+  | { type: 'candidates'; requestId: string; elements: ElementSnapshot[] }
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /**
@@ -345,6 +347,8 @@ export type ShellMessage =
     }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
   | { type: 'describe'; requestId: string; selector: string }
+  /** The elements most like one that can't be found again, answered with `candidates` (inspector/candidates.ts). */
+  | { type: 'find-candidates'; requestId: string; selector: string; text: string; html: string }
   /**
    * What's at this point of the page (client px), for the end of a line dragged over the screen: outlined as the
    * pointer's hover would be, and answered with `described`; null for the page itself.

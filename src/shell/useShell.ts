@@ -381,6 +381,7 @@ export function useShell(): ShellView {
       onTokensRead: editing.onTokensRead,
       onRootChanged: editing.tokens.rootChanged,
       onDescribed,
+      onCandidates: editing.reanchor.onCandidates,
       openMenu: menu.openMenu,
       say: trouble.say,
       mode,

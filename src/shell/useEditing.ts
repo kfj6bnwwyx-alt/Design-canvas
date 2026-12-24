@@ -22,6 +22,7 @@ import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
+import { type ReanchorApi, useReanchor } from './useReanchor.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
@@ -57,6 +58,8 @@ export interface EditingApi {
   sentEdits: SentEditsApi;
   edits: EditsApi;
   sending: EditSendingApi;
+  /** Edits whose element can't be found: picking the one they mean. */
+  reanchor: ReanchorApi;
   /** Sent edits that undo took back, or couldn't. */
   takenBack: TakenBackApi;
   /** What the source was seen to hold as edits verified. */
@@ -124,6 +127,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
   });
+  const reanchor = useReanchor(inspectors, frames, status.detached, edits);
   const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
@@ -196,6 +200,7 @@ export function useEditing({
     sentEdits,
     edits,
     sending,
+    reanchor,
     takenBack,
     ledger: ledger.current,
     onMeasured: verification.answered,

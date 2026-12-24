@@ -75,6 +75,7 @@ export interface MessageContext {
   /** A screen's page changed its root's class or attributes by itself, while the Tokens panel follows it. */
   onRootChanged: () => void;
   onDescribed: (msg: Message<'described'>) => void;
+  onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
   /** A line over the board. */
   say: (text: string) => void;
@@ -470,6 +471,9 @@ export function handleInspectorMessage(
       break;
     case 'described':
       ctx.onDescribed(msg);
+      break;
+    case 'candidates':
+      ctx.onCandidates(msg);
       break;
     case 'classes-probed':
       classAnswers.answered(frameId, msg);

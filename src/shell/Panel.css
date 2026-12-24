@@ -597,6 +597,43 @@
   font-size: var(--small);
 }
 
+.edit-detached p {
+  margin: 0;
+}
+
+/* --muted, as an edit's ground may be tinted. */
+.edit-detached .link-btn {
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.edit-matches {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-matches li {
+  min-width: 0;
+}
+
+.edit-matches button {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A token edit that was applied and has no screen to be checked in says why it waits: a sentence, so --prose; --muted, as an edit's ground may be tinted. */
 .edit-put-back,
 .edit-taken-back,
