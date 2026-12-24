@@ -217,7 +217,7 @@ describe('putting back', () => {
 
   it('keeps why the check failed', async () => {
     await direct.write(card);
-    edits.setStatus('e1', 'failed', 'padding-top: wanted 48px, got 16px.');
+    edits.setStatus('e1', 'failed', 'padding-top: wanted 48px, got 16px');
     await direct.putBack('e1');
     expect(edits.get('e1')?.reason).toMatch(/^padding-top: wanted 48px, got 16px\. Put back by the canvas/);
   });

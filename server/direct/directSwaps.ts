@@ -37,6 +37,10 @@ interface Options {
   plan?: typeof planFor;
 }
 
+/** What was said already, as a sentence, and then the rest. */
+const after = (said: string, more: string): string =>
+  said ? `${/[.!?]$/.test(said) ? said : `${said}.`} ${more}` : more;
+
 const refusal = (reason: NotWritten, why: string = NOT_WRITTEN[reason]): SwapRefusal => ({
   refused: { reason, why, count: 0 },
 });
@@ -121,13 +125,13 @@ export class DirectSwaps {
     const { status, note, reason = '' } = this.o.edits.get(id) ?? {};
     const told = reason.includes(NOT_PUT_BACK) || reason.includes(PUT_BACK_NOTE);
     if (status !== 'failed' || !note?.startsWith(WRITTEN_NOTE) || told) return;
-    this.o.edits.setStatus(id, 'failed', `${reason} ${NOT_PUT_BACK}${why}.`.trim(), CANVAS);
+    this.o.edits.setStatus(id, 'failed', after(reason, `${NOT_PUT_BACK}${why}.`), CANVAS);
   }
 
   /** The source no longer has an edit's change: it failed, for the reason it had if it had one. */
   private notInSource(id: string, note: string): void {
     const { status, reason } = this.o.edits.get(id) ?? {};
-    this.o.edits.setStatus(id, 'failed', status === 'failed' && reason ? `${reason} ${note}` : note, CANVAS);
+    this.o.edits.setStatus(id, 'failed', status === 'failed' && reason ? after(reason, note) : note, CANVAS);
   }
 
   private whyNotNow(id: string): NotWritten | null {
