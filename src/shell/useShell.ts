@@ -42,6 +42,7 @@ import { useComments } from './useComments.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
+import { useDirectSwaps } from './useDirectSwaps.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
 import { useDraftChanges } from './useDraftChanges.ts';
@@ -197,6 +198,18 @@ export function useShell(): ShellView {
   });
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
   const claude = useAskClaude(setPanelView, actions.reloadPage);
+  const direct = useDirectSwaps({
+    allowed: config.direct,
+    project: config.projectKey,
+    edits: edits.edits,
+    sent: editing.sentEdits.sent,
+    held: sending.held,
+    frames,
+    connected: status.connected,
+    inspectors,
+    working: claude.runs.working,
+    say: trouble.say,
+  });
   useDraftChanges(actions.reloadPage);
   useCodeChanges();
   const verifying = useMemo(
@@ -308,6 +321,7 @@ export function useShell(): ShellView {
     onProposalDescribed(msg);
     pointing.onDescribed(msg);
     onLineDescribed(msg);
+    direct.onDescribed(msg);
   };
   useSnapshotRequests({ boards, connected: status.connected });
   useNoteCommands({
@@ -490,7 +504,7 @@ export function useShell(): ShellView {
       }),
       selection: selectionDomain(selection, ui, inspectors, similar),
       outline: { ...outline, ...placing },
-      edits: editsDomain(editing, ui),
+      edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
       claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption }),
     },

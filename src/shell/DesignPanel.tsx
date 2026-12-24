@@ -31,6 +31,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
       | 'say'
       | 'generated'
       | 'takenBack'
+      | 'direct'
     >;
   comments: Pick<CommentsDomain, 'openFromList'>;
   /** A run is going. */
@@ -54,6 +55,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       sent={edits.sent}
       holds={edits.holds}
       takenBack={edits.takenBack}
+      direct={edits.direct}
       onSend={edits.send}
       onWithdraw={(id) => edits.withdraw([id])}
       onResend={edits.resend}

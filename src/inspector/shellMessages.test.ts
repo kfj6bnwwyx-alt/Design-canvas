@@ -80,6 +80,15 @@ describe('handleShellMessage', () => {
     expect(sent[1]).toEqual({ type: 'described', requestId: 'r2', element: null });
   });
 
+  it('finds one again whose classes changed since, when told what it was', () => {
+    const { sent, all } = parts();
+    const gone = { selector: 'h1.small', text: 'Hi', html: '<h1 class="small">' };
+    handleShellMessage({ type: 'describe', requestId: 'r1', selector: gone.selector }, all);
+    handleShellMessage({ type: 'describe', requestId: 'r2', ...gone }, all);
+    expect(sent[0]).toMatchObject({ element: null });
+    expect(sent[1]).toMatchObject({ requestId: 'r2', element: { tag: 'h1' } });
+  });
+
   it('answers measure with empty styles when the element is gone', () => {
     const { sent, all } = parts();
     handleShellMessage({ type: 'measure', requestId: 'm', selector: 'h2.none', text: 'x', want: {} }, all);

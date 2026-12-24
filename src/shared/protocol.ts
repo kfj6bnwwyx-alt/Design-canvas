@@ -368,7 +368,7 @@ export type ShellMessage =
       want: Partial<Record<StyleProp, string>>;
     }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
-  | { type: 'describe'; requestId: string; selector: string }
+  | { type: 'describe'; requestId: string; selector: string; text?: string; html?: string }
   /** The elements most like one that can't be found again, answered with `candidates` (inspector/candidates.ts). */
   | { type: 'find-candidates'; requestId: string; selector: string; text: string; html: string }
   /**

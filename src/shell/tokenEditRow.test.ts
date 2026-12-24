@@ -14,7 +14,15 @@ const [tracked] = recordToken(
 );
 
 function row(uncheckable: string | null = null, shown = tracked) {
-  const on = { onSelect: vi.fn(), onRemove: vi.fn(), onOpenThread: vi.fn(), onResend: vi.fn(), onWithdraw: vi.fn() };
+  const on = {
+    onSelect: vi.fn(),
+    direct: null,
+    onApply: vi.fn(),
+    onRemove: vi.fn(),
+    onOpenThread: vi.fn(),
+    onResend: vi.fn(),
+    onWithdraw: vi.fn(),
+  };
   const view = render(
     createElement(
       'ul',

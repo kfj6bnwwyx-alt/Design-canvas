@@ -16,7 +16,15 @@ function rowFor(change: Change) {
     { from: change.from, to: change.to, token: change.token, fromToken: change.fromToken },
     ctx(),
   );
-  const on = { onSelect: vi.fn(), onRemove: vi.fn(), onOpenThread: vi.fn(), onResend: vi.fn(), onWithdraw: vi.fn() };
+  const on = {
+    onSelect: vi.fn(),
+    direct: null,
+    onApply: vi.fn(),
+    onRemove: vi.fn(),
+    onOpenThread: vi.fn(),
+    onResend: vi.fn(),
+    onWithdraw: vi.fn(),
+  };
   const view = render(
     createElement(
       'ul',
