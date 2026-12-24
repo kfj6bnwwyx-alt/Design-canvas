@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
 import { SNAPSHOT_BASE } from '../../src/shared/snapshots.ts';
-import { AskedPaths, passToSite } from '../askedPaths.ts';
+import { type AskedPaths, passToSite } from '../askedPaths.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
 import { BASE, json, localHost, safely } from '../http.ts';
 import { EARLY_PATH, INSPECTOR_PATH } from '../inject.ts';
@@ -106,6 +106,8 @@ const notAsked = (res: http.ServerResponse) =>
 const moved = (res: http.ServerResponse, location: string) => res.writeHead(302, { location }).end();
 
 interface AppServerOptions {
+  /** What a site elsewhere has been asked for by its own pages (askedPaths.ts). */
+  asked: AskedPaths;
   proxy: TargetProxy;
   inspector: (res: http.ServerResponse) => Promise<void>;
   /** The script that runs before the page's own (src/inspector/early.ts). */
@@ -117,12 +119,18 @@ interface AppServerOptions {
 }
 
 /** The app's origin: the proxied app and the inspector it loads; the canvas itself isn't served here. */
-export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }: AppServerOptions): http.Server {
+export function appServer({
+  proxy,
+  asked,
+  inspector,
+  early,
+  draftPort,
+  appPort,
+  noApp,
+}: AppServerOptions): http.Server {
   // The canvas's own scripts that pages here load, by path.
   const scripts = new Map([[INSPECTOR_PATH, inspector]]);
   if (early) scripts.set(EARLY_PATH, early);
-  // What a site elsewhere has been asked for by its own pages (askedPaths.ts).
-  const asked = new AskedPaths();
   const toTarget = (req: http.IncomingMessage, res: http.ServerResponse) => {
     if (proxy.keepsCookies && !passToSite(req, res, asked)) return notAsked(res);
     return proxy.web(req, res);

@@ -8,6 +8,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type CanvasServer, startCanvas } from './canvas.ts';
 
+const PRICING =
+  '<!doctype html><link rel="stylesheet" href="/style.css?v=2"><img src="logo.png"><h1>Pricing</h1><p class="plan">Basic</p><a href="/linked">more</a>';
+
 let root: string;
 let site: http.Server;
 let seen: { url: string; referer?: string }[];
@@ -18,6 +21,7 @@ beforeEach(async () => {
   seen = [];
   site = http.createServer((req, res) => {
     seen.push({ url: req.url ?? '', referer: req.headers.referer });
+    if (req.url === '/pricing') return void res.writeHead(200, { 'content-type': 'text/html' }).end(PRICING);
     res.writeHead(200, { 'content-type': 'text/css' }).end('p{}');
   });
   await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
@@ -63,6 +67,37 @@ describe.each([
     expect(await get(port, '/app.css?what-i-read', draft)).toBe(200);
     expect(seen.slice(1)).toEqual([{ url: '/app.css', referer: undefined }]);
   });
+});
+
+/** `draft_screen` as a connected session calls it, over the canvas's MCP server. */
+async function draftFromPricing() {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  const shell = ((canvas as CanvasServer).address() as AddressInfo).port;
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${shell}/__canvas/mcp`)));
+  const element_html = '<p class="plan">Pro<img src="/what-i-read-element"></p>';
+  const answer = await client.callTool({
+    name: 'draft_screen',
+    arguments: {
+      name: 'Pro',
+      from_page: '/pricing',
+      selector: 'p.plan',
+      element_html,
+      css: 'p { background: url(/what-i-read-css) }',
+    },
+  });
+  await client.close();
+  expect(answer.isError).toBeFalsy();
+}
+
+it('gets what a page read to draw it over names, and nothing the draft’s writer added', async () => {
+  const port = await open('0.0.0.0');
+  await draftFromPricing();
+  expect(await get(port, '/style.css', draft)).toBe(200);
+  expect(await get(port, '/logo.png', { ...draft, 'sec-fetch-dest': 'image' })).toBe(200);
+  for (const url of ['/what-i-read-element', '/what-i-read-css', '/linked'])
+    expect(await get(port, url, draft)).toBe(404);
 });
 
 it('loads what it likes of an app on this machine, as before', async () => {
