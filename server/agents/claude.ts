@@ -10,11 +10,11 @@ export const claudeAgent = (bin: string): Agent => ({
   whyUnavailable: () => whyNotInstalled(bin),
   caveat: () => whyNoSandbox(),
   isSessionGone: ({ detail, stderr }) => /no conversation found/i.test(`${stderr} ${detail}`),
-  start: ({ root, mcpUrl, token, sessionId, prompt }, { onEvent, onEnd }) =>
+  start: ({ root, mcpUrl, token, sessionId, deployedTo, prompt }, { onEvent, onEnd }) =>
     new ClaudeProcess(
       {
         bin,
-        args: claudeArgs({ root, mcpUrl, token, sessionId }),
+        args: claudeArgs({ root, mcpUrl, token, sessionId, deployedTo }),
         cwd: root,
         env: claudeEnv(process.env),
         prompt,

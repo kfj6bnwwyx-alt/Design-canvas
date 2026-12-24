@@ -47,6 +47,8 @@ interface RunsOptions {
   newToken?: () => string;
   /** Why nothing can run on this canvas at all, if so. */
   disabled?: string;
+  /** The host of the deployed site the screens show, where Claude works on its source here. */
+  deployedTo?: string;
   /** The other agents on this machine, which the person can choose instead of Claude. */
   others?: Agent[];
   /** The one to use, whatever was used last. */
@@ -327,6 +329,7 @@ export class ClaudeRuns {
         mcpUrl: this.agent.id === 'claude' ? this.o.mcpUrl() : `${this.o.mcpUrl()}?${RUN_QUERY}`,
         token,
         sessionId: resume,
+        deployedTo: this.o.deployedTo,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
         approvals,
       },

@@ -13,6 +13,7 @@ import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
+import { whyNotKnown } from '../mcp/knownPages.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
@@ -61,6 +62,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   pageHeaders?: Record<string, string>;
   /** What the browser taking pictures carries for a site on another machine, so it sees it signed out. */
   visitor?: VisitorCookie;
+  /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
+  onlyKnownPages?: boolean;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
 }
@@ -76,6 +79,7 @@ export function mcpEndpoint({
   routes,
   pageHeaders,
   visitor,
+  onlyKnownPages,
   ...promote
 }: McpWiring) {
   const { edits, activity, comments } = stores;
@@ -147,6 +151,7 @@ export function mcpEndpoint({
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       routes,
+      whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
       boardNotes: claude.boardNotes,
       propose: claude.propose,
       suggest: claude.suggest,

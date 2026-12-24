@@ -79,8 +79,10 @@ const checked = (page: string, allowMissing = false) => !allowMissing && !draftS
 
 /** Adding screens: one, or several pages at several sizes. */
 function registerAddTools(server: McpServer, options: BoardOptions) {
-  const { addScreen, pageExists } = options;
+  const { addScreen, pageExists, whyNotKnown } = options;
   const add = async (r: ScreenRequest, allowMissing = false) => {
+    const unknown = await whyNotKnown(r.page);
+    if (unknown) return unknown;
     const missing = checked(r.page, allowMissing) ? await whyPageMissing(r.page, pageExists) : null;
     return missing ?? (await addScreen(r));
   };
@@ -237,7 +239,7 @@ function registerArrangeTools(server: McpServer, { removeScreens, arrangeScreens
 }
 
 /** Claude's own presence: saying what it's doing, and seeing what it did. */
-function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen, run }: BoardOptions) {
+function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen, run, whyNotKnown }: BoardOptions) {
   server.registerTool(
     'set_status',
     {
@@ -303,6 +305,8 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen,
     },
     async ({ page, device, full_page, as_seen, edits = true }) => {
       if (!screenshot) return error('Screenshots are not available.');
+      const unknown = await whyNotKnown(page);
+      if (unknown) return error(unknown);
       setStatus({ text: 'Looking at the page', page });
       try {
         if (as_seen) return await savedPicture(seen, page, device, !!full_page, edits);

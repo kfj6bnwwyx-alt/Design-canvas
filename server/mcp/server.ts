@@ -58,6 +58,8 @@ export interface McpOptions {
   catchAll?: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, which `promote_draft` checks a page against when the app is a catch-all. */
   routes?: DraftOptions['routes'];
+  /** Why a run may not have this page loaded from a deployed site (knownPages.ts); it may load any where this is missing. */
+  whyNotKnown?: (page: string) => Promise<string | null>;
   /** Preview suggested edits for a thread in the canvas; returns why it couldn't, or null. */
   suggest?: (s: Suggestion) => Promise<Refusable>;
   /** Show what Claude is doing; null clears it. */
@@ -133,6 +135,8 @@ export function createMcpServer(
     who = () => CLAUDE,
     taker = OUTSIDE,
   } = opts;
+  // Held only for a run: a connected session has whatever its own person allows it.
+  const whyNotKnown = (run && opts.whyNotKnown) || (async () => null);
   const server = new McpServer(
     { name: 'canvas', version: '0.1.0' },
     // Logging is the permission tool's keep-alive.
@@ -153,12 +157,14 @@ export function createMcpServer(
     pageExists,
     catchAll,
     routes,
+    whyNotKnown,
     setStatus,
     screenshot,
     seen,
     run,
   });
-  if (drafts) registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, names, setStatus, run });
+  if (drafts)
+    registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);

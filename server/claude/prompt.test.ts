@@ -3,7 +3,14 @@ import type { Actor } from '../../src/shared/activity.ts';
 import { parseAskRequest } from '../../src/shared/claude.ts';
 import { parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
-import { aboutTarget, answerThread, buildPrompt, CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES } from './prompt.ts';
+import {
+  aboutTarget,
+  answerThread,
+  buildPrompt,
+  CANVAS_SYSTEM_PROMPT,
+  CLAUDE_TOOL_NOTES,
+  deployedNotes,
+} from './prompt.ts';
 
 describe('what a run is told about commands', () => {
   it("steers Claude to its file tools and the canvas's pictures, since each command asks the person", () => {
@@ -18,6 +25,23 @@ describe('what a run is told about commands', () => {
     expect(sent).toContain(CLAUDE_TOOL_NOTES);
     expect(sent).toContain(CANVAS_SYSTEM_PROMPT);
     expect(CANVAS_SYSTEM_PROMPT).not.toContain('Read, Grep and Glob');
+  });
+});
+
+describe('what a run is told where the screens show a deployed site', () => {
+  const told = (deployedTo?: string) => {
+    const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't', deployedTo });
+    return args[args.indexOf('--append-system-prompt') + 1];
+  };
+
+  it('says a change shows only after a deploy, and that a picture can’t check it', () => {
+    expect(told('site.example')).toBe(`${told()}\n${deployedNotes('site.example')}`);
+    for (const said of ['deployed site at site.example', 'after a deploy', "can't check your work", 'mark_failed'])
+      expect(deployedNotes('site.example')).toContain(said);
+  });
+
+  it('says nothing of it for an app on this machine', () => {
+    expect(told()).not.toContain('deploy');
   });
 });
 

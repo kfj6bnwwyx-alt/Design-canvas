@@ -65,6 +65,11 @@ export interface CanvasOptions {
   noApp?: boolean;
   /** The target is a deployed site being reviewed, so safe mode is on and no source is expected to change here. */
   review?: ReviewOptions;
+  /**
+   * The project's folder is the source of the deployed site the target is, so Claude may be asked to change it. Being
+   * built: no option of the command line sets it, and nothing in the project's files may.
+   */
+  sourceHere?: boolean;
   /** The `claude` command for working from the board; without it, Claude only comes in over MCP. */
   claudeBin?: string;
   /** The other agents on this machine, which the person can choose. Only the command line looks for them. */
@@ -276,6 +281,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
     review: opts.review,
     target: proxy.target,
     noApp: opts.noApp,
+    sourceHere: opts.sourceHere,
     events,
     claude,
     shellPort,
@@ -459,6 +465,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     noApp: opts.noApp,
     pageHeaders: opts.review?.headers,
     visitor: proxy.keepsCookies ? proxy.visitor.cookie : undefined,
+    onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     opts,

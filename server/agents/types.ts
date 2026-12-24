@@ -24,6 +24,8 @@ export interface RunSetup {
   mcpUrl: string;
   /** This run's own: marks its MCP requests, for an agent whose permission tool is on the canvas's MCP server. */
   token: string;
+  /** The host of the deployed site its screens show, where the source it changes is here; missing for a local app. */
+  deployedTo?: string;
   /** The conversation to carry on, if there is one. */
   sessionId?: string;
   prompt: string;
