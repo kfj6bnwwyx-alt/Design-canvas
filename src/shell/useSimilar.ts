@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { NamedThing } from '../shared/names.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import type { EditPages } from './editPages.ts';
 import { restingScreens } from './restingScreens.ts';
 import type { ElementSelection } from './selection.ts';
 import { reachOf, type ScreenCount, similarCounts, type Tally, tally } from './similarCounts.ts';
@@ -71,6 +72,8 @@ export function useSimilar(
   names: readonly NamedThing[],
   /** Let go of the selection in a screen whose new page no longer has the element. */
   elementGone: (frameId: string) => void,
+  /** Which addresses are one page for edits: an edit's reach counts each once. */
+  pages: EditPages,
 ): SimilarApi {
   const version = useSyncExternalStore(similarCounts.subscribe, similarCounts.version);
   const elementId = selected?.el.id ?? null;
@@ -124,8 +127,8 @@ export function useSimilar(
   // Kept as each screen answers, so an edit sent while some are still to come says what is known.
   const answered = counts.some((c) => c.frameId === subject?.frameId && c.count !== null);
   useEffect(() => {
-    if (on && subject && answered) similarReaches.note(subject, reachOf(subject, counts, frames));
-  }, [on, subject, counts, frames, answered]);
+    if (on && subject && answered) similarReaches.note(subject, reachOf(subject, counts, frames, pages));
+  }, [on, subject, counts, frames, answered, pages]);
 
   const nameOf = (id: string) => names.find((n) => n.kind === 'screen' && n.frameId === id)?.name ?? 'Screen';
   return {

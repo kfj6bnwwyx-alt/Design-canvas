@@ -130,7 +130,7 @@ export function findEdit(
 }
 
 /** Whether the edit is on an element of this kind, on another address of this one's route. */
-function onSiblingOf(t: TrackedEdit, el: ElementRef, pages: EditPages): boolean {
+export function onSiblingOf(t: TrackedEdit, el: Pick<ElementRef, 'page' | 'html'>, pages: EditPages): boolean {
   if (!t.edit.element || !pages.isSibling(t.edit.element.page, el.page)) return false;
   const [mine, other] = [kindOf(t.edit.element.html), kindOf(el.html)];
   return mine !== null && other !== null && sameKind(mine, other);

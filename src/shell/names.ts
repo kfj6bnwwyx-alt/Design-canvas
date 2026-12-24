@@ -4,6 +4,7 @@
 import type { NamedThing } from '../shared/names.ts';
 import { deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { ElementSelection, Selection } from './selection.ts';
 
@@ -73,14 +74,20 @@ export function nameIndex(
   titles: Record<string, string>,
   selected: ElementSelection | null,
   edits: TrackedEdit[],
+  pages: EditPages = NO_ROUTES,
 ): NamedThing[] {
   const sets = setNumbers(frames);
+  const routed = (page: string) => {
+    const route = pages.routeOf(page);
+    return route === null ? {} : { route };
+  };
   const things: NamedThing[] = frames.map((f) => ({
     name: screenName(f, titles[f.id]),
     kind: 'screen',
     page: f.path,
     device: deviceOf(f).name,
     frameId: f.id,
+    ...routed(f.path),
     ...(f.ready && { ready: true }),
     ...(f.variant && { variant: true }),
     ...(f.sizeSet && sets.has(f.sizeSet) && { set: sets.get(f.sizeSet) }),

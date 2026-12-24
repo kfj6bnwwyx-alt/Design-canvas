@@ -6,6 +6,7 @@ import { pageKey } from '../shared/paths.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { boundedReach, type Likeness, type SimilarReach, type TakenOut } from '../shared/similar.ts';
 import type { FrameModel } from './board.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 
 type Found = Extract<InspectorMessage, { type: 'similar-found' }>;
@@ -254,15 +255,16 @@ export function tally(counts: readonly ScreenCount[]): Tally {
 
 /**
  * How far an edit to the element reaches, for Claude: itself and those like it, each page counted once (the screen of it
- * that shows most), since the same page at three sizes is the same markup; and how many screens show one. While screens
- * are still to answer it's what is known so far, said to be at least that.
+ * that shows most), since the same page at three sizes is the same markup, and so are two addresses of one param route;
+ * and how many screens show one. While screens are still to answer it's what is known so far, said to be at least that.
  */
 export function reachOf(
   subject: Subject,
   counts: readonly ScreenCount[],
   frames: readonly Pick<FrameModel, 'id' | 'path'>[],
+  pages: EditPages = NO_ROUTES,
 ): SimilarReach {
-  const pageOf = new Map(frames.map((f) => [f.id, pageKey(f.path)]));
+  const pageOf = new Map(frames.map((f) => [f.id, pages.keyOf(f.path)]));
   const perPage = new Map<string, { n: number; variants: number }>();
   let screens = 0;
   for (const c of counts) {

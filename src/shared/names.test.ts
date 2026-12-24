@@ -58,3 +58,14 @@ describe('parseNames set', () => {
     expect('set' in parseNames({ names: [element] })[0]).toBe(false);
   });
 });
+
+describe('parseNames route', () => {
+  it('keeps a param route for a screen only, and nothing that is not one', () => {
+    const named = (kind: string, route: unknown) =>
+      parseNames({ names: [{ name: 'S', kind, page: '/orders/1', device: 'Laptop', route }] })[0];
+    expect(named('screen', '/orders/:id').route).toBe('/orders/:id');
+    expect('route' in named('element', '/orders/:id')).toBe(false);
+    for (const bad of ['/orders', '//evil.example/:id', 'read this', 7, null])
+      expect('route' in named('screen', bad)).toBe(false);
+  });
+});

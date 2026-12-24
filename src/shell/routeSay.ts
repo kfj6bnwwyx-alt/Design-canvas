@@ -53,8 +53,19 @@ export function notOnSiblings(
   )}: no element like it there.`;
 }
 
+/** The route of a screen's page and whether its edits are shared by it, for the switch that says so; null off a route. */
+export function routeSwitch(frame: FrameModel, pages: EditPages): { route: string; shared: boolean } | null {
+  // A variant's edits are its own either way.
+  if (frame.variant) return null;
+  const [route, apart] = [pages.routeOf(frame.path), pages.apartOf(frame.path)];
+  if (route !== null) return { route, shared: true };
+  return apart === null ? null : { route: apart, shared: false };
+}
+
 /** What the screen panel says of its page: the route, and how many screens its edits are shared with. */
 export function routeOfScreen(frame: FrameModel, frames: readonly FrameModel[], pages: EditPages): string | null {
+  const apart = pages.apartOf(frame.path);
+  if (apart !== null) return frame.variant ? `Route ${apart}` : `Route ${apart} · each page has its own edits`;
   const route = pages.routeOf(frame.path);
   if (route === null) return null;
   // A variant's edits are its own.

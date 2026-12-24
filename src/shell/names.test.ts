@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
+import { type EditPages, editPagesFor } from './editPages.ts';
 import { formatEditId, recordChange } from './edits.ts';
 import { elementLabel, elementName, nameIndex, screenName, setNumbers, tagOf, withHeights } from './names.ts';
 
@@ -63,6 +64,17 @@ describe('names', () => {
       ['Recent orders · / · Laptop', 'e_tst0_04'],
       ['Total · / · Laptop', undefined],
     ]);
+  });
+});
+
+describe('nameIndex on a param route', () => {
+  it('gives a screen the route its page is on, and none to one kept apart or off it', () => {
+    const frames = [frame('a', '/orders/1', 'Laptop'), frame('b', '/about', 'Laptop')];
+    const known = { paths: [], patterns: ['/orders/:id'] };
+    const routes = (pages?: EditPages) => nameIndex(frames, {}, null, [], pages).map((n) => n.route);
+    expect(routes(editPagesFor(known))).toEqual(['/orders/:id', undefined]);
+    expect(routes(editPagesFor({ ...known, apart: ['/orders/:id'] }))).toEqual([undefined, undefined]);
+    expect(routes()).toEqual([undefined, undefined]);
   });
 });
 

@@ -3,9 +3,11 @@
 // within one edit, so two browsers that changed different things lose neither (SPEC.md "Saved edits"). Nobody is asked:
 // of two values for the same property the later save's stands, as it did when lists were saved whole.
 
-import type { Change } from '../shared/edit.ts';
+import type { Change, Edit } from '../shared/edit.ts';
 import { isObject } from '../shared/guards.ts';
-import { changeKey, isTokenTracked, onPage, type TrackedEdit, type ValuePair } from './edits.ts';
+import { samePage } from '../shared/paths.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
+import { changeKey, isTokenTracked, onPage, onSiblingOf, type TrackedEdit, type ValuePair } from './edits.ts';
 
 export interface EditsMergeOptions {
   /** Whose value stands where both changed the same property: this tab's (its save is the later one) unless said. */
@@ -14,6 +16,8 @@ export interface EditsMergeOptions {
   isSent?: (id: string) => boolean;
   /** Whether a sent edit is in the source, checked. */
   isVerified?: (t: TrackedEdit) => boolean;
+  /** Which addresses are one page for edits: two edits of one element, made on two of a route's, are one. */
+  pages?: EditPages;
 }
 
 /** One property's change and its raw values, which only make sense together. */
@@ -112,17 +116,30 @@ function mergedEdit(
 /** Whether two edits are about the same thing: the same token's declaration, or the same element in the same group. */
 function sameThing(a: TrackedEdit, b: TrackedEdit): boolean {
   if (isTokenTracked(a) || isTokenTracked(b)) return a.elementId === b.elementId;
-  const { selector, page } = a.edit.element ?? {};
-  return a.group === b.group && page !== undefined && b.edit.element?.selector === selector && onPage(b, page);
+  return sameSpot(a, b) && a.edit.element !== undefined && onPage(b, a.edit.element.page);
 }
 
-/** `t` under this id, in the place of `held`: the same element's edit, as the list has it. */
-const inPlaceOf = (held: TrackedEdit, t: TrackedEdit, id: string): TrackedEdit => ({
-  ...t,
-  frameId: held.frameId,
-  elementId: held.elementId,
-  edit: { ...t.edit, id },
-});
+const sameSpot = (a: TrackedEdit, b: TrackedEdit): boolean =>
+  a.group === b.group && a.edit.element !== undefined && b.edit.element?.selector === a.edit.element.selector;
+
+/** The same element on two addresses of a param route, told as `findEdit` does: by its selector and its kind. */
+const sameOnRoute = (a: TrackedEdit, b: TrackedEdit, pages: EditPages): boolean =>
+  sameSpot(a, b) && a.edit.element !== undefined && onSiblingOf(b, a.edit.element, pages);
+
+/**
+ * `t` under this id, in the place of `held`: the same element's edit, as the list has it. One made on another address of
+ * its route takes the address and the record of the one it joins, which its screen and element are of.
+ */
+const inPlaceOf = (held: TrackedEdit, t: TrackedEdit, id: string): TrackedEdit => {
+  const [there, here] = [held.edit.element, t.edit.element];
+  const moved = there && here && !samePage(there.page, here.page);
+  return {
+    ...t,
+    frameId: held.frameId,
+    elementId: held.elementId,
+    edit: { ...t.edit, id, ...(moved && { element: there }) } as Edit,
+  };
+};
 
 /**
  * The one edit that `had`, the project's, and `added`, this tab's, make. With neither sent to Claude, the project's
@@ -145,7 +162,10 @@ function oneOf(had: TrackedEdit, added: TrackedEdit, options: Required<EditsMerg
  */
 function foldInto(list: TrackedEdit[], added: TrackedEdit, options: Required<EditsMergeOptions>): TrackedEdit[] {
   const sent = options.isSent(added.edit.id);
-  const at = list.findIndex((t) => sameThing(t, added) && !(sent && options.isSent(t.edit.id)));
+  const free = (t: TrackedEdit) => !(sent && options.isSent(t.edit.id));
+  // One on the very same page first: a route may have an edit on each of two addresses from before it was known.
+  const here = list.findIndex((t) => sameThing(t, added) && free(t));
+  const at = here >= 0 ? here : list.findIndex((t) => sameOnRoute(t, added, options.pages) && free(t));
   if (at < 0) return [...list, added];
   const one = oneOf(list[at], added, options);
   return one ? list.map((t, i) => (i === at ? one : t)) : list;
@@ -155,7 +175,7 @@ export function mergeEdits(
   base: readonly TrackedEdit[],
   mine: readonly TrackedEdit[],
   theirs: readonly TrackedEdit[],
-  { prefer = 'mine', isSent = () => false, isVerified = () => false }: EditsMergeOptions = {},
+  { prefer = 'mine', isSent = () => false, isVerified = () => false, pages = NO_ROUTES }: EditsMergeOptions = {},
 ): TrackedEdit[] {
   const byId = (list: readonly TrackedEdit[]) => new Map(list.map((t) => [t.edit.id, t]));
   const [was, here, there] = [byId(base), byId(mine), byId(theirs)];
@@ -168,7 +188,7 @@ export function mergeEdits(
     if (there.has(id)) continue;
     const merged = mergedEdit(was.get(id), m, undefined, prefer);
     // One discarded there but changed here since is folded too: a fold is what may have discarded it.
-    if (merged) out = foldInto(out, merged, { prefer, isSent, isVerified });
+    if (merged) out = foldInto(out, merged, { prefer, isSent, isVerified, pages });
   }
   return out;
 }

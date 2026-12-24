@@ -215,6 +215,31 @@ describe('routeReport', () => {
     }
   });
 
+  it('has read a router whose every page has a param, where its routes name where they are', async () => {
+    await make(router, {
+      'src/main.tsx': 'createBrowserRouter([{ path: "/orders/:id" }, { path: "/:lang/docs/:slug" }])',
+    });
+    expect(await routeReport(dir)).toEqual({
+      paths: [],
+      patterns: ['/orders/:id', '/:lang/docs/:slug'],
+      dynamic: true,
+      read: true,
+    });
+    await fs.rm(dir, { recursive: true, force: true });
+    await make(router, { 'src/main.tsx': 'createHashRouter([{ path: "/" }, { path: "/orders/:id" }])' });
+    expect(await routeReport(dir)).toMatchObject({ patterns: ['/#/orders/:id'], read: true });
+  });
+
+  it('has not read one whose only routes are nothing but params, which may be mounted under another', async () => {
+    // Taken as they are they would make every one-segment page of the app one route.
+    await make(router, { 'src/orders/routes.tsx': 'export const routes = [{ path: ":id" }, { path: ":id/:item" }]' });
+    expect(await routeReport(dir)).toEqual({ paths: [], patterns: [], dynamic: true, read: false });
+    await fs.rm(dir, { recursive: true, force: true });
+    // Beside one that does name its place, they are still left out.
+    await make(router, { 'src/routes.tsx': 'export const routes = [{ path: ":id" }, { path: "/orders/:id" }]' });
+    expect(await routeReport(dir)).toMatchObject({ patterns: ['/orders/:id'], read: true });
+  });
+
   it("writes a hash router's param routes after the hash", async () => {
     await make(router, { 'src/main.tsx': 'createHashRouter([{ path: "/orders" }, { path: "/orders/:id" }])' });
     expect((await routeReport(dir)).patterns).toEqual(['/#/orders/:id']);

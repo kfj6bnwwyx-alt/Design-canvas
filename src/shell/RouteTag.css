@@ -1,0 +1,37 @@
+/* A screen's param route, under its page (RouteTag.tsx). A route can be longer than the panel is wide. */
+
+.route-said,
+.route-switch span {
+  overflow-wrap: anywhere;
+}
+
+.route-switch {
+  align-items: flex-start;
+  margin-top: 6px;
+  font-size: var(--prose);
+  line-height: 1.4;
+}
+
+.route-switch input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--accent-fill);
+}
+
+.route-switch code {
+  font-size: var(--small);
+}
+
+.route-offer {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-size: var(--prose);
+  color: var(--muted);
+  text-align: left;
+  text-decoration: underline;
+}
+
+.route-offer:hover {
+  color: var(--text);
+}

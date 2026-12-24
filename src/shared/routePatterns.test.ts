@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isRoutePattern, type KnownRoutes, NONE_READ, parseRoutes, routeAt, sameRoute } from './routePatterns.ts';
+import {
+  apartAt,
+  isRoutePattern,
+  type KnownRoutes,
+  NONE_READ,
+  parseRoutes,
+  patternBetween,
+  routeAt,
+  sameRoute,
+} from './routePatterns.ts';
 
 const known = (patterns: string[], paths: string[] = []): KnownRoutes => ({ patterns, paths });
 const routeOf = (k: KnownRoutes, address: string) => routeAt(k, address)?.route ?? null;
@@ -51,6 +60,48 @@ describe('the route of an address', () => {
     expect(routeOf(k, '/orders/1')).toBe('/orders/:id');
     expect(routeOf(k, '/orders/list')).toBe('/orders/:id');
     expect(routeOf(k, '/shoes/1')).toBe('/:a/:b');
+  });
+});
+
+describe('a route kept apart', () => {
+  const k = { ...known(['/orders/:id', '/:a/:b'], ['/orders/new']), apart: ['/orders/:id'] };
+
+  it('has every address as a page of its own, and none falls to the next pattern', () => {
+    expect(sameRoute(k, '/orders/1', '/orders/2')).toBe(false);
+    expect(sameRoute(k, '/orders/1', '/orders/1#a')).toBe(true);
+    expect(routeOf(k, '/orders/1')).toBeNull();
+    expect(sameRoute(k, '/shoes/1', '/shoes/2')).toBe(true);
+  });
+
+  it('is named, for the switch to say so; a page of its own is on none', () => {
+    expect(apartAt(k, '/orders/1')).toBe('/orders/:id');
+    expect(apartAt(k, '/orders/new')).toBeNull();
+    expect(apartAt(k, '/shoes/1')).toBeNull();
+  });
+});
+
+describe('patternBetween', () => {
+  it('is the route two addresses would share, the segment they differ in as its param', () => {
+    expect(patternBetween('/orders/1', '/orders/2')).toBe('/orders/:id');
+    expect(patternBetween('/orders/1/items?tab=a', '/orders/2/items/?tab=a')).toBe('/orders/:id/items');
+    expect(patternBetween('/#/orders/1', '/#/orders/2')).toBe('/#/orders/:id');
+  });
+
+  it('is none where they differ in more than that, or where nothing in the path is the same', () => {
+    for (const [a, b] of [
+      ['/orders/1', '/orders/1'],
+      ['/orders/1', '/orders/1#total'],
+      ['/orders/1', '/orders'],
+      ['/orders/1', '/shoes/2'],
+      ['/about', '/pricing'],
+      ['/', '/about'],
+      ['/orders/1?tab=a', '/orders/2?tab=b'],
+      ['/#/orders/1', '/orders/2'],
+      ['/a#/orders/1', '/b#/orders/2'],
+      ['/orders/', '/orders/2'],
+      ['/or$ders/1', '/or$ders/2'],
+    ])
+      expect(patternBetween(a, b), `${a} ${b}`).toBeNull();
   });
 });
 

@@ -4,6 +4,8 @@
 // only once sent. A token's edit belongs to the board, so every page's picture wears it. Plain functions.
 
 import type { Edit } from '../../src/shared/edit.ts';
+import { kindOf } from '../../src/shared/elementKind.ts';
+import { type EditPages, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { sendState } from '../../src/shell/editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from '../../src/shell/edits.ts';
 import { styleOf } from '../publish/unsentCss.ts';
@@ -32,9 +34,39 @@ const waiting = (t: TrackedEdit, sent: SentOf): boolean => {
   return t.group === '' || sent(t.edit.id) !== undefined;
 };
 
+/** A class as an attribute selector says it: a class may hold what a `.class` would need escaped. */
+const withClass = (name: string) => `[class~="${name.replace(/["\\\\]/g, '\\\\$&')}"]`;
+
+/**
+ * An edit made on another address of the page's route, to be worn there: its rule only takes an element of the same kind
+ * (tag and classes), as the canvas finds it, since a record's own rows may put another in its place. Null where its kind
+ * isn't known. `:where` adds no weight, so it never beats the page's own edit of the element.
+ */
+function onAnotherRecord(t: TrackedEdit): TrackedEdit | null {
+  const element = t.edit.element;
+  const kind = kindOf(element?.html);
+  if (!element || !kind) return null;
+  const selector = `${element.selector}:where(${kind.tag}${kind.classes.map(withClass).join('')})`;
+  return { ...t, edit: { ...t.edit, element: { ...element, selector } } as Edit };
+}
+
+/** The edits that show on `page`: every token's, its own, and before those the ones made on its route's other addresses. */
+function shownOn(tracked: TrackedEdit[], page: string, pages: EditPages): TrackedEdit[] {
+  const siblings = tracked.filter((t) => t.edit.element && pages.isSibling(t.edit.element.page, page));
+  return [
+    ...siblings.flatMap((t) => onAnotherRecord(t) ?? []),
+    ...tracked.filter((t) => isTokenTracked(t) || onPage(t, page)),
+  ];
+}
+
 /** What a picture of `page` wears. */
-export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string): Dress {
-  const mine = tracked.filter((t) => (isTokenTracked(t) || onPage(t, page)) && waiting(t, sent));
+export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string, pages: EditPages = NO_ROUTES): Dress {
+  // Asked of the edits as they are: one with its selector narrowed for another record reads as changed since it was sent.
+  const mine = shownOn(
+    tracked.filter((t) => waiting(t, sent)),
+    page,
+    pages,
+  );
   const styles = mine.map((t) => ({ t, style: styleOf([t]) }));
   const worn = styles.filter(({ style }) => style.changes + style.shadowChanges > 0).map(({ t }) => t);
   const all = styleOf(worn);
