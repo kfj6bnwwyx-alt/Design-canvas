@@ -114,7 +114,7 @@ export function useEdits(
   const context: EditContext = {
     ...ids,
     pages,
-    similarOf: similarReaches.of,
+    similarOf: (at) => similarReaches.of(at, pages),
     ...(standing && { verified: standing.verified }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
@@ -131,13 +131,14 @@ export function useEdits(
   const adopt = (merged: TrackedEdit[]) => {
     const before = latest.current;
     restoreList(work, merged, standing?.inSource);
-    setCarried((last) => ({ before, after: merged, n: (last?.n ?? 0) + 1 }));
+    setCarried((last) => ({ before, after: merged, pages, n: (last?.n ?? 0) + 1 }));
   };
   useSavedEdits(target, {
     edits,
     setEdits,
     latest,
     adopt,
+    pages,
     ...(standing && { isSent: standing.isSent, isVerified: standing.verified }),
   });
 

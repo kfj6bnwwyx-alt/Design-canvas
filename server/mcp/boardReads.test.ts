@@ -40,6 +40,13 @@ describe('list_screens before and after a canvas tab has reported', () => {
     expect(await read(client, 'list_screens')).toEqual([{ name: 'Home · / · Laptop', page: '/', device: 'Laptop' }]);
     await client.close();
   });
+
+  it('names the param route a screen is on', async () => {
+    const screen = { name: 'Order · /orders/1 · Laptop', kind: 'screen' as const, page: '/orders/1', device: 'Laptop' };
+    const client = await connect({ names: () => [{ ...screen, route: '/orders/:id' }] });
+    expect(await read(client, 'list_screens')).toMatchObject([{ page: '/orders/1', route: '/orders/:id' }]);
+    await client.close();
+  });
 });
 
 describe('tool descriptions that say which of two tools to use', () => {

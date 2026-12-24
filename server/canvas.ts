@@ -6,6 +6,7 @@ import type { AgentId } from '../src/shared/claude.ts';
 import type { CodeChange } from '../src/shared/codeChange.ts';
 import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
 import { draftPage } from '../src/shared/drafts.ts';
+import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
 import { stampOf } from './boardStamp.ts';
@@ -16,6 +17,7 @@ import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { contextCache } from './context.ts';
+import type { RouteReport } from './detect/routes.ts';
 import { viteHmrPath } from './detect/viteHmr.ts';
 import { detectProject } from './detect.ts';
 import { DevServer } from './devServer.ts';
@@ -31,6 +33,7 @@ import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
+import { RouteSettingFile } from './routeSetting.ts';
 import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
@@ -342,6 +345,8 @@ interface Parts {
   devServer: DevServer;
   snapshots: SnapshotFiles;
   pages: ReturnType<typeof pageSuggester>;
+  editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
+  routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
   shellPort: () => number;
 }
@@ -387,7 +392,8 @@ async function buildServers(parts: Parts) {
     context,
     project: () => detectProject(opts.project),
     pages,
-    routes: ownRoutes(() => detectProject(opts.project)),
+    routes: parts.editRoutes,
+    routeSetting: parts.routeSetting,
     mcp,
     comments: stores.comments,
     edits: stores.edits,
@@ -439,6 +445,11 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     fetchApp: appFetcher(SITEMAP_MAX),
   };
   const pages = pageSuggester(named);
+  // Which param routes are one page for edits: what the project's code names, and what the person says of it.
+  const routeSetting = new RouteSettingFile(root);
+  const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
+  const readRoutes = ownRoutes(named.project);
+  const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const mcp = mcpEndpoint({
     stores,
     snapshots,
@@ -447,6 +458,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),
+    editRoutes,
     drafts,
     claude,
     person,
@@ -466,6 +478,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     devServer,
     snapshots,
     pages,
+    editRoutes,
+    routeSetting,
     mcp,
     shellPort: getShellPort,
   });
@@ -482,6 +496,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     project.code.stop();
     stopDraftWatch();
     stopPrivateWatch();
+    stopRouteWatch();
     closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);
   });

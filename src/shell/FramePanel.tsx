@@ -6,6 +6,7 @@ import { CopyName } from './CopyName.tsx';
 import type { HeightSource } from './fit.ts';
 import { HeightField } from './HeightField.tsx';
 import { ReloadIcon } from './icons.tsx';
+import { RouteTag, type RouteTagProps } from './RouteTag.tsx';
 import { useSeenPages } from './seenPages.ts';
 import { DEVICES } from './viewport.ts';
 
@@ -16,8 +17,8 @@ interface FrameProps {
   copySignal: number;
   host: string;
   connected: boolean;
-  /** The param route its page is on, in words, and how many screens share its edits (routeSay.ts). */
-  route: string | null;
+  /** The param route its page is on, and whether its edits are shared by it. */
+  route: RouteTagProps;
   canDelete: boolean;
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
@@ -216,7 +217,7 @@ function PageGroup({
           ))}
         </datalist>
       </form>
-      {route && <p className="hint">{route}</p>}
+      <RouteTag {...route} />
       <DraftHint path={frame.path} />
     </div>
   );

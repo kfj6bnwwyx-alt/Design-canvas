@@ -14,7 +14,8 @@ import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import type { Ready } from './ready.ts';
-import { routeOfScreen } from './routeSay.ts';
+import { routeOffer } from './routeOffer.ts';
+import { routeOfScreen, routeSwitch } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
 import { TokensPanel } from './TokensPanel.tsx';
@@ -102,7 +103,7 @@ interface ScreenProps {
     | 'setFrameHeight'
     | 'fitFrame'
   >;
-  edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion' | 'pages'>;
+  edits: Pick<EditsDomain, 'versionsOf' | 'sendVersion' | 'pages' | 'changeRoute'>;
 }
 
 /** A board action, or why it can't be done now. */
@@ -123,7 +124,13 @@ function ScreenProperties({ frame, items, name, canDelete, copySignal, board, ed
       copySignal={copySignal}
       host={board.target ?? ''}
       connected={!!board.connected[frame.id]}
-      route={routeOfScreen(frame, frames, edits.pages)}
+      route={{
+        said: routeOfScreen(frame, frames, edits.pages),
+        choice: routeSwitch(frame, edits.pages),
+        onShare: (route, shared) => edits.changeRoute({ route, as: shared ? 'shared' : 'apart' }),
+        offer: routeOffer(frame, frames, edits.pages),
+        onSame: (route) => edits.changeRoute({ route, as: 'same' }),
+      }}
       canDelete={canDelete}
       onDevice={(device) => board.resizeFrame(frame.id, device)}
       onNavigate={(path) => board.navigate(frame.id, path)}

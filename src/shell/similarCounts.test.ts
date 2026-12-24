@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { type EditPages, editPagesFor } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 import { GIVE_UP, reachOf, type ScreenCount, SimilarCounts, type Subject, tally } from './similarCounts.ts';
 import { totalText } from './similarText.ts';
@@ -141,6 +142,20 @@ describe('reachOf', () => {
 
   it('counts the element itself and each page once, however many screens show it', () => {
     expect(reachOf(subject, [row('a', 2), row('b', 3), row('c', 2)], frames)).toEqual({ count: 5, screens: 3 });
+  });
+
+  it('counts a param route once, by the address that shows most, unless it is kept apart', () => {
+    const orders = [
+      { id: 'a', path: '/orders/1' },
+      { id: 'b', path: '/orders/2' },
+      { id: 'c', path: '/more' },
+    ];
+    const counts = [row('a', 1), row('b', 3), row('c', 2)];
+    const known = { paths: [], patterns: ['/orders/:id'] };
+    const at = (pages?: EditPages) => reachOf({ ...subject, page: '/orders/1' }, counts, orders, pages);
+    expect(at(editPagesFor(known))).toEqual({ count: 5, screens: 3 });
+    expect(at(editPagesFor({ ...known, apart: ['/orders/:id'] }))).toEqual({ count: 7, screens: 3 });
+    expect(at()).toEqual({ count: 7, screens: 3 });
   });
 
   it('is one for an element with none like it, though its page is on the board twice', () => {

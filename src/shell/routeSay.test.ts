@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
 import { editPagesFor, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
-import { madeOn, notOnSiblings, pagesNamed, routeOfScreen } from './routeSay.ts';
+import { madeOn, notOnSiblings, pagesNamed, routeOfScreen, routeSwitch } from './routeSay.ts';
 
 const pages = editPagesFor({ paths: [], patterns: ['/orders/:id'] });
 const frame = (id: string, path: string, variant?: FrameModel['variant']): FrameModel => ({
@@ -54,6 +54,20 @@ describe('what the screen panel says', () => {
     );
     expect(routeOfScreen(a, [a], pages)).toBe('Route /orders/:id');
     expect(routeOfScreen(v, [a, b, v], pages)).toBe('Route /orders/:id');
+  });
+
+  it('has a switch where edits are shared or kept apart, and none off a route or for a variant', () => {
+    const apart = editPagesFor({ paths: [], patterns: ['/orders/:id'], apart: ['/orders/:id'] });
+    expect(routeSwitch(a, pages)).toEqual({ route: '/orders/:id', shared: true });
+    expect(routeSwitch(a, apart)).toEqual({ route: '/orders/:id', shared: false });
+    expect(routeOfScreen(a, [a, b], apart)).toBe('Route /orders/:id · each page has its own edits');
+    expect(routeOfScreen(v, [a, v], apart)).toBe('Route /orders/:id');
+    expect([routeSwitch(v, pages), routeSwitch(v, apart), routeSwitch(frame('x', '/about'), pages)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(madeOn(edit('/orders/1'), apart)).toBeNull();
   });
 
   it('says nothing off a route, or where none was read', () => {

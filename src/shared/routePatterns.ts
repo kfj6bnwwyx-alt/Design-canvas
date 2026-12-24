@@ -15,6 +15,10 @@ const MAX_STATIC = 300;
 export interface KnownRoutes {
   paths: string[];
   patterns: string[];
+  /** Those of them the person keeps apart: each address is a page of its own (routeSetting.ts). */
+  apart?: string[];
+  /** The project's routes couldn't be read: two addresses are one route only where a person says so. */
+  unread?: true;
 }
 
 export const NONE_READ: KnownRoutes = { paths: [], patterns: [] };
@@ -77,8 +81,8 @@ function onPattern(pattern: string, address: string, paths: readonly string[]): 
   return { route: pattern, key: `${split.before}\n${pattern}\n${split.after}` };
 }
 
-/** The param route an address is on, with what tells its pages apart (the query is kept as written), or null. */
-export function routeAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
+/** The param route an address is on, whether or not its addresses are one page for edits. */
+function patternAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
   for (const pattern of known.patterns) {
     const at = onPattern(pattern, address, known.paths);
     if (at) return at;
@@ -86,11 +90,42 @@ export function routeAt(known: KnownRoutes, address: string): { route: string; k
   return null;
 }
 
+/**
+ * The param route an address shares its edits by, with what tells its pages apart (the query is kept as written), or
+ * null. A route kept apart is none, and its addresses don't fall to the next pattern that fits.
+ */
+export function routeAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
+  const at = patternAt(known, address);
+  return at && !known.apart?.includes(at.route) ? at : null;
+}
+
+/** The param route an address is on that the person keeps apart, or null. */
+export function apartAt(known: KnownRoutes, address: string): string | null {
+  const route = patternAt(known, address)?.route;
+  return route !== undefined && known.apart?.includes(route) ? route : null;
+}
+
 /** Whether two addresses are one page for edits: the same page, or two addresses of one param route that was read. */
 export function sameRoute(known: KnownRoutes, a: string, b: string): boolean {
   if (samePage(a, b)) return true;
   const at = routeAt(known, a);
   return at !== null && at.key === routeAt(known, b)?.key;
+}
+
+/**
+ * The route two addresses would be on if the one segment they differ in were a param (`/orders/:id`): null where they
+ * differ in more, where nothing else is in the path (`/about` and `/pricing` are no route), or in the query. It says
+ * only what a person can be asked; nothing is grouped by it.
+ */
+export function patternBetween(a: string, b: string): string | null {
+  const byHash = isHashRoute(pageKey(a));
+  const [one, two] = [splitAddress(a, byHash), splitAddress(b, byHash)];
+  if (!one || !two || byHash !== isHashRoute(pageKey(b))) return null;
+  const [mine, theirs] = [one, two].map((s) => segmentsOf(withoutSlash(s.matched)));
+  const differ = mine.flatMap((s, i) => (s === theirs[i] ? [] : [i]));
+  if (mine.length < 2 || mine.length !== theirs.length || differ.length !== 1) return null;
+  const pattern = `${byHash ? '/#' : ''}/${mine.map((s, i) => (i === differ[0] ? ':id' : s)).join('/')}`;
+  return isRoutePattern(pattern) && sameRoute({ paths: [], patterns: [pattern] }, a, b) ? pattern : null;
 }
 
 /** The routes in a server's answer. Any that weren't read, or not wholly, are none: nothing is grouped on a guess. */

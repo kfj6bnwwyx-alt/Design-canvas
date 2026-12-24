@@ -1,6 +1,7 @@
-import { fail, json } from '../http.ts';
+import { isRouteChange } from '../../src/shared/routeSetting.ts';
+import { BadRequest, fail, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { answer, api, at, type Route } from './route.ts';
+import { answer, api, at, onBody, type Route } from './route.ts';
 
 /** The project's dev server: whether it's up, and starting it. */
 export function appRoutes(o: RouteOptions): Route[] {
@@ -37,5 +38,14 @@ export function projectRoutes(o: RouteOptions): Route[] {
     ),
     // Asked as the board opens and again as the code changes: which addresses are one param route, so one page for edits.
     at(api('routes'), (_req, res) => answer(res, o.routes())),
+    // The switch on a screen's Route line: kept in the project's `.canvas/routes.json`.
+    at(
+      api('routes/setting'),
+      onBody(async (body, res) => {
+        if (!isRouteChange(body)) throw new BadRequest('need a route, and whether it is apart or shared');
+        json(res, { setting: await o.routeSetting.change(body) });
+      }),
+      'POST',
+    ),
   ];
 }

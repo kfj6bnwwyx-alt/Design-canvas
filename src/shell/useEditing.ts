@@ -28,12 +28,13 @@ import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import { type ReanchorApi, useReanchor } from './useReanchor.ts';
 import { useRouteReach } from './useRouteReach.ts';
-import { useRoutes } from './useRoutes.ts';
+import { type RoutesApi, useRoutes } from './useRoutes.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
+import type { Trouble } from './useTrouble.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames, siblingsShowing } from './verify.ts';
@@ -57,6 +58,8 @@ interface Options {
   context: ProjectContext | null;
   /** The screens show a deployed site (`--review`). */
   review: boolean;
+  /** Says over the board what couldn't be done. */
+  trouble: Pick<Trouble, 'say' | 'unsay'>;
 }
 
 export interface EditingApi {
@@ -87,6 +90,8 @@ export interface EditingApi {
   generated: (t: TrackedEdit) => string | null;
   /** Which addresses are one page for edits: those of a param route the project's code names. */
   pages: EditPages;
+  /** Say what's so of a route: kept apart, shared again, or one where the code couldn't be read to say. */
+  changeRoute: RoutesApi['change'];
   /** What a row says of its element's param route; null when it's on none. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
@@ -111,6 +116,7 @@ export function useEditing({
   tokenFiles,
   context,
   review,
+  trouble,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
   const probes = useClassProbes({
@@ -127,7 +133,7 @@ export function useEditing({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
-  const pages = useRoutes();
+  const { pages, change: changeRoute } = useRoutes(trouble);
   const standing = {
     verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
     inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
@@ -241,6 +247,7 @@ export function useEditing({
   };
   return {
     pages,
+    changeRoute,
     routeNotes,
     gone,
     say,

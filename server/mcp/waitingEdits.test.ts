@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
+import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
 import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { dressFor, wearNote } from './waitingEdits.ts';
@@ -61,6 +62,40 @@ describe('dressFor', () => {
     expect(dress.tokens).toEqual([{ name: '--brand', value: '#ff0000' }]);
     expect(dress.css).toBe('');
     expect(dressFor([unsafe], lookUp(), '/')).toMatchObject({ css: '', leftOut: 1 });
+  });
+});
+
+describe('dressFor on a param route', () => {
+  const pages = editPagesFor({ paths: ['/orders/new'], patterns: ['/orders/:id'] });
+  const html = (t: TrackedEdit, text: string): TrackedEdit =>
+    ({ ...t, edit: { ...t.edit, element: { ...t.edit.element, html: text } } }) as TrackedEdit;
+
+  it('wears an edit made on another address, on an element of its kind only', () => {
+    const one = html(edit('main > h1', '/orders/1'), '<h1 class="title md:p-4">Order 1</h1>');
+    const { css, find } = dressFor([one], lookUp(), '/orders/2', pages);
+    expect(css).toBe('main > h1:where(h1[class~="title"][class~="md:p-4"]) { gap: 4px !important; }');
+    expect(find).toEqual(['main > h1:where(h1[class~="title"][class~="md:p-4"])']);
+    expect(dressFor([one], lookUp(), '/orders/1', pages).css).toBe('main > h1 { gap: 4px !important; }');
+    for (const [page, known] of [
+      ['/orders/new', pages],
+      ['/orders/2', NO_ROUTES],
+    ] as const)
+      expect(dressFor([one], lookUp(), page, known).css).toBe('');
+  });
+
+  it("lets the page's own edit of an element have the last word", () => {
+    const [own, other] = [edit('h1', '/orders/2', '8px'), html(edit('h1', '/orders/1', '2px'), '<h1>1</h1>')];
+    expect(dressFor([own, other], lookUp(), '/orders/2', pages).css.split('\n')).toEqual([
+      'h1:where(h1) { gap: 2px !important; }',
+      'h1 { gap: 8px !important; }',
+    ]);
+  });
+
+  it('leaves out one whose kind was not kept, a verified one and one inside another record it cannot name', () => {
+    const cut = html(edit('h1', '/orders/1'), '<h1 class="tit');
+    const done = edit('h1', '/orders/1');
+    expect(dressFor([cut], lookUp(), '/orders/2', pages).css).toBe('');
+    expect(dressFor([done], lookUp(sentAs(done, 'verified')), '/orders/2', pages).css).toBe('');
   });
 });
 

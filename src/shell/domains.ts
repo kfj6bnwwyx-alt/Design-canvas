@@ -192,6 +192,7 @@ export interface EditsDomain
       | 'reanchor'
       | 'fileValues'
       | 'pages'
+      | 'changeRoute'
       | 'routeNotes'
     >,
     Pick<UiApi, 'setScoped'> {
@@ -434,6 +435,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     withdraw: sentEdits.withdraw,
     scale: editing.scale,
     pages: editing.pages,
+    changeRoute: editing.changeRoute,
     routeNotes: editing.routeNotes,
     uncheckable: editing.uncheckable,
     gone: editing.gone,
