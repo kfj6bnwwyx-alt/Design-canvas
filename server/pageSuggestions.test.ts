@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
-import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
+import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import type { AppFetch } from './publish/appFetch.ts';
 
 const NAMED = new URL('http://localhost:5173');
@@ -71,7 +71,7 @@ describe('routeKnowledge', () => {
     })();
 
   it('takes the sitemap as pages that are there, and never as the whole of them', async () => {
-    expect(await knowledge(null)).toEqual({ paths: ['/a', '/b'], dynamic: false, read: false });
+    expect(await knowledge(null)).toEqual({ paths: ['/a', '/b'], patterns: [], dynamic: false, read: false });
   });
 
   it('counts as read only when route files were read', async () => {
@@ -83,6 +83,25 @@ describe('routeKnowledge', () => {
       const got = await knowledge(dir);
       expect(got.read).toBe(true);
       expect(got.paths).toEqual(expect.arrayContaining(['/a', '/b', '/c']));
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('ownRoutes', () => {
+  const routes = (root: string | null) => ownRoutes(async () => ({ ...UNKNOWN_PROJECT, root }))();
+
+  it('says what the route files say, params too, and nothing read for a project with none', async () => {
+    const nothing = { paths: [], patterns: [], dynamic: false, read: false };
+    expect(await routes(null)).toEqual(nothing);
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-own-'));
+    try {
+      expect(await routes(dir)).toEqual(nothing);
+      await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ dependencies: { next: '*' } }));
+      await fs.mkdir(path.join(dir, 'app/orders/[id]'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'app/orders/[id]/page.tsx'), '');
+      expect(await routes(dir)).toEqual({ paths: [], patterns: ['/orders/:id'], dynamic: true, read: true });
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

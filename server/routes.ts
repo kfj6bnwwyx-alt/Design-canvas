@@ -9,6 +9,7 @@ import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { CommentStore } from './comments.ts';
+import type { RouteReport } from './detect/routes.ts';
 import type { DevServer } from './devServer.ts';
 import type { DocFiles } from './documents.ts';
 import type { DraftFiles } from './drafts.ts';
@@ -55,6 +56,8 @@ export interface RouteOptions {
   project: () => Promise<ProjectInfo>;
   /** Pages the project names itself: its sitemap's and its route files'. */
   pages: () => Promise<PageSuggestion[]>;
+  /** The project's own routes, as its files and code name them: no sitemap, nothing asked of the app. */
+  routes: () => Promise<RouteReport>;
   mcp: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   comments: CommentStore;
   edits: EditStore;

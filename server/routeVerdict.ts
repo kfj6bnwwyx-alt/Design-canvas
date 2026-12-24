@@ -1,4 +1,4 @@
-import type { RouteReport } from './detect/routes.ts';
+import type { RoutePages } from './detect/routes.ts';
 
 /**
  * What the routes the canvas can read say about a page, for an app whose dev server answers every path (catchAll.ts):
@@ -55,7 +55,7 @@ export function closeRoutes(page: string, paths: string[]): string[] {
  * `shown` are pages the board already shows: a page someone has a screen of is a page, which no route list can
  * contradict. The root always is one.
  */
-export function judgeRoute(page: string, routes: RouteReport, shown: string[] = []): RouteVerdict {
+export function judgeRoute(page: string, routes: RoutePages, shown: string[] = []): RouteVerdict {
   const key = routeKey(page);
   if (key === '/' || shown.some((s) => routeKey(s) === key)) return { kind: 'known' };
   if (routes.paths.some((path) => routeKey(path) === key)) return { kind: 'known' };

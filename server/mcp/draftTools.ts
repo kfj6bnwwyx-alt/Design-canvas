@@ -6,7 +6,7 @@ import { draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
-import type { RouteReport } from '../detect/routes.ts';
+import type { RoutePages } from '../detect/routes.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
 import type { DraftFiles } from '../drafts.ts';
 import { judgeRoute, whyNotRoute } from '../routeVerdict.ts';
@@ -29,7 +29,7 @@ export interface DraftOptions {
   /** Whether the app answers every path, so that serving the built page proves nothing. */
   catchAll: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
-  routes?: () => Promise<RouteReport>;
+  routes?: () => Promise<RoutePages>;
   /** The shell's current names, whose screens say which pages the board already shows. */
   names?: () => NamedThing[];
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */

@@ -25,7 +25,7 @@ import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
-import { pageSuggester, routeKnowledge } from './pageSuggestions.ts';
+import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
 import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
@@ -376,6 +376,7 @@ async function buildServers(parts: Parts) {
     context,
     project: () => detectProject(opts.project),
     pages,
+    routes: ownRoutes(() => detectProject(opts.project)),
     mcp,
     comments: stores.comments,
     edits: stores.edits,

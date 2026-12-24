@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isRoutePattern, MAX_PATTERNS, moreStaticFirst } from '../../src/shared/routePatterns.ts';
 import { asRecord, readJson } from './files.ts';
 import { hasRouter, routerRoutes } from './routerPages.ts';
 import { walk } from './walkFiles.ts';
@@ -68,6 +69,15 @@ export function routeOf(kind: RouteKind, parts: string[]): string | null {
   return `/${segments.join('/')}`;
 }
 
+/** The route a file at `parts` makes when each dynamic part is a whole `[param]`, as a pattern (`/orders/:id`), or null. */
+export function patternOf(kind: RouteKind, parts: string[]): string | null {
+  const route = routeOf(
+    kind,
+    parts.map((part) => part.replace(/^\[([\w-]+)\](?=\.\w+$|$)/, ':$1')),
+  );
+  return route?.includes('/:') ? route : null;
+}
+
 /** The route kinds a package's dependencies name. */
 export function kindsOf(has: (name: string) => boolean): RouteKind[] {
   const kinds: RouteKind[] = [];
@@ -78,8 +88,8 @@ export function kindsOf(has: (name: string) => boolean): RouteKind[] {
   return kinds;
 }
 
-/** What a project's routes say: its static pages, and whether some route may match more than they list. */
-export interface RouteReport {
+/** What a project's routes say of which pages there are: the static ones, and whether some route may match more. */
+export interface RoutePages {
   /** The static pages, sorted. */
   paths: string[];
   /** A route with a dynamic part (`[id]`, a param, a splat), so an address not in `paths` may still be a page. */
@@ -88,33 +98,52 @@ export interface RouteReport {
   read: boolean;
 }
 
+export interface RouteReport extends RoutePages {
+  /** The param routes (`/orders/:id`), those with the most static parts first; routes of any other dynamic kind are left out. */
+  patterns: string[];
+}
+
 /** Whether a file is a page whose address has a dynamic part, which `routeOf` leaves out. */
 const isDynamicPage = (kind: RouteKind, parts: string[]) =>
   LAYOUTS[kind].file(parts[parts.length - 1]) !== null && parts.some((part) => /[[\]]/.test(part));
 
 interface FileRoutes {
   paths: string[];
+  patterns: string[];
   dynamic: boolean;
   /** Some route files were found and the search didn't run out of room. */
   read: boolean;
+}
+
+/** Every page file's parts under the folders a framework's routes are in, with the framework. */
+async function* routeFiles(root: string, kinds: RouteKind[], budget: { left: number }) {
+  for (const kind of kinds) {
+    for (const dir of LAYOUTS[kind].dirs) {
+      for (const parts of await walk(path.join(root, dir), budget)) yield { kind, parts };
+    }
+  }
 }
 
 /** The pages the project's route files make, for the frameworks it has. */
 async function fileRoutes(root: string, has: (name: string) => boolean): Promise<FileRoutes> {
   const budget = { left: LIMITS.entries };
   const routes = new Set<string>();
+  const patterns = new Set<string>();
   let dynamic = false;
-  for (const kind of kindsOf(has)) {
-    for (const dir of LAYOUTS[kind].dirs) {
-      for (const parts of await walk(path.join(root, dir), budget)) {
-        const route = routeOf(kind, parts);
-        if (route) routes.add(route);
-        dynamic ||= !route && isDynamicPage(kind, parts);
-      }
-    }
+  for await (const { kind, parts } of routeFiles(root, kindsOf(has), budget)) {
+    const route = routeOf(kind, parts);
+    if (route) routes.add(route);
+    const pattern = patternOf(kind, parts);
+    if (pattern) patterns.add(pattern);
+    dynamic ||= !route && isDynamicPage(kind, parts);
   }
-  return { paths: [...routes], dynamic, read: (routes.size > 0 || dynamic) && budget.left > 0 };
+  const read = (routes.size > 0 || dynamic) && budget.left > 0;
+  return { paths: [...routes], patterns: [...patterns], dynamic, read };
 }
+
+/** The patterns to go by: each once, the most telling first, within the limits. */
+const patternsIn = (found: string[]): string[] =>
+  [...new Set(found)].filter(isRoutePattern).sort(moreStaticFirst).slice(0, MAX_PATTERNS);
 
 /** The routes the project's files and its client-side router make. Only text and names are read, nothing is run. */
 export async function routeReport(root: string): Promise<RouteReport> {
@@ -122,10 +151,11 @@ export async function routeReport(root: string): Promise<RouteReport> {
   const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
   const has = (name: string) => name in deps;
   const files = await fileRoutes(root, has);
-  const router = hasRouter(has) ? await routerRoutes(root) : { paths: [], dynamic: false, read: false };
+  const router = hasRouter(has) ? await routerRoutes(root) : { paths: [], patterns: [], dynamic: false, read: false };
   const paths = [...new Set([...files.paths, ...router.paths])].sort();
   return {
     paths: paths.slice(0, LIMITS.routes),
+    patterns: patternsIn([...files.patterns, ...router.patterns]),
     dynamic: files.dynamic || router.dynamic,
     read: (files.read || router.read) && paths.length <= LIMITS.routes,
   };

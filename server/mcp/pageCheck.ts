@@ -1,4 +1,4 @@
-import type { RouteReport } from '../detect/routes.ts';
+import type { RoutePages } from '../detect/routes.ts';
 import { judgeRoute } from '../routeVerdict.ts';
 
 /** A slash at the end or not is the commonest wrong guess at a path, and one the app can answer for. */
@@ -20,7 +20,7 @@ export const catchAllNote = (about: string) =>
 export async function catchAllWarning(
   pages: string[],
   catchAll: () => Promise<boolean>,
-  routes?: () => Promise<RouteReport>,
+  routes?: () => Promise<RoutePages>,
 ): Promise<string | undefined> {
   if (!pages.length || !(await catchAll())) return undefined;
   const report = await routes?.();
