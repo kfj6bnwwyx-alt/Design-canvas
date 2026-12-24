@@ -46,6 +46,20 @@ describe('what everyone says they are doing', () => {
     expect(s.latest()).toBeNull();
   });
 
+  it('has everyone’s, and tells of each change though the latest stays the same', () => {
+    const any = vi.fn();
+    const s = new AgentStatuses(() => {}, any);
+    s.set('session', { text: 'Reading' });
+    s.set('run:r1', { text: 'Working' });
+    expect(s.all()).toEqual([
+      { asker: 'session', status: { text: 'Reading' } },
+      { asker: 'run:r1', status: { text: 'Working' } },
+    ]);
+    s.set('session', null);
+    expect(s.latest()).toEqual({ text: 'Working' });
+    expect(any).toHaveBeenCalledTimes(3);
+  });
+
   it('takes a malformed one for none', () => {
     const { s, say } = statuses();
     say('session', 'Reading');

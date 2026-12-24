@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { AgentSaying } from '../shared/agentStatus.ts';
 import {
   type Approval,
   type AskRequest,
@@ -8,25 +9,30 @@ import {
   type Turn,
 } from '../shared/claude.ts';
 import { clip } from '../shared/text.ts';
-import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
+import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
+import { RunsStrip } from './RunsStrip.tsx';
+import { runRows, waitingNote } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
+import { useFollowLog } from './useFollowLog.ts';
 import './Claude.css';
 
 interface Props extends ClaudeState {
   error: string | null;
   working: boolean;
+  /** What each run and session says it's doing. */
+  sayings: AgentSaying[];
   /** What's selected, which a message here is about. */
   target: AskTarget | null;
   onAsk: (request: AskRequest) => Promise<boolean>;
   onApprove: (id: string, allow: boolean, forRun?: boolean) => void;
-  onStop: () => void;
+  /** One turn, or everything with no id. */
+  onStop: (id?: string) => void;
   onClear: () => void;
   onChoose: (id: string) => void;
 }
 
 const STATUS_NOTE: Partial<Record<Turn['status'], string>> = {
-  queued: 'Waiting for the last request to finish',
   running: 'Working…',
   stopped: 'Stopped',
 };
@@ -45,13 +51,14 @@ function Marked({ text }: { text: string }) {
 }
 
 function TurnView({ turn }: { turn: Turn }) {
-  const note = STATUS_NOTE[turn.status];
+  const note = turn.status === 'queued' ? waitingNote(turn) : STATUS_NOTE[turn.status];
   return (
-    <li className="claude-turn">
+    <li className="claude-turn" data-turn={turn.id}>
       <div className="claude-asked">
         {turn.about && <span className="claude-about">{turn.about}</span>}
         {turn.prompt}
       </div>
+      {turn.beside && <p className="claude-note">Started beside another run, without the earlier conversation</p>}
       {turn.parts.map((part, i) => (
         // Parts only ever grow at the end, so a position is a stable key.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
@@ -92,12 +99,15 @@ const ASKED_FOR = 100;
 function ApprovalCard({
   approval,
   asked,
+  beside,
   name,
   onApprove,
 }: {
   approval: Approval;
   /** The request it's for, as the person knows it. */
   asked: string | null;
+  /** What another run going at the same time means for it. */
+  beside: string | null;
   name: string;
   onApprove: Props['onApprove'];
 }) {
@@ -114,6 +124,7 @@ function ApprovalCard({
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
+      {beside && <p className="claude-approval-scope">{beside}</p>}
       {approval.forRun && <p className="claude-approval-scope">{runGrantNote(approval.forRun)}</p>}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
@@ -141,13 +152,11 @@ export function ClaudePanel(props: Props) {
   const { turns, approvals, unavailable, working, target } = props;
   const name = agentName(props);
   const [text, setText] = useState('');
+  const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const lastPart = turns.at(-1)?.parts.at(-1)?.text.length;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the conversation as it grows
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [turns.length, lastPart, approvals.length]);
+  const follow = useFollowLog(end, `${turns.length} ${approvals.length}`, lastPart);
+  const rows = runRows(turns, props.sayings);
 
   const send = () => {
     const prompt = text.trim();
@@ -161,19 +170,31 @@ export function ClaudePanel(props: Props) {
   return (
     <div className="claude-panel">
       <AgentPicker agent={props.agent} agents={props.agents} working={working} onChoose={props.onChoose} />
+      <RunsStrip
+        rows={rows}
+        onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
+        onStop={props.onStop}
+      />
       <div className="claude-log" role="log" aria-label="Conversation">
         {!turns.length && (
           <p className="claude-empty">
             {unavailable ?? `Select a screen or an element and ask ${name} to change it, or write here.`}
           </p>
         )}
-        <ul>
+        <ul ref={list}>
           {turns.map((t) => (
             <TurnView key={t.id} turn={t} />
           ))}
         </ul>
         {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} asked={approvalFor(a, turns)} name={name} onApprove={props.onApprove} />
+          <ApprovalCard
+            key={a.id}
+            approval={a}
+            asked={approvalFor(a, turns)}
+            beside={besideNote(a, turns)}
+            name={name}
+            onApprove={props.onApprove}
+          />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && (
@@ -193,7 +214,8 @@ export function ClaudePanel(props: Props) {
           turnCount={turns.length}
           working={working}
           onClear={props.onClear}
-          onStop={props.onStop}
+          onStop={() => props.onStop()}
+          stopLabel={rows.length ? 'Stop all' : 'Stop'}
         />
       )}
     </div>
@@ -211,6 +233,8 @@ function ClaudeCompose(p: {
   working: boolean;
   onClear: () => void;
   onStop: () => void;
+  /** With several going it says it stops them all. */
+  stopLabel: string;
 }) {
   const { name, target, text, working } = p;
   return (
@@ -241,7 +265,7 @@ function ClaudeCompose(p: {
         </button>
         {working ? (
           <button type="button" className="claude-stop" onClick={p.onStop}>
-            Stop
+            {p.stopLabel}
           </button>
         ) : (
           <button type="button" className="claude-allow" disabled={!text.trim()} onClick={p.onSend}>

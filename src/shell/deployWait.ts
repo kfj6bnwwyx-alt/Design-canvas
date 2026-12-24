@@ -1,5 +1,5 @@
-// Edits applied under `--review` (SPEC.md, section 6). The screens show a deployed site, so a change made in the source
-// shows only after a deploy: a page that doesn't show it yet says nothing about whether it landed. Such an edit stays
+// Edits applied while the screens show a deployed site: any target on another machine, under `--review` or not (SPEC.md,
+// section 6). A change made in the source shows only after a deploy: a page that doesn't show it yet says nothing about whether it landed. Such an edit stays
 // Applied and says what it waits for. It's looked at once for each load of its pages, and verified if they show it.
 
 import type { Check } from './verify.ts';

@@ -15,12 +15,14 @@ import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
+import { whyNotKnown } from '../mcp/knownPages.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { readAppPage } from '../pageFetch.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
+import type { VisitorCookie } from '../visitor.ts';
 import type { Stores } from './stores.ts';
 
 interface PromoteWiring {
@@ -60,6 +62,10 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   draftPort: () => number;
   /** A review's headers, sent when a page is asked of the site. */
   pageHeaders?: Record<string, string>;
+  /** What the browser taking pictures carries for a site on another machine, so it sees it signed out. */
+  visitor?: VisitorCookie;
+  /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
+  onlyKnownPages?: boolean;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
   /** Which addresses are one page for edits, as the board has it (`GET api/routes`). */
@@ -77,6 +83,8 @@ export function mcpEndpoint({
   routes,
   editRoutes,
   pageHeaders,
+  visitor,
+  onlyKnownPages,
   ...promote
 }: McpWiring) {
   const { edits, activity, comments } = stores;
@@ -84,7 +92,9 @@ export function mcpEndpoint({
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
   const browser = sharedScreenBrowser();
   stores.pictures.setTaker((page, selector) =>
-    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector),
+    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector, {
+      visitor,
+    }),
   );
   // The edits a picture of `page` wears, from what the canvas has saved.
   const dressOf = async (page: string) => {
@@ -116,6 +126,7 @@ export function mcpEndpoint({
           deviceByName(device),
           fullPage,
           wear ? dress : undefined,
+          { visitor },
         );
         return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note: wearNote(dress, wear, notFound) };
       },
@@ -148,6 +159,7 @@ export function mcpEndpoint({
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       routes,
+      whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
       boardNotes: claude.boardNotes,
       propose: claude.propose,
       suggest: claude.suggest,

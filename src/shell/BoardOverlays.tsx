@@ -15,6 +15,7 @@ import type {
   ViewDomain,
 } from './domains.ts';
 import type { Ready } from './ready.ts';
+import { runRows } from './runsView.ts';
 import { selectionBox } from './selection.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
@@ -122,7 +123,7 @@ interface BoardOverlaysProps {
     >;
   selection: AskProps['selection'];
   comments: PinsProps['comments'];
-  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status'>;
+  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings'>;
 }
 
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
@@ -131,7 +132,7 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   return (
     <>
-      <AgentStatusLine status={claude.status} />
+      <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
       <div className="notice-stack">
         <AppDownNotice target={config.target} />
         {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}

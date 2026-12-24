@@ -2,10 +2,21 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { COMMAND_SCOPE, type Turn } from '../shared/claude.ts';
-import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
+import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { ClaudePanel } from './ClaudePanel.tsx';
 
 const lines = (n: number) => Array.from({ length: n }, () => 'ls').join('\n');
+
+describe('besideNote', () => {
+  const turn = (id: string, status: Turn['status']): Turn => ({ id, prompt: id, status, parts: [] });
+
+  it('says why a command asks each time only while two requests are running', () => {
+    const two = [turn('a', 'running'), turn('b', 'running')];
+    expect(besideNote({ tool: 'Bash' }, two)).toContain('Another request is running too');
+    expect(besideNote({ tool: 'Edit' }, two)).toBeNull();
+    expect(besideNote({ tool: 'Bash' }, [turn('a', 'running'), turn('b', 'queued')])).toBeNull();
+  });
+});
 
 describe('runGrantNote', () => {
   it('says what a command grant covers, including that it can change files', () => {
@@ -73,6 +84,7 @@ describe('the approval card', () => {
         onAsk: vi.fn(),
         onApprove: vi.fn(),
         onStop: vi.fn(),
+        sayings: [],
         onClear: vi.fn(),
       } as never),
     );

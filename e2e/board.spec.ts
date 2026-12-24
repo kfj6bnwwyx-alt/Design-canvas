@@ -499,7 +499,14 @@ test('the Add menu names what it adds, and adds it', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add more' }).click();
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText([/Several pages/, /Screen at a size/, /Draft/, /Note/, /Heading/, /Doc/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /Several pages/,
+    /Screen at a size/,
+    /Draft/,
+    /Note/,
+    /Heading/,
+    /Doc/,
+  ]);
   await menu.getByRole('menuitem', { name: /^Note/ }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('.note')).toHaveCount(1);

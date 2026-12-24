@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseAgentStatus } from '../shared/agentStatus.ts';
-import { markerAt } from './agent.ts';
+import { parseAgentSayings, parseAgentStatus } from '../shared/agentStatus.ts';
+import type { Turn } from '../shared/claude.ts';
+import { besideAnother, markerAt, markersOf } from './agent.ts';
 import type { FrameModel } from './board.ts';
 
 const frames: FrameModel[] = [
@@ -40,6 +41,49 @@ describe('markerAt', () => {
     expect(markerAt(null, frames, {})).toBeNull();
     expect(markerAt({ text: 'Thinking' }, frames, {})).toBeNull();
     expect(markerAt({ text: 'Working', page: '/nope' }, frames, {})).toBeNull();
+  });
+});
+
+describe('markersOf', () => {
+  const run = (id: string): Turn => ({ id, prompt: id, status: 'running', parts: [] });
+  const sayings = [
+    { text: 'A session', page: '/' },
+    { turn: 'b', text: 'B' },
+    { turn: 'a', text: 'A' },
+  ];
+
+  it('is one mark for the latest said with one run, or none, and nothing when nobody says anything', () => {
+    for (const turns of [[], [run('a')]]) {
+      expect(markersOf(turns, sayings[2], sayings)).toEqual([{ key: 'claude', label: 'C', status: sayings[2] }]);
+    }
+    expect(markersOf([], null, [])).toEqual([]);
+  });
+
+  it('is one for each of two runs, by its number, and one for a session', () => {
+    expect(markersOf([run('a'), run('b')], sayings[2], sayings).map((m) => `${m.label} ${m.status.text}`)).toEqual([
+      '1 A',
+      '2 B',
+      'C A session',
+    ]);
+  });
+
+  it('puts one beside another at the very same spot', () => {
+    expect(besideAnother([{ x: 1, y: 2 }, null, { x: 1, y: 2 }, { x: 1, y: 3 }, null])).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe('parseAgentSayings', () => {
+  it('keeps whose each is, and leaves out what is not a status', () => {
+    expect(
+      parseAgentSayings([{ turn: 'r1', text: 'One', page: '/a' }, { text: 'Two' }, { text: '' }, null, 4]),
+    ).toEqual([{ turn: 'r1', text: 'One', page: '/a' }, { text: 'Two' }]);
+    expect(parseAgentSayings({ text: 'One' })).toEqual([]);
   });
 });
 

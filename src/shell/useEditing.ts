@@ -56,8 +56,8 @@ interface Options {
   tokenFiles: Record<string, string[]>;
   /** What the project's files say, for warning of an edit a build would overwrite. */
   context: ProjectContext | null;
-  /** The screens show a deployed site (`--review`). */
-  review: boolean;
+  /** The screens show a deployed site. */
+  deployed: boolean;
   /** Says over the board what couldn't be done. */
   trouble: Pick<Trouble, 'say' | 'unsay'>;
 }
@@ -115,7 +115,7 @@ export function useEditing({
   scoped,
   tokenFiles,
   context,
-  review,
+  deployed,
   trouble,
 }: Options): EditingApi {
   // Steps and payload values follow the detected CSS framework's scale.
@@ -164,7 +164,7 @@ export function useEditing({
     shadowed,
     routes: pages,
     stateVariant: scale.stateVariant,
-    review,
+    deployed,
     edits: edits.edits,
     sent: sentEdits.sent,
     frames,
@@ -227,7 +227,7 @@ export function useEditing({
     if (unshowable(t, showing, shadowed)) return NO_SCREEN_SHOWS_BASE;
     const held = verification.heldReason(t.edit.id);
     if (held) return held;
-    return review ? WAITS_FOR_DEPLOY : null;
+    return deployed ? WAITS_FOR_DEPLOY : null;
   };
   const gone = (t: TrackedEdit) =>
     sendState(t, sentEdits.sent[t.edit.id]) === 'applied' && verification.elementGone(t.edit.id);

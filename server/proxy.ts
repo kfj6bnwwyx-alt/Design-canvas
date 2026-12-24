@@ -8,6 +8,7 @@ import { wantsInjection } from './inject.ts';
 import { PageStatuses, screenLoad } from './pageStatuses.ts';
 import { BLOCKED_HEADER, blockedRequest, blockedUpgrade, refusalBody, type SafeMode } from './safe.ts';
 import { streamPage } from './streamPage.ts';
+import { VisitorMark } from './visitor.ts';
 
 type Headers = http.IncomingHttpHeaders;
 
@@ -38,6 +39,8 @@ export class TargetProxy {
    * deployed site, reviewed or not: no last-seen snapshots of it are kept either (server/snapshots.ts).
    */
   readonly keepsCookies: boolean;
+  /** Carried by the browser that takes Claude's pictures, which sees such a site as a visitor does. */
+  readonly visitor = new VisitorMark();
   /** The status each page a screen loaded was last served with, for its snapshot (pageStatuses.ts). */
   readonly pages = new PageStatuses();
 
@@ -83,30 +86,34 @@ export class TargetProxy {
    */
   private forAnotherMachine(headers: Headers): void {
     const { authorization } = headers;
+    const visiting = this.visitor.isOn(headers);
     for (const name of ['cookie', 'authorization', 'proxy-authorization']) delete headers[name];
     if (!this.review && /^bearer\s/i.test(authorization ?? '')) headers.authorization = authorization;
-    const cookie = this.jar.header();
+    const cookie = visiting ? '' : this.jar.header();
     if (cookie) headers.cookie = cookie;
     Object.assign(headers, this.review?.headers);
   }
 
-  private downstreamHeaders(headers: Headers): Headers {
+  private downstreamHeaders(headers: Headers, visiting: boolean): Headers {
     const out: Headers = { ...headers };
     for (const name of BLOCKING_HEADERS) delete out[name];
     const location = out.location;
     const path = typeof location === 'string' ? this.address.pathOf(location) : null;
     if (path !== null) out.location = path;
     if (this.keepsCookies && out['set-cookie']) {
-      this.jar.take(out['set-cookie']);
+      // A visitor's would replace the person's own, and sign them out.
+      if (!visiting) this.jar.take(out['set-cookie']);
       delete out['set-cookie'];
     }
+    // It would take the visitor's mark off.
+    if (visiting) delete out['clear-site-data'];
     return out;
   }
 
-  private answer(up: http.IncomingMessage, res: http.ServerResponse, inject: boolean): void {
+  private answer(up: http.IncomingMessage, res: http.ServerResponse, inject: boolean, visiting: boolean): void {
     // The app going down halfway through must show as a broken response, not one that never ends.
     up.on('error', () => res.destroy());
-    const headers = this.downstreamHeaders(up.headers);
+    const headers = this.downstreamHeaders(up.headers, visiting);
     if (!inject || !String(up.headers['content-type'] ?? '').includes('text/html')) {
       res.writeHead(statusOf(up), up.statusMessage, headers);
       up.pipe(res);
@@ -139,6 +146,7 @@ export class TargetProxy {
       return;
     }
     const inject = wantsInjection(req.headers);
+    const visiting = this.keepsCookies && this.visitor.isOn(req.headers);
     const upstream = this.agent.request(
       {
         ...this.address.connection(),
@@ -151,7 +159,7 @@ export class TargetProxy {
         try {
           if (screenLoad(req.headers) && String(up.headers['content-type'] ?? '').includes('text/html'))
             this.pages.record(req.url ?? '/', statusOf(up));
-          this.answer(up, res, inject);
+          this.answer(up, res, inject, visiting);
         } catch {
           res.destroy();
         }

@@ -10,7 +10,7 @@ import { APPROVAL_TOOL, RUN_HEADER } from './claude/command.ts';
 import { NO_RULES } from './claude/denyRules.ts';
 import { EditStore } from './edits.ts';
 import { runTaker } from './editTakes.ts';
-import { mcpHandler } from './mcp.ts';
+import { type McpOptions, mcpHandler } from './mcp.ts';
 
 // A real server: how long it takes is the machine's.
 vi.setConfig({ testTimeout: 30_000 });
@@ -35,20 +35,31 @@ afterEach(() => {
   for (const close of open.splice(0)) close();
 });
 
-async function canvas(going: string | null = 'r1', stopped = false, addScreen?: () => Promise<null>) {
+async function canvas(
+  going: string | null = 'r1',
+  stopped = false,
+  addScreen?: () => Promise<null>,
+  opts: McpOptions = {},
+) {
   const store = new EditStore(null, () => {});
   store.send([edit]);
   const approvals = new Approvals('/project', () => {});
   const taker = runTaker(going ?? '');
   const runs = {
     taker: () => (going ? taker : undefined),
+    isGoing: () => !!going,
     byToken: (token: string) => {
       if (!going || token !== TOKEN) return undefined;
       return stopped ? { taker } : { taker, approvals: approvals.of(going, NO_RULES) };
     },
   };
   const setStatus = vi.fn();
-  const handle = mcpHandler(store, async () => ({}) as never, { setStatus, ...(addScreen && { addScreen }) }, runs);
+  const handle = mcpHandler(
+    store,
+    async () => ({}) as never,
+    { ...opts, setStatus, ...(addScreen && { addScreen }) },
+    runs,
+  );
   const server = http.createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   open.push(() => server.close());
@@ -168,5 +179,60 @@ describe('a status', () => {
       expect((await adding).isError).toBeFalsy();
       expect(setStatus).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('a page of a deployed site the canvas doesn’t know', () => {
+  const setup = async () => {
+    const asked: string[] = [];
+    const ask =
+      <T>(answer: T) =>
+      async (page: string) => {
+        asked.push(page);
+        return answer;
+      };
+    const drafts = {
+      drafts: {} as never,
+      snapshots: { on: false } as never,
+      boardPages: () => [],
+      noApp: false,
+      readPage: ask({ error: 'read' }),
+      promote: (_: string, page: string) => ask('swapped' as never)(page),
+    };
+    const { setStatus: _said, ...opts } = {
+      setStatus: undefined,
+      screenshot: ask({ png: Buffer.from('') }),
+      pageExists: ask(true),
+      drafts,
+      whyNotKnown: async (page: string) => (page === '/known' ? null : 'UNKNOWN'),
+    };
+    return { asked, ...(await canvas('r1', false, async () => null, opts)) };
+  };
+  const calls = (page: string): [string, Record<string, unknown>][] => [
+    ['screenshot_page', { page }],
+    ['add_screen', { page }],
+    ['add_screens', { pages: [{ page }], devices: ['Laptop'] }],
+    ['add_screen', { page, allow_missing: true }],
+    ['draft_screen', { name: 'A', from_page: page, selector: '.a', element_html: '<b></b>' }],
+    ['promote_draft', { draft: '/__canvas-draft/a', page }],
+  ];
+
+  it('is refused to a run by every tool that would have the site asked for it, before it is', async () => {
+    const { connect, asked } = await setup();
+    const run = await connect({ [RUN_HEADER]: TOKEN });
+    for (const [name, args] of calls('/secret')) {
+      const answer = await run.callTool({ name, arguments: args });
+      expect(JSON.stringify(answer.content), name).toContain('UNKNOWN');
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('is loaded for a run that is known to have it, and for a connected session either way', async () => {
+    const { connect, asked } = await setup();
+    const run = await connect({ [RUN_HEADER]: TOKEN });
+    await run.callTool({ name: 'screenshot_page', arguments: { page: '/known' } });
+    const session = await connect();
+    await session.callTool({ name: 'screenshot_page', arguments: { page: '/secret' } });
+    expect(asked).toEqual(['/known', '/secret']);
   });
 });

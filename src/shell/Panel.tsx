@@ -53,7 +53,7 @@ function commentsProps(
   };
 }
 
-function claudeProps({ runs, target, ask }: ClaudeDomain): ComponentProps<typeof ClaudePanel> {
+function claudeProps({ runs, sayings, target, ask }: ClaudeDomain): ComponentProps<typeof ClaudePanel> {
   return {
     unavailable: runs.unavailable,
     turns: runs.turns,
@@ -63,6 +63,7 @@ function claudeProps({ runs, target, ask }: ClaudeDomain): ComponentProps<typeof
     agent: runs.agent,
     agents: runs.agents,
     working: runs.working,
+    sayings,
     target,
     onAsk: ask,
     onApprove: runs.approve,

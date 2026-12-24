@@ -3,7 +3,7 @@
 // one by one so a domain holds no more than its type says.
 
 import type { ActivityEvent } from '../shared/activity.ts';
-import type { AgentStatus } from '../shared/agentStatus.ts';
+import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { AskTarget } from '../shared/claude.ts';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
@@ -238,7 +238,10 @@ export interface CommentsDomain
 export interface ClaudeDomain
   extends Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>,
     Pick<UiApi, 'askFocus' | 'focusAsk'> {
+  /** The latest thing anyone said they're doing. */
   status: AgentStatus | null;
+  /** What each run and session says it's doing. */
+  sayings: AgentSaying[];
   /** What asking would be about. */
   target: AskTarget | null;
   pickOption: (id: string) => Promise<void>;
@@ -487,7 +490,7 @@ export function commentsDomain(
 export function claudeDomain(
   claude: AskClaudeApi,
   ui: UiApi,
-  rest: Pick<ClaudeDomain, 'status' | 'target' | 'pickOption'>,
+  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption'>,
 ): ClaudeDomain {
   return {
     ...rest,

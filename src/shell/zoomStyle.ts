@@ -131,6 +131,7 @@ export function boardSheets(
 .connector-port, .connector-handle { stroke-width: ${at(2, z)}; }
 .device-click-again { transform: ${unzoom(z)} translate(-50%, 12px); }
 .agent-marker .agent-avatar { transform: ${unzoom(z)}; }
+.agent-marker.is-beside .agent-avatar { transform: ${unzoom(z)} translateX(-22px); }
 .draw-ghost { outline-width: ${at(2, z)}; }
 .draw-ghost-label { transform: ${unzoom(z)} translateY(-6px); }
 ${headingRules(z)}${yieldRules(yields, z)}${labelFit(z)}`,

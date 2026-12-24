@@ -181,6 +181,8 @@ describe('personalDenyRules', () => {
     );
     const draft = { file_path: '.canvas/drafts/a.html', content: 'x' };
     expect(await approvals.of('r1', NO_RULES).request('Write', draft)).toMatchObject({ behavior: 'allow' });
+    approvals.endRun('r1', 'over');
+    approvals.release('r1');
     const run = approvals.of('r2', personalDenyRules(root, home));
     const no = { behavior: 'deny', message: DENIED_BY_RULE };
     expect(await run.request('Write', draft)).toEqual(no);

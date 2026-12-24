@@ -31,6 +31,8 @@ export interface DraftOptions {
   catchAll: () => Promise<boolean>;
   /** The pages the project's sitemap, route files and router name, for an app that answers every path. */
   routes?: () => Promise<RoutePages>;
+  /** Why this page may not be loaded, or null (knownPages.ts). */
+  whyNotKnown: (page: string) => Promise<string | null>;
   /** The shell's current names, whose screens say which pages the board already shows. */
   names?: () => NamedThing[];
   /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
@@ -105,7 +107,7 @@ const UPDATED = "The draft's screen on the board was updated, and no screen was 
 
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, boardPages, noApp, readPage, setStatus }: DraftOptions,
+  { drafts, snapshots, addScreen, boardPages, noApp, readPage, whyNotKnown, setStatus }: DraftOptions,
   { name, html, from_page, selector, element_html, css, device, height, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
@@ -116,7 +118,10 @@ async function draftScreen(
       keepsSnapshots: snapshots.on,
       lastSeen: (page, width) => snapshots.lastSeen(page, width),
       noApp,
-      readPage,
+      readPage: async (page) => {
+        const unknown = await whyNotKnown(page);
+        return unknown ? { error: unknown } : readPage(page);
+      },
       readDraft: (s) => drafts.read(s),
     },
   );
@@ -164,7 +169,16 @@ function shownPages(named: NamedThing[]): string[] {
   return named.filter((n) => n.kind === 'screen').map((n) => n.page);
 }
 
-function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, names, setStatus, run }: DraftOptions) {
+/** Why these two can't be a draft and the page built from it. */
+function whyNotPair(slug: string | null, draft: string, page: string): string | null {
+  if (!slug) return `${draft} isn't a draft. Drafts are on pages under /__canvas-draft/.`;
+  return draftSlug(page) ? `${page} is a draft. Give the page you built in the app.` : null;
+}
+
+function registerPromoteDraft(
+  server: McpServer,
+  { promote, catchAll, routes, whyNotKnown, names, setStatus, run }: DraftOptions,
+) {
   server.registerTool(
     'promote_draft',
     {
@@ -195,8 +209,9 @@ function registerPromoteDraft(server: McpServer, { promote, catchAll, routes, na
     },
     async ({ draft, page, force }) => {
       const slug = draftSlug(draft);
-      if (!slug) return error(`${draft} isn't a draft. Drafts are on pages under /__canvas-draft/.`);
-      if (draftSlug(page)) return error(`${page} is a draft. Give the page you built in the app.`);
+      const refused = whyNotPair(slug, draft, page) ?? (await whyNotKnown(page));
+      // It asks the app for the page, so a run is held to the pages it may load here too.
+      if (!slug || refused) return error(refused ?? '');
       const spa = await catchAll();
       const verdict =
         spa && routes

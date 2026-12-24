@@ -44,7 +44,7 @@ export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   opts: HandlerOptions = {},
-  runs?: Pick<ClaudeRuns, 'byToken' | 'taker'>,
+  runs?: Pick<ClaudeRuns, 'byToken' | 'taker' | 'isGoing'>,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
@@ -59,7 +59,7 @@ export function mcpHandler(
     // What a session or run does on the board says it's still at work, so what it took stays its own. A run can end
     // while a call of its is under way (a new screen takes a while to settle), and has nothing more to say then.
     const setStatus = (status: AgentStatus | null) => {
-      if (isRunTaker(taker.id) && runs?.taker()?.id !== taker.id) return;
+      if (isRunTaker(taker.id) && !runs?.isGoing(taker)) return;
       store.takes.heard(taker);
       opts.setStatus?.(taker.id, status);
     };

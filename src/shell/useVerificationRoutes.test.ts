@@ -17,7 +17,7 @@ const page = (n: number) => ({ id: `f${n}`, path: `/orders/${n}`, device: 'Lapto
 const title = { ...el('a'), page: '/orders/1' } as ElementSnapshot;
 
 /** `shows`: each screen's font size, or null where it has no such element. A reloaded one shows `fresh`. */
-function setup(shows: Record<string, string | null>, routes = ORDERS, review = false, fresh = '20px') {
+function setup(shows: Record<string, string | null>, routes = ORDERS, deployed = false, fresh = '20px') {
   const [t] = recordChange([], title, 'font-size', same('16px', '20px'), same('16px', '20px'), ctx(), null, 'f1');
   const sent = { [t.edit.id]: { ...t.edit, status: 'applied' as const } };
   const frames = Object.keys(shows).map((id) => page(Number(id.slice(1))));
@@ -54,7 +54,7 @@ function setup(shows: Record<string, string | null>, routes = ORDERS, review = f
       readTokens: async () => null,
       pages: { loads: (id) => loads[id] ?? 0, inUse: () => false, reload },
       routes,
-      review,
+      deployed,
     }),
   );
   return { asked, reload, setStatus, restorePreview, id: t.edit.id, now: () => hook.result.current };
@@ -109,7 +109,7 @@ describe('verification on a param route', () => {
     expect(h.now().elementGone(h.id)).toBe(false);
   });
 
-  it('waits for a deploy under review rather than being held, with its preview back', async () => {
+  it('waits for a deploy rather than being held, with its preview back', async () => {
     const h = setup({ f2: '16px' }, ORDERS, true);
     await run(5000);
     expect(h.now().heldReason(h.id)).toBeUndefined();

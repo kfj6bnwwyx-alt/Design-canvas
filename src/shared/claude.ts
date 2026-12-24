@@ -33,6 +33,8 @@ export interface AskRequest {
   pick?: { name: string; page: string };
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
+  /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
+  edits?: true;
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -44,6 +46,14 @@ export interface ThreadContext {
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+
+/**
+ * Why a request is waiting where more than one may run at once: another is on its page, on its document, applying edits
+ * or about the whole project, or this one is about the whole project; two are going already; or one ahead of it goes
+ * first.
+ */
+export const WAITS = ['page', 'document', 'edits', 'project', 'whole', 'full', 'behind'] as const;
+export type WaitReason = (typeof WAITS)[number];
 
 /** One piece of a reply: what Claude says, or something it did. */
 export interface TurnPart {
@@ -63,6 +73,10 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
+  /** Its run started beside another, so it's no part of the conversation before it. */
+  beside?: boolean;
+  /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
+  waits?: WaitReason;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
@@ -81,7 +95,8 @@ export interface Approval {
   detail: string;
   /**
    * What a yes for the rest of this run would cover, in words, when it can be given at all: a kind of change in one folder
-   * of the project, or `COMMAND_SCOPE` where commands run in a sandbox; never a fetch or anything touching the network.
+   * of the project, or `COMMAND_SCOPE` where commands run in a sandbox and no other run is going; never a fetch or
+   * anything touching the network.
    * Missing means this yes is for this one.
    */
   forRun?: string;
@@ -179,6 +194,11 @@ function parsePart(v: unknown): TurnPart | null {
   return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
 }
 
+const waitsOf = (v: unknown): Pick<Turn, 'waits'> => {
+  const waits = WAITS.find((w) => w === v);
+  return waits ? { waits } : {};
+};
+
 function parseTurn(v: unknown): Turn | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.prompt)) return null;
   const status = STATUSES.find((s) => s === v.status);
@@ -190,6 +210,8 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.about) && { about: v.about }),
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),
+    ...(v.beside === true && { beside: true }),
+    ...waitsOf(v.waits),
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),

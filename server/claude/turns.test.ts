@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Turn } from '../../src/shared/claude.ts';
-import { ended, fromReply, newTurn, nextQueued, type ToolsUnderway, withTurn } from './turns.ts';
+import { ended, fromReply, isWaiting, newTurn, type ToolsUnderway, withTurn } from './turns.ts';
 
 const turn = (id: string, status: Turn['status'], extra: Partial<Turn> = {}): Turn => ({
   id,
@@ -27,9 +27,9 @@ describe('withTurn', () => {
 });
 
 describe('queue helpers', () => {
-  it('finds the first queued turn', () => {
-    expect(nextQueued([turn('a', 'done'), turn('b', 'queued'), turn('c', 'queued')])?.id).toBe('b');
-    expect(nextQueued([turn('a', 'running')])).toBeUndefined();
+  it('says which turns have still to start', () => {
+    const all = [turn('a', 'done'), turn('b', 'running'), turn('c', 'queued')];
+    expect(all.filter(isWaiting).map((t) => t.id)).toEqual(['c']);
   });
 });
 

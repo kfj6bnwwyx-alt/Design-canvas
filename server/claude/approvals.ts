@@ -2,8 +2,9 @@ import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
+import { FileClaims, fileOf } from './fileClaims.ts';
 import { realPath } from './realPath.ts';
-import { type Grant, grantFor, RunGrants } from './runGrants.ts';
+import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
 
 /** What Claude Code expects back from a permission tool. */
 type Decision = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
@@ -16,6 +17,10 @@ const DENIED = 'The person said no on the canvas. Do not try again; say what you
 const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say what you would have done.";
 
 const OVER = 'This run is over on the canvas, so nothing more is allowed for it.';
+
+/** For a file the other run going is changing: refused rather than waited for, so two can never wait for each other. */
+export const CLAIMED =
+  'Another request from the canvas is changing this file right now. Leave the file as it is, do not try again, and say in your reply that you left it, so the person can ask again once the other is done.';
 
 /** How long a request waits for an answer. */
 export const APPROVAL_TIMEOUT = 30 * 60 * 1000;
@@ -79,8 +84,8 @@ export interface RunApprovals {
    * lets the person say yes for the rest of the run to a plain change of a project file, or to every command where
    * they run in a sandbox (`grantFor`): only for the agent whose tool names that means something for, and never for
    * a fetch, a request to reach the network, or anything else. What one of the person's own deny rules names is
-   * refused first, before a draft's change, a yes for the run or the person can allow it. Once the run is over
-   * everything is refused.
+   * refused first, before a draft's change, a yes for the run or the person can allow it, and so is a change of a file
+   * another run has (fileClaims.ts). Once the run is over everything is refused.
    */
   request(tool: string, input: Input, gone?: AbortSignal, offerRun?: boolean): Promise<Decision>;
 }
@@ -97,7 +102,8 @@ interface Run {
 }
 
 interface Waiting {
-  approval: Approval;
+  /** Without `forRun`, which can stop being offered while it waits. */
+  approval: Omit<Approval, 'forRun'>;
   run: Run;
   input: Input;
   resolve: (d: Decision) => void;
@@ -112,12 +118,15 @@ const deny = (message: string): Decision => ({ behavior: 'deny', message });
 
 /**
  * Requests waiting for the person's answer, from every run. Each holds a tool call open until it comes. A run asks
- * through a view of its own (`of`), so nothing allowed for one is allowed for another.
+ * through a view of its own (`of`), so nothing allowed for one is allowed for another. While two go, a file one of them
+ * was allowed to change is refused to the other, and a yes for every command is neither offered nor honoured, since a
+ * command can write any file and nothing here can tell which.
  */
 export class Approvals {
   private seq = 0;
   private readonly waiting = new Map<string, Waiting>();
   private readonly runs = new Map<string, Run>();
+  private readonly claims: FileClaims;
 
   constructor(
     private readonly root: string,
@@ -125,10 +134,20 @@ export class Approvals {
     private readonly timeout = APPROVAL_TIMEOUT,
     /** Whether commands run in a sandbox here, which a yes for every command depends on. */
     private readonly sandboxed: () => boolean = () => false,
-  ) {}
+  ) {
+    this.claims = new FileClaims(root);
+  }
 
   list(): Approval[] {
-    return [...this.waiting.values()].map((w) => w.approval);
+    return [...this.waiting.values()].map(({ approval, grant }) => {
+      const offered = this.usable(grant);
+      return offered ? { ...approval, forRun: offered.scope } : approval;
+    });
+  }
+
+  /** What a yes for the run may cover as things are now: not every command, while two runs go. */
+  private usable(grant: Grant | null): Grant | null {
+    return grant && coversCommands(grant) && this.runs.size > 1 ? null : grant;
   }
 
   /** What a run about to start asks through, held to these rules. One already there by that id is over. */
@@ -148,9 +167,23 @@ export class Approvals {
   private decided(run: Run, tool: string, input: Input, grant: Grant | null): Decision | null {
     if (run.over) return deny(OVER);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
-    if (isDraftChange(tool, input, this.root)) return allow(input);
+    const file = fileOf(tool, input);
+    if (file && this.claims.isTaken(run.id, file)) return deny(CLAIMED);
+    if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
     if (approvalDetail(input, this.root).length > MAX_DETAIL) return deny(TOO_LONG);
-    return run.grants.covers(grant) ? allow(input) : null;
+    return run.grants.covers(this.usable(grant)) ? this.allowed(run, tool, input) : null;
+  }
+
+  /** A yes, which makes the file it changes this run's: whatever the other run was asking about it is refused. */
+  private allowed(run: Run, tool: string, input: Input): Decision {
+    const file = fileOf(tool, input);
+    if (!file) return allow(input);
+    if (!this.claims.claim(run.id, file)) return deny(CLAIMED);
+    for (const [id, w] of [...this.waiting]) {
+      const its = w.run === run ? null : fileOf(w.approval.tool, w.input);
+      if (its && this.claims.isTaken(w.run.id, its)) this.settle(id, () => deny(CLAIMED));
+    }
+    return allow(input);
   }
 
   private ask(run: Run, tool: string, input: Input, grant: Grant | null, gone?: AbortSignal): Promise<Decision> {
@@ -166,8 +199,7 @@ export class Approvals {
         gone?.removeEventListener('abort', left);
       };
       const detail = approvalDetail(input, this.root);
-      const approval: Approval = { id, turn: run.id, tool, detail, ...(grant && { forRun: grant.scope }) };
-      this.waiting.set(id, { approval, run, input, resolve, release, grant });
+      this.waiting.set(id, { approval: { id, turn: run.id, tool, detail }, run, input, resolve, release, grant });
       this.onChange();
     });
   }
@@ -185,13 +217,14 @@ export class Approvals {
   /**
    * The person's answer. Returns whether that request was still waiting. A yes `forRun` also covers what the request
    * offered (the same kind of change in the same folder, or every command) for the run that asked, until it ends; it
-   * does nothing for a request that offered none, so a forged answer can't widen what was asked about.
+   * does nothing for a request that offers none, so a forged answer can't widen what was asked about.
    */
   answer(id: string, allowed: boolean, forRun = false): boolean {
     return this.settle(id, (w) => {
       if (!allowed) return deny(DENIED);
-      if (forRun && w.grant) w.run.grants.keep(w.grant);
-      return allow(w.input);
+      const grant = this.usable(w.grant);
+      if (forRun && grant) w.run.grants.keep(grant);
+      return this.allowed(w.run, w.approval.tool, w.input);
     });
   }
 
@@ -207,5 +240,10 @@ export class Approvals {
     this.runs.delete(runId);
     const its = [...this.waiting].filter(([, w]) => w.run === run);
     for (const [id] of its) this.settle(id, () => deny(message));
+  }
+
+  /** The run's process has gone too: the files it was changing are free. */
+  release(runId: string): void {
+    this.claims.release(runId);
   }
 }
