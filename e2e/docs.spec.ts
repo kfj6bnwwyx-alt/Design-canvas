@@ -1419,6 +1419,7 @@ test('the copy of a document hidden from AI is hidden from the start, and stays 
   await page.waitForTimeout(2500);
   expect(await listed()).not.toContain('private-brief');
   await client.close();
+});
 
 test('the Task item button turns the one item at the caret into a checkbox and back', async ({ page }) => {
   await open(page);
