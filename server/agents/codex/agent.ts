@@ -1,5 +1,5 @@
 import { isObject } from '../../../src/shared/guards.ts';
-import type { Approvals } from '../../claude/approvals.ts';
+import type { RunApprovals } from '../../claude/approvals.ts';
 import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
 import { agentEnv } from '../env.ts';
@@ -24,7 +24,7 @@ const decision = (allowed: boolean) => ({ decision: allowed ? 'accept' : 'declin
 const NO_THREAD = /no (?:thread|rollout)|not found/i;
 
 /** Answers what Codex asks during a run. */
-function requestHandler(approvals: Approvals, items: Map<string, Json>) {
+function requestHandler(approvals: RunApprovals, items: Map<string, Json>) {
   const ask = async (tool: string, input: Json) => (await approvals.request(tool, input)).behavior === 'allow';
   return async (method: string, params: Json): Promise<unknown> => {
     if (method === 'item/commandExecution/requestApproval') {

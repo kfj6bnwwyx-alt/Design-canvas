@@ -8,7 +8,7 @@ import { takeThreads } from '../canvas/threadTakes.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
-import { RUN_TAKER, type Taker } from '../editTakes.ts';
+import { isRunTaker, type Taker } from '../editTakes.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
@@ -45,8 +45,8 @@ const TAKEN_NOTE =
 const TAKEN_COMMENTS_NOTE =
   'These comment threads are being answered by someone else: leave them alone and change nothing for them.';
 
-/** Whether a session has something to say it had, should it reconnect. The run and a nameless client have no code. */
-const holds = (taker: Taker, count: number) => count > 0 && taker.id !== RUN_TAKER.id && taker.id !== OUTSIDE.id;
+/** Whether a session has something to say it had, should it reconnect. A run and a nameless client have no code. */
+const holds = (taker: Taker, count: number) => count > 0 && !isRunTaker(taker.id) && taker.id !== OUTSIDE.id;
 
 /** The waiting edits that are now this asker's to apply, and those someone else has. */
 function takeFrom(store: EditStore, taker: Taker) {

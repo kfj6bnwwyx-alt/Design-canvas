@@ -1,10 +1,11 @@
+import type { ServerResponse } from 'node:http';
 import { parseAskRequest } from '../../src/shared/claude.ts';
 import type { Approvals } from '../claude/approvals.ts';
+import type { ClaudeRuns } from '../claude/runs.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
-import { api, at, fromBody, type Handler, type Route } from './route.ts';
+import { api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
 
-/** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 /** Only a plain `true` is a yes, for something that runs on someone's machine. */
 export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown): { answered: boolean } {
   const { id, allow, forRun } = (body ?? {}) as { id?: unknown; allow?: unknown; forRun?: unknown };
@@ -13,6 +14,14 @@ export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown):
   };
 }
 
+/** Stop the turn named, or everything when none is: one that's named badly stops nothing. */
+export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?: unknown }, res: ServerResponse) {
+  if (id !== undefined && typeof id !== 'string') return json(res, { error: 'id must be a turn' }, 400);
+  runs.stop(id);
+  json(res, runs.state());
+}
+
+/** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 export function claudeRoutes({ runs }: RouteOptions): Route[] {
   const ask: Handler = (req, res) =>
     readJson(req)
@@ -51,7 +60,7 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     at(api('claude/agent'), choose, 'POST'),
     at(
       api('claude/stop'),
-      doing(() => runs.stop()),
+      onBody((body, res) => stopFrom(runs, body, res)),
       'POST',
     ),
     at(

@@ -53,7 +53,6 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   snapshots: SnapshotFiles;
   context: () => Promise<ProjectContext>;
   runs: ClaudeRuns;
-  token: string;
   /** The app's and drafts' ports, known once they're listening. */
   appPort: () => number;
   draftPort: () => number;
@@ -69,7 +68,6 @@ export function mcpEndpoint({
   snapshots,
   context,
   runs,
-  token,
   appPort,
   draftPort,
   routes,
@@ -165,6 +163,6 @@ export function mcpEndpoint({
         cardCount: () => docCardCount(stores.savedBoard.get()),
       },
     },
-    { token, approvals: runs.approvals },
+    runs,
   );
 }

@@ -24,11 +24,11 @@ describe('parseClaudeState', () => {
         { id: 'b', prompt: 'p', status: 'nonsense', parts: [] },
         { prompt: 'no id', status: 'done', parts: [] },
       ],
-      approvals: [{ id: 'a1', tool: 'Bash', detail: 'ls' }, { id: 'a2' }],
+      approvals: [{ id: 'a1', turn: 'r1', tool: 'Bash', detail: 'ls' }, { id: 'a2' }],
     });
     expect(state.unavailable).toBe('No');
     expect(state.notice).toBe('Hm');
     expect(state.turns).toEqual([{ id: 'a', prompt: 'p', status: 'done', parts: [{ kind: 'text', text: 'ok' }] }]);
-    expect(state.approvals).toEqual([{ id: 'a1', tool: 'Bash', detail: 'ls' }]);
+    expect(state.approvals).toEqual([{ id: 'a1', turn: 'r1', tool: 'Bash', detail: 'ls' }]);
   });
 });

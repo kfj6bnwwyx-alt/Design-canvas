@@ -6,7 +6,7 @@ import { CommentStore } from '../comments.ts';
 import { DocFiles, docCardSlugs, withDocCardsRenamed } from '../documents.ts';
 import { EditPictures } from '../editPictures.ts';
 import { EditStore } from '../edits.ts';
-import { EditTakes, RUN_TAKER } from '../editTakes.ts';
+import { EditTakes } from '../editTakes.ts';
 import type { EventStream } from '../events.ts';
 import { FitsFile } from '../fitsFile.ts';
 import { HiddenCopies } from '../hiddenCopies.ts';
@@ -50,8 +50,8 @@ async function openComments(
       else handOverThread(claude, event, thread, who, body);
     },
   );
-  claude.onRequestStarting((key) => claimThread(key, takes, (id) => comments.get(id)));
-  claude.onRequestEnded((key) => releaseThread(key, comments, takes));
+  claude.onRequestStarting((key, run) => claimThread(key, run, takes, (id) => comments.get(id)));
+  claude.onRequestEnded((key, run) => releaseThread(key, comments, { takes, run }));
   await comments.load();
   return comments;
 }
@@ -75,7 +75,7 @@ async function openEdits(
       if (event === 'withdrawn') pictures.drop(edit.id);
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
-    (who) => handOverEdits(claude, who),
+    (who) => handOverEdits(claude, who, edits.free()),
     takes,
   );
   await edits.load();
@@ -102,7 +102,7 @@ export async function openStores(root: string, events: EventStream, claude: Runs
   const holds = () => ({ ...edits.holds(), ...threadHolds(takes, comments.list()) });
   takes.onChange(soon(() => events.send('edit-takes', holds())));
   // What a run took and didn't apply is free for whoever asks next.
-  claude.onRunEnded(() => edits.takes.releaseAll(RUN_TAKER));
+  claude.onRunEnded((run) => edits.takes.releaseAll(run));
   // The edits made on the canvas, sent or not, in .canvas/tracked-edits.json: shared through git like the board.
   const trackedEdits = new TrackedEditsFile(root);
   await trackedEdits.load();

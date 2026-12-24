@@ -1,5 +1,5 @@
 import type { AgentId } from '../../src/shared/claude.ts';
-import type { Approvals } from '../claude/approvals.ts';
+import type { RunApprovals } from '../claude/approvals.ts';
 import type { RunEnd } from '../claude/process.ts';
 import type { StreamEvent } from '../claude/stream.ts';
 
@@ -22,13 +22,13 @@ export interface RunSetup {
   /** The project's real path. */
   root: string;
   mcpUrl: string;
-  /** Marks a run's MCP requests, for an agent whose permission tool is on the canvas's MCP server. */
+  /** This run's own: marks its MCP requests, for an agent whose permission tool is on the canvas's MCP server. */
   token: string;
   /** The conversation to carry on, if there is one. */
   sessionId?: string;
   prompt: string;
-  /** Where something needing a yes goes. */
-  approvals: Approvals;
+  /** Where something needing a yes goes, for this run alone. */
+  approvals: RunApprovals;
 }
 
 /** A coding agent the canvas can start from the board. */

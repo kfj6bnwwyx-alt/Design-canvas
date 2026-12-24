@@ -1,12 +1,15 @@
 import type { Actor, CommentActivity } from '../../src/shared/activity.ts';
 import { awaitingClaude, type Thread } from '../../src/shared/comment.ts';
+import { draftSlug } from '../../src/shared/drafts.ts';
+import { type Edit, isTokenEdit } from '../../src/shared/edit.ts';
 import { mentionsClaude } from '../../src/shared/mentions.ts';
+import { plural } from '../../src/shared/text.ts';
 import { CANVAS } from '../activity.ts';
 import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { CommentStore } from '../comments.ts';
 import { type EditStore, threadVerified } from '../edits.ts';
-import { type EditTakes, RUN_TAKER } from '../editTakes.ts';
+import type { EditTakes, Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { THREAD_KEY } from './threadTakes.ts';
 
@@ -28,21 +31,39 @@ export function handOverThread(claude: HandOver, event: CommentActivity, thread:
 
 /**
  * A run on a thread is over, stopped or failed or done without answering. If the thread is still waiting nothing is
- * working on it, so it stops saying so, and asking again starts a run. One a connected session has goes on waiting.
+ * working on it, so it stops saying so, and asking again starts a run. One somebody else has taken (a connected session,
+ * or another run) goes on waiting; without `held` it doesn't matter who has.
  */
-export function releaseThread(key: string, comments: CommentStore, takes?: EditTakes) {
+export function releaseThread(key: string, comments: CommentStore, held?: { takes: EditTakes; run: Taker }) {
   if (!key.startsWith(THREAD_KEY)) return;
   const id = key.slice(THREAD_KEY.length);
-  if (takes?.heldFrom(id, RUN_TAKER)) return;
+  if (held?.takes.heldFrom(id, held.run)) return;
   const thread = comments.get(id);
   if (thread && awaitingClaude(thread)) {
     comments.ask(thread.id, false, CANVAS).catch(warnIfFailed('taking back a thread nothing is working on'));
   }
 }
 
-/** Start Claude on what a person sent, once for the send however many edits it held. */
-export function handOverEdits(claude: HandOver, who: Actor) {
-  if (who.kind === 'person') claude.ask(APPLY_EDITS, 'edits');
+const pageName = (page: string) => {
+  const draft = draftSlug(page);
+  return draft ? `the draft ${draft}` : page;
+};
+
+/** What a send is called where people read it: "3 edits on /pricing". */
+export function sendTitle(edits: Edit[]): string {
+  if (!edits.length) return 'Edits you sent';
+  const pages = new Set(edits.flatMap((e) => (isTokenEdit(e) ? [] : [e.element.page])));
+  const [first] = pages;
+  const where = [
+    ...(pages.size ? [`on ${pages.size === 1 ? pageName(first) : plural(pages.size, 'page')}`] : []),
+    ...(edits.some(isTokenEdit) ? ['to design tokens'] : []),
+  ];
+  return `${plural(edits.length, 'edit')} ${where.join(' and ')}`;
+}
+
+/** Start Claude on what a person sent, once for the send however many edits it held. `free`: those nobody has taken. */
+export function handOverEdits(claude: HandOver, who: Actor, free: Edit[]) {
+  if (who.kind === 'person') claude.ask({ ...APPLY_EDITS, title: sendTitle(free) }, 'edits');
 }
 
 /** A thread's request is done once every edit it became is verified: the canvas resolves it. */

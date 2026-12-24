@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { Thread } from '../../src/shared/comment.ts';
+import type { Edit } from '../../src/shared/edit.ts';
 import type { CommentStore } from '../comments.ts';
-import { handOverEdits, handOverThread, releaseThread } from './handover.ts';
+import { EditTakes, runTaker } from '../editTakes.ts';
+import { handOverEdits, handOverThread, releaseThread, sendTitle } from './handover.ts';
 
 const person: Actor = { kind: 'person', name: 'Sam' };
 const claudeActor: Actor = { kind: 'claude', name: 'Claude' };
@@ -38,10 +40,30 @@ describe('handing work to Claude', () => {
 
   it('only starts on edits a person sent', () => {
     const claude = { ask: vi.fn(() => null) };
-    handOverEdits(claude, claudeActor);
+    handOverEdits(claude, claudeActor, []);
     expect(claude.ask).not.toHaveBeenCalled();
-    handOverEdits(claude, person);
-    expect(claude.ask).toHaveBeenCalledOnce();
+    handOverEdits(claude, person, [{ id: 'e1', element: { page: '/pricing' } } as Edit]);
+    expect(claude.ask.mock.calls).toEqual([[expect.objectContaining({ title: '1 edit on /pricing' }), 'edits']]);
+  });
+});
+
+describe('what a send is called', () => {
+  const on = (page: string) => ({ element: { page } }) as Edit;
+  const token = { token: { name: '--brand' } } as unknown as Edit;
+
+  it('counts the edits and says where they are', () => {
+    expect(sendTitle([on('/pricing'), on('/pricing'), on('/pricing')])).toBe('3 edits on /pricing');
+    expect(sendTitle([on('/'), on('/pricing')])).toBe('2 edits on 2 pages');
+    expect(sendTitle([on('/__canvas-draft/checkout')])).toBe('1 edit on the draft checkout');
+  });
+
+  it('names no page for a design token, which is every page', () => {
+    expect(sendTitle([token])).toBe('1 edit to design tokens');
+    expect(sendTitle([token, on('/')])).toBe('2 edits on / and to design tokens');
+  });
+
+  it('still says what it is with nothing left to count', () => {
+    expect(sendTitle([])).toBe('Edits you sent');
   });
 });
 
@@ -56,6 +78,22 @@ describe('a run on a thread being over', () => {
     const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: said });
     releaseThread('thread:t1', comments);
     expect(comments.ask).toHaveBeenCalledWith('t1', false, expect.objectContaining({ kind: 'canvas' }));
+  });
+
+  it('leaves one that somebody else has taken, a session or another run, and not its own', () => {
+    const said = [message('person', '2026-01-01')] as unknown as Thread['messages'];
+    const run = runTaker('r1');
+    for (const [holder, released] of [
+      [{ id: 's1', name: 'a connected session' }, 0],
+      [runTaker('r2'), 0],
+      [run, 1],
+    ] as const) {
+      const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: said });
+      const takes = new EditTakes();
+      takes.take('t1', holder);
+      releaseThread('thread:t1', comments, { takes, run });
+      expect(comments.ask).toHaveBeenCalledTimes(released);
+    }
   });
 
   it('leaves one Claude answered', () => {

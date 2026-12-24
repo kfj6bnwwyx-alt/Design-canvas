@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import {
@@ -11,11 +12,12 @@ import {
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, AgentRun, RunEvent } from '../agents/types.ts';
+import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
-import { Approvals } from './approvals.ts';
+import { Approvals, type RunApprovals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
-import { denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
+import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
 import { buildPrompt } from './prompt.ts';
 import { RunQueue } from './queue.ts';
@@ -28,7 +30,6 @@ import {
   nextQueued,
   type ToolsUnderway,
   withChange,
-  withOpenStopped,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -39,7 +40,8 @@ interface RunsOptions {
   bin: string;
   /** Where its MCP config points, known once the canvas is listening. */
   mcpUrl: () => string;
-  token: string;
+  /** What a run about to start marks its MCP requests with, never given twice. */
+  newToken?: () => string;
   /** Why nothing can run on this canvas at all, if so. */
   disabled?: string;
   /** The other agents on this machine, which the person can choose instead of Claude. */
@@ -47,7 +49,24 @@ interface RunsOptions {
   /** The one to use, whatever was used last. */
   agent?: AgentId;
   onState: (state: ClaudeState) => void;
-  setStatus: (status: AgentStatus | null) => void;
+  /** What a run is doing, by whose run it is: its taker's id, as over MCP. */
+  setStatus: (asker: string, status: AgentStatus | null) => void;
+}
+
+/** A run in progress, by the turn it answers. */
+interface Running {
+  id: string;
+  run: AgentRun;
+  /** What its MCP requests carry (`RUN_HEADER`): its own, so that one run is never taken for another. */
+  token: string;
+  approvals: RunApprovals;
+}
+
+/** What a caller over MCP that gave a run's token may act as. */
+export interface RunAccess {
+  taker: Taker;
+  /** Where it asks the person; missing once it was stopped, though its process hasn't gone yet. */
+  approvals?: RunApprovals;
 }
 
 /**
@@ -69,15 +88,15 @@ export class ClaudeRuns {
   private sandboxed = false;
   /** How many of the person's own deny rules the last run was held to, or the next will be. */
   private denyCount = 0;
-  private current: AgentRun | null = null;
+  private current: Running | null = null;
   private readonly agents: Agent[];
   private agent: Agent;
   private seq = 0;
-  /** Hears the key of a keyed request once no run is working on it. */
-  private ended: (key: string) => void = () => {};
-  private runEnded: () => void = () => {};
+  /** Hears the key of a keyed request once no run is working on it, and which run was. */
+  private ended: (key: string, run: Taker) => void = () => {};
+  private runEnded: (run: Taker) => void = () => {};
   /** Says why a keyed request mustn't start, if so. */
-  private starting: (key: string) => string | undefined = () => undefined;
+  private starting: (key: string, run: Taker) => string | undefined = () => undefined;
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -126,15 +145,15 @@ export class ClaudeRuns {
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
     this.noSandbox = this.unavailable ? null : await this.agent.caveat();
-    this.holdToRules();
+    this.denyRules();
     this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
   }
 
   /** The person's own deny rules, read again for each run. They're Claude Code's: another agent has its own. */
-  private holdToRules() {
+  private denyRules(): DenyRules {
     const rules = this.agent.id === 'claude' ? personalDenyRules(this.o.root) : NO_RULES;
-    this.approvals.holdTo(rules);
     this.denyCount = rules.count;
+    return rules;
   }
 
   /** Who's writing on the board over MCP: the one running, or else Claude, which is what connects from outside. */
@@ -160,13 +179,24 @@ export class ClaudeRuns {
     return null;
   }
 
+  /** Who the run in progress is, to what it takes on the board (editTakes.ts); undefined with none. */
+  readonly taker = (): Taker | undefined => (this.current ? runTaker(this.current.id) : undefined);
+
+  /** The run whose MCP requests carry this token, while its process is there; undefined for any other. */
+  readonly byToken = (token: string): RunAccess | undefined => {
+    const { current } = this;
+    if (current?.token !== token) return undefined;
+    const going = isRunning(this.turns, current.id);
+    return { taker: runTaker(current.id), ...(going && { approvals: current.approvals }) };
+  };
+
   /** Hear a keyed request about to start, and say why it mustn't, if something else is working on it. */
-  onRequestStarting(claim: (key: string) => string | undefined): void {
+  onRequestStarting(claim: (key: string, run: Taker) => string | undefined): void {
     this.starting = claim;
   }
 
   /** Hear when a request asked for with a key is over, however it ended. */
-  onRequestEnded(hear: (key: string) => void): void {
+  onRequestEnded(hear: (key: string, run: Taker) => void): void {
     this.ended = hear;
   }
 
@@ -189,15 +219,16 @@ export class ClaudeRuns {
       .catch(warnIfFailed('saving the conversation'));
   }
 
-  /** Hear when a run is over, however it ended. */
-  onRunEnded(hear: () => void): void {
+  /** Hear when a run is over, however it ended, and which. */
+  onRunEnded(hear: (run: Taker) => void): void {
     this.runEnded = hear;
   }
 
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
   ask(request: AskRequest, once?: string): string | null {
     if (this.unavailable) return this.unavailable;
-    if (once && this.queue.isQueued(once)) return null;
+    const waiting = once && this.queue.waiting(once);
+    if (waiting) return this.askedAgain(waiting, request);
     const id = `r${Date.now().toString(36)}${++this.seq}`;
     this.queue.add(id, buildPrompt(request), once);
     this.turns = withTurn(this.turns, newTurn(id, request));
@@ -206,8 +237,19 @@ export class ClaudeRuns {
     return null;
   }
 
+  /** Asked for again while it waits, it's still one request, called what it is by now. */
+  private askedAgain(id: string, { title }: AskRequest): null {
+    if (title) this.update(id, (t) => ({ ...t, title }));
+    this.broadcast.now();
+    return null;
+  }
+
   private update(id: string, change: (t: Turn) => Turn) {
     this.turns = withChange(this.turns, id, change);
+  }
+
+  private say(id: string, status: AgentStatus | null) {
+    this.o.setStatus(runTaker(id).id, status);
   }
 
   private startNext() {
@@ -220,21 +262,22 @@ export class ClaudeRuns {
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     const key = this.queue.keyOf(turn.id);
-    const held = key === undefined ? undefined : this.starting(key);
+    const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
-    this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
-    this.holdToRules();
+    this.say(turn.id, { text: 'Working on it', ...(turn.page && { page: turn.page }) });
+    const token = this.o.newToken?.() ?? randomUUID();
+    const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
     const underway: ToolsUnderway = new Map();
-    this.current = this.agent.start(
+    const run = this.agent.start(
       {
         root: this.o.root,
         // Claude says it's a run in a header; another agent can only be given it in the address.
         mcpUrl: this.agent.id === 'claude' ? this.o.mcpUrl() : `${this.o.mcpUrl()}?${RUN_QUERY}`,
-        token: this.o.token,
+        token,
         sessionId: resume,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
-        approvals: this.approvals,
+        approvals,
       },
       {
         onEvent: (event) => {
@@ -246,6 +289,7 @@ export class ClaudeRuns {
         },
       },
     );
+    this.current = { id: turn.id, run, token, approvals };
   }
 
   /** Over before it began: the panel says why. */
@@ -277,31 +321,39 @@ export class ClaudeRuns {
     const reply = fromReply(event, underway);
     if (!reply) return false;
     if (reply.change) this.update(turn.id, reply.change);
-    if (reply.status) this.o.setStatus({ text: reply.status, ...(turn.page && { page: turn.page }) });
+    if (reply.status) this.say(turn.id, { text: reply.status, ...(turn.page && { page: turn.page }) });
     this.broadcast.soon();
     return true;
   }
 
   private finish(id: string, status: TurnStatus, detail: string) {
     this.current = null;
-    this.runEnded();
+    this.runEnded(runTaker(id));
     const key = this.queue.finished(id);
-    if (key) this.ended(key);
-    this.approvals.endRun('The run ended.');
+    if (key) this.ended(key, runTaker(id));
+    this.approvals.endRun(id, 'The run ended.');
     this.update(id, (t) => ended(t, status, detail));
-    this.o.setStatus(null);
+    this.say(id, null);
     this.save();
     this.startNext();
     this.broadcast.now();
   }
 
-  /** Stop the run in progress, and whatever's waiting behind it. */
-  stop(): void {
-    this.turns = withOpenStopped(this.turns);
-    for (const key of this.queue.clear()) this.ended(key);
-    this.approvals.endRun('The person stopped this run.');
-    this.current?.stop();
+  /** Stop one turn, running or still waiting, or with no `id` everything. One that's over already is left as it is. */
+  stop(id?: string): void {
+    const open = this.turns.filter((t) => isOpenTurn(t) && (id === undefined || t.id === id));
+    // What's waiting goes first, so a thread asked again isn't given up while the run on it is going.
+    for (const turn of open.reverse()) this.stopTurn(turn.id);
     this.broadcast.now();
+  }
+
+  private stopTurn(id: string) {
+    this.update(id, (t) => ({ ...t, status: 'stopped' }));
+    const key = this.queue.finished(id);
+    if (key) this.ended(key, runTaker(id));
+    if (this.current?.id !== id) return;
+    this.approvals.endRun(id, 'The person stopped this run.');
+    this.current.run.stop();
   }
 
   /** Start a new conversation. */
@@ -317,6 +369,6 @@ export class ClaudeRuns {
   /** The canvas is closing. */
   close(): void {
     this.broadcast.cancel();
-    this.current?.kill();
+    this.current?.run.kill();
   }
 }

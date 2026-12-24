@@ -5,22 +5,28 @@
 import type { CommentActivity } from '../../src/shared/activity.ts';
 import { awaitingClaude, type Thread } from '../../src/shared/comment.ts';
 import type { EditHolds } from '../../src/shared/editHolds.ts';
-import { type EditTakes, RUN_TAKER, type Taker } from '../editTakes.ts';
+import { type EditTakes, isRunTaker, type Taker } from '../editTakes.ts';
 
 export const THREAD_KEY = 'thread:';
 
 /** What the board's turn says when it doesn't start because a session has the thread. */
 export const HELD_BY_SESSION = 'A connected session is answering this thread, so nothing was run here.';
 
+/** The same, when it's another run from the board that has it. */
+export const HELD_BY_RUN = 'Another request here is already answering this thread, so nothing was run for this one.';
+
 /** A run is about to start on a request: a thread's run takes its thread. Returns why it mustn't run, if so. */
 export function claimThread(
   key: string,
+  run: Taker,
   takes: EditTakes,
   thread: (id: string) => Thread | undefined,
 ): string | undefined {
   if (!key.startsWith(THREAD_KEY)) return undefined;
   const t = thread(key.slice(THREAD_KEY.length));
-  return t && awaitingClaude(t) && takes.take(t.id, RUN_TAKER) ? HELD_BY_SESSION : undefined;
+  const held = t && awaitingClaude(t) ? takes.take(t.id, run) : undefined;
+  if (!held) return undefined;
+  return isRunTaker(held.by.id) ? HELD_BY_RUN : HELD_BY_SESSION;
 }
 
 /** What happened to a thread frees it: a new ask is for whoever starts first, one that stops waiting is nobody's. */
@@ -39,7 +45,7 @@ export function threadHeld(takes: EditTakes, t: Thread | undefined, asking: Take
 export function threadHolds(takes: EditTakes, threads: Thread[]): EditHolds {
   const held = takes.holders(threads.filter(awaitingClaude).map((t) => t.id));
   return Object.fromEntries(
-    held.map(({ id, by, until }) => [id, { by: by.id === RUN_TAKER.id ? 'run' : 'session', until }]),
+    held.map(({ id, by, until }) => [id, { by: isRunTaker(by.id) ? 'run' : 'session', until }]),
   );
 }
 

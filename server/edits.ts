@@ -4,7 +4,7 @@ import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
-import { EditTakes, RUN_TAKER } from './editTakes.ts';
+import { EditTakes, isRunTaker } from './editTakes.ts';
 import {
   canvasFile,
   isFileError,
@@ -69,12 +69,18 @@ export class EditStore {
   holds(): EditHolds {
     const held = this.takes.holders(this.pending().map((e) => e.id));
     return Object.fromEntries(
-      held.map(({ id, by, until }) => [id, { by: by.id === RUN_TAKER.id ? 'run' : 'session', until }]),
+      held.map(({ id, by, until }) => [id, { by: isRunTaker(by.id) ? 'run' : 'session', until }]),
     );
   }
 
   pending(): Edit[] {
     return this.list().filter((e) => e.status === 'pending');
+  }
+
+  /** The waiting edits nobody has taken, which whoever asks next is given. */
+  free(): Edit[] {
+    const taken = this.holds();
+    return this.pending().filter((e) => !taken[e.id]);
   }
 
   /** Send (or resend) edits: each becomes `pending`, replacing whatever was stored under its id. */
@@ -122,9 +128,12 @@ export class EditStore {
 
   /** Withdraw those of these that are still waiting and nobody has taken: what someone is applying stays theirs. */
   takeBack(ids: string[], who: Actor = ANYONE): void {
-    const taken = this.holds();
-    const free = ids.filter((id) => this.edits.get(id)?.status === 'pending' && !taken[id]);
-    if (free.length) this.remove(free, who);
+    const free = this.free().filter((e) => ids.includes(e.id));
+    if (free.length)
+      this.remove(
+        free.map((e) => e.id),
+        who,
+      );
   }
 
   /** Resolves once `.canvas/edits.json` reflects every change so far (for tests). */
