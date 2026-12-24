@@ -4,6 +4,7 @@ import type { Actor } from '../src/shared/activity.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
+import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
@@ -18,6 +19,7 @@ import type { EventStream } from './events.ts';
 import type { FitsFile } from './fitsFile.ts';
 import type { HiddenCopies } from './hiddenCopies.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
+import type { RouteSettingFile } from './routeSetting.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { commentRoutes } from './routes/comments.ts';
@@ -60,7 +62,9 @@ export interface RouteOptions {
   /** Pages the project names itself: its sitemap's and its route files'. */
   pages: () => Promise<PageSuggestion[]>;
   /** The project's own routes, as its files and code name them: no sitemap, nothing asked of the app. */
-  routes: () => Promise<RouteReport>;
+  routes: () => Promise<RouteReport & { setting: RouteSetting }>;
+  /** What the person says of those routes. */
+  routeSetting: Pick<RouteSettingFile, 'change'>;
   mcp: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   comments: CommentStore;
   edits: EditStore;

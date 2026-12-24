@@ -136,6 +136,7 @@ export function useShell(): ShellView {
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
     context: config.context,
     review: config.review,
+    trouble,
   });
   const { edits, sending } = editing;
   useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);

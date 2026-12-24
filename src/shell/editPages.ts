@@ -4,7 +4,7 @@
 
 import { draftSlug } from '../shared/drafts.ts';
 import { samePage } from '../shared/paths.ts';
-import { type KnownRoutes, routeAt, sameRoute } from '../shared/routePatterns.ts';
+import { apartAt, type KnownRoutes, routeAt, sameRoute } from '../shared/routePatterns.ts';
 
 export interface EditPages {
   /** Whether an edit made on one of these addresses shows on the other. */
@@ -13,10 +13,17 @@ export interface EditPages {
   isSibling: (a: string, b: string) => boolean;
   /** The param route an address is on (`/orders/:id`), or null. */
   routeOf: (address: string) => string | null;
+  /** The param route an address is on that the person keeps apart: its addresses share nothing. Null for any other. */
+  apartOf: (address: string) => string | null;
 }
 
 /** Every address is its own page: no routes were read, or none has a param. */
-export const NO_ROUTES: EditPages = { same: samePage, isSibling: () => false, routeOf: () => null };
+export const NO_ROUTES: EditPages = {
+  same: samePage,
+  isSibling: () => false,
+  routeOf: () => null,
+  apartOf: () => null,
+};
 
 export function editPagesFor(known: KnownRoutes): EditPages {
   if (!known.patterns.length) return NO_ROUTES;
@@ -27,5 +34,6 @@ export function editPagesFor(known: KnownRoutes): EditPages {
     same: (a, b) => samePage(a, b) || isSibling(a, b),
     isSibling,
     routeOf: (address) => (draftSlug(address) === null ? (routeAt(known, address)?.route ?? null) : null),
+    apartOf: (address) => (draftSlug(address) === null ? apartAt(known, address) : null),
   };
 }

@@ -35,6 +35,25 @@ describe('a clone that brings something odd', () => {
     await expect(start()).resolves.toBeDefined();
   });
 
+  it('neither goes by nor writes through a routes.json that is a link', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-'));
+    const outside = path.join(root, 'theirs.json');
+    const text = '{"same":["/orders/:id"]}';
+    await fs.writeFile(outside, text);
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.symlink(outside, path.join(root, '.canvas', 'routes.json'));
+    const running = await start();
+    const { port } = running.address() as { port: number };
+    const at = `http://localhost:${port}/__canvas/api/routes`;
+    const { setting } = await (await fetch(at)).json();
+    expect(setting).toMatchObject({ apart: [], same: [], problem: expect.stringContaining('can’t be read') });
+    const body = JSON.stringify({ route: '/orders/:id', as: 'apart' });
+    const refused = await fetch(`${at}/setting`, { method: 'POST', body });
+    expect(refused.status).toBe(409);
+    expect(await fs.readFile(outside, 'utf8')).toBe(text);
+    expect((await fs.lstat(path.join(root, '.canvas', 'routes.json'))).isSymbolicLink()).toBe(true);
+  });
+
   it('drops an edit too incomplete for Claude to read', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-'));
     await fs.mkdir(path.join(root, '.canvas'));

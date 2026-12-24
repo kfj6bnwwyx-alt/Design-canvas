@@ -15,6 +15,8 @@ const MAX_STATIC = 300;
 export interface KnownRoutes {
   paths: string[];
   patterns: string[];
+  /** Those of them the person keeps apart: each address is a page of its own (routeSetting.ts). */
+  apart?: string[];
 }
 
 export const NONE_READ: KnownRoutes = { paths: [], patterns: [] };
@@ -77,13 +79,28 @@ function onPattern(pattern: string, address: string, paths: readonly string[]): 
   return { route: pattern, key: `${split.before}\n${pattern}\n${split.after}` };
 }
 
-/** The param route an address is on, with what tells its pages apart (the query is kept as written), or null. */
-export function routeAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
+/** The param route an address is on, whether or not its addresses are one page for edits. */
+function patternAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
   for (const pattern of known.patterns) {
     const at = onPattern(pattern, address, known.paths);
     if (at) return at;
   }
   return null;
+}
+
+/**
+ * The param route an address shares its edits by, with what tells its pages apart (the query is kept as written), or
+ * null. A route kept apart is none, and its addresses don't fall to the next pattern that fits.
+ */
+export function routeAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
+  const at = patternAt(known, address);
+  return at && !known.apart?.includes(at.route) ? at : null;
+}
+
+/** The param route an address is on that the person keeps apart, or null. */
+export function apartAt(known: KnownRoutes, address: string): string | null {
+  const route = patternAt(known, address)?.route;
+  return route !== undefined && known.apart?.includes(route) ? route : null;
 }
 
 /** Whether two addresses are one page for edits: the same page, or two addresses of one param route that was read. */

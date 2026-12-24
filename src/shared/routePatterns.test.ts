@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isRoutePattern, type KnownRoutes, NONE_READ, parseRoutes, routeAt, sameRoute } from './routePatterns.ts';
+import {
+  apartAt,
+  isRoutePattern,
+  type KnownRoutes,
+  NONE_READ,
+  parseRoutes,
+  routeAt,
+  sameRoute,
+} from './routePatterns.ts';
 
 const known = (patterns: string[], paths: string[] = []): KnownRoutes => ({ patterns, paths });
 const routeOf = (k: KnownRoutes, address: string) => routeAt(k, address)?.route ?? null;
@@ -51,6 +59,23 @@ describe('the route of an address', () => {
     expect(routeOf(k, '/orders/1')).toBe('/orders/:id');
     expect(routeOf(k, '/orders/list')).toBe('/orders/:id');
     expect(routeOf(k, '/shoes/1')).toBe('/:a/:b');
+  });
+});
+
+describe('a route kept apart', () => {
+  const k = { ...known(['/orders/:id', '/:a/:b'], ['/orders/new']), apart: ['/orders/:id'] };
+
+  it('has every address as a page of its own, and none falls to the next pattern', () => {
+    expect(sameRoute(k, '/orders/1', '/orders/2')).toBe(false);
+    expect(sameRoute(k, '/orders/1', '/orders/1#a')).toBe(true);
+    expect(routeOf(k, '/orders/1')).toBeNull();
+    expect(sameRoute(k, '/shoes/1', '/shoes/2')).toBe(true);
+  });
+
+  it('is named, for the switch to say so; a page of its own is on none', () => {
+    expect(apartAt(k, '/orders/1')).toBe('/orders/:id');
+    expect(apartAt(k, '/orders/new')).toBeNull();
+    expect(apartAt(k, '/shoes/1')).toBeNull();
   });
 });
 

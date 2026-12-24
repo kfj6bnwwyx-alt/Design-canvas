@@ -11,12 +11,16 @@ test.setTimeout(60_000);
 const stylesheet = path.resolve('fixtures/param-routes/style.css');
 const original = fs.readFileSync(stylesheet, 'utf8');
 
+const setting = path.resolve('fixtures/param-routes/.canvas/routes.json');
+
 test.beforeEach(async ({ request }) => {
+  fs.rmSync(setting, { force: true });
   await request.delete('/__canvas/api/board/saved');
 });
 
 test.afterEach(async ({ request }) => {
   fs.writeFileSync(stylesheet, original);
+  fs.rmSync(setting, { force: true });
   const held = await request.get('/__canvas/api/edits').then((r) => r.json());
   for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
 });
@@ -137,4 +141,30 @@ test("the screen's panel says the route and how many screens share its edits", a
   await expect(said).toBeVisible();
   await page.locator('.device-label').nth(2).click();
   await expect(said).toHaveCount(0);
+});
+
+test('a route can be kept apart from its line in the panel, and shared again', async ({ page }) => {
+  await openScreens(page, ['/orders/1', '/orders/2']);
+  await editTitle(page);
+  await expect(title(page, 1)).toHaveCSS('padding-top', '20px');
+  await page.keyboard.press('Escape');
+  await page.locator('.device-label').first().click();
+  const shared = page.getByRole('switch', { name: 'Edits apply to every /orders/:id page' });
+  await expect(shared).toBeChecked();
+  await shared.click();
+  await expect(shared).not.toBeChecked();
+  await expect(page.getByText('Route /orders/:id · each page has its own edits')).toBeVisible();
+  // The other order goes back to how it's written; the one the edit was made on keeps it.
+  await expect(title(page, 1)).toHaveCSS('padding-top', '12px');
+  await expect(title(page, 0)).toHaveCSS('padding-top', '20px');
+  expect(JSON.parse(fs.readFileSync(setting, 'utf8'))).toEqual({ apart: ['/orders/:id'], same: [] });
+
+  // It holds for the next time the board opens, and the file changed by hand is followed.
+  await page.reload();
+  await page.locator('.device-label').first().click();
+  await expect(shared).not.toBeChecked();
+  await expect(title(page, 1)).toHaveCSS('padding-top', '12px');
+  fs.writeFileSync(setting, '{}');
+  await expect(shared).toBeChecked();
+  await expect(title(page, 1)).toHaveCSS('padding-top', '20px');
 });
