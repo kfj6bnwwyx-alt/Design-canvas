@@ -351,12 +351,25 @@
 
 /* From and to stay together, right-aligned; long breakpoint classes drop to their own line. */
 .changes .vals {
+  display: grid;
+  grid-auto-flow: column;
+  /* Each as wide as its own text while there's room; the longer one gives way first. */
+  grid-auto-columns: minmax(0, max-content);
+  column-gap: 0.6em;
+  min-width: 0;
+  max-width: 100%;
   margin-left: auto;
   white-space: nowrap;
 }
 
+.changes .vals > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A token's change has no property to its left: its name is the row's, so the values start where the name does. */
 .changes .vals.is-token {
+  display: block;
   margin-left: 0;
   overflow-wrap: anywhere;
   white-space: normal;

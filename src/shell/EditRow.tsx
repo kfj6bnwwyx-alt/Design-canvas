@@ -48,7 +48,8 @@ function ChangeRow({
           {c.breakpoint && <span className="bp">{c.breakpoint}</span>}
         </span>
       )}
-      <span className={ofToken ? 'vals is-token' : 'vals'}>
+      {/* A long class name is cut short on screen; its text stays whole for assistive tech, and the title says it. */}
+      <span className={ofToken ? 'vals is-token' : 'vals'} title={`${c.from} → ${c.to}`}>
         <span className="from" title={c.fromToken && c.from}>
           {c.fromToken ?? c.from}
         </span>{' '}
