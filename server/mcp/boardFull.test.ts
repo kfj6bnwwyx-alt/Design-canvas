@@ -31,6 +31,16 @@ describe('whyBoardFull', () => {
     expect(whyBoardFull(full, { page: '/p3', device: 'Laptop' })).toBeNull();
   });
 
+  it('lets a page on the board at another size through when no size was named', () => {
+    expect(
+      whyBoardFull(
+        full.map((s) => ({ ...s, device: 'Tablet' })),
+        { page: '/p3', anySize: true },
+      ),
+    ).toBeNull();
+    expect(whyBoardFull(full, { page: '/new', anySize: true })).not.toBeNull();
+  });
+
   it('leaves an option with no size to the canvas, which knows the size of its screen', () => {
     expect(whyBoardFull(full, { page: '/new', optionOf: '/p3' })).toBeNull();
   });

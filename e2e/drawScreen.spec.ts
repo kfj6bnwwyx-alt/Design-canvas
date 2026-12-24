@@ -17,11 +17,10 @@ const chooser = (page: Page) => page.getByRole('dialog', { name: 'New screen' })
 const tool = (page: Page, name: string) => page.getByRole('radio', { name });
 
 /** The board zoomed out, so there's open canvas beside its screen; where that screen is, and the zoom. */
-async function zoomedOut(page: Page) {
+async function zoomedOut(page: Page, steps = 2) {
   await open(page);
   await page.keyboard.press('Shift+Digit1');
-  await page.keyboard.press('-');
-  await page.keyboard.press('-');
+  for (let i = 0; i < steps; i++) await page.keyboard.press('-');
   let last = '';
   await expect
     .poll(async () => {
@@ -231,4 +230,53 @@ test('the Add menu’s form opens where its screen will land, when that is in vi
   expect(Math.abs(at.x - landed.x)).toBeLessThan(20);
   expect(at.y).toBeGreaterThan(landed.y - 5);
   expect(at.y).toBeLessThan(landed.y + landed.height + 20);
+});
+
+const drawHere = async (page: Page, at: { x: number; y: number }) => {
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Draw a screen here', exact: true }).click();
+};
+
+test('a screen can be drawn where the board is right-clicked, at a size chosen in the form', async ({ page }) => {
+  // Far enough out that a phone fits in the open canvas left of the screen.
+  const at = await zoomedOut(page, 4);
+  const form = chooser(page);
+
+  // Left of the screen, far enough for a phone and not for a laptop.
+  await drawHere(page, { x: at.box.x - 390 * at.z - 30, y: at.box.y });
+  await expect(form.getByLabel('Device')).toBeFocused();
+  await expect(form.getByLabel('Device')).toHaveValue('Laptop');
+  await expect(ghost(page)).toHaveText('Over Laptop');
+  await form.getByLabel('Page of the app').fill('/about');
+  await expect(form.getByRole('button', { name: 'Add screen' })).toBeDisabled();
+  await form.getByLabel('Device').selectOption('Mobile');
+  await expect(ghost(page)).toHaveText('Mobile · 390 × 844');
+  await form.getByLabel('Height').fill('640');
+  await expect(ghost(page)).toHaveText('Mobile · 390 × 640');
+  await expect(form.getByLabel('Height')).toBeFocused();
+  // Nothing is added until it's told what it shows.
+  await expect(page.locator('.device')).toHaveCount(1);
+  await form.getByLabel('Page of the app').press('Enter');
+
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(form).toHaveCount(0);
+  await expect(ghost(page)).toHaveCount(0);
+  await expect.poll(async () => (await savedFrames(page)).length).toBe(2);
+  expect((await savedFrames(page))[1]).toMatchObject({ path: '/about', device: 'Mobile', height: 640 });
+
+  // Where it was asked for: left of the first screen, its top where the pointer was.
+  const made = await page.locator('.device').nth(1).boundingBox();
+  if (!made) throw new Error("the new screen isn't on screen");
+  expect(made.x + made.width).toBeLessThan(at.box.x);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.device')).toHaveCount(1);
+
+  // Esc drops it, and nothing is added.
+  await drawHere(page, beside(at));
+  await expect(form).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(ghost(page)).toHaveCount(0);
+  await expect(page.locator('.device')).toHaveCount(1);
 });

@@ -452,3 +452,35 @@ test('from_page on a canvas with no app says there is no app', async () => {
   expect(JSON.stringify(reply.content)).toContain('no app (--no-app)');
   await claude.close();
 });
+
+test('a draft drawn again with no size named updates the screen it has, whatever size that is', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const draw = async (more: Record<string, unknown>, heading: string) => {
+    const args = { name: 'Pricing', html: pageWith(heading), ...more };
+    const said = await claude.callTool({ name: 'draft_screen', arguments: args });
+    return JSON.parse((said.content as { text: string }[])[0].text);
+  };
+  const shown = async () => {
+    const said = await claude.callTool({ name: 'list_screens', arguments: {} });
+    const screens = JSON.parse((said.content as { text: string }[])[0].text) as { page: string; device: string }[];
+    return screens.filter((s) => s.page === '/__canvas-draft/pricing');
+  };
+
+  expect(await draw({ device: 'Tablet' }, 'Plans')).not.toHaveProperty('updated');
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('Plans');
+
+  expect(await draw({}, 'New plans')).toMatchObject({ shown: true, updated: true });
+  await expect(screen(page, 1).locator('.draft-heading')).toHaveText('New plans');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect.poll(shown).toMatchObject([{ device: 'Tablet' }]);
+
+  // A height with no size goes on that screen too.
+  expect(await draw({ height: 640 }, 'Short plans')).toMatchObject({ updated: true });
+  await expect.poll(shown).toMatchObject([{ device: 'Tablet', height: 640 }]);
+
+  // A size no screen of it has is still a screen of its own.
+  expect(await draw({ device: 'Mobile' }, 'Phone plans')).not.toHaveProperty('updated');
+  await expect(page.locator('.device')).toHaveCount(3);
+  await claude.close();
+});

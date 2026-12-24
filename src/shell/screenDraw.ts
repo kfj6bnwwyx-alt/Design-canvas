@@ -2,12 +2,16 @@
 // outside the board, as a drag is (itemDrag.ts): nothing is saved, and undo knows of it only to cancel it.
 
 import type { Drawn } from './drawnSize.ts';
+import type { Point } from './shapes.ts';
 
 export type Pending =
   /** Under the pointer; `why` it can't be added there, if it can't. */
   | { phase: 'drawing'; drawn: Drawn; why: string | null }
-  /** Let go somewhere it can go: the form is open. */
-  | { phase: 'chosen'; drawn: Drawn };
+  /**
+   * The form is open. A rectangle let go somewhere it can go, or, with `anchor`, one the form chooses the size of, its
+   * top left there; `why` it can't go there at that size.
+   */
+  | { phase: 'chosen'; drawn: Drawn; anchor?: Point; why?: string | null };
 
 interface ScreenDraw {
   /** A press with the tool: `stop` stops following the pointer. Whatever was pending is dropped. */
@@ -15,6 +19,8 @@ interface ScreenDraw {
   change: (drawn: Drawn & { tooSmall: boolean }, why: string | null) => void;
   /** The pointer's up: what was drawn waits for its page, unless it was too small or had nowhere to go. */
   release: () => void;
+  /** Open the form for a rectangle nobody dragged, or give the one it sizes its new size. */
+  choose: (drawn: Drawn, anchor: Point, why: string | null) => void;
   /** Undo or Esc: drop it, drag and all. Whether there was anything. */
   cancel: () => boolean;
   /** Drop what's pending, the drag being over already. */
@@ -48,6 +54,11 @@ export function screenDrawStore(): ScreenDraw {
     release: () => {
       stop = null;
       set(pending?.phase === 'drawing' && !pending.why ? { phase: 'chosen', drawn: pending.drawn } : null);
+    },
+    choose: (drawn, anchor, why) => {
+      stop?.();
+      stop = null;
+      set({ phase: 'chosen', drawn, anchor, why });
     },
     cancel: () => {
       const had = !!stop || !!pending;

@@ -47,7 +47,8 @@ const pageForTool = (page: string) => {
 function describeTarget(t: AskTarget): string[] {
   const slug = draftSlug(t.page);
   const page = pageContent(t.page);
-  const where = t.device ? `page ${page}, ${t.device}` : `page ${page}`;
+  const size = t.device && t.height ? `${t.device}, ${t.height} tall` : t.device;
+  const where = size ? `page ${page}, ${size}` : `page ${page}`;
   const lines = [`They are looking at the screen ${pageContent(t.name)} (${where}).`];
   if (slug) {
     lines.push(`It's a draft, not in the app yet: its file is ${draftFile(slug)}, and its text may be their brief.`);

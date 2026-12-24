@@ -21,6 +21,12 @@ describe('askTarget', () => {
     expect(askTarget(selection, board)?.name).toBe('Orders');
   });
 
+  it('carries a height someone set, and none for a screen that follows its page', () => {
+    const tall = { ...board, frames: board.frames.map((f) => ({ ...f, height: 640 })) };
+    expect(askTarget({ kind: 'frame', id: 'f' }, tall)?.height).toBe(640);
+    expect(askTarget({ kind: 'frame', id: 'f' }, board)).not.toHaveProperty('height');
+  });
+
   it('is nothing for a note or no selection', () => {
     expect(askTarget({ kind: 'note', id: 'n' }, board)).toBeNull();
     expect(askTarget(null, board)).toBeNull();

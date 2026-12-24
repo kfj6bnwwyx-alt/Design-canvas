@@ -70,6 +70,8 @@ const sub = (entries: MenuEntry[], label: string) => {
   return entry;
 };
 
+const nowhere = { run: () => {}, why: null };
+
 describe("a screen's menu", () => {
   it('offers the panel’s actions for the screen, each doing the board’s own', () => {
     const a = actions();
@@ -232,7 +234,7 @@ describe('the other menus', () => {
 
   it("the board's adds things and fits the view", () => {
     const run = vi.fn();
-    const entries = boardEntries(run, { run: vi.fn(), why: null });
+    const entries = boardEntries(run, { run: vi.fn(), why: null }, nowhere);
     choose(entries, 'Add note');
     choose(entries, 'Zoom to fit');
     expect(run.mock.calls).toEqual([['add-note'], ['zoom-fit']]);
@@ -240,10 +242,19 @@ describe('the other menus', () => {
 
   it('pastes from the board’s menu, greyed out with the reason when nothing can be', () => {
     const paste = vi.fn();
-    choose(boardEntries(vi.fn(), { run: paste, why: null }), 'Paste');
+    choose(boardEntries(vi.fn(), { run: paste, why: null }, nowhere), 'Paste');
     expect(paste).toHaveBeenCalled();
-    const none = find(boardEntries(vi.fn(), { run: paste, why: 'Nothing is copied' }), 'Paste');
+    const none = find(boardEntries(vi.fn(), { run: paste, why: 'Nothing is copied' }, nowhere), 'Paste');
     expect(none).toMatchObject({ disabled: true, hint: 'Nothing is copied' });
+  });
+
+  it('draws a screen where the board was right-clicked, greyed out with the reason on a full board', () => {
+    const draw = vi.fn();
+    const paste = { run: vi.fn(), why: null };
+    choose(boardEntries(vi.fn(), paste, { run: draw, why: null }), 'Draw a screen here');
+    expect(draw).toHaveBeenCalledOnce();
+    const full = find(boardEntries(vi.fn(), paste, { run: draw, why: FULL_BOARD }), 'Draw a screen here');
+    expect(full).toMatchObject({ disabled: true, hint: FULL_BOARD });
   });
 
   it('a note copies and pastes, and says why it cannot paste', () => {

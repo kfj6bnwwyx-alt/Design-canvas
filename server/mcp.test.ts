@@ -123,6 +123,32 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('passes a height on to the board, within what a screen can be', async () => {
+    const asked: unknown[] = [];
+    const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {
+      pageExists: async () => true,
+      addScreen: async (r) => {
+        asked.push(r);
+        return null;
+      },
+    });
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    await server.connect(ours);
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(theirs);
+    const said = await client.callTool({
+      name: 'add_screen',
+      arguments: { page: '/a', device: 'Tablet', height: 640 },
+    });
+    expect(JSON.parse((said.content as { text: string }[])[0].text)).toMatchObject({ device: 'Tablet', height: 640 });
+    await client.callTool({ name: 'add_screen', arguments: { page: '/b', height: 5 } });
+    expect(asked).toMatchObject([
+      { page: '/a', height: 640 },
+      { page: '/b', height: 200 },
+    ]);
+    await client.close();
+  });
+
   it('refuses a page the app does not serve, unless told to wait for it', async () => {
     const added: string[] = [];
     const server = createMcpServer(new EditStore(null, () => {}), async () => ({}) as ProjectContext, {

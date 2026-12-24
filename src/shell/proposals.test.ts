@@ -38,6 +38,21 @@ describe('sourceFrame', () => {
   });
 });
 
+describe('existingScreen with no size named', () => {
+  const on = (id: string, device: string): FrameModel => ({ id, path: '/__canvas-draft/plan', device, x: 0, y: 0 });
+
+  it('takes a screen of the page at any size, the size asked about first', () => {
+    const r = { page: '/__canvas-draft/plan', device: 'Laptop', anySize: true };
+    expect(existingScreen(r, [on('t', 'Tablet')])?.id).toBe('t');
+    expect(existingScreen(r, [on('t', 'Tablet'), on('l', 'Laptop')])?.id).toBe('l');
+    expect(existingScreen(r, [{ ...on('v', 'Tablet'), variant: { name: 'V', of: 'a' } }])).toBeUndefined();
+  });
+
+  it('adds where a size was named that no screen of it shows', () => {
+    expect(existingScreen({ page: '/__canvas-draft/plan', device: 'Laptop' }, [on('t', 'Tablet')])).toBeUndefined();
+  });
+});
+
 describe('existingScreen', () => {
   const at = (id: string, path: string, device: string, variant = false) => ({
     id,

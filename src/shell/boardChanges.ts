@@ -207,10 +207,11 @@ export const variantOfFrame = (
 export const screenOnPage = (
   b: Board,
   sizes: Sizes,
-  page: { path: string; device: string; name?: string; optionOf?: string },
+  page: { path: string; device: string; height?: number; name?: string; optionOf?: string },
   heights: Heights = {},
 ): FrameModel => ({
-  ...placeFrame(b, page.path, page.device, sizes, heights),
+  ...placeFrame(b, page.path, page.device, sizes, heights, { height: page.height }),
+  ...(page.height !== undefined && { height: page.height }),
   ...(page.name && { name: page.name }),
   ...(page.optionOf && { optionOf: page.optionOf }),
 });
