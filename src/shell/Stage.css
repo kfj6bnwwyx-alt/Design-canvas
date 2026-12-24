@@ -736,3 +736,8 @@
 .ui-hidden .notice-stack {
   opacity: 0;
 }
+
+/* The notices start under the line, and so under the second row too */
+.agent-line.is-several ~ .notice-stack {
+  top: 68px;
+}

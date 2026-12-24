@@ -203,14 +203,17 @@
   background: var(--bg-input);
 }
 
-.runs-strip-about,
+.runs-strip-about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .runs-strip-status {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.runs-strip-status {
   color: var(--muted);
   font-size: var(--small);
 }
