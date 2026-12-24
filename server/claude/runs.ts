@@ -11,6 +11,7 @@ import {
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, AgentRun, RunEvent } from '../agents/types.ts';
+import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { Approvals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
@@ -50,6 +51,12 @@ interface RunsOptions {
   setStatus: (status: AgentStatus | null) => void;
 }
 
+/** A run in progress, by the turn it answers. */
+interface Running {
+  id: string;
+  run: AgentRun;
+}
+
 /**
  * An agent working for the person at the board, Claude unless they choose another: one conversation, one request at a
  * time, each a run carrying on the last.
@@ -69,15 +76,15 @@ export class ClaudeRuns {
   private sandboxed = false;
   /** How many of the person's own deny rules the last run was held to, or the next will be. */
   private denyCount = 0;
-  private current: AgentRun | null = null;
+  private current: Running | null = null;
   private readonly agents: Agent[];
   private agent: Agent;
   private seq = 0;
-  /** Hears the key of a keyed request once no run is working on it. */
-  private ended: (key: string) => void = () => {};
-  private runEnded: () => void = () => {};
+  /** Hears the key of a keyed request once no run is working on it, and which run was. */
+  private ended: (key: string, run: Taker) => void = () => {};
+  private runEnded: (run: Taker) => void = () => {};
   /** Says why a keyed request mustn't start, if so. */
-  private starting: (key: string) => string | undefined = () => undefined;
+  private starting: (key: string, run: Taker) => string | undefined = () => undefined;
 
   constructor(private readonly o: RunsOptions) {
     this.unavailable = o.disabled ?? null;
@@ -160,13 +167,16 @@ export class ClaudeRuns {
     return null;
   }
 
+  /** Who the run in progress is, to what it takes on the board (editTakes.ts); undefined with none. */
+  readonly taker = (): Taker | undefined => (this.current ? runTaker(this.current.id) : undefined);
+
   /** Hear a keyed request about to start, and say why it mustn't, if something else is working on it. */
-  onRequestStarting(claim: (key: string) => string | undefined): void {
+  onRequestStarting(claim: (key: string, run: Taker) => string | undefined): void {
     this.starting = claim;
   }
 
   /** Hear when a request asked for with a key is over, however it ended. */
-  onRequestEnded(hear: (key: string) => void): void {
+  onRequestEnded(hear: (key: string, run: Taker) => void): void {
     this.ended = hear;
   }
 
@@ -189,8 +199,8 @@ export class ClaudeRuns {
       .catch(warnIfFailed('saving the conversation'));
   }
 
-  /** Hear when a run is over, however it ended. */
-  onRunEnded(hear: () => void): void {
+  /** Hear when a run is over, however it ended, and which. */
+  onRunEnded(hear: (run: Taker) => void): void {
     this.runEnded = hear;
   }
 
@@ -220,13 +230,13 @@ export class ClaudeRuns {
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     const key = this.queue.keyOf(turn.id);
-    const held = key === undefined ? undefined : this.starting(key);
+    const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
     this.o.setStatus({ text: 'Working on it', ...(turn.page && { page: turn.page }) });
     this.holdToRules();
     let said = false;
     const underway: ToolsUnderway = new Map();
-    this.current = this.agent.start(
+    const run = this.agent.start(
       {
         root: this.o.root,
         // Claude says it's a run in a header; another agent can only be given it in the address.
@@ -246,6 +256,7 @@ export class ClaudeRuns {
         },
       },
     );
+    this.current = { id: turn.id, run };
   }
 
   /** Over before it began: the panel says why. */
@@ -284,9 +295,9 @@ export class ClaudeRuns {
 
   private finish(id: string, status: TurnStatus, detail: string) {
     this.current = null;
-    this.runEnded();
+    this.runEnded(runTaker(id));
     const key = this.queue.finished(id);
-    if (key) this.ended(key);
+    if (key) this.ended(key, runTaker(id));
     this.approvals.endRun('The run ended.');
     this.update(id, (t) => ended(t, status, detail));
     this.o.setStatus(null);
@@ -298,9 +309,11 @@ export class ClaudeRuns {
   /** Stop the run in progress, and whatever's waiting behind it. */
   stop(): void {
     this.turns = withOpenStopped(this.turns);
-    for (const key of this.queue.clear()) this.ended(key);
+    // Only the run in progress has taken anything.
+    const run = this.taker() ?? runTaker('');
+    for (const key of this.queue.clear()) this.ended(key, run);
     this.approvals.endRun('The person stopped this run.');
-    this.current?.stop();
+    this.current?.run.stop();
     this.broadcast.now();
   }
 
@@ -317,6 +330,6 @@ export class ClaudeRuns {
   /** The canvas is closing. */
   close(): void {
     this.broadcast.cancel();
-    this.current?.kill();
+    this.current?.run.kill();
   }
 }

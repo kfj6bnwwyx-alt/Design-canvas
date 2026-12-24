@@ -6,7 +6,7 @@ import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { CommentStore } from '../comments.ts';
 import { type EditStore, threadVerified } from '../edits.ts';
-import { type EditTakes, RUN_TAKER } from '../editTakes.ts';
+import type { EditTakes, Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { THREAD_KEY } from './threadTakes.ts';
 
@@ -28,12 +28,13 @@ export function handOverThread(claude: HandOver, event: CommentActivity, thread:
 
 /**
  * A run on a thread is over, stopped or failed or done without answering. If the thread is still waiting nothing is
- * working on it, so it stops saying so, and asking again starts a run. One a connected session has goes on waiting.
+ * working on it, so it stops saying so, and asking again starts a run. One somebody else has taken (a connected session,
+ * or another run) goes on waiting; without `held` it doesn't matter who has.
  */
-export function releaseThread(key: string, comments: CommentStore, takes?: EditTakes) {
+export function releaseThread(key: string, comments: CommentStore, held?: { takes: EditTakes; run: Taker }) {
   if (!key.startsWith(THREAD_KEY)) return;
   const id = key.slice(THREAD_KEY.length);
-  if (takes?.heldFrom(id, RUN_TAKER)) return;
+  if (held?.takes.heldFrom(id, held.run)) return;
   const thread = comments.get(id);
   if (thread && awaitingClaude(thread)) {
     comments.ask(thread.id, false, CANVAS).catch(warnIfFailed('taking back a thread nothing is working on'));

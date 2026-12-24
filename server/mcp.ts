@@ -7,7 +7,7 @@ import type { Approvals } from './claude/approvals.ts';
 import { RUN_HEADER } from './claude/command.ts';
 import { RUN_QUERY } from './claude/runQuery.ts';
 import type { EditStore } from './edits.ts';
-import { RUN_TAKER, type Taker } from './editTakes.ts';
+import { isRunTaker, type Taker } from './editTakes.ts';
 import { json, localHost } from './http.ts';
 import { OUTSIDE } from './mcp/editTools.ts';
 import { createMcpServer, type McpOptions } from './mcp/server.ts';
@@ -20,21 +20,26 @@ const SESSION_HEADER = 'mcp-session-id';
 
 /**
  * Who is asking. The transport keeps no sessions, so each client is given an id to send back: a client sends the
- * `mcp-session-id` of any response with every request after it.
+ * `mcp-session-id` of any response with every request after it. `run` is the run it comes from, if it's one that's going;
+ * a client that names a run as its session is given an id of its own instead.
  */
-function takerOf(req: http.IncomingMessage, res: http.ServerResponse, run: boolean): Taker {
-  if (run || req.url?.endsWith(`?${RUN_QUERY}`)) return RUN_TAKER;
+function takerOf(req: http.IncomingMessage, res: http.ServerResponse, run: Taker | undefined): Taker {
+  if (run) return run;
   const id = req.headers[SESSION_HEADER];
-  if (typeof id !== 'string') res.setHeader(SESSION_HEADER, randomUUID());
-  return typeof id === 'string' ? { id, name: OUTSIDE.name } : OUTSIDE;
+  if (typeof id === 'string' && !isRunTaker(id)) return { id, name: OUTSIDE.name };
+  res.setHeader(SESSION_HEADER, randomUUID());
+  return OUTSIDE;
 }
+
+/** The address another agent's run is given, since it can't send a header (runQuery.ts). */
+const saysRun = (req: http.IncomingMessage) => !!req.url?.endsWith(`?${RUN_QUERY}`);
 
 /** `POST /__canvas/mcp`: MCP over streamable HTTP, for `claude mcp add --transport http canvas <url>`. */
 export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   opts: McpOptions = {},
-  runs?: { token: string; approvals: Approvals },
+  runs?: { token: string; approvals: Approvals; taker: () => Taker | undefined },
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
@@ -42,7 +47,7 @@ export function mcpHandler(
     if (!localHost(req) || req.headers.origin !== undefined) return json(res, { error: 'forbidden' }, 403);
     // Only runs the canvas started get the tool that asks the person; other clients have their own way to ask.
     const ours = runs && req.headers[RUN_HEADER] === runs.token;
-    const taker = takerOf(req, res, !!ours);
+    const taker = takerOf(req, res, ours || saysRun(req) ? runs?.taker() : undefined);
     const approvals = ours ? runs.approvals : undefined;
     // What a session or run does on the board says it's still at work, so what it took stays its own.
     const setStatus = (status: AgentStatus | null) => {

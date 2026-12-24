@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import type { CommentStore } from '../comments.ts';
+import { EditTakes, runTaker } from '../editTakes.ts';
 import { handOverEdits, handOverThread, releaseThread } from './handover.ts';
 
 const person: Actor = { kind: 'person', name: 'Sam' };
@@ -56,6 +57,22 @@ describe('a run on a thread being over', () => {
     const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: said });
     releaseThread('thread:t1', comments);
     expect(comments.ask).toHaveBeenCalledWith('t1', false, expect.objectContaining({ kind: 'canvas' }));
+  });
+
+  it('leaves one that somebody else has taken, a session or another run, and not its own', () => {
+    const said = [message('person', '2026-01-01')] as unknown as Thread['messages'];
+    const run = runTaker('r1');
+    for (const [holder, released] of [
+      [{ id: 's1', name: 'a connected session' }, 0],
+      [runTaker('r2'), 0],
+      [run, 1],
+    ] as const) {
+      const comments = store({ id: 't1', resolved: false, askedClaude: asked, messages: said });
+      const takes = new EditTakes();
+      takes.take('t1', holder);
+      releaseThread('thread:t1', comments, { takes, run });
+      expect(comments.ask).toHaveBeenCalledTimes(released);
+    }
   });
 
   it('leaves one Claude answered', () => {

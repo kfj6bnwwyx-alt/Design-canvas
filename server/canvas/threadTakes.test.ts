@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../../src/shared/comment.ts';
-import { EditTakes, RUN_TAKER } from '../editTakes.ts';
-import { claimThread, freeThread, HELD_BY_SESSION, THREAD_KEY, threadHolds } from './threadTakes.ts';
+import { EditTakes, runTaker } from '../editTakes.ts';
+import { claimThread, freeThread, HELD_BY_RUN, HELD_BY_SESSION, THREAD_KEY, threadHolds } from './threadTakes.ts';
 
+const run = runTaker('r1');
 const session = { id: 's1', name: 'another connected session' };
 const thread = (asked: boolean): Thread => ({
   id: 't_1',
@@ -19,13 +20,20 @@ const get = (t: Thread) => () => t;
 describe('a thread asked of Claude', () => {
   it('is taken by the run that starts on it, or keeps the run from starting when a session has it', () => {
     const takes = new EditTakes();
-    expect(claimThread(`${THREAD_KEY}t_1`, takes, get(thread(true)))).toBeUndefined();
-    expect(takes.heldFrom('t_1', session)?.by).toEqual(RUN_TAKER);
+    expect(claimThread(`${THREAD_KEY}t_1`, run, takes, get(thread(true)))).toBeUndefined();
+    expect(takes.heldFrom('t_1', session)?.by).toEqual(run);
 
     const other = new EditTakes();
     other.take('t_1', session);
-    expect(claimThread(`${THREAD_KEY}t_1`, other, get(thread(true)))).toBe(HELD_BY_SESSION);
-    expect(claimThread('edits', other, get(thread(true)))).toBeUndefined();
+    expect(claimThread(`${THREAD_KEY}t_1`, run, other, get(thread(true)))).toBe(HELD_BY_SESSION);
+    expect(claimThread('edits', run, other, get(thread(true)))).toBeUndefined();
+  });
+
+  it('is not started on by a second run while another has it', () => {
+    const takes = new EditTakes();
+    claimThread(`${THREAD_KEY}t_1`, run, takes, get(thread(true)));
+    expect(claimThread(`${THREAD_KEY}t_1`, runTaker('r2'), takes, get(thread(true)))).toBe(HELD_BY_RUN);
+    expect(takes.heldFrom('t_1', session)?.by).toEqual(run);
   });
 
   it('is nobody’s once it stops waiting, or is asked anew', () => {
@@ -37,12 +45,12 @@ describe('a thread asked of Claude', () => {
       const takes = new EditTakes();
       takes.take('t_1', session);
       freeThread(takes, event, t);
-      expect(takes.heldFrom('t_1', RUN_TAKER)).toBeUndefined();
+      expect(takes.heldFrom('t_1', run)).toBeUndefined();
     }
     const takes = new EditTakes();
     takes.take('t_1', session);
     freeThread(takes, 'moved', thread(true));
-    expect(takes.heldFrom('t_1', RUN_TAKER)).toBeDefined();
+    expect(takes.heldFrom('t_1', run)).toBeDefined();
   });
 });
 
@@ -53,7 +61,7 @@ describe('who has a waiting thread, as the board is told', () => {
     expect(threadHolds(takes, [thread(true)])).toEqual({ t_1: { by: 'session', until: 601000 } });
     expect(threadHolds(takes, [thread(false)])).toEqual({});
     takes.release('t_1');
-    takes.take('t_1', RUN_TAKER);
+    takes.take('t_1', run);
     expect(threadHolds(takes, [thread(true)])).toEqual({ t_1: { by: 'run', until: 601000 } });
   });
 });

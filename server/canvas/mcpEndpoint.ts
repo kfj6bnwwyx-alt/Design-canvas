@@ -165,6 +165,6 @@ export function mcpEndpoint({
         cardCount: () => docCardCount(stores.savedBoard.get()),
       },
     },
-    { token, approvals: runs.approvals },
+    { token, approvals: runs.approvals, taker: runs.taker },
   );
 }
