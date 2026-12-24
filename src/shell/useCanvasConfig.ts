@@ -14,6 +14,7 @@ interface CanvasConfig {
   safe?: boolean;
   allow?: string[];
   review?: boolean;
+  deployed?: boolean;
   noApp?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
@@ -32,6 +33,8 @@ export interface ShellConfig {
   /** Safe mode, when it's on: what it lets through. */
   safe: { allow: string[] } | null;
   review: boolean;
+  /** The screens show a site on another machine, reviewed or not: a change shows only once it's deployed. */
+  deployed: boolean;
   /** The canvas has no app (`--no-app`): there are no pages, only drafts. */
   noApp: boolean;
   /** Your name, for @mentions. */
@@ -59,6 +62,7 @@ export function useCanvasConfig(): ShellConfig {
   const [origins, setOrigins] = useState<FrameOrigins | null>(null);
   const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
   const [review, setReview] = useState(false);
+  const [deployed, setDeployed] = useState(false);
   const [noApp, setNoApp] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
@@ -78,6 +82,7 @@ export function useCanvasConfig(): ShellConfig {
         setOrigins({ app: on(c.appPort), draft: on(c.draftPort) });
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
         setReview(!!c.review);
+        setDeployed(!!c.deployed);
         setNoApp(!!c.noApp);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
@@ -96,5 +101,19 @@ export function useCanvasConfig(): ShellConfig {
       .catch(() => {});
   }, []);
 
-  return { target, origins, safe, review, noApp, me, project, context, notice, notices, codexNote, projectKey };
+  return {
+    target,
+    origins,
+    safe,
+    review,
+    deployed,
+    noApp,
+    me,
+    project,
+    context,
+    notice,
+    notices,
+    codexNote,
+    projectKey,
+  };
 }

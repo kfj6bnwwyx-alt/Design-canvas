@@ -89,6 +89,8 @@ interface CanvasConfig {
   allow: string[];
   /** Reviewing a deployed site. */
   review: boolean;
+  /** The target is a site on another machine, reviewed or not, so a change to the source shows only once it's deployed. */
+  deployed: boolean;
   /** No app (`--no-app`): there are no pages to show, only drafts. */
   noApp: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
@@ -158,7 +160,7 @@ async function listenOr(
 }
 
 function firstConfig(
-  target: URL,
+  { target, keepsCookies }: Pick<TargetProxy, 'target' | 'keepsCookies'>,
   safe: ReturnType<typeof safeMode>,
   review: boolean,
   noApp: boolean,
@@ -173,6 +175,8 @@ function firstConfig(
     safe: !!safe,
     allow: safe ? safe.allow : [],
     review,
+    // With no app nothing is loaded from the target, so nothing waits for it.
+    deployed: keepsCookies && !noApp,
     noApp,
     person,
     notice: null,
@@ -253,7 +257,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
-  const config = firstConfig(proxy.target, safe, !!opts.review, !!opts.noApp, person.name, root);
+  const config = firstConfig(proxy, safe, !!opts.review, !!opts.noApp, person.name, root);
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
 }
@@ -454,6 +458,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     target: proxy.address,
     noApp: opts.noApp,
     pageHeaders: opts.review?.headers,
+    visitor: proxy.keepsCookies ? proxy.visitor.cookie : undefined,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     opts,

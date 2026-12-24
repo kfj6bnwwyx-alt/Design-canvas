@@ -137,7 +137,7 @@ canvas --target https://my-preview.example.com --review --project /path/to/folde
 
 Comments and edits collect in `.canvas/`; share that through git, and someone with the repo applies them. An edit applied in the source stays *Applied, waiting for a deploy*, since the site can't show it before then; once it's deployed, reload the canvas and the edit is checked. For a protected Vercel preview, put its protection bypass in `CANVAS_BYPASS_TOKEN`.
 
-For any target off this machine, with `--review` or without, the canvas's server keeps the site's cookies, so a page's script can't read them, and what your browser holds for `localhost` isn't sent to it.
+For any target off this machine, with `--review` or without, the canvas's server keeps the site's cookies, so a page's script can't read them, and what your browser holds for `localhost` isn't sent to it. The cookies aren't lent to the pictures Claude takes (`screenshot_page`) either: it sees the site as a visitor does, not signed in as you. With any such target an applied edit waits for a deploy, as above.
 
 ### Publish a board for others to read
 

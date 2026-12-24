@@ -4,6 +4,7 @@ import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
 import { builtFiles } from './publish/built.ts';
 import { withStyle } from './publish/draftStyle.ts';
+import type { VisitorCookie } from './visitor.ts';
 
 const LOAD_TIMEOUT = 20_000;
 
@@ -77,7 +78,12 @@ export interface CaptureOptions {
   shadow?: ShadowStyle[];
   /** Design token values the picture wears, as the canvas's preview shows them. */
   tokens?: TokenValue[];
+  /** The mark that has the proxy lend this page no cookies of the person's. */
+  visitor?: VisitorCookie;
 }
+
+/** How the canvas's pictures are taken of a site on another machine: as a visitor (visitor.ts). */
+type AsVisitor = Pick<CaptureOptions, 'visitor'>;
 
 /** A browser nobody sees, kept open to take several pictures in turn. */
 export interface ScreenBrowser {
@@ -228,6 +234,11 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
     async capture(url, viewport, options = {}) {
       const page = await browser.newPage({ viewport });
       try {
+        const { visitor } = options;
+        if (visitor) {
+          const { origin } = new URL(url);
+          await page.context().addCookies([{ ...visitor, url: origin, httpOnly: true, sameSite: 'Lax' }]);
+        }
         return await pictureOf(page, url, viewport, options);
       } finally {
         await page.close();
@@ -267,10 +278,11 @@ export async function takeScreenshot(
   size: Size,
   fullPage: boolean,
   wear?: Wear,
+  as?: AsVisitor,
 ): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number }> {
   const browser = await launchScreenBrowser();
   try {
-    const { png, url: endedAt, found } = await browser.capture(url, size, { fullPage, ...wear });
+    const { png, url: endedAt, found } = await browser.capture(url, size, { fullPage, ...wear, ...as });
     return { png, endedAt, notFound: missing(found) };
   } finally {
     await browser.close();
@@ -349,9 +361,14 @@ export async function takeElementPicture(
   shared: Pick<ReturnType<typeof sharedScreenBrowser>, 'use'>,
   url: string,
   selector: string,
+  as?: AsVisitor,
 ): Promise<Buffer | null> {
   return shared.use(async (browser) => {
-    const { png, found } = await browser.capture(url, ELEMENT_WINDOW, { find: [selector], ofElement: true });
+    const { png, found } = await browser.capture(url, ELEMENT_WINDOW, {
+      find: [selector],
+      ofElement: true,
+      ...as,
+    });
     return pictureClip(found[0] ?? null) ? png : null;
   });
 }

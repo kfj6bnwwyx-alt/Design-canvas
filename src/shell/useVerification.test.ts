@@ -30,7 +30,7 @@ function setup(
   firstStatus: EditStatus = 'applied',
   showing: string | null = WANT,
   pages?: Pages,
-  review = false,
+  deployed = false,
 ) {
   let edits = [edit];
   let sent = sentAs(edit, firstStatus);
@@ -68,7 +68,7 @@ function setup(
       restorePreview,
       readTokens: async () => null,
       pages,
-      review,
+      deployed,
     }),
   );
   return {

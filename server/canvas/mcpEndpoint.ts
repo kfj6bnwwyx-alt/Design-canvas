@@ -19,6 +19,7 @@ import { mcpHandler } from '../mcp.ts';
 import { readAppPage } from '../pageFetch.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
+import type { VisitorCookie } from '../visitor.ts';
 import type { Stores } from './stores.ts';
 
 interface PromoteWiring {
@@ -58,6 +59,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   draftPort: () => number;
   /** A review's headers, sent when a page is asked of the site. */
   pageHeaders?: Record<string, string>;
+  /** What the browser taking pictures carries for a site on another machine, so it sees it signed out. */
+  visitor?: VisitorCookie;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
 }
@@ -72,6 +75,7 @@ export function mcpEndpoint({
   draftPort,
   routes,
   pageHeaders,
+  visitor,
   ...promote
 }: McpWiring) {
   const { edits, activity, comments } = stores;
@@ -79,7 +83,9 @@ export function mcpEndpoint({
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
   const browser = sharedScreenBrowser();
   stores.pictures.setTaker((page, selector) =>
-    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector),
+    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector, {
+      visitor,
+    }),
   );
   // The edits a picture of `page` wears, from what the canvas has saved.
   const dressOf = async (page: string) => {
@@ -108,6 +114,7 @@ export function mcpEndpoint({
           deviceByName(device),
           fullPage,
           wear ? dress : undefined,
+          { visitor },
         );
         return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note: wearNote(dress, wear, notFound) };
       },

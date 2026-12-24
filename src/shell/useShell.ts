@@ -136,7 +136,7 @@ export function useShell(): ShellView {
     scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
     context: config.context,
-    review: config.review,
+    deployed: config.deployed,
   });
   const { edits, sending } = editing;
   useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);
@@ -199,16 +199,16 @@ export function useShell(): ShellView {
   useDraftChanges(actions.reloadPage);
   useCodeChanges();
   const verifying = useMemo(
-    // Under review an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
+    // On a deployed site an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
     () =>
       verifyingScreens(
-        config.review ? [] : edits.edits,
+        config.deployed ? [] : edits.edits,
         editing.sentEdits.sent,
         frames,
         status.connected,
         (t, shown, connected) => plan(t, shown, connected, undefined, editing.pages),
       ),
-    [config.review, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
+    [config.deployed, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
   );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
   const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, sayings, frames);
