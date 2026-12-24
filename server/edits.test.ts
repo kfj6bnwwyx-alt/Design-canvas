@@ -98,6 +98,7 @@ describe('EditStore', () => {
     store.send([edit('e_01'), edit('e_02'), edit('e_03')]);
     store.setStatus('e_02', 'applied');
     store.takes.take('e_03', { id: 'session', name: 'a connected session' });
+    expect(store.free().map((e) => e.id)).toEqual(['e_01']);
     store.takeBack(['e_01', 'e_02', 'e_03', 'e_99']);
     expect(store.list().map((e) => e.id)).toEqual(['e_02', 'e_03']);
   });

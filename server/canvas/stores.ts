@@ -75,7 +75,7 @@ async function openEdits(
       if (event === 'withdrawn') pictures.drop(edit.id);
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
-    (who) => handOverEdits(claude, who),
+    (who) => handOverEdits(claude, who, edits.free()),
     takes,
   );
   await edits.load();

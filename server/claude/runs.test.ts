@@ -342,9 +342,11 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'running', mode: 'change' });
-    r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
-    r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
+    r.ask({ prompt: 'edits', mode: 'change', title: '1 edit on /' }, 'edits');
+    r.ask({ prompt: 'edits', mode: 'change', title: '2 edits on /' }, 'edits');
     expect(r.state().turns).toHaveLength(2);
+    // Whatever was sent since goes with it, so it's called what it is now.
+    expect(r.state().turns[1].title).toBe('2 edits on /');
     await settled(r);
     r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
     expect(r.state().turns).toHaveLength(3);

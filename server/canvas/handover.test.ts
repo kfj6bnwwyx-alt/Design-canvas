@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { Thread } from '../../src/shared/comment.ts';
+import type { Edit } from '../../src/shared/edit.ts';
 import type { CommentStore } from '../comments.ts';
 import { EditTakes, runTaker } from '../editTakes.ts';
-import { handOverEdits, handOverThread, releaseThread } from './handover.ts';
+import { handOverEdits, handOverThread, releaseThread, sendTitle } from './handover.ts';
 
 const person: Actor = { kind: 'person', name: 'Sam' };
 const claudeActor: Actor = { kind: 'claude', name: 'Claude' };
@@ -39,10 +40,30 @@ describe('handing work to Claude', () => {
 
   it('only starts on edits a person sent', () => {
     const claude = { ask: vi.fn(() => null) };
-    handOverEdits(claude, claudeActor);
+    handOverEdits(claude, claudeActor, []);
     expect(claude.ask).not.toHaveBeenCalled();
-    handOverEdits(claude, person);
-    expect(claude.ask).toHaveBeenCalledOnce();
+    handOverEdits(claude, person, [{ id: 'e1', element: { page: '/pricing' } } as Edit]);
+    expect(claude.ask.mock.calls).toEqual([[expect.objectContaining({ title: '1 edit on /pricing' }), 'edits']]);
+  });
+});
+
+describe('what a send is called', () => {
+  const on = (page: string) => ({ element: { page } }) as Edit;
+  const token = { token: { name: '--brand' } } as unknown as Edit;
+
+  it('counts the edits and says where they are', () => {
+    expect(sendTitle([on('/pricing'), on('/pricing'), on('/pricing')])).toBe('3 edits on /pricing');
+    expect(sendTitle([on('/'), on('/pricing')])).toBe('2 edits on 2 pages');
+    expect(sendTitle([on('/__canvas-draft/checkout')])).toBe('1 edit on the draft checkout');
+  });
+
+  it('names no page for a design token, which is every page', () => {
+    expect(sendTitle([token])).toBe('1 edit to design tokens');
+    expect(sendTitle([token, on('/')])).toBe('2 edits on / and to design tokens');
+  });
+
+  it('still says what it is with nothing left to count', () => {
+    expect(sendTitle([])).toBe('Edits you sent');
   });
 });
 

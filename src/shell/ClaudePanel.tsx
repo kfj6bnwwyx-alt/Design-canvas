@@ -7,6 +7,7 @@ import {
   type ClaudeState,
   type Turn,
 } from '../shared/claude.ts';
+import { clip } from '../shared/text.ts';
 import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
@@ -85,6 +86,9 @@ function AgentPicker({ agent, agents, working, onChoose }: Pick<Props, 'agent' |
   );
 }
 
+/** More than this of a request is cut, with the rest in the title: the line only has to say which one it is. */
+const ASKED_FOR = 100;
+
 function ApprovalCard({
   approval,
   asked,
@@ -92,7 +96,7 @@ function ApprovalCard({
   onApprove,
 }: {
   approval: Approval;
-  /** The request it's for, in a few words. */
+  /** The request it's for, as the person knows it. */
   asked: string | null;
   name: string;
   onApprove: Props['onApprove'];
@@ -100,7 +104,11 @@ function ApprovalCard({
   const long = longDetailNote(approval.detail);
   return (
     <div className="claude-approval" role="alert">
-      {asked && <span className="claude-about">For: {asked}</span>}
+      {asked && (
+        <span className="claude-about" title={asked}>
+          {`For: ${clip(asked, ASKED_FOR)}`}
+        </span>
+      )}
       <p>
         {name} wants to use <strong>{approval.tool}</strong>
       </p>

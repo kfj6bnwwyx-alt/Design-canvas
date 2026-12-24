@@ -227,11 +227,19 @@ export class ClaudeRuns {
   /** Queue a request, which starts straight away if nothing's running. Returns why not, or null. */
   ask(request: AskRequest, once?: string): string | null {
     if (this.unavailable) return this.unavailable;
-    if (once && this.queue.isQueued(once)) return null;
+    const waiting = once && this.queue.waiting(once);
+    if (waiting) return this.askedAgain(waiting, request);
     const id = `r${Date.now().toString(36)}${++this.seq}`;
     this.queue.add(id, buildPrompt(request), once);
     this.turns = withTurn(this.turns, newTurn(id, request));
     this.startNext();
+    this.broadcast.now();
+    return null;
+  }
+
+  /** Asked for again while it waits, it's still one request, called what it is by now. */
+  private askedAgain(id: string, { title }: AskRequest): null {
+    if (title) this.update(id, (t) => ({ ...t, title }));
     this.broadcast.now();
     return null;
   }

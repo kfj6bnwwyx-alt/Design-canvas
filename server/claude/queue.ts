@@ -7,8 +7,9 @@ export class RunQueue {
   /** What each waiting request tells Claude, which is more than the panel shows. */
   private readonly prompts = new Map<string, string>();
 
-  isQueued(once: string): boolean {
-    return this.queuedOnce.has(once);
+  /** The turn waiting with this key, if one is. */
+  waiting(once: string): string | undefined {
+    return this.queuedOnce.get(once);
   }
 
   add(id: string, prompt: string, once?: string) {

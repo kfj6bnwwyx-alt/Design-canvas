@@ -1,6 +1,9 @@
 import type { Actor, CommentActivity } from '../../src/shared/activity.ts';
 import { awaitingClaude, type Thread } from '../../src/shared/comment.ts';
+import { draftSlug } from '../../src/shared/drafts.ts';
+import { type Edit, isTokenEdit } from '../../src/shared/edit.ts';
 import { mentionsClaude } from '../../src/shared/mentions.ts';
+import { plural } from '../../src/shared/text.ts';
 import { CANVAS } from '../activity.ts';
 import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
@@ -41,9 +44,26 @@ export function releaseThread(key: string, comments: CommentStore, held?: { take
   }
 }
 
-/** Start Claude on what a person sent, once for the send however many edits it held. */
-export function handOverEdits(claude: HandOver, who: Actor) {
-  if (who.kind === 'person') claude.ask(APPLY_EDITS, 'edits');
+const pageName = (page: string) => {
+  const draft = draftSlug(page);
+  return draft ? `the draft ${draft}` : page;
+};
+
+/** What a send is called where people read it: "3 edits on /pricing". */
+export function sendTitle(edits: Edit[]): string {
+  if (!edits.length) return 'Edits you sent';
+  const pages = new Set(edits.flatMap((e) => (isTokenEdit(e) ? [] : [e.element.page])));
+  const [first] = pages;
+  const where = [
+    ...(pages.size ? [`on ${pages.size === 1 ? pageName(first) : plural(pages.size, 'page')}`] : []),
+    ...(edits.some(isTokenEdit) ? ['to design tokens'] : []),
+  ];
+  return `${plural(edits.length, 'edit')} ${where.join(' and ')}`;
+}
+
+/** Start Claude on what a person sent, once for the send however many edits it held. `free`: those nobody has taken. */
+export function handOverEdits(claude: HandOver, who: Actor, free: Edit[]) {
+  if (who.kind === 'person') claude.ask({ ...APPLY_EDITS, title: sendTitle(free) }, 'edits');
 }
 
 /** A thread's request is done once every edit it became is verified: the canvas resolves it. */

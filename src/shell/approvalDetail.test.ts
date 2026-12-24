@@ -45,10 +45,16 @@ describe('which request an approval is for', () => {
   const turn = (more: object) =>
     ({ id: 'r1', prompt: 'Make it\n  bolder', status: 'running', parts: [], ...more }) as Turn;
 
-  it('is what it was about, or else what was asked, on one line and cut short', () => {
-    expect(approvalFor({ turn: 'r1' }, [turn({ about: '.card on Home' })])).toBe('.card on Home');
-    expect(approvalFor({ turn: 'r1' }, [turn({})])).toBe('Make it bolder');
-    expect(approvalFor({ turn: 'r1' }, [turn({ prompt: 'x'.repeat(500) })])).toHaveLength(100);
+  it('is what the person asked, on one line, and never the selector it was about', () => {
+    const asked = turn({
+      about: '#root > main.page > section.card on Home',
+      selector: '#root > main.page > section.card',
+    });
+    expect(approvalFor({ turn: 'r1' }, [asked])).toBe('Make it bolder');
+  });
+
+  it('is what the canvas calls it when nobody typed it', () => {
+    expect(approvalFor({ turn: 'r1' }, [turn({ title: '3 edits on /pricing' })])).toBe('3 edits on /pricing');
     expect(approvalFor({ turn: 'r2' }, [turn({})])).toBeNull();
   });
 });
@@ -79,6 +85,12 @@ describe('the approval card', () => {
     const turns = ['r1', 'r2', 'r3'].map((id): Turn => ({ id, prompt: `Ask ${id}`, status: 'queued', parts: [] }));
     expect(card('ls', turns)).toContain('For: Ask r2');
     expect(card('ls')).not.toContain('For:');
+  });
+
+  it('cuts a long request to a line, with all of it in the title', () => {
+    const prompt = 'x'.repeat(500);
+    const html = card('ls', [{ id: 'r2', prompt, status: 'running', parts: [] }]);
+    expect(html).toContain(`title="${prompt}">For: ${'x'.repeat(99)}…<`);
   });
 
   it("doesn't warn about a short one", () => {

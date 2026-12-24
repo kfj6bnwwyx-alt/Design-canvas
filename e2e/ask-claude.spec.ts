@@ -229,7 +229,7 @@ test('changing source waits for a yes in the panel', async ({ page }) => {
   const card = page.locator('.claude-approval');
   await expect(card).toContainText('Edit');
   await expect(card).toContainText('src/app.css');
-  await expect(card.locator('.claude-about')).toHaveText(/^For: \S/);
+  await expect(card.locator('.claude-about')).toHaveText('For: change the source');
   await expect(page.locator('.claude-text')).toHaveCount(0);
 
   await card.getByRole('button', { name: 'Allow', exact: true }).click();

@@ -25,6 +25,7 @@ export function newTurn(id: string, request: AskRequest): Turn {
   return {
     id,
     prompt: request.prompt,
+    ...(request.title && { title: request.title }),
     ...(about && { about }),
     ...(request.target && { page: request.target.page }),
     ...(request.target?.element && { selector: request.target.element.selector }),

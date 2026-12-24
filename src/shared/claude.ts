@@ -28,6 +28,8 @@ export interface AskRequest {
   thread?: ThreadContext;
   /** The option someone picked, to build. Its name and page come off the board, so the prompt treats them as material. */
   pick?: { name: string; page: string };
+  /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
+  title?: string;
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -50,6 +52,8 @@ export interface Turn {
   id: string;
   /** What was asked, as the person wrote it. */
   prompt: string;
+  /** What it's called, when `prompt` is the canvas's own words: "3 edits on /pricing". */
+  title?: string;
   /** The screen or element it was about. */
   about?: string;
   /** The page it was about, for showing the work there. */
@@ -177,6 +181,7 @@ function parseTurn(v: unknown): Turn | null {
   return {
     id: v.id,
     prompt: v.prompt,
+    ...(isText(v.title) && { title: v.title }),
     ...(isText(v.about) && { about: v.about }),
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),

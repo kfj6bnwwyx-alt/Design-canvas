@@ -14,8 +14,8 @@ describe('RunQueue', () => {
   it('lets the same request be asked again once a waiting one is dropped', () => {
     const q = new RunQueue();
     q.add('r1', 'a', 'edits');
-    expect(q.isQueued('edits')).toBe(true);
+    expect(q.waiting('edits')).toBe('r1');
     expect(q.finished('r1')).toBe('edits');
-    expect(q.isQueued('edits')).toBe(false);
+    expect(q.waiting('edits')).toBeUndefined();
   });
 });
