@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCodeChange } from '../shared/codeChange.ts';
-import { CodeChanges, LOOP_QUIET, QUIET } from './codeChanges.ts';
+import { CodeChanges, LOOP_QUIET, QUIET, quietOf } from './codeChanges.ts';
 
 const at = (t: number) => ({ from: t, at: t });
 
@@ -12,6 +12,22 @@ describe('CodeChanges.settled', () => {
     code.note(at(3000));
     expect(code.settled(3000 + QUIET - 1)).toBeNull();
     expect(code.settled(3000 + QUIET)).toBe(3000);
+  });
+
+  it('waits 15 seconds, a pause long enough to read what was changed', () => {
+    const code = new CodeChanges();
+    code.note(at(3000));
+    expect(code.settled(3000 + 14_999)).toBeNull();
+    expect(code.settled(3000 + 15_000)).toBe(3000);
+  });
+
+  it('waits as long as it was made to, but in a loop as ever', () => {
+    const code = new CodeChanges(quietOf('?rest-after=1&code-still=2000'));
+    code.note(at(3000));
+    expect(code.settled(4999)).toBeNull();
+    expect(code.settled(5000)).toBe(3000);
+    for (const search of ['', '?code-still=', '?code-still=soon', '?code-still=-5'])
+      expect(quietOf(search)).toBe(QUIET);
   });
 
   it('is not moved back by the last change told again on connecting', () => {
