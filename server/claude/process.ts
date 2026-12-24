@@ -1,5 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import type { RunTokens } from '../../src/shared/runCost.ts';
+import { addTokens } from './runCost.ts';
 import { readLine, type StreamEvent } from './stream.ts';
 
 /** A run asked to stop gets this long before it's made to. */
@@ -13,6 +15,8 @@ export interface RunEnd {
   detail: string;
   /** The end of what it wrote to stderr. */
   stderr: string;
+  /** What its model calls took, where it says. */
+  tokens?: RunTokens;
 }
 
 interface Launch {
@@ -45,6 +49,7 @@ export class ClaudeProcess {
     child.stdin?.end(launch.prompt);
 
     let error: string | null = null;
+    let tokens: RunTokens | undefined;
     let stderr = '';
     let exitCode: number | null = null;
     let closeTimer: NodeJS.Timeout | undefined;
@@ -53,8 +58,10 @@ export class ClaudeProcess {
     });
     createInterface({ input: child.stdout as NodeJS.ReadableStream }).on('line', (line) => {
       for (const event of readLine(line)) {
-        if (event.type === 'result') error = event.error;
-        else onEvent(event);
+        if (event.type === 'result') {
+          error = event.error;
+          tokens = addTokens(tokens, event.tokens);
+        } else onEvent(event);
       }
     });
     let ended = false;
@@ -63,7 +70,7 @@ export class ClaudeProcess {
       ended = true;
       // killTimer keeps running: the leader going says nothing about what it started, which may be ignoring SIGTERM.
       clearTimeout(closeTimer);
-      onEnd({ ok: exitCode === 0 && !error, detail: error ?? stderr.trim(), stderr });
+      onEnd({ ok: exitCode === 0 && !error, detail: error ?? stderr.trim(), stderr, ...(tokens && { tokens }) });
     };
     child.on('error', (err) => {
       error = err.message;

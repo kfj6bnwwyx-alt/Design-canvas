@@ -10,6 +10,8 @@ export interface Running extends Lane {
   approvals: RunApprovals;
   /** It started beside another, so it's no part of the conversation: not carrying it on, and not carried on from. */
   beside: boolean;
+  /** When it started, by the clock `performance.now()` reads. */
+  at: number;
 }
 
 /** The runs whose process is there, a stopped one included until it has gone. */

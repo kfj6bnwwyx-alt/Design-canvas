@@ -46,6 +46,16 @@ beforeEach(async () => {
 afterEach(() => fs.rm(root, { recursive: true, force: true }));
 
 describe('ClaudeProcess', () => {
+  it('says how many tokens it took, over every result it gave', async () => {
+    const result = `console.log(JSON.stringify({ type: 'result', usage: { input_tokens: 10, output_tokens: 3 } }));`;
+    const { ended } = start(await command(result + result));
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+    expect(ended.mock.calls[0][0]).toMatchObject({ ok: true, tokens: { in: 20, cached: 0, out: 6 } });
+    const without = start(await command(`console.log(JSON.stringify({ type: 'result' }));`));
+    await vi.waitFor(() => expect(without.ended).toHaveBeenCalled());
+    expect(without.ended.mock.calls[0][0].tokens).toBeUndefined();
+  });
+
   it('stops what the run started, too', async () => {
     const { run, ended } = start(
       await command(

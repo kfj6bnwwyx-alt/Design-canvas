@@ -108,6 +108,16 @@
 <h3>Asking for something</h3>
 <p>You can also ask directly. Write <code>@Claude</code> in a comment, or point at a screen or element and press the small icon at its top right. <em>Explore options</em> draws several versions beside the screen to pick from.</p>
 
+<h3>Two requests at once</h3>
+<p>Two requests to Claude run side by side when they are about different things: two pages, or your edits on one page and a comment on another. The rest wait, and the Claude tab says why: a run is on the same page or document, or is applying edits; two are going already; or one is about the whole project (a message typed with nothing selected), which runs alone. With two going, the tab lists them as <em>2 runs</em>, each with its own <em>Stop</em>.</p>
+<ul>
+  <li>The second starts without the earlier conversation, and says so.</li>
+  <li>A file or a draft belongs to the first run that changes it, until that run ends. The other leaves it and says so, so you can ask again.</li>
+  <li>Every command asks while two go. A command could change a file the other run has, and the canvas can't tell, so look before you allow it.</li>
+  <li>What both put on the board within three seconds undoes as one step.</li>
+</ul>
+<p>Each finished request says what it took: the time, waiting for your answers included, and for Claude its tokens. To have one at a time, start the canvas with <code>CANVAS_RUNS_AT_ONCE=1</code> in its environment. Codex and Devin always go one at a time.</p>
+
 <h3>Keys</h3>
 <p>Navigation follows Figma. Press <kbd>?</kbd> in the canvas for the full list.</p>
 <div class="table"><table>

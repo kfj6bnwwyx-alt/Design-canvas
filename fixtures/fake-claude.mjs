@@ -154,5 +154,16 @@ if (picked) {
   say(`You said: ${askedFor(prompt)}`);
 }
 
-emit({ type: 'result', is_error: false, session_id: 'fake-session', result: 'ok' });
+emit({
+  type: 'result',
+  is_error: false,
+  session_id: 'fake-session',
+  result: 'ok',
+  usage: {
+    input_tokens: 120,
+    cache_creation_input_tokens: 2000,
+    cache_read_input_tokens: 38_000,
+    output_tokens: 1900,
+  },
+});
 await client.close();

@@ -56,8 +56,13 @@ describe('whyWaiting', () => {
 });
 
 describe('runsAtOnce', () => {
-  it('is one unless it is exactly two that was asked for', () => {
-    expect(runsAtOnce('2')).toBe(2);
-    for (const asked of [undefined, '', '1', '3', 'two', '22']) expect(runsAtOnce(asked)).toBe(1);
+  it('is two unless one was asked for', () => {
+    for (const asked of [undefined, '', ' ', '2']) expect(runsAtOnce(asked), String(asked)).toBe(2);
+    for (const asked of ['1', ' 1 ']) expect(runsAtOnce(asked), asked).toBe(1);
+  });
+
+  it('takes the nearest it can for a number it can’t have, and is two for what is no number', () => {
+    for (const asked of ['0', '-3', '1.5']) expect(runsAtOnce(asked), asked).toBe(1);
+    for (const asked of ['3', '22', 'Infinity', 'two', 'NaN']) expect(runsAtOnce(asked), asked).toBe(2);
   });
 });

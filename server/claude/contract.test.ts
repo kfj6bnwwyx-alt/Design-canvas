@@ -115,6 +115,9 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
       const turn = await lastTurn();
       expect(turn.status).toBe('done');
       expect(said(turn).toLowerCase()).toContain('pineapple');
+      // Its result line's `usage`, in the fields runCost.ts reads.
+      expect(turn.cost?.tokens?.in).toBeGreaterThan(0);
+      expect(turn.cost?.tokens?.out).toBeGreaterThan(0);
     },
     LONG,
   );
