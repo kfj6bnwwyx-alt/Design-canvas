@@ -111,6 +111,16 @@ describe('SimilarMarks', () => {
     expect(said.at(-1)).toMatchObject({ count: 2, settled: true });
   });
 
+  it('takes a new element for the selected one that left, and none that was beside it', () => {
+    const { marks, ask } = start();
+    marks.set(ask);
+    const [first, second] = document.querySelectorAll('article');
+    marks.selectedLost();
+    first?.replaceWith(first.cloneNode(true));
+    expect(marks.mayReplace(second as Element)).toBe(false);
+    expect(marks.mayReplace($('article'))).toBe(true);
+  });
+
   it('takes the outlines off and stops looking when told to', () => {
     const { marks, said, drawn, ask } = start(() => false);
     marks.set(ask);

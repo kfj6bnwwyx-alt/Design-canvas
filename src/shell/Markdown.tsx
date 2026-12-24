@@ -246,6 +246,9 @@ function BlockView({ block }: { block: MdBlock }): ReactNode {
       return <List block={block} />;
     case 'table':
       return <Table block={block} />;
+    // Only what the editor reads has one, and nothing here draws that.
+    case 'html':
+      return <p>{block.md}</p>;
     case 'hr':
       return <hr />;
     case 'notes':

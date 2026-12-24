@@ -145,7 +145,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   },
   'pointer-over': { page: bool, selection: bool },
   'context-menu': { x: num, y: num },
-  deselected: {},
+  deselected: { gone: optional(bool) },
   wheel: { wheel: shape({ dx: num, dy: num, zoom: bool }), x: num, y: num },
   'wheel-kept': {},
   pressed: {},

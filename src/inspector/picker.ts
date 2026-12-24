@@ -29,6 +29,8 @@ function holds(outer: Element, node: Node): boolean {
  */
 export class Picker {
   hovered: Element | null = null;
+  /** Called as the selected element is found gone from the page, before the board is told. */
+  onLost: () => void = () => {};
   selected: Element | null = null;
   private pointer = { page: false, selection: false };
   /** When a real press last reached the page. */
@@ -136,9 +138,17 @@ export class Picker {
     return !!this.hovered || !!this.selected;
   }
 
+  /** The app took the selected element out of its page: nobody let go of it, and the app may be putting another there. */
+  private lost(): void {
+    this.onLost();
+    this.selected = null;
+    this.send({ type: 'deselected', gone: true });
+    this.reportPointer(this.pointer.page, false);
+  }
+
   /** Per animation frame: drop elements the app removed, then redraw the boxes, saying whether any moved. */
   draw(): boolean {
-    if (this.selected && !this.selected.isConnected) this.select(null);
+    if (this.selected && !this.selected.isConnected) this.lost();
     if (this.hovered && !this.hovered.isConnected) this.hovered = null;
     return this.overlay.draw(this.hovered, this.selected);
   }

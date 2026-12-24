@@ -7,6 +7,7 @@ import { writable } from './escape.ts';
 import { alignOf } from './extensions.ts';
 import { inlineMarkdown, STYLE, type Style } from './inline.ts';
 import { isBlank } from './meaning.ts';
+import { isHtmlBlock, pieceText } from './pieces.ts';
 
 /** A list's marker character, and the one to use instead when the list next to it has it (they'd join into one). */
 const BULLETS = ['-', '*', '+'];
@@ -46,23 +47,29 @@ const indent = (text: string, by: string, first: string): string =>
     .map((line, i) => (i === 0 ? first + line : line ? by + line : line))
     .join('\n');
 
+/** What an item's text starts on: its marker's line for a paragraph, else the line after, the marker standing alone. */
+function startsOnMarker(item: PmNode, first: PmNode | undefined): boolean {
+  if (!first || first.type.name === 'paragraph') return true;
+  // Raw HTML can be on the marker's line, but not after a checkbox, where it would be part of a line of text.
+  return isHtmlBlock(first) && item.type.name === 'listItem';
+}
+
 /** An item's blocks: tight, except where a block needs a blank line before it. */
 function itemBody(item: PmNode, style: Style): string {
-  const blocks: string[] = [];
-  let first: PmNode | null = null;
-  item.forEach((child) => {
-    const text = blockMarkdown(child, { before: blocks.at(-1) ?? null, after: null, style });
+  const blocks: { text: string; node: PmNode }[] = [];
+  item.forEach((node) => {
+    const text = blockMarkdown(node, { before: blocks.at(-1)?.text ?? null, after: null, style });
     // A blank block (`isBlank`) is written as nothing.
-    if (!text) return;
-    first ??= child;
-    blocks.push(text);
+    if (text) blocks.push({ text, node });
   });
   let out = '';
-  blocks.forEach((text, i) => {
-    out += i === 0 ? text : (interrupts(text) ? '\n' : '\n\n') + text;
+  blocks.forEach(({ text }, i) => {
+    const prev = blocks[i - 1]?.node;
+    // Raw HTML takes in the lines after it up to a blank one.
+    const tight = interrupts(text) && !(prev && isHtmlBlock(prev));
+    out += i === 0 ? text : (tight ? '\n' : '\n\n') + text;
   });
-  // The first block not a paragraph (an item starts with one): the marker stands alone and it follows on the next line.
-  return first && (first as PmNode).type.name !== 'paragraph' ? `\n${out}` : out;
+  return startsOnMarker(item, blocks[0]?.node) ? out : `\n${out}`;
 }
 
 /**
@@ -178,6 +185,8 @@ export function blockMarkdown(node: PmNode, around: Around): string {
       return '---';
     case 'table':
       return tableMarkdown(node, style);
+    case 'mdHtml':
+      return pieceText(node);
     case 'mdKept':
       return node.textContent;
     default:

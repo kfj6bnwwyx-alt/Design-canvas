@@ -14,7 +14,7 @@ import { opensBlock, STYLE, type Style } from './inline.ts';
 import { marksLeftOff } from './leftOff.ts';
 import { isBlank, meaning } from './meaning.ts';
 import { fitPieces, textFix } from './pieceFit.ts';
-import { asText, holds, isPiece, standIns } from './pieces.ts';
+import { asText, holds, isHtmlBlock, isPiece, pieceText, standIns } from './pieces.ts';
 import { type Around, blockMarkdown, listMarker } from './toMd.ts';
 
 /**
@@ -216,8 +216,8 @@ function plainParagraph(node: PmNode): PmNode {
   const lineBreak = () => inline.push(schema.nodes.hardBreak.create());
   const add = (block: PmNode) => {
     if (inline.length) lineBreak();
-    if (block.type.spec.code) {
-      block.textContent.split('\n').forEach((line, i) => {
+    if (block.type.spec.code || isHtmlBlock(block)) {
+      (isHtmlBlock(block) ? pieceText(block) : block.textContent).split('\n').forEach((line, i) => {
         if (i) lineBreak();
         if (line) inline.push(schema.text(line));
       });
@@ -227,10 +227,10 @@ function plainParagraph(node: PmNode): PmNode {
       });
     }
   };
-  if (node.isTextblock) add(node);
+  if (node.isTextblock || isHtmlBlock(node)) add(node);
   else {
     node.descendants((child) => {
-      if (!child.isTextblock) return true;
+      if (!child.isTextblock && !isHtmlBlock(child)) return true;
       if (!isBlank(child)) add(child);
       return false;
     });

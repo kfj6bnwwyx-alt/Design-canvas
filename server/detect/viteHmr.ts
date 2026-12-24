@@ -1,14 +1,19 @@
 import path from 'node:path';
+import { findDevCommand } from '../devServer.ts';
 import { readProjectFile } from '../ownFile.ts';
 import { firstExisting } from './files.ts';
-import { exportedObjectAt, type Lit, readLiteralAt } from './jsLiteral.ts';
+import { exportedObjectAt, type Lit, readLiteralAt, SKIPPED } from './jsLiteral.ts';
+import { cliBaseIn } from './viteCliBase.ts';
 
 // Where a project's Vite listens for its hot updates, read from its config as text and never run: `base`, joined with
-// `server.ws.path` or, by its older name, `server.hmr.path`, as Vite itself joins them. Safe mode lets that one address
-// through (safe.ts).
+// `server.ws.path` or, by its older name, `server.hmr.path`, as Vite itself joins them. The base may be given by the dev
+// script instead (`--base`), or by SvelteKit, whose `kit.paths.base` replaces both. Astro is different: it doesn't give
+// Vite its own `base`, and reads no Vite config but the `vite` of its own. Safe mode lets that one address through (safe.ts).
 
 /** In the order Vite looks for them. */
 export const VITE_CONFIGS = ['js', 'mjs', 'ts', 'cjs', 'mts', 'cts'].map((ext) => `vite.config.${ext}`);
+const ASTRO_CONFIGS = ['mjs', 'js', 'ts', 'mts'].map((ext) => `astro.config.${ext}`);
+const SVELTE_CONFIGS = ['js', 'ts', 'mjs', 'mts'].map((ext) => `svelte.config.${ext}`);
 const MAX_CONFIG_BYTES = 256 * 1024;
 
 type Obj = { [key: string]: Lit };
@@ -34,21 +39,63 @@ function devBase(base: Lit | undefined): string | null {
   }
 }
 
-/** The path of the socket for hot updates that a Vite config's text gives, or null when it can't be told. */
-export function hmrPathIn(src: string): string | null {
+/** The object a config's text exports, or null when there is none to be read. */
+function configIn(src: string): Obj | null {
   const at = exportedObjectAt(src) ?? returnedObjectAt(src);
-  if (at === null) return null;
-  const config = table(readLiteralAt(src, at));
-  const server = table(config.server);
-  const own = table(server.ws).path ?? table(server.hmr).path;
-  const base = devBase(config.base);
-  if (base === null || (own !== undefined && typeof own !== 'string')) return null;
-  return path.posix.join(base, own ?? '');
+  return at === null ? null : table(readLiteralAt(src, at));
 }
 
-/** The same for a project, from its config file as it is now; null with no config, or one that can't be read. */
+/** The socket's path for a Vite config, with `base` in place of its own when it's given. */
+function pathOf(config: Obj, base: Lit | undefined = config.base): string | null {
+  const server = table(config.server);
+  const own = table(server.ws).path ?? table(server.hmr).path;
+  const root = devBase(base);
+  if (root === null || (own !== undefined && typeof own !== 'string')) return null;
+  return path.posix.join(root, own ?? '');
+}
+
+/** The path of the socket for hot updates that a Vite config's text gives, or null when it can't be told. */
+export function hmrPathIn(src: string, base?: Lit): string | null {
+  const config = configIn(src);
+  return config && pathOf(config, base);
+}
+
+/** The same for an Astro config's text: only what its `vite` says counts. */
+export function astroHmrPathIn(src: string): string | null {
+  const config = configIn(src);
+  if (!config || (config.vite !== undefined && !isTable(config.vite))) return null;
+  return pathOf(table(config.vite));
+}
+
+/** The base SvelteKit gives Vite, from its config's text: undefined when it isn't SvelteKit's, `SKIPPED` if worked out. */
+export function svelteKitBase(src: string): Lit | undefined {
+  const kit = configIn(src)?.kit;
+  if (kit === undefined || kit === SKIPPED) return kit;
+  const { paths } = table(kit);
+  return paths === SKIPPED ? SKIPPED : (table(paths).base ?? '');
+}
+
+/** The text of the first of these files the project has, or null. */
+async function textOf(root: string, names: string[]): Promise<string | null> {
+  const name = await firstExisting(root, names);
+  return name && readProjectFile(path.join(root, name), MAX_CONFIG_BYTES).catch(() => null);
+}
+
+/** The base set outside the Vite config, which wins over it: undefined when none is, `SKIPPED` when it can't be told. */
+async function baseOutside(root: string): Promise<Lit | undefined> {
+  const svelte = await textOf(root, SVELTE_CONFIGS);
+  const kit = svelte === null ? undefined : svelteKitBase(svelte);
+  if (kit !== undefined) return kit;
+  const script = (await findDevCommand(root))?.text;
+  const given = script === undefined ? undefined : cliBaseIn(script);
+  return given === null ? SKIPPED : given;
+}
+
+/** The same for a project, from its config files as they are now; null with none, or when it can't be told. */
 export async function viteHmrPath(root: string): Promise<string | null> {
-  const name = await firstExisting(root, VITE_CONFIGS);
-  if (!name) return null;
-  return readProjectFile(path.join(root, name), MAX_CONFIG_BYTES).then(hmrPathIn, () => null);
+  const astro = await textOf(root, ASTRO_CONFIGS);
+  if (astro !== null) return astroHmrPathIn(astro);
+  const [vite, base] = await Promise.all([textOf(root, VITE_CONFIGS), baseOutside(root)]);
+  if (vite !== null) return hmrPathIn(vite, base);
+  return base === undefined || (await firstExisting(root, VITE_CONFIGS)) ? null : pathOf({}, base);
 }
