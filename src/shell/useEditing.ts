@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { ProjectContext } from '../shared/context.ts';
+import type { FileValue, ProjectContext } from '../shared/context.ts';
 import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
@@ -65,6 +65,8 @@ export interface EditingApi {
   /** What the source was seen to hold as edits verified. */
   ledger: SourceLedger;
   onMeasured: (msg: Measured) => void;
+  /** What the project's files set where the page has no custom property: to be read only. */
+  fileValues: FileValue[];
   /** The design tokens of the page, and changing them. */
   tokens: TokensApi;
   /** Hand on a screen's reply to a read of its tokens. */
@@ -79,6 +81,8 @@ export interface EditingApi {
   scope: Scope | null;
   scopeDevice: Device | null;
 }
+
+const NO_VALUES: FileValue[] = [];
 
 /** Edits from making them to checking they landed: the local ones, those sent to Claude, and the scale they snap to. */
 export function useEditing({
@@ -204,6 +208,7 @@ export function useEditing({
     takenBack,
     ledger: ledger.current,
     onMeasured: verification.answered,
+    fileValues: context?.fileValues ?? NO_VALUES,
     tokens,
     onTokensRead: reads.answered,
     uncheckable,

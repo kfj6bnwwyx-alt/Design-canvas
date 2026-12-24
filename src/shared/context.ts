@@ -30,7 +30,18 @@ export interface Generated {
   projectFolder?: string;
 }
 
+/** A value written in a Tailwind 3 config or a Sass file, where the page shows no custom property for it. */
+export interface FileValue {
+  from: 'tailwind' | 'sass';
+  /** `colors.brand`, `$primary`. */
+  name: string;
+  /** As written, never worked out. */
+  value: string;
+}
+
 export interface ProjectContext {
+  /** A Tailwind 3 config's and Sass variables' values, to be read only; absent when the project has neither. */
+  fileValues?: FileValue[];
   /** What was detected. Its `root` is `.` (the project root, which paths below are relative to) or null; never an absolute path. */
   project: ProjectInfo;
   folder: ProjectFolder;

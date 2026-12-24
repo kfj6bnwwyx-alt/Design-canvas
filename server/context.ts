@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ProjectContext, ProjectFolder, ThemeSwitch } from '../src/shared/context.ts';
+import type { FileValue, ProjectContext, ProjectFolder, ThemeSwitch } from '../src/shared/context.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import { isFile } from './detect/files.ts';
 import { findGenerated, generatedNotes } from './detect/generated.ts';
-import { projectCss, SKIP_DIRS } from './detect/projectCss.ts';
+import { projectCss, SASS_FILE, SKIP_DIRS } from './detect/projectCss.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
+import { configValues, sassValues } from './fileValues.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
 import { pageDeclarations, rootDeclarations } from './rootDeclarations.ts';
 
@@ -114,6 +115,7 @@ export async function buildContext(
       "Tailwind 3 config values written out in the file are read (spacing, font sizes, radii, screens, colour names); anything computed isn't, and the defaults stand in for it.",
     );
   }
+  const fileValues = await readFileValues(root, project, config);
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
   const declaredIn = tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) })));
@@ -125,6 +127,7 @@ export async function buildContext(
     folder: where,
     breakpoints,
     tokens: readTokens(text),
+    ...(fileValues.length > 0 && { fileValues }),
     tokenFiles: declaredIn,
     components,
     generated,
@@ -132,6 +135,12 @@ export async function buildContext(
     theme: themeSwitch(text, pkg, config, project),
     gaps,
   };
+}
+
+async function readFileValues(root: string, project: ProjectInfo, config: string): Promise<FileValue[]> {
+  const sheets = await projectCss(root, SASS_FILE);
+  const sass = await Promise.all(sheets.map((f) => readProjectFile(f).catch(() => '')));
+  return [...(project.tailwind?.version === 3 ? configValues(config) : []), ...sassValues(sass)];
 }
 
 /** CSS custom properties declared on the root (`:root`, `html`, `@theme`), each with its last declared text; see `rootDeclarations`. */
