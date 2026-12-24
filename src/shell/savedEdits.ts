@@ -66,6 +66,7 @@ function parseSaved(t: unknown): TrackedEdit | null {
     group: t.group,
     ...(t.notChosen === true && { notChosen: true as const }),
     ...(t.putBack === true && { putBack: true as const }),
+    ...(t.inLayer === true && { inLayer: true as const }),
     edit: { ...t.edit, status: 'pending' },
     values,
   };

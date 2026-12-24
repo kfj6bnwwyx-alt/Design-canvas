@@ -1,8 +1,8 @@
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
 import type { ActivityLog } from '../activity.ts';
-import { whyGenerated } from '../detect/generated.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
@@ -133,30 +133,12 @@ const tokensNamedIn = (e: Edit): string[] => [
   ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
 ];
 
-/** The files named for one edit that look generated, each with why: where it is, and what it would be written to. */
-function looksGenerated(e: Edit, ctx: ProjectContext, named: string[]): Record<string, string> {
-  const found = ctx.generated ?? { folders: {}, files: {} };
-  const source = e.element?.source?.replace(/(:\d+)+$/, '');
-  const out: Record<string, string> = {};
-  for (const file of source ? [source, ...named] : named) {
-    const why = whyGenerated(found, file);
-    if (why) out[file] = why;
-  }
-  return out;
-}
-
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
 export function editContext(e: Edit, ctx: ProjectContext) {
-  const words = new Set(
-    (e.element?.classes ?? '')
-      .split(/\s+/)
-      .map((c) => c.replace(/[^a-z0-9]/gi, '').toLowerCase())
-      .filter((c) => c.length > 2),
-  );
-  const components = ctx.components.filter((c) => words.has(c.name.toLowerCase()));
+  const components = componentsFor(e, ctx.components);
   // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
   const wanted = new Set(
     e.changes
@@ -174,7 +156,7 @@ export function editContext(e: Edit, ctx: ProjectContext) {
   const tokens = Object.fromEntries(Object.entries(ctx.tokens).filter(([name]) => wanted.has(name)));
   const token = e.token && tokenContext(e.token, ctx);
   const changeTokens = Object.fromEntries(used.map((name) => [name, ctx.tokenFiles[name] ?? []]));
-  const generated = looksGenerated(e, ctx, [
+  const generated = generatedAmong(e, ctx.generated, [
     ...(token?.declaredIn ?? []),
     ...Object.values(changeTokens).flat(),
     ...components.map((c) => c.file),

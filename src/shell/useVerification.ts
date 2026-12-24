@@ -280,7 +280,12 @@ export function useVerification(opts: Options): Verification {
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
-    const verdict = verdictOf({ ...settled, expected: expectedIn(checks), departed: departedFor(t, checks) });
+    const verdict = verdictOf({
+      ...settled,
+      expected: expectedIn(checks),
+      departed: departedFor(t, checks),
+      updated: updatedFor(t, checks),
+    });
     if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
     latest.current.restorePreview(t);
@@ -299,6 +304,14 @@ export function useVerification(opts: Options): Verification {
     const leftWith = latest.current.pages?.leftWith;
     if (sentAt === undefined || !leftWith) return [];
     return checks.map((c) => c.frameId).filter((frameId) => leftWith(frameId, t.elementId, sentAt));
+  };
+
+  /** The screens that took an update of the code since the send, for an element that was in a dialog or menu. */
+  const updatedFor = (t: TrackedEdit, checks: Check[]) => {
+    const sentAt = latest.current.sent[t.edit.id]?.sentAt;
+    const tookUpdate = latest.current.pages?.tookUpdate;
+    if (sentAt === undefined || !t.inLayer || !tookUpdate) return [];
+    return checks.map((c) => c.frameId).filter((frameId) => tookUpdate(frameId, sentAt));
   };
 
   /** One look at a deployed site: verified if it shows the change, else left Applied with its preview back. */

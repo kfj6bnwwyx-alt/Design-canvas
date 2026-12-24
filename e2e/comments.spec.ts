@@ -4,6 +4,9 @@ import { clearBoardBeforeEach, clearComments, open, screen } from './helpers.ts'
 
 clearBoardBeforeEach();
 
+// The board's run starts as a thread is asked, and takes it.
+const TAKEN_BY_RUN = 'Being answered by Claude’s run from the board';
+
 test('comments on an element and on the canvas; pins survive a reload', async ({ page }) => {
   await open(page);
   await clearComments(page);
@@ -212,7 +215,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
     .click();
   const thread = page.getByRole('region', { name: 'Thread' });
   await thread.getByRole('button', { name: 'Ask Claude' }).click();
-  await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
+  await expect(thread.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
 
   // Claude, as an MCP client: the thread is in its queue with the element it's pinned to. It asks as the run the board
   // started for the thread does, which has taken it: another session would be told it's taken.
@@ -295,7 +298,7 @@ test('@mentions: suggestions while typing, and @Claude asks Claude', async ({ pa
   await page.keyboard.press('ControlOrMeta+Enter');
 
   await expect(thread.locator('.message-body .mention.is-claude')).toHaveText('@Claude');
-  await expect(thread.locator('.claude-state')).toHaveText('Waiting for Claude');
+  await expect(thread.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
   await clearComments(page);
 });
 
@@ -400,4 +403,25 @@ test('a comments list that fails to load says so, rather than "No comments yet"'
   await list.getByRole('button', { name: 'Try again now' }).click();
   await expect(list.getByRole('alert')).toHaveCount(0);
   await expect(list.getByText(/No comments yet|No open threads here/)).toBeVisible();
+});
+
+test('a waiting thread says who has taken it', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await screen(page, 0).locator('.card-header').click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const list = page.getByRole('region', { name: 'Comments' });
+  await list.getByRole('button', { name: /Header feels cramped/ }).click();
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await thread.getByRole('button', { name: 'Ask Claude' }).click();
+  await expect(thread.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
+  await expect(thread.locator('.claude-row')).toContainText('The Claude tab shows what it is doing');
+  // The words fit the panel.
+  const clipped = await thread.locator('.claude-state').evaluate((el) => el.getBoundingClientRect().right > innerWidth);
+  expect(clipped).toBe(false);
+  await thread.getByRole('button', { name: '← All comments' }).click();
+  await expect(list.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
+  await clearComments(page);
 });

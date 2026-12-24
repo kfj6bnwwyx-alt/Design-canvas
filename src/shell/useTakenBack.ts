@@ -1,13 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { editName } from './EditRow.tsx';
 import type { TrackedEdit } from './edits.ts';
-import { standingNotes, type TakenBackNote, takenBackNotes, undoneSends } from './takenBack.ts';
+import type { SourceLedger } from './sourceLedger.ts';
+import {
+  landedSends,
+  putBackLanded,
+  standingNotes,
+  type TakenBackNote,
+  takenBackNotes,
+  undoneSends,
+} from './takenBack.ts';
+import type { EditsApi } from './useEdits.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
 
 export interface TakenBackApi {
   notes: TakenBackNote[];
   /** Undo went from one list of edits to another: take back what was waiting and no longer stands. */
   undone: (from: TrackedEdit[], to: TrackedEdit[]) => Promise<void>;
+  /** Taken back too late, and applied since: each is to be put back. */
+  landed: TrackedEdit[];
+  /** The board has the change that puts these back, so there is nothing more to say of the undo. */
+  settled: (ids: string[]) => void;
 }
 
 export function useTakenBack(edits: TrackedEdit[], sentEdits: Pick<SentEditsApi, 'sent' | 'takeBack'>): TakenBackApi {
@@ -17,12 +30,35 @@ export function useTakenBack(edits: TrackedEdit[], sentEdits: Pick<SentEditsApi,
     if (!asked.length) return;
     const held = await sentEdits.takeBack(asked);
     if (!held) return;
+    const was = (id: string) => from.find((t) => t.edit.id === id);
     const name = (id: string) => {
-      const was = from.find((t) => t.edit.id === id);
-      return was ? editName(was.edit) : id;
+      const t = was(id);
+      return t ? editName(t.edit) : id;
     };
-    const next = takenBackNotes(asked, held, name);
+    const next = takenBackNotes(asked, held, name, was);
     setNotes((old) => [...old.filter((n) => !asked.includes(n.id)), ...next]);
   };
-  return { notes: standingNotes(notes, edits, sentEdits.sent), undone };
+  const standing = standingNotes(notes, edits, sentEdits.sent);
+  const settled = (ids: string[]) => setNotes((old) => old.filter((n) => !ids.includes(n.id)));
+  return { notes: standing, undone, landed: landedSends(standing, sentEdits.sent), settled };
+}
+
+/** An undone edit that was applied anyway comes back, in the step the board is at, as a change to send. */
+export function useLandedSends(
+  { landed, settled }: TakenBackApi,
+  edits: Pick<EditsApi, 'edits' | 'restore'>,
+  ledger: SourceLedger | undefined,
+  keep: (restored: TrackedEdit[]) => void,
+): void {
+  const ids = landed.map((t) => t.edit.id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each set that lands
+  useEffect(() => {
+    if (!ids.length) return;
+    const restored = putBackLanded(edits.edits, landed, ledger);
+    if (restored !== edits.edits) {
+      keep(restored);
+      edits.restore(restored);
+    }
+    settled(ids);
+  }, [ids.join(',')]);
 }

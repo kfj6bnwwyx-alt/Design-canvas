@@ -1,6 +1,7 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { inLayer } from './inLayer.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
@@ -46,6 +47,7 @@ export function snapshot(
     ...(tokens && { rootFontSize: rootFontSize() }),
     similar: similar(el),
     ...(tokens && { likeness: describeLikeness(el) }),
+    ...(inLayer(el) && { inLayer: true as const }),
     ...(Object.keys(used).length > 0 && { tokens: used }),
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...(Object.keys(variantSet).length > 0 && { variantSet }),
