@@ -11,6 +11,8 @@ import { isCheckbox, isPiece, isShort, pieceText } from './pieces.ts';
 interface Piece {
   node: PmNode;
   marks: readonly Mark[];
+  /** Its first or last character written as a character reference (`Style.coded`). */
+  coded?: { first: boolean; last: boolean };
 }
 
 /** Wrappers, outermost first when two cover the same run. */
@@ -64,6 +66,12 @@ export interface Style {
    */
   loose?: boolean;
   /**
+   * A letter against emphasis that ends in punctuation or code written as its HTML character reference: `**Note:**text`
+   * isn't bold, but `**Note:**&#116;ext` is, since what the `**` is next to in the file is then an `&` and not a letter.
+   * It reads as the same letter everywhere. A tag (`<strong>`) would be shown as text to a reader. Called for each letter.
+   */
+  coded?: () => void;
+  /**
    * A space, as an entity, before raw HTML that starts a line, where `<div>` would open a block of HTML and not be a
    * piece of the text, and before a reference `[x]` there, which would be an item's checkbox. A space there shows
    * nothing.
@@ -81,7 +89,23 @@ interface Ctx {
 /** Whether a piece kept as written could be read as something else where a line starts (`Style.guarded`). */
 export const opensBlock = (piece: PmNode): boolean => piece.attrs.kind === 'html' || isCheckbox(piece);
 
-function leaf(node: PmNode, lineStart: boolean, ctx: Ctx): string {
+/** Text, already escaped, with its first or last character as a character reference, where it's one that needs no escape. */
+function codedEdges(md: string, { coded }: Piece, { style }: Ctx): string {
+  if (!coded || !style.coded) return md;
+  const chars = [...md];
+  const code = (i: number) => {
+    const c = chars[i];
+    if (!c || !isLetter(c)) return;
+    chars[i] = `&#${c.codePointAt(0)};`;
+    style.coded?.();
+  };
+  if (coded.first) code(0);
+  if (coded.last && !(coded.first && chars.length === 1)) code(chars.length - 1);
+  return chars.join('');
+}
+
+function leaf(piece: Piece, lineStart: boolean, ctx: Ctx): string {
+  const { node } = piece;
   if (node.type.name === 'hardBreak') return ctx.place === 'flow' ? '\\\n' : ' ';
   if (node.type.name === 'mdImage') {
     const src = safeHref(String(node.attrs.src ?? ''));
@@ -90,7 +114,11 @@ function leaf(node: PmNode, lineStart: boolean, ctx: Ctx): string {
   if (isPiece(node)) return `${lineStart && ctx.style.guarded && opensBlock(node) ? '&#32;' : ''}${pieceText(node)}`;
   const text = node.text ?? '';
   if (node.marks.some((m) => m.type.name === 'code')) return codeSpan(text, ctx.place);
-  return escapeText(text, lineStart, ctx.place, !node.marks.some((m) => m.type.name === 'link'));
+  return codedEdges(
+    escapeText(text, lineStart, ctx.place, !node.marks.some((m) => m.type.name === 'link')),
+    piece,
+    ctx,
+  );
 }
 
 /** The run as plain text, if it's nothing but text with no marks besides the ones around it: for `<https://…>`. */
@@ -167,7 +195,7 @@ function render(pieces: Piece[], open: readonly Mark[], lineStart: boolean, ctx:
       text = wrap(next.mark, render(run, [...open, next.mark], false, ctx), run, open, ctx);
       i += next.length;
     } else {
-      text = leaf(pieces[i]?.node as PmNode, atStart, ctx);
+      text = leaf(pieces[i] as Piece, atStart, ctx);
       i++;
     }
     out = join(out, atStart ? atLineStart(text) : afterShort(out, before, text, lineStart && ctx.place === 'flow'));
@@ -197,6 +225,37 @@ const lineEnds = (md: string) => md.replace(/[ \t]*\n[ \t\n]*/g, '\n').replace(/
 /** Emphasis, which `loose` leaves off punctuation. */
 const EMPHASIS = ['bold', 'italic', 'strike'];
 export const PUNCTUATION = /^[\p{P}\p{S}]$/u;
+
+/** What emphasis can't open after or close before when the other side of it is punctuation: neither that nor a space. */
+const isLetter = (c: string) => !/^[\s\p{P}\p{S}]$/u.test(c);
+
+/** The character at a piece's start or end as emphasis beside it finds it; code, an image and the like are punctuation. */
+function edge({ node }: Piece, at: 0 | -1): string {
+  if (!node.isText || node.marks.some((m) => m.type.name === 'code')) return '`';
+  return [...writable(node.text ?? '')].at(at) ?? ' ';
+}
+
+const emphasis = (piece: Piece) => piece.marks.map((m) => m.type.name).filter((name) => EMPHASIS.includes(name));
+
+/** Whether `other` is in all the emphasis `mine` is in and more, so only a delimiter is between the two. */
+const isOutside = (mine: Piece, other: Piece) => {
+  const within = emphasis(other);
+  return emphasis(mine).length < within.length && emphasis(mine).every((name) => within.includes(name));
+};
+
+/** Whether a letter of `mine` is up against emphasis that has punctuation at that end: `**` neither opens nor closes there. */
+const needsCode = (letter: string, inside: string, mine: Piece, other: Piece) =>
+  isOutside(mine, other) && isLetter(letter) && !isLetter(inside) && /\S/.test(inside);
+
+/** The pieces with the letters that keep emphasis beside them from opening or closing marked to be coded. */
+const withCodes = (pieces: Piece[]): Piece[] =>
+  pieces.map((piece, i) => {
+    const before = pieces[i - 1];
+    const after = pieces[i + 1];
+    const first = !!before && needsCode(edge(piece, 0), edge(before, -1), piece, before);
+    const last = !!after && needsCode(edge(piece, -1), edge(after, 0), piece, after);
+    return first || last ? { ...piece, coded: { first, last } } : piece;
+  });
 
 /** A piece of text as pieces whose punctuation at either end has no emphasis. */
 function loosened(piece: Piece): Piece[] {
@@ -238,5 +297,6 @@ export function inlineMarkdown(block: PmNode, place: TextPlace = 'flow', style: 
   });
   pieces = pieces.map(breakInRun);
   if (style.loose) pieces = pieces.flatMap(loosened);
+  if (style.coded) pieces = withCodes(pieces);
   return lineEnds(render(trimmed(pieces), [], true, { place, style }));
 }

@@ -1036,6 +1036,31 @@
   white-space: nowrap;
 }
 
+/* A token only elements in part of the page have: its name over where it's set. */
+.token-of-part {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.token-part {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--small);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.token-choices button:has(.token-part) {
+  height: 38px;
+}
+
+.token-choices button:hover:not(:disabled) .token-part {
+  color: #fff;
+}
+
 .token-tick {
   flex: none;
   width: 10px;

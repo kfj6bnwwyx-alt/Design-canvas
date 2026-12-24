@@ -5,7 +5,7 @@ import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
-import { isPartReport } from '../shared/partTokens.ts';
+import { isPartList, isPartReport } from '../shared/partTokens.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
@@ -86,6 +86,7 @@ const snapshot = shape({
   // A shape's `fill` and `stroke` are named too.
   tokens: optional(someNames(isTokenName)),
   unreadable: optional(isHostList),
+  partTokens: optional(isPartList),
 });
 const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
 const themeDeclaration = shape({

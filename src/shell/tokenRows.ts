@@ -1,6 +1,7 @@
 // The tokens the panel lists: what the page declares, with the board's edits laid over, sorted into colours, sizes and
 // the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
 
+import type { PartToken } from '../shared/partTokens.ts';
 import { samePage } from '../shared/paths.ts';
 import { type LiveToken, MAX_TOKENS, type MediaValue } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
@@ -260,6 +261,8 @@ export function tokenStep(value: string): (n: number, steps: number) => number {
 export interface TokenChoice {
   name: string;
   value: string;
+  /** The selector of the part of the page it is set on, for one that only elements there have. */
+  part?: string;
 }
 
 /** What the fields of the Design panel can choose from: the page's colour tokens, and its single-length size tokens. */
@@ -278,18 +281,40 @@ export function opacityPercent(value: string): string | null {
   return n >= 0 && n <= 100 ? `${Math.round(n * 100) / 100}%` : null;
 }
 
-/** The page's tokens sorted for the fields that take one: a colour field, and a number field. */
-export function choicesOf(rows: readonly TokenRow[]): TokenChoices {
-  const choose = ({ name, value }: TokenRow): TokenChoice => ({ name, value });
+/** A token as the fields sort it: a page's row, or one from the part of the page the element is in. */
+type Choosable = Pick<TokenRow, 'name' | 'value' | 'group'> & { part?: string };
+
+/** A part's token by what it is on the selected element: a colour as the browser says it, else by its value. */
+function choosablePart({ name, selector, declared, value = declared, color }: PartToken): Choosable {
+  return { name, value: color ?? value, group: color ? 'colors' : groupOf(value), part: selector };
+}
+
+/**
+ * The tokens sorted for the fields that take one: a colour field, and a number field. `parts`: those set on the part of
+ * the page the selected element is in, as its page says. They come first, and stand in for the page's own of the same
+ * name, which the element doesn't have.
+ */
+export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[] = []): TokenChoices {
+  const here = parts.map(choosablePart);
+  const names = new Set(here.map((p) => p.name));
+  const all: Choosable[] = [...here, ...rows.filter((r) => !names.has(r.name))];
+  const choose = ({ name, value, part }: Choosable): TokenChoice => ({ name, value, ...(part && { part }) });
   return {
-    colors: rows.filter((r) => r.group === 'colors').map(choose),
-    sizes: rows.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
-    opacities: rows.flatMap((r) => {
+    colors: all.filter((r) => r.group === 'colors').map(choose),
+    sizes: all.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
+    opacities: all.flatMap((r) => {
       const percent = r.group === 'sizes' ? opacityPercent(r.value) : null;
-      return percent ? [{ name: r.name, value: percent }] : [];
+      return percent ? [choose({ ...r, value: percent })] : [];
     }),
   };
 }
+
+/** What a list says of a token that is a part of the page's. */
+export const partNote = (part: string): string => `set in ${part}`;
+
+/** How many rows' height a list of choices takes: one of a part has a second, smaller line saying which. */
+export const rowsTall = (choices: readonly TokenChoice[]): number =>
+  choices.reduce((tall, c) => tall + (c.part ? 1.5 : 1), 0);
 
 /** What the panel says of stylesheets it couldn't read, naming their hosts and the fix; nothing for none. */
 export function unreadableNotice(hosts: readonly string[]): string {

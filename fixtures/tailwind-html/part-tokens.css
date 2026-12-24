@@ -1,4 +1,5 @@
-/* Tokens set on elements inside the body, for e2e/tokens.spec.ts: read in the panel, never changed or offered to a field. */
+/* Tokens set on elements inside the body, for e2e/tokens.spec.ts: read in the panel, never changed, and offered to the
+   fields of an element inside them. */
 :root {
   --part-brand: #1f6feb;
 }

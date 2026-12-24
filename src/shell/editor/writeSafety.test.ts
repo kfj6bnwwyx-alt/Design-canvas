@@ -265,59 +265,34 @@ describe('whitespace and line breaks', () => {
   });
 });
 
-/** A block as written, and the names of the marks taken off it. */
+/** A block as written, and the names of the marks taken off it, and how many letters are HTML in it. */
 function written(node: PmNode) {
   const fresh = writeBlock(node, NONE);
-  return { md: fresh.md, dropped: fixNames(fresh.fixes), shown: fresh.node };
+  return { md: fresh.md, dropped: fixNames(fresh.fixes), coded: fresh.coded ?? 0, shown: fresh.node };
 }
 
 const link = (text: string, href: string) => schema.text(text, [schema.marks.link.create({ href })]);
 
 describe('formatting Markdown can’t hold', () => {
-  it.each([
-    ['bold code then kana', [txt('npm install', 'bold', 'code'), txt('を実行します')], '`npm install`を実行します'],
-    ['kana, bold code, kana', [txt('まず'), txt('npm', 'bold', 'code'), txt('を')], 'まず`npm`を'],
-    ['bold code then hanzi', [txt('运行'), txt('make', 'bold', 'code'), txt('命令')], '运行`make`命令'],
-    ['bold code then a plural s', [txt('two '), txt('Node', 'bold', 'code'), txt('s')], 'two `Node`s'],
-    ['italic code then a letter', [txt('the '), txt('foo', 'italic', 'code'), txt('s')], 'the `foo`s'],
-    ['struck code then a letter', [txt('x'), txt('old', 'strike', 'code'), txt('y')], 'x`old`y'],
-  ])('is taken off the code, and the rest is written: %s', (_, content, md) => {
-    const result = written(paraOf(...(content as PmNode[])));
-    expect(result.md).toBe(md);
-    expect(result.dropped.length).toBe(1);
+  it('is taken off code with a backslash before a pipe among other formatted cells, and only there', () => {
+    const table = schema.node('table', null, [
+      schema.node(
+        'tableRow',
+        null,
+        [txt('a\\|b', 'code'), txt('kept', 'bold')].map((t) => schema.node('tableHeader', null, [paraOf(t)])),
+      ),
+    ]);
+    const fresh = writeBlock(table, NONE);
+    expect(fresh.fixes).toHaveLength(1);
+    expect(fixNames(fresh.fixes)).toEqual(['code']);
+    expect(fresh.md).toContain('**kept**');
   });
-
-  it.each([10, 45, 120])(
-    'is taken off only where it has to be among %i other formatted words, not all of them',
-    (words) => {
-      const kids: PmNode[] = [];
-      for (let k = 0; k < words; k++) kids.push(txt(`w${k}`, ['bold', 'italic', 'strike'][k % 3] as string), txt(' '));
-      kids.push(txt('npm', 'bold', 'code'), txt('s'));
-      const fresh = writeBlock(paraOf(...kids), NONE);
-      // Only the bold on the code comes off.
-      expect(fresh.fixes).toHaveLength(1);
-      expect(fixNames(fresh.fixes)).toEqual(['bold']);
-      let formatted = 0;
-      fresh.node.forEach((n) => {
-        if (n.marks.some((m) => m.type.name !== 'code')) formatted++;
-      });
-      expect(formatted).toBe(words);
-    },
-  );
 
   it('keeps a link whose address is spelled another way, written normalised, and takes one it can’t follow off, saying so', () => {
     const spelled = written(paraOf(link('x', 'HTTPS://E.COM')));
     expect([spelled.md, spelled.dropped]).toEqual(['[x](https://e.com/)', []]);
     const refused = written(paraOf(txt('see '), link('x', 'javascript:alert(1)')));
     expect([refused.md, refused.dropped]).toEqual(['see x', ['link']]);
-  });
-
-  it('is taken off only where it has to be', () => {
-    const result = written(
-      paraOf(txt('x'), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('y'), txt(' and '), txt('kept', 'bold')),
-    );
-    expect(result.md).toBe('x**a**`c`y and **kept**');
-    expect(result.dropped).toEqual(['bold']);
   });
 
   it('is taken off code with a backslash before a pipe in a table cell, which is then text', () => {
@@ -353,23 +328,80 @@ describe('formatting Markdown can’t hold', () => {
     }
   });
 
-  it('leaves punctuation out of bold that would not close otherwise, and takes the bold off it in the editor too', () => {
-    const node = paraOf(txt('Note:', 'bold'), txt('text'));
-    const fresh = writeBlock(node, NONE);
-    expect(fresh.md).toBe('**Note**:text');
-    expect(fresh.fixes).toEqual([{ from: 5, to: 6, mark: 'bold' }]);
-    expect(fresh.node.toString()).toBe('paragraph(bold("Note"), ":text")');
-  });
-
   it('is taken off in a document, which is written and says what was taken off where', () => {
     const r = read('Hello\n\nWorld\n');
-    const bad = paraOf(txt('x'), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('y'));
+    const bad = paraOf(txt('see '), link('x', 'javascript:alert(1)'));
     const doc = withChildren(r.doc, [children(r.doc)[0] as PmNode, bad]);
     const out = writeDocument(doc, sourcesOf(r.doc, r));
-    expect(out.markdown).toBe('Hello\n\nx**a**`c`y\n');
-    // The code is at 1 + 2 + 1 in the second block, which starts after the first (7 long).
-    expect(out.fixes).toEqual([{ from: 7 + 3, to: 7 + 4, mark: 'bold' }]);
-    expect(doc.textBetween(10, 11)).toBe('c');
+    expect(out.markdown).toBe('Hello\n\nsee x\n');
+    // The link is at 1 + 4 in the second block, which starts after the first (7 long).
+    expect(out.fixes).toEqual([{ from: 7 + 5, to: 7 + 6, mark: 'link' }]);
+    expect(doc.textBetween(12, 13)).toBe('x');
+  });
+});
+
+describe('formatting held by writing the letter beside it as HTML', () => {
+  it.each([
+    ['bold up to a colon', [txt('Note:', 'bold'), txt('text')], '**Note:**&#116;ext', 1],
+    ['italic up to a stop', [txt('so.', 'italic'), txt('then')], '*so.*&#116;hen', 1],
+    ['struck up to a bracket', [txt('x'), txt('(old)', 'strike'), txt('y')], '&#120;~~(old)~~&#121;', 2],
+    ['bold from a quote', [txt('say'), txt('“hi', 'bold'), txt(' x')], 'sa&#121;**“hi** x', 1],
+    ['bold up to CJK punctuation', [txt('注意：', 'bold'), txt('请看')], '**注意：**&#35831;看', 1],
+    ['bold code then kana', [txt('npm install', 'bold', 'code'), txt('を実行')], '**`npm install`**&#12434;実行', 1],
+    ['bold code then a plural s', [txt('two '), txt('Node', 'bold', 'code'), txt('s')], 'two **`Node`**&#115;', 1],
+    ['italic code then a letter', [txt('the '), txt('foo', 'italic', 'code'), txt('s')], 'the *`foo`*&#115;', 1],
+    ['struck code then a letter', [txt('old', 'strike', 'code'), txt('y')], '~~`old`~~&#121;', 1],
+    ['one letter between two', [txt('(a)', 'bold'), txt('x'), txt('(b)', 'bold')], '**(a)**&#120;**(b)**', 1],
+    ['a letter past the first plane', [txt('a.', 'bold'), txt('𠮷野')], '**a.**&#134071;野', 1],
+  ])('%s', (_, content, md, coded) => {
+    for (const block of FUZZ_BLOCKS) {
+      const node = block(...(content as PmNode[]));
+      const result = written(node);
+      expect(result.dropped).toEqual([]);
+      expect(result.coded).toBe(coded);
+      expect(result.md).toContain(md);
+      // The editor and a reader both have the block it was, with no tag or code to see.
+      expect(meaning(readBlock(result.md, schema) as PmNode)).toBe(meaning(node));
+      expect(JSON.stringify(parseMarkdown(result.md))).not.toContain('&#');
+    }
+  });
+
+  it.each([
+    ['a space after it', [txt('Note:', 'bold'), txt(' text')], '**Note:** text'],
+    ['punctuation after it', [txt('Note.', 'bold'), txt(', so')], '**Note.**, so'],
+    ['a letter at its end', [txt('Note', 'bold'), txt(': text')], '**Note**: text'],
+    ['punctuation outside it', [txt('Note:'), txt('text', 'bold')], 'Note:**text**'],
+  ])('is not needed with %s, and nothing is coded', (_, content, md) => {
+    expect(written(paraOf(...(content as PmNode[])))).toMatchObject({ md, dropped: [], coded: 0 });
+  });
+
+  it('codes only the letters that need it, among other formatted words', () => {
+    const result = written(
+      paraOf(txt('x'), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('y'), txt(' and '), txt('kept', 'bold')),
+    );
+    expect(result).toMatchObject({ md: 'x**a`c`**&#121; and **kept**', dropped: [], coded: 1 });
+  });
+
+  it('leaves a character code a person typed as the text it is', () => {
+    const node = paraOf(txt('&#116;:', 'bold'), txt('&#116;'));
+    const result = written(node);
+    expect(result.dropped).toEqual([]);
+    expect(meaning(readBlock(result.md, schema) as PmNode)).toBe(meaning(node));
+  });
+
+  it('is counted in a document, for the blocks written afresh and not those kept as they were', () => {
+    const r = read('**Old:**&#116;ext\n\nWorld\n');
+    expect(writeDocument(r.doc, sourcesOf(r.doc, r))).toEqual({
+      markdown: '**Old:**&#116;ext\n\nWorld\n',
+      fixes: [],
+      coded: 0,
+    });
+    const doc = withChildren(r.doc, [children(r.doc)[0] as PmNode, paraOf(txt('Note:', 'bold'), txt('text'))]);
+    expect(writeDocument(doc, sourcesOf(r.doc, r))).toEqual({
+      markdown: '**Old:**&#116;ext\n\n**Note:**&#116;ext\n',
+      fixes: [],
+      coded: 1,
+    });
   });
 });
 
@@ -380,9 +412,10 @@ describe('a block written another way than usual', () => {
       'emphasis split at code',
       paraOf(txt('x '), txt('a', 'bold'), txt('c', 'bold', 'code'), txt('b', 'bold'), txt(' y')),
     ],
-    ['punctuation left out of bold', paraOf(txt('Note:', 'bold'), txt('text'))],
+    ['a letter coded after punctuation in bold', paraOf(txt('Note:', 'bold'), txt('text'))],
     ['two links to one address side by side', paraOf(link('a', 'https://e.com/'), link('b', 'https://e.com/'))],
-    ['formatting taken off', paraOf(txt('two '), txt('Node', 'bold', 'code'), txt('s'))],
+    ['a letter coded after code in bold', paraOf(txt('two '), txt('Node', 'bold', 'code'), txt('s'))],
+    ['formatting taken off', paraOf(txt('see '), link('x', 'javascript:alert(1)'))],
   ])('opens formatted again, never kept as written: %s', (_, node) => {
     const md = freshMarkdown(node, NONE);
     const back = read(`${md}\n`).doc;
@@ -680,8 +713,8 @@ describe('random formatted text', () => {
     const result = fuzz(seed as number, 3000, dense(alphabet as string[]));
     expect(result.samples).toEqual([]);
     expect(result.wrong + result.unsaved).toBe(0);
-    // What's taken off stays rare even in text this dense with punctuation, most of it emphasis off a colon or stop.
-    expect(result.dropped).toBeLessThan(result.total * 0.06);
+    // Next to nothing is taken off, even in text this dense with punctuation: letters beside emphasis are coded instead.
+    expect(result.dropped).toBeLessThan(result.total * 0.01);
   });
 
   it('is always written with footnotes, references and titled links in it, and never reads back as anything else', () => {
@@ -690,7 +723,7 @@ describe('random formatted text', () => {
     expect(result.wrong + result.unsaved).toBe(0);
     // More than in text alone: each piece is one more place where emphasis can't open or close against punctuation, and
     // about one in six of these is only the space that keeps `[ref]` apart from a bracket after it.
-    expect(result.dropped).toBeLessThan(result.total * 0.12);
+    expect(result.dropped).toBeLessThan(result.total * 0.04);
   });
 });
 

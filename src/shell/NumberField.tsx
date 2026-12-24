@@ -14,7 +14,7 @@ import type { MenuSpot } from './menuSpot.ts';
 import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
 import { SEARCH_FROM } from './sizeTokens.ts';
 import { fromToken, tokenEntry } from './tokenField.ts';
-import type { TokenChoice } from './tokenRows.ts';
+import { rowsTall, type TokenChoice } from './tokenRows.ts';
 import { useFieldToken } from './useFieldToken.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
@@ -135,7 +135,7 @@ export function NumberField({
   };
 
   const openMenu = () =>
-    button.current && setSpot(sizeMenuSpot(button.current, choices.length + 1, choices.length > SEARCH_FROM));
+    button.current && setSpot(sizeMenuSpot(button.current, rowsTall(choices) + 1, choices.length > SEARCH_FROM));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const key = fieldKey(e);

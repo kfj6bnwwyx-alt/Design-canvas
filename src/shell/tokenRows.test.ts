@@ -270,6 +270,29 @@ describe('choicesOf', () => {
     ]);
   });
 
+  it('offers the tokens of the part of the page the element is in first, each saying which part', () => {
+    const parts = [
+      { selector: '.card', name: '--tight', declared: 'var(--card-pad)', value: '8px' },
+      { selector: '.card', name: '--tint', declared: 'rebeccapurple', value: 'rebeccapurple', color: 'rgb(1, 2, 3)' },
+      { selector: '#app', name: '--dim', declared: '40%', value: '40%' },
+      { selector: '#app', name: '--stack', declared: 'serif', value: 'serif' },
+    ];
+    const { colors, sizes, opacities } = choicesOf(rows, parts);
+    expect(sizes.map((c) => [c.name, c.value, c.part])).toEqual([
+      ['--tight', '8px', '.card'],
+      ['--dim', '40%', '#app'],
+      ['--card-pad', '16px', undefined],
+      ['--leading', '1.5', undefined],
+    ]);
+    expect(colors[0]).toEqual({ name: '--tint', value: 'rgb(1, 2, 3)', part: '.card' });
+    expect(opacities).toEqual([{ name: '--dim', value: '40%', part: '#app' }]);
+  });
+
+  it('offers a part’s token in place of the page’s own of that name, which the element does not have', () => {
+    const { sizes } = choicesOf(rows, [{ selector: '.card', name: '--card-pad', declared: '2px', value: '2px' }]);
+    expect(sizes.filter((c) => c.name === '--card-pad')).toEqual([{ name: '--card-pad', value: '2px', part: '.card' }]);
+  });
+
   it('offers none when the page has none', () => {
     expect(choicesOf([])).toEqual({ colors: [], sizes: [], opacities: [] });
   });

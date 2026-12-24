@@ -556,23 +556,38 @@ test('formatted writing: typing shortcuts make Markdown in the file', async ({ p
   await expect(page.locator('.note')).toHaveCount(0);
 });
 
-test('formatting Markdown can’t hold is taken off on screen too, and the person is told', async ({ page }) => {
+test('bold against a letter is kept by writing the letter as HTML, and the person is told', async ({ page }) => {
   await open(page);
-  await newDoc(page, 'Dropped');
+  await newDoc(page, 'Held');
   const text = richText(page);
   await page.keyboard.press('ControlOrMeta+b');
   await page.keyboard.type('Note:');
   await page.keyboard.press('ControlOrMeta+b');
   await page.keyboard.type('text');
   // `**Note:**text` wouldn't read as bold, as `**` after a colon and before a letter doesn't close.
-  const notice = page.getByRole('dialog').getByRole('status').filter({ hasText: 'taken off' });
-  await expect(notice).toContainText('Bold was taken off where Markdown can’t hold it');
-  await expect(text.locator('strong')).toHaveText('Note');
-  expect(await savedAs(page)).toContain('**Note**:text');
-  // What's on screen is what was saved.
+  const notice = page.getByRole('dialog').getByRole('status').filter({ hasText: 'written as HTML' });
+  await expect(notice).toContainText('What you see is what’s saved.');
+  await expect(text.locator('strong')).toHaveText('Note:');
   await expect(text.locator('p')).toHaveText('Note:text');
+  if (process.env.CANVAS_SHOTS)
+    await page.getByRole('dialog').screenshot({ path: `${process.env.CANVAS_SHOTS}/letter-as-html-notice.png` });
+  expect(await savedAs(page)).toContain('**Note:**&#116;ext');
   await notice.getByRole('button', { name: 'OK' }).click();
   await expect(notice).toHaveCount(0);
+  // Typing on doesn't say it again: it's the same letter.
+  await text.locator('p').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await expect.poll(() => savedAs(page)).toContain('**Note:**&#116;ext and more');
+  await expect(notice).toHaveCount(0);
+
+  // The reader has it as it was typed, with no code or tag to see.
+  await page.keyboard.press('Escape');
+  await page.locator('.doc-card').last().dblclick();
+  const reader = page.getByRole('dialog').locator('.md');
+  await expect(reader.locator('strong')).toHaveText('Note:');
+  await expect(reader).toContainText('Note:text and more');
+  await expect(reader).not.toContainText('&#');
 });
 
 test('opening a document and closing it leaves its file byte for byte as it was', async ({ page }) => {
@@ -590,7 +605,7 @@ test('opening a document and closing it leaves its file byte for byte as it was'
   await expect(richText(page).locator('h1')).toHaveText('Setext');
   // What it can't show formatted is kept as written, in plain view.
   await expect(richText(page).locator('.md-kept')).toHaveCount(2);
-  await expect(richText(page).locator('.md-piece')).toHaveText(['[ref][r]', '[^1]', '<b>', '</b>']);
+  await expect(richText(page).locator('.md-piece')).toHaveText(['ref', '1', '<b>', '</b>']);
   await richText(page).click();
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
@@ -681,7 +696,15 @@ test('a list with a footnote in it opens formatted, and editing an item changes 
   await reader.getByRole('button', { name: 'Edit' }).click();
   await expect(richText(page).locator('li')).toHaveCount(4);
   const pieces = richText(page).locator('li .md-piece');
-  await expect(pieces).toHaveText(['[^1]', '[the plan][plan]', '[the brief](https://example.com/brief "Brief")']);
+  // The footnote is its number and the reference a link, as the reader draws them; their Markdown is in the title and
+  // read out.
+  await expect(pieces).toHaveText(['1', 'the plan', '[the brief](https://example.com/brief "Brief")']);
+  await expect(pieces.nth(0)).toHaveAttribute('title', 'A footnote, kept as written: [^1]');
+  await expect(pieces.nth(0)).toHaveAttribute('role', 'doc-noteref');
+  await expect(pieces.nth(0)).toHaveAccessibleName('Footnote 1, written [^1]');
+  await expect(pieces.nth(1)).toHaveAttribute('title', 'A reference, kept as written: [the plan][plan]');
+  await expect(richText(page).getByRole('link', { name: 'the plan, written [the plan][plan]' })).toBeVisible();
+  if (process.env.CANVAS_SHOTS) await reader.screenshot({ path: `${process.env.CANVAS_SHOTS}/footnote-in-editor.png` });
   // Only the definitions are blocks of Markdown.
   await expect(richText(page).locator('.md-kept')).toHaveCount(2);
   await richText(page).getByText('Tell everyone').click();
