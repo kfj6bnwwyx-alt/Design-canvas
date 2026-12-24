@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Thread } from '../shared/comment.ts';
+import { selectedIn } from '../shared/docQuote.ts';
 import { type DocInfo, docFile } from '../shared/docs.ts';
 import type { Doc } from './board.ts';
 import { DocComments, type DocCommentsProps } from './DocComments.tsx';
@@ -125,6 +126,7 @@ function DocReaderView({
   const dialog = useRef<HTMLElement>(null);
   const conflict = useRef<HTMLDivElement>(null);
   const unposted = useRef('');
+  const page = useRef<HTMLDivElement>(null);
   // Its comments shown in the panel, which is then in use with it: the document no longer has the window to itself.
   const [beside, setBeside] = useState(false);
   useReturnFocus();
@@ -176,6 +178,7 @@ function DocReaderView({
             <DocComments
               {...rest.comments}
               unposted={unposted}
+              selected={() => selectedIn(page.current)}
               onShow={() => {
                 setBeside(true);
                 rest.comments.onShow();
@@ -186,7 +189,7 @@ function DocReaderView({
         {trouble?.text && <ReaderTrouble text={trouble.text} dismiss={trouble.dismiss} />}
         {editor.draft?.elsewhere != null && <Conflict ref={conflict} editor={editor} />}
         {editor.state === 'gone' && <Gone editor={editor} canSave={!!rename} />}
-        <div className="doc-reader-page">
+        <div ref={page} className="doc-reader-page">
           {/* Writing goes on while the file is briefly gone, as it is in the moment it's renamed: unmounting the
               writer there would put the cursor back in the title. */}
           {missing && !(edit && editor.draft) && editor.state !== 'gone' ? (

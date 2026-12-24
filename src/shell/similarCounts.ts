@@ -4,7 +4,7 @@
 
 import { pageKey } from '../shared/paths.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { boundedReach, type Likeness, type SimilarReach } from '../shared/similar.ts';
+import { boundedReach, type Likeness, type SimilarReach, type TakenOut } from '../shared/similar.ts';
 import type { FrameModel } from './board.ts';
 import type { ElementSelection } from './selection.ts';
 
@@ -41,11 +41,14 @@ export interface Standing {
   isResting: (frameId: string) => boolean;
 }
 
+/** Most matches one thing looked for keeps out. */
+const MAX_TAKEN = 200;
+
 type Listener = () => void;
 
 export class SimilarCounts {
   private subjectNow: Subject | null = null;
-  private asked: { requestId: string; likeness: Likeness } | null = null;
+  private asked: { requestId: string; likeness: Likeness; except?: TakenOut[] } | null = null;
   private askedAt = 0;
   /** What each screen's page said, and what its last-seen snapshot did, for when there is no page to ask. */
   private readonly live = new Map<string, Answer>();
@@ -53,6 +56,8 @@ export class SimilarCounts {
   /** Screens at rest woken to be counted, and when. */
   private readonly woken = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
+  /** What was taken out, for each thing looked for: kept as long as the tab, never saved. */
+  private readonly taken = new Map<string, TakenOut[]>();
   private n = 0;
   private changes = 0;
   /** The screen with the selected element is loading afresh, and the element is being found again there. */
@@ -66,7 +71,7 @@ export class SimilarCounts {
    * What to ask each screen, or null while nothing is looked for. A screen that is finding the element again isn't
    * asked yet: it would count the element itself, which isn't selected there.
    */
-  ask(frameId?: string): { requestId: string; likeness: Likeness } | null {
+  ask(frameId?: string): { requestId: string; likeness: Likeness; except?: TakenOut[] } | null {
     return frameId !== undefined && frameId === this.followed ? null : this.asked;
   }
 
@@ -102,8 +107,47 @@ export class SimilarCounts {
     if (!el.likeness) return;
     this.clear();
     this.subjectNow = { elementId: el.id, frameId, page: el.page, selector: el.selector };
-    this.asked = { requestId: `s${++this.n}`, likeness: el.likeness };
+    this.asked = this.asking(`s${++this.n}`, el.likeness);
     this.askedAt = now;
+    this.publish();
+  }
+
+  /** The person pressed a match's ×: it's left out, and the screens of its page are counted again. */
+  takeOut({ page, selector }: TakenOut, frames: readonly Pick<FrameModel, 'id' | 'path'>[]): void {
+    if (!this.asked) return;
+    const key = JSON.stringify(this.asked.likeness);
+    const list = [...(this.taken.get(key) ?? []), { page, selector }].slice(-MAX_TAKEN);
+    this.taken.set(key, list);
+    this.recount(frames.filter((f) => pageKey(f.path) === pageKey(page)).map((f) => f.id));
+  }
+
+  /** Everything taken out of what's looked for now is counted again. */
+  putBack(frames: readonly Pick<FrameModel, 'id'>[]): void {
+    if (!this.asked) return;
+    this.taken.delete(JSON.stringify(this.asked.likeness));
+    this.recount(frames.map((f) => f.id));
+  }
+
+  /** How many are taken out of what's looked for now. */
+  takenOut(): number {
+    return this.asked?.except?.length ?? 0;
+  }
+
+  private asking(requestId: string, likeness: Likeness) {
+    const except = this.taken.get(JSON.stringify(likeness));
+    return { requestId, likeness, ...(except && { except }) };
+  }
+
+  /** The same question, with what's now taken out: these screens' answers are no longer theirs. */
+  private recount(frameIds: string[]): void {
+    if (!this.asked) return;
+    this.asked = this.asking(this.asked.requestId, this.asked.likeness);
+    for (const id of frameIds) {
+      this.live.delete(id);
+      this.saved.delete(id);
+      this.woken.delete(id);
+    }
+    this.askedAt = Date.now();
     this.publish();
   }
 

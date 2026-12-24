@@ -105,6 +105,12 @@ const classList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length <= MAX_CLASSES && v.every((c) => str(c, MAX_CLASS));
 
 /** Whether this is a whole description: a page says it, and the board sends it on to every other. */
+/** A match the person took out of *Show similar*: never saved. */
+export interface TakenOut {
+  page: string;
+  selector: string;
+}
+
 export const isLikeness = (v: unknown): v is Likeness =>
   isObject(v) &&
   str(v.tag, 1000) &&

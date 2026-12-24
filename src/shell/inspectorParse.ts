@@ -6,7 +6,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartReport } from '../shared/partTokens.ts';
-import { type InspectorMessage, STYLE_PROPS } from '../shared/protocol.ts';
+import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import {
@@ -57,6 +57,12 @@ const someProps =
   (v) =>
     isObject(v) && Object.entries(v).every(([prop, value]) => styleProp(prop) && check(value));
 
+/** Names for some of the style props or a shape's paint. */
+function someNames(check: Check): Check {
+  const known: readonly unknown[] = [...STYLE_PROPS, ...PAINT_PROPS];
+  return (v) => isObject(v) && Object.entries(v).every(([prop, value]) => known.includes(prop) && check(value));
+}
+
 const inspectMode: Check = (v) => v === 'inspect' || v === 'interact' || v === 'comment';
 const rect = shape({ x: num, y: num, width: num, height: num });
 const isHostList: Check = (v) =>
@@ -77,7 +83,8 @@ const snapshot = shape({
   rootFontSize: optional(num),
   similar: num,
   likeness: optional(isLikeness),
-  tokens: optional(someProps(isTokenName)),
+  // A shape's `fill` and `stroke` are named too.
+  tokens: optional(someNames(isTokenName)),
   unreadable: optional(isHostList),
 });
 const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
@@ -164,6 +171,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   attached: { id: str },
   'page-leaving': { ids: listOf(str) },
   described: { requestId: str, element: nullOr(snapshot) },
+  candidates: { requestId: str, elements: listOf(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'tokens-read': {
     requestId: str,
@@ -186,6 +194,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'comment-at': { x: num, y: num, element: nullOr(snapshot) },
   'page-height': { height: num, viewport: num, layer: optional(bool), rendered: optional(bool) },
   'pin-rects': { rects: recordOf(nullOr(shape({ rect, moved: bool }))) },
+  'similar-taken-out': { page: str, selector: str },
   'similar-found': {
     requestId: str,
     count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,

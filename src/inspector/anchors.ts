@@ -69,7 +69,7 @@ export function resolveAnchor(a: AnchorRef): Resolved {
 }
 
 /** The document, or for a selector through shadow roots (` >>> `) the innermost root. */
-function rootFor(selector: string): ParentNode | null {
+export function rootFor(selector: string): ParentNode | null {
   const parts = selector.split(' >>> ');
   parts.pop();
   if (!parts.length) return document;

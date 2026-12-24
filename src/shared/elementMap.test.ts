@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  boundedNames,
   ELEMENT_MAP_VERSION,
   elementAt,
   firstChildOf,
@@ -223,13 +224,29 @@ describe('the names behind an element’s values', () => {
       map([
         {
           ...base,
-          tokens: { color: '--ink', width: '--wide', 'padding-top': '--pad' },
-          setBy: { 'font-size': 'text-lg', color: 'ink', height: 'h-8', 'margin-left': 'ml-2' },
+          tokens: { color: '--ink', width: '--wide', 'padding-top': '--pad', overflow: '--clip' },
+          setBy: { 'font-size': 'text-lg', color: 'ink', height: 'h-8', 'margin-left': 'ml-2', fill: 'painted' },
         },
       ]),
     );
-    expect(read?.[0].tokens).toEqual({ color: '--ink', 'padding-top': '--pad' });
-    expect(read?.[0].setBy).toEqual({ 'font-size': 'text-lg', color: 'ink', 'margin-left': 'ml-2' });
+    expect(read?.[0].tokens).toEqual({ color: '--ink', width: '--wide', 'padding-top': '--pad' });
+    expect(read?.[0].setBy).toEqual({
+      'font-size': 'text-lg',
+      color: 'ink',
+      height: 'h-8',
+      'margin-left': 'ml-2',
+      fill: 'painted',
+    });
+  });
+
+  it('gives up size and paint before the panel’s other names', () => {
+    const props = ['font-size', 'line-height', 'font-weight', 'text-align', 'color', 'background-color'];
+    const read = boundedNames(Object.fromEntries(props.map((p) => [p, '--t'])), {
+      ...Object.fromEntries(props.map((p) => [p, 'c'])),
+      width: 'w',
+      fill: 'f',
+    });
+    expect(Object.keys(read.setBy ?? {})).toEqual(props);
   });
 
   it('names the box figure’s sides only in the room the panel’s own props leave', () => {

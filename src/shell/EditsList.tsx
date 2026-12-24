@@ -13,6 +13,7 @@ import type { CssScale } from './scaleCore.ts';
 import { boardClock } from './slowClock.ts';
 import { staleIds } from './staleEdits.ts';
 import { type TakenBackNote, takenBackText } from './takenBack.ts';
+import type { ReanchorApi } from './useReanchor.ts';
 
 interface Props {
   edits: TrackedEdit[];
@@ -44,6 +45,7 @@ interface Props {
   variantName: (group: string) => string | undefined;
   /** Its element can't be found on the screens that show it (changed beyond recognition, or gone). */
   isDetached: (t: TrackedEdit) => boolean;
+  reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
   generated: (t: TrackedEdit) => string | null;
@@ -69,6 +71,7 @@ export function EditsList(props: Props) {
     held,
     variantName,
     isDetached,
+    reanchor,
     uncheckable,
     generated,
     gone,
@@ -104,6 +107,7 @@ export function EditsList(props: Props) {
               held={held.has(t.edit.id)}
               variant={t.group ? variantName(t.group) : undefined}
               detached={isDetached(t)}
+              reanchor={reanchor}
               uncheckable={uncheckable(t)}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}

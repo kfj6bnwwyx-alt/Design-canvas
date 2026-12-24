@@ -8,13 +8,15 @@ interface Props {
   names: string[];
   onPost: (body: string) => Promise<unknown>;
   onCancel: () => void;
+  /** What the box starts with. */
+  initial?: string;
   /** What's typed so far, as it changes. */
   onType?: (body: string) => void;
 }
 
 /** A new comment being written: beside its spot on the board, or in an open document. */
-export function CommentForm({ names, onPost, onCancel, onType }: Props) {
-  const [body, setBody] = useState('');
+export function CommentForm({ names, onPost, onCancel, onType, initial = '' }: Props) {
+  const [body, setBody] = useState(initial);
   const { busy, error, act } = useBusyAction('Could not post');
   const post = () => {
     if (body.trim() && !busy) act(() => onPost(body));

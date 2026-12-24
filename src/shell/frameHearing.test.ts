@@ -99,3 +99,22 @@ describe('FrameHearing, deaf', () => {
     vi.useRealTimers();
   });
 });
+
+describe('FrameHearing let through', () => {
+  it('keeps a screen let through only until its next load', () => {
+    vi.useFakeTimers();
+    const hearing = new FrameHearing();
+    const told = vi.fn();
+    hearing.subscribe(told);
+    hearing.letThrough('f1', true);
+    expect(hearing.isLetThrough('f1')).toBe(true);
+    hearing.letThrough('f1', false);
+    expect(hearing.isLetThrough('f1')).toBe(false);
+    hearing.letThrough('f1', true);
+    told.mockClear();
+    hearing.loaded('f1');
+    expect(hearing.isLetThrough('f1')).toBe(false);
+    expect(told).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});

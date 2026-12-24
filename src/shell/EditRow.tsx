@@ -2,6 +2,7 @@ import type { Change, Edit } from '../shared/edit.ts';
 import type { EditHold } from '../shared/editHolds.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { useAgentName } from './agentName.ts';
+import { DetachedNote } from './DetachedNote.tsx';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
@@ -14,6 +15,7 @@ import type { CssScale } from './scaleCore.ts';
 import { holdLabel } from './staleEdits.ts';
 import { type TakenBackNote, takenBackText } from './takenBack.ts';
 import { replacesLabel } from './tokenField.ts';
+import type { ReanchorApi } from './useReanchor.ts';
 import { overriddenLabel, passingLabel, passingWarning } from './variantOverride.ts';
 
 const STATE_LABEL: Record<SendState, string> = {
@@ -99,6 +101,7 @@ interface EditRowProps {
   held: boolean;
   variant: string | undefined;
   detached: boolean;
+  reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked: a token no page declares, a change a variant's class shadows everywhere, a site not deployed yet. */
   uncheckable: string | null;
   /** What it would be written to looks made by a build. */
@@ -188,6 +191,7 @@ export function EditRow({
   held,
   variant,
   detached,
+  reanchor,
   uncheckable,
   generated,
   scaleName,
@@ -245,11 +249,7 @@ export function EditRow({
           From a comment
         </button>
       )}
-      {detached && t.edit.element && (
-        <p className="edit-detached">
-          Can’t find this element on {t.edit.element.page}: it changed or is gone. The edit is kept.
-        </p>
-      )}
+      {detached && t.edit.element && <DetachedNote key={t.elementId} tracked={t} reanchor={reanchor} />}
       <UndoNotes putBack={t.putBack && state !== 'applied' && state !== 'verified'} takenBack={takenBack} />
       <Warnings uncheckable={uncheckable} generated={generated} />
       {onSay && <GoneNotice onSay={onSay} />}

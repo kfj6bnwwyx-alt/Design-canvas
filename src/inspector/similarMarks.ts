@@ -19,7 +19,9 @@ import {
 } from '../shared/similar.ts';
 import { pageArrived } from './arrival.ts';
 import { openRootsIn } from './openRoots.ts';
+import { selectorFor } from './selectorFor.ts';
 import { watchShadowChanges } from './similarWatch.ts';
+import { resolveSelector } from './snapshot.ts';
 import { stableClassNames } from './stateClasses.ts';
 
 /** How deep an element's shape goes. */
@@ -90,12 +92,17 @@ const found = (els: Element[], variants: number, capped: boolean): Found => ({
 });
 
 /** The elements showing on the page that are like the one described, less `except`, in the page and its open shadow roots. */
-export function findSimilar(like: Likeness, except: Element | null, shown = showing, looked = MAX_LOOKED): Found {
+export function findSimilar(
+  like: Likeness,
+  except: ReadonlySet<Element | null>,
+  shown = showing,
+  looked = MAX_LOOKED,
+): Found {
   const els: Element[] = [];
   let variants = 0;
   for (const el of candidates(like.tag, looked)) {
     if (el === null) return found(els, variants, true);
-    const kind = el === except ? null : kindOf(like, el);
+    const kind = except.has(el) ? null : kindOf(like, el);
     if (!kind || !shown(el)) continue;
     if (els.length >= MAX_MATCHES) return found(els, variants, true);
     els.push(el);
@@ -126,6 +133,17 @@ function kindOf(like: Likeness, el: Element): 'like' | 'variant' | null {
 }
 
 type Ask = NonNullable<Extract<ShellMessage, { type: 'show-similar' }>['ask']>;
+
+/** Half the size of the × at a match's top right corner. */
+const CROSS = 8;
+const onCorner = (r: DOMRect, x: number, y: number) => Math.abs(x - r.right) <= CROSS && Math.abs(y - r.top) <= CROSS;
+const currentPage = () => location.pathname + location.search + location.hash;
+
+/** The elements of this page the person has taken out. */
+function takenOutHere(except: Ask['except']): Set<Element | null> {
+  const here = (except ?? []).filter((t) => t.page === currentPage());
+  return new Set(here.map((t) => resolveSelector(t.selector)));
+}
 
 export class SimilarMarks {
   private ask: Ask | null = null;
@@ -166,6 +184,16 @@ export class SimilarMarks {
     }
   }
 
+  /**
+   * A press on an outline's × (the corner of a match) asks the board to take that match out; says whether it was one.
+   */
+  takeAt(x: number, y: number): boolean {
+    const el = this.els.findLast((e) => e.isConnected && onCorner(e.getBoundingClientRect(), x, y));
+    if (!el) return false;
+    this.send({ type: 'similar-taken-out', page: currentPage(), selector: selectorFor(el) });
+    return true;
+  }
+
   /** The selected element has left the page: what was there beside it isn't what the app puts in its place. */
   selectedLost(): void {
     this.beside = new Set(this.els);
@@ -203,7 +231,9 @@ export class SimilarMarks {
 
   private look(ask: Ask): void {
     const began = performance.now();
-    const { els, variants, capped } = this.find(ask.likeness, this.selected());
+    // Left out as they are looked for, so neither the count nor how many are variants has them.
+    const leftOut = takenOutHere(ask.except).add(this.selected());
+    const { els, variants, capped } = this.find(ask.likeness, leftOut);
     this.cost = performance.now() - began;
     this.els = els;
     this.update();

@@ -161,6 +161,7 @@ function LiveFrame({ frame, connected, tabStop, origins, events }: LiveFrameProp
   const ref = useCallback((el: HTMLIFrameElement | null) => events.register(frame.id, el), [frame.id, events]);
   // Its page's window made taller than the screen for a moment, to see whether the page sizes itself to it (screenWatch.ts).
   const nudge = useSyncExternalStore(nudges.subscribe, () => nudges.get(frame.id));
+  const through = useSyncExternalStore(frameHearing.subscribe, () => frameHearing.isLetThrough(frame.id));
   return (
     <iframe
       ref={ref}
@@ -169,8 +170,9 @@ function LiveFrame({ frame, connected, tabStop, origins, events }: LiveFrameProp
       // The page runs as itself on its own origin, but can't take the canvas with it by navigating the top window.
       sandbox={PAGE_SANDBOX}
       tabIndex={screenTabIndex(tabStop)}
-      // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer.
-      className={connected ? undefined : 'is-unheard'}
+      // Until its inspector answers, nothing in the page can hand the wheel back: the board takes the pointer, unless
+      // the person said to use it anyway (DeafMark.tsx).
+      className={connected || through ? undefined : 'is-unheard'}
       style={nudgeStyle(nudge)}
       onLoad={() => {
         // Whatever loaded, it holds nothing yet; a page with the inspector says so when it does.

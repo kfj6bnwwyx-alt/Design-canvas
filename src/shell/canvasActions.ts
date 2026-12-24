@@ -50,6 +50,8 @@ export interface ActionContext {
   /** The board's element on the page, where a menu opened from the keyboard goes. */
   stage: HTMLElement | null;
   openMenu: (at: MenuAt) => void;
+  /** Close the right-click menu, if one is open. */
+  closeMenu: () => void;
 }
 
 /** The menu key or ⇧F10: the right-click menu for what's selected, or the board's. */

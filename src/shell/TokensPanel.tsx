@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FileValue } from '../shared/context.ts';
+import { FileValues } from './FileValues.tsx';
+import { searchValues } from './fileValueRows.ts';
 import { ReloadIcon, ResetIcon } from './icons.tsx';
 import { PartTokens } from './PartTokens.tsx';
 import { searchParts } from './partRows.ts';
@@ -13,7 +16,10 @@ import type { TokensApi } from './useTokens.ts';
 type Props = Pick<
   TokensApi,
   'rows' | 'omitted' | 'unreadable' | 'parts' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'
->;
+> & {
+  /** What the project's files set where the page has no custom property. */
+  fileValues: readonly FileValue[];
+};
 
 /** What the panel says when the page declares nothing it can change. */
 const noTokens = (parts: number): string =>
@@ -23,7 +29,18 @@ const noTokens = (parts: number): string =>
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
  */
-export function TokensPanel({ rows, omitted, unreadable, parts, loaded, refresh, set, reset, follow }: Props) {
+export function TokensPanel({
+  rows,
+  omitted,
+  unreadable,
+  parts,
+  loaded,
+  refresh,
+  set,
+  reset,
+  follow,
+  fileValues,
+}: Props) {
   const [query, setQuery] = useState('');
   // While the list shows, a page that changes its own theme is read again (`follow-root`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: following starts with the panel and ends with it
@@ -47,8 +64,8 @@ export function TokensPanel({ rows, omitted, unreadable, parts, loaded, refresh,
   const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
   const groups = groupRows(found);
-  const count = rows.length + parts.list.length;
-  const matches = found.length + searchParts(parts.list, query).length;
+  const count = rows.length + parts.list.length + fileValues.length;
+  const matches = found.length + searchParts(parts.list, query).length + searchValues(fileValues, query).length;
   return (
     <section className="tokens" aria-label="Design tokens" ref={list}>
       <header className="tokens-head">
@@ -129,6 +146,7 @@ export function TokensPanel({ rows, omitted, unreadable, parts, loaded, refresh,
         </section>
       ))}
       <PartTokens parts={parts} query={query} />
+      <FileValues values={fileValues} query={query} />
     </section>
   );
 }

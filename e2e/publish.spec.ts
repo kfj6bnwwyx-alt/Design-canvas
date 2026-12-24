@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { readIssueComment } from '../src/shared/issueComment.ts';
+import { INVITATION, readIssueComment } from '../src/shared/issueComment.ts';
 import { spendClock } from './helpers.ts';
 import {
   boardView,
@@ -393,6 +393,26 @@ test('a picture’s box figure names the class behind its padding and margin', a
   await expect(from.locator('.ep-row', { hasText: 'Padding' }).locator('.ep-from')).toHaveText('.p-4');
   await expect(from.locator('.ep-row', { hasText: 'Margin' }).locator('.ep-from')).toHaveText('right and left .mx-2');
   await expect(page.locator('.ep-padding > .ep-side.is-top')).toHaveAttribute('title', 'padding-top: 16 · .p-4');
+});
+
+test('a picture’s panel names what set the size and a shape’s fill and stroke', async ({ page }) => {
+  await openBoard(page, 'pictures');
+  await useTool(page, 'Inspect');
+  const pick = async (selector: string) => {
+    const at = await pointInPicture(page, 'f_cascade', selector);
+    await page.mouse.click(at.x, at.y);
+  };
+  // `.sized { width: var(--card-w) }` and `.h-10 { height: 40px }` in the fixture.
+  await pick('#sized');
+  await expect(page.locator('.ep-label')).toHaveText('div.sized');
+  const size = page.locator('.ep-box-from .ep-row', { hasText: 'Size' });
+  await expect(size.locator('.ep-from')).toHaveText('width --card-w · .sized, height .h-10');
+  // `.painted { fill: var(--spot); stroke: var(--spot) }` on a circle.
+  await pick('#spot');
+  await expect(page.locator('.ep-label')).toHaveText('circle.painted');
+  const from = (label: string) => page.locator('.ep-row', { hasText: label }).first().locator('.ep-from');
+  await expect(from('Fill')).toHaveText('--spot · .painted');
+  await expect(from('Stroke')).toHaveText('--spot · .painted');
 });
 
 test('a picture’s panel names the class the cascade takes, `!important` and layers weighed', async ({ page }) => {
@@ -843,6 +863,17 @@ test('a comment starts from the open document, in a box of its own that Esc clos
   await expect(link).toHaveCount(0);
   await expect(reader).toBeVisible();
   await expect(start).toBeFocused();
+
+  // Text selected in the document is quoted into the new issue, above the line to write over.
+  const paragraph = reader.locator('.doc-reader-page p').first();
+  const words = ((await paragraph.textContent()) ?? '').trim();
+  await paragraph.selectText();
+  await start.click();
+  const quoting = (await link.getAttribute('href')) ?? '';
+  const body = new URL(quoting).searchParams.get('body') ?? '';
+  expect(body.startsWith(`> ${words}\n\n${INVITATION}`)).toBe(true);
+  expect(readIssueComment(body)?.text).toBe(`> ${words}`);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
 });

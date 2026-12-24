@@ -3,6 +3,7 @@ import type { InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { shieldUntilChosen } from './embedShield.ts';
 import { hearEscape } from './escapeKey.ts';
 import { FrameReplay } from './frameReplay.ts';
+import { closePageMenus } from './pageMenu.ts';
 import { PageWheel, type WheelFocus } from './wheel.ts';
 
 type Send = (msg: InspectorMessage) => void;
@@ -145,6 +146,7 @@ function forwardKeys(send: Send, mode: () => InspectMode, forwards: (action: Act
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat && !runsOnRepeat(action)) return;
+      closePageMenus(document, mode());
       send({ type: 'shortcut', action });
     },
     CAPTURE,

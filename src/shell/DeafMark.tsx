@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { DEAF_TEXT, DEAF_TITLE, saysDeaf } from './deafMark.ts';
+import { DEAF_TEXT, DEAF_TITLE, saysDeaf, USE_TITLE } from './deafMark.ts';
 import { frameHearing } from './frameHearing.ts';
 import { restingScreens } from './restingScreens.ts';
 import { snapshotStore } from './snapshotStore.ts';
@@ -19,6 +19,7 @@ export function DeafMark({ frameId, connected, onReload }: DeafMarkProps) {
     snapshotStore.shownKey.split('\n').includes(frameId),
   );
   const up = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.isAppUp());
+  const through = useSyncExternalStore(frameHearing.subscribe, () => frameHearing.isLetThrough(frameId));
   if (!saysDeaf({ deaf, connected, resting, snapshotShown: shown, appUp: up })) return null;
   return (
     <span className="device-deaf" title={DEAF_TITLE}>
@@ -30,6 +31,16 @@ export function DeafMark({ frameId, connected, onReload }: DeafMarkProps) {
         onClick={() => onReload(frameId)}
       >
         Reload
+      </button>
+      <button
+        type="button"
+        className="device-deaf-use"
+        aria-pressed={through}
+        title={USE_TITLE}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => frameHearing.letThrough(frameId, !through)}
+      >
+        Use anyway
       </button>
     </span>
   );

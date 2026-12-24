@@ -2,7 +2,7 @@
 // probe behind each answer starts an animation, so a selection measured at every step of a scrub would otherwise ask
 // again for every prop that has nothing to do with the one being scrubbed.
 
-import type { StyleProp } from '../shared/protocol.ts';
+import type { NameProp } from '../shared/protocol.ts';
 
 /** The most answers kept for one element before it starts again. */
 const MOST_PER_ELEMENT = 200;
@@ -16,11 +16,11 @@ export class HeldValues {
    * state is the same answer.
    */
   constructor(
-    private readonly ask: (el: Element, prop: StyleProp, value: string) => boolean,
-    private readonly state: (el: Element, prop: StyleProp, value: string) => string,
+    private readonly ask: (el: Element, prop: NameProp, value: string) => boolean,
+    private readonly state: (el: Element, prop: NameProp, value: string) => string,
   ) {}
 
-  holds(el: Element, prop: StyleProp, value: string): boolean {
+  holds(el: Element, prop: NameProp, value: string): boolean {
     const known = this.answers.get(el) ?? new Map<string, boolean>();
     this.answers.set(el, known);
     const key = `${prop}\n${value}\n${this.state(el, prop, value)}`;

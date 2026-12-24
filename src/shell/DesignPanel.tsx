@@ -24,6 +24,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
       | 'held'
       | 'variantName'
       | 'isDetached'
+      | 'reanchor'
       | 'uncheckable'
       | 'gone'
       | 'say'
@@ -60,6 +61,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       held={edits.held}
       variantName={edits.variantName}
       isDetached={edits.isDetached}
+      reanchor={edits.reanchor}
       uncheckable={edits.uncheckable}
       gone={edits.gone}
       onSay={edits.say}

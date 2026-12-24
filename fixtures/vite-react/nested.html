@@ -130,6 +130,21 @@
           if (e.key === 'Escape') list.hidden = true;
         });
       }
+      // With ?keymenu a menu button says when its menu is open, and the menu closes on Esc.
+      if (location.search.includes('keymenu')) {
+        const button = document.getElementById('menu-button');
+        const menu = document.getElementById('menu');
+        const show = (open) => {
+          menu.hidden = !open;
+          button.setAttribute('aria-expanded', String(open));
+        };
+        button.hidden = false;
+        show(false);
+        button.addEventListener('click', () => show(menu.hidden));
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') show(false);
+        });
+      }
       if (location.search.includes('pd')) document.addEventListener('mousedown', (e) => e.preventDefault());
     </script>
   </body>

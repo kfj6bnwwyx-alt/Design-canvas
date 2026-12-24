@@ -28,6 +28,7 @@ function row(uncheckable: string | null = null, shown = tracked) {
         held: false,
         variant: undefined,
         detached: false,
+        reanchor: { find: async () => [], pick: () => {}, onCandidates: () => {} },
         uncheckable,
         scaleName: 'Tailwind',
         ...on,
