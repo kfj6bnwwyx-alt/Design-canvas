@@ -2,7 +2,6 @@ import type http from 'node:http';
 import type { DirectPutBack, DirectWrite } from '../../src/shared/directSwap.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { DirectSwaps } from '../direct/directSwaps.ts';
-import { findSwap } from '../direct/findSwap.ts';
 import { parseEdits } from '../edits.ts';
 import { fail, fromOwnPage, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
@@ -39,7 +38,7 @@ export function directRoutes({ direct, root, edits, runs }: RouteOptions): Route
   const putBack = onBody((body, res) =>
     typeof body.id === 'string' ? done(res, swaps.putBack(body.id)) : json(res, { error: 'need an id' }, 400),
   );
-  const find = onEdit((edit, res) => answer(res, findSwap(root, edit)));
+  const find = onEdit((edit, res) => answer(res, swaps.find(edit)));
   const write = onEdit((edit, res) => done(res, swaps.write(edit)));
   return [
     at(api('edits/direct/find'), ownPageOnly(find), 'POST'),

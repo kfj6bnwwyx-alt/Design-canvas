@@ -273,7 +273,6 @@ describe('an edit written in the source by the canvas itself', () => {
   });
 
   it("answers only the canvas's own page, and changes nothing", async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect();
     const itsApp = `http://localhost:${(direct!.app.address() as AddressInfo).port}`;
     const itsDrafts = `http://localhost:${(direct!.draftsServer.address() as AddressInfo).port}`;
@@ -286,10 +285,10 @@ describe('an edit written in the source by the canvas itself', () => {
     expect(found.status).toBe(200);
     expect(await found.json()).toEqual({ found: { file: 'Card.tsx', line: 1, swaps: [{ from: 'p-4', to: 'p-6' }] } });
     expect(await fs.readFile(path.join(dir, 'Card.tsx'), 'utf8')).toBe(CARD);
+    expect((await (await fetch(`${own}/__canvas/api/config`)).json()).direct).toBe(true);
   });
 
   it('says why an edit is not one to write, and refuses what is no edit', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect();
     const answer = async (e: unknown) => (await ask(own, { origin: own }, { edit: e })).json();
     const other = { ...edit, element: { ...edit.element, classes: 'p-4 other' } };
@@ -299,18 +298,7 @@ describe('an edit written in the source by the canvas itself', () => {
     expect((await ask(own, { origin: own }, { edit: { id: 'e1' } })).status).toBe(400);
   });
 
-  it("isn't there unless it is turned on, nor where the source isn't what is shown", async () => {
-    const off = await startDirect();
-    expect((await ask(off, { origin: off })).status).toBe(404);
-    direct?.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    vi.stubEnv('CANVAS_DIRECT', '1');
-    const drafts = await startDirect({ noApp: true, target: 'http://drafts.localhost/' });
-    expect((await ask(drafts, { origin: drafts })).status).toBe(404);
-  });
-
   it('writes and puts back for its own page alone', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect();
     const others: Record<string, string>[] = [
       {},
@@ -337,7 +325,6 @@ describe('an edit written in the source by the canvas itself', () => {
   });
 
   it('takes no file, place or text from a request', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect();
     const before = await fs.readdir(dir);
     const extra = { file: '../x.ts', offset: 0, hash: 'x', text: 'theirs', swaps: [{ offset: 0, from: '<', to: 'x' }] };
@@ -352,7 +339,6 @@ describe('an edit written in the source by the canvas itself', () => {
   });
 
   it('never hands Claude what it wrote, nor gives it a way to write', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect({ claudeBin: path.resolve('fixtures/fake-claude.mjs') });
     await post(own, 'direct', { origin: own }, { edit });
     const client = await session(own);
@@ -366,7 +352,6 @@ describe('an edit written in the source by the canvas itself', () => {
   });
 
   it('writes nothing while a run works from the board, nor puts back', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     const own = await startDirect({ claudeBin: path.resolve('fixtures/fake-claude.mjs') });
     await post(own, 'direct', { origin: own }, { edit });
     // The stand-in for Claude waits for good on an edit with this text.
@@ -382,15 +367,16 @@ describe('an edit written in the source by the canvas itself', () => {
   });
 
   it.each<[string, () => Partial<CanvasOptions>]>([
-    ['it is turned on', () => ({})],
+    ['it is allowed', () => ({ direct: false })],
     ['the target is on this machine', () => ({ target: `http://0.0.0.0:${(upstream.address() as AddressInfo).port}` })],
     ['the site is not under review', () => ({ review: {} })],
     ['there is an app', () => ({ noApp: true, target: 'http://drafts.localhost/' })],
     ['the project is not the home folder', () => ({})],
-  ])('has no route that writes unless %s', async (name, more) => {
-    if (name !== 'it is turned on') vi.stubEnv('CANVAS_DIRECT', '1');
+  ])('has none of its routes unless %s, and tells the board so', async (name, more) => {
     homeToo = name.includes('home folder');
     const own = await startDirect(more());
+    expect((await (await fetch(`${own}/__canvas/api/config`)).json()).direct).toBe(false);
+    expect((await ask(own, { origin: own })).status).toBe(404);
     expect((await post(own, 'direct', { origin: own }, { edit })).status).toBe(404);
     expect((await post(own, 'direct/put-back', { origin: own }, { id: 'e1' })).status).toBe(404);
     expect(await card()).toBe(CARD);

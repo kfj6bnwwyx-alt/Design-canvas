@@ -131,6 +131,11 @@ export const NOT_WRITTEN = {
 } as const;
 export type NotWritten = keyof typeof NOT_WRITTEN;
 
+/** How the note of an edit the canvas wrote starts, and what it adds to why one failed that it then put back, or couldn't. */
+export const WRITTEN_NOTE = 'Written by the canvas: ';
+export const PUT_BACK_NOTE = 'Put back by the canvas: ';
+export const NOT_PUT_BACK = 'Still in the source, not put back: ';
+
 /** Where an edit's classes are written, and what is swapped there. */
 export interface SwapPlace {
   /** Relative to the project. */

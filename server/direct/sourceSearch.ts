@@ -22,7 +22,7 @@ export interface Budget {
   bytes: number;
   ms: number;
 }
-export const BUDGET: Budget = { files: 5000, bytes: 64 * 1024 * 1024, ms: 2000 };
+export const BUDGET: Budget = { files: 5000, bytes: 128 * 1024 * 1024, ms: 2000 };
 
 /** The most entries of folders gone through for each file that may be read. */
 const ENTRIES_PER_FILE = 10;

@@ -93,7 +93,6 @@ describe('a clone that brings something odd', () => {
   });
 
   it('has the canvas write through no link, and to no file an edit it brings names', async () => {
-    vi.stubEnv('CANVAS_DIRECT', '1');
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-')));
     const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-theirs-')));
     const text = '<div class="card p-4">';
