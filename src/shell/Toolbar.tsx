@@ -25,6 +25,7 @@ import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { ThemeMenu } from './ThemeMenu.tsx';
 import type { NewScreenApi } from './useNewScreen.ts';
+import type { SpotFor } from './useSpotOver.ts';
 import { ViewMenu } from './ViewMenu.tsx';
 import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
@@ -48,6 +49,8 @@ interface Props {
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
   newScreen: NewScreenApi;
+  /** Where the Add menu's form for one screen goes over the board. */
+  spotFor: SpotFor;
   canTidy: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -83,6 +86,7 @@ export function Toolbar(props: Props) {
         device={props.device}
         onAddScreens={props.onAddScreens}
         newScreen={props.newScreen}
+        spotFor={props.spotFor}
         run={run}
       />
       <span className="tool-sep" />

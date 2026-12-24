@@ -177,28 +177,30 @@ function SizeFields({
   height: string;
   onHeight: (text: string) => void;
 }) {
+  const id = useId();
   return (
     <div className="new-screen-size">
-      <label className="field">
-        <select value={device} onChange={(e) => onDevice(e.target.value)} aria-label="Screen size">
+      <label htmlFor={`${id}-device`}>Device</label>
+      <label htmlFor={`${id}-height`}>Height</label>
+      <div className="field">
+        <select id={`${id}-device`} value={device} onChange={(e) => onDevice(e.target.value)}>
           {DEVICES.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name} {d.width}
             </option>
           ))}
         </select>
-      </label>
-      <label className="field">
-        <span>H</span>
+      </div>
+      <div className="field">
         <input
+          id={`${id}-height`}
           value={height}
           inputMode="numeric"
-          aria-label="Screen height"
-          placeholder="Page’s"
+          placeholder="Auto"
           title="Leave empty for the screen to follow the height of its page"
           onChange={(e) => onHeight(e.target.value)}
         />
-      </label>
+      </div>
     </div>
   );
 }

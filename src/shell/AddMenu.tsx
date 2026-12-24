@@ -10,6 +10,7 @@ import { NewScreenForm } from './NewScreenForm.tsx';
 import { useMenuNav } from './useMenuNav.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
+import { type SpotFor, useSpotOver } from './useSpotOver.ts';
 
 /** What the menu adds in one click, each with the key that does the same. */
 const ADDS: { action: Action; label: string; keys: string; title: string; Icon: typeof DocIcon }[] = [
@@ -35,6 +36,8 @@ interface Props {
   onAddScreens: (screens: NewScreen[]) => void;
   /** One screen at a size of one's choosing. */
   newScreen: NewScreenApi;
+  /** Where the form for one goes over the board, when where it'll land is in view. */
+  spotFor: SpotFor;
   run: (action: Action) => void;
 }
 
@@ -42,11 +45,12 @@ interface Props {
  * Everything the board can be given but a screen, which keeps its own button: several pages at once, a draft, a note, a
  * document. One control, with the names written out, rather than four more icons in the toolbar.
  */
-export function AddMenu({ frames, device, onAddScreens, newScreen, run }: Props) {
+export function AddMenu({ frames, device, onAddScreens, newScreen, spotFor, run }: Props) {
   const [open, setOpen] = useState<Open>('closed');
   const close = () => setOpen('closed');
   const ref = useOutsideClose(open !== 'closed', close);
   const onKeyDown = useMenuNav(ref, open === 'menu');
+  const [sizeForm, sizeAt] = useSpotOver(open === 'size', ref, spotFor);
   // The row that opened the pages or the size is gone: the keyboard carries on in what it opened.
   useEffect(() => {
     if (open === 'pages') ref.current?.querySelector<HTMLElement>('input, .hint')?.focus();
@@ -106,7 +110,7 @@ export function AddMenu({ frames, device, onAddScreens, newScreen, run }: Props)
         </div>
       )}
       {open === 'size' && (
-        <div className="menu" role="dialog" aria-label="Screen at a size">
+        <div ref={sizeForm} style={sizeAt} className="menu" role="dialog" aria-label="Screen at a size">
           <NewScreenForm
             frames={frames}
             sizeFrom={device}

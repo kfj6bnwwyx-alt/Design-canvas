@@ -10,6 +10,7 @@ import type { Tool } from './Stage.tsx';
 import type { BoardApi } from './useBoard.ts';
 import { useLatest } from './useLatest.ts';
 import type { SelectionApi } from './useSelection.ts';
+import type { Box } from './viewport.ts';
 
 export const DRAFT_NOT_MADE = "Couldn't make a new draft. The canvas didn't save one, so nothing was added.";
 
@@ -34,6 +35,8 @@ export interface NewScreenOptions {
 export interface NewScreenApi extends Pick<NewScreenOptions, 'noApp' | 'unavailable'> {
   /** A screen showing `path` where it was drawn, which puts the Draw tool down. */
   addPage: (drawn: Drawn, path: string) => void;
+  /** Where a screen of this size would land by the screen in use, on the board. */
+  landing: (size: ScreenSize) => Box | null;
   /** A screen showing `path` at a size chosen by name, beside the screen in use, and brought into view. */
   addPageAtSize: (size: ScreenSize, path: string) => void;
   /**
@@ -111,6 +114,7 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
     addPage: (drawn, path) => {
       if (land(drawn, path, pageName(path))) latest.current.setTool('inspect');
     },
+    landing: (size) => beside(size)?.box ?? null,
     addPageAtSize: (size, path) => {
       const drawn = beside(size);
       const frame = drawn && land(drawn, path, pageName(path));

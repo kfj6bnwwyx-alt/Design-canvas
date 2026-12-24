@@ -1,14 +1,17 @@
 import type { NewScreen } from './addPages.ts';
+import { landingSpot } from './chooserSpot.ts';
 import type { BoardDomain, OutlineDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useView } from './useCamera.ts';
+import type { SpotFor } from './useSpotOver.ts';
 
 interface BoardToolbarProps {
   ready: Ready;
   view: Pick<
     ViewDomain,
     | 'store'
+    | 'viewport'
     | 'toolbar'
     | 'tool'
     | 'setTool'
@@ -36,6 +39,13 @@ interface BoardToolbarProps {
 /** The floating toolbar, which follows the zoom. */
 export function BoardToolbar({ ready, view, selection, outline, onAddScreens, newScreen }: BoardToolbarProps) {
   const zoom = useView(view.store).z;
+  // Where the screen will land, at the size the form opens on, if that's in view (chooserSpot.ts).
+  const spotFor: SpotFor = (form) => {
+    const stage = view.viewport.current?.getBoundingClientRect();
+    const box = newScreen.landing({ device: ready.active.device });
+    const spot = stage && box && landingSpot(box, view.store.get(), stage, form);
+    return spot ? { left: stage.left + spot.left, top: stage.top + spot.top } : null;
+  };
   return (
     <Toolbar
       ref={view.toolbar}
@@ -45,6 +55,7 @@ export function BoardToolbar({ ready, view, selection, outline, onAddScreens, ne
       device={ready.active.device}
       onAddScreens={onAddScreens}
       newScreen={newScreen}
+      spotFor={spotFor}
       canTidy={ready.board.frames.length > 1}
       canUndo={view.canUndo}
       canRedo={view.canRedo}

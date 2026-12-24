@@ -129,7 +129,9 @@ test('the Add menu makes a screen at a size by keyboard alone', async ({ page })
   await expect(page.getByRole('menuitem', { name: 'Screen at a size…' })).toBeFocused();
   await page.keyboard.press('Enter');
   const form = page.getByRole('dialog', { name: 'Screen at a size' });
-  await expect(form.getByLabel('Screen size')).toBeFocused();
+  await expect(form.getByLabel('Device')).toBeFocused();
+  await expect(form.getByLabel('Height')).toHaveAttribute('placeholder', 'Auto');
+  await expect(form.getByLabel('Height')).toHaveAccessibleDescription(/follow the height of its page/);
   await page.keyboard.press('Tab');
   await page.keyboard.type('600');
   // Past the two choices of what the screen shows, to the page's field.
@@ -191,4 +193,42 @@ test('with no app, a new screen offers no page, only a draft', async ({ page }) 
   await expect(form.getByRole('button', { name: 'A page of the app' })).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'Build' })).toBeDisabled();
   await fs.rm('fixtures/no-app/.canvas', { recursive: true, force: true });
+});
+
+test('the Add menu’s form opens where its screen will land, when that is in view', async ({ page }) => {
+  await zoomedOut(page);
+  await page.keyboard.press('-');
+  await page.keyboard.press('-');
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: 'Add more' }).click();
+  await page.getByRole('menuitem', { name: 'Screen at a size…' }).click();
+  const form = page.getByRole('dialog', { name: 'Screen at a size' });
+  await expect(form.getByLabel('Device')).toBeFocused();
+  const first = page.locator('.device').first();
+  // It opens with a short scale, which moves its edges until it's done.
+  await form.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const at = await form.boundingBox();
+  const before = await first.boundingBox();
+  await form.getByLabel('Page of the app').fill('/about');
+  await form.getByLabel('Page of the app').press('Enter');
+  await expect(page.locator('.device')).toHaveCount(2);
+  // The camera moves to show the new screen: where it was as the form opened is told from the first one, both boxes
+  // read at once.
+  const [now, added] = await page.locator('.device').evaluateAll((els) =>
+    els.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  if (!at || !before) throw new Error('not on screen');
+  const scale = before.width / now.width;
+  const landed = {
+    x: before.x + (added.x - now.x) * scale,
+    y: before.y + (added.y - now.y) * scale,
+    height: added.height * scale,
+  };
+  // In the screen's rectangle, or just under it when that's too small on screen to hold the form.
+  expect(Math.abs(at.x - landed.x)).toBeLessThan(20);
+  expect(at.y).toBeGreaterThan(landed.y - 5);
+  expect(at.y).toBeLessThan(landed.y + landed.height + 20);
 });

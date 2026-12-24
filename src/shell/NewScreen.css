@@ -12,7 +12,14 @@
 .new-screen-size {
   display: grid;
   grid-template-columns: 1fr 100px;
-  gap: 6px;
+  gap: 4px 6px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.new-screen-size .field input {
+  padding-left: 6px;
+  text-align: left;
 }
 
 .new-screen-choice {

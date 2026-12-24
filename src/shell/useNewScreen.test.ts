@@ -116,3 +116,11 @@ describe('useNewScreen drafting', () => {
     await vi.waitFor(() => expect(options.say).toHaveBeenCalledWith(expect.stringContaining('A pricing page'), true));
   });
 });
+
+describe('useNewScreen landing', () => {
+  it('says where a screen of a size would land, and adds nothing', () => {
+    const { api, addDrawn } = setup();
+    expect(api.landing({ device: 'Mobile' })).toMatchObject({ width: 390, height: 844 });
+    expect(addDrawn).not.toHaveBeenCalled();
+  });
+});

@@ -18,9 +18,20 @@ const within = (at: number, size: number, limit: number) => Math.max(PAD, Math.m
  */
 export function chooserSpot(box: Box, view: View, stage: Size, form: Size): { left: number; top: number } {
   const roomy = box.width * view.z >= form.width + 2 * PAD && box.height * view.z >= form.height + 2 * PAD;
-  if (!roomy) return askSpot(box, view, stage, form.height);
+  if (!roomy) return askSpot(box, view, stage, form.height, form.width);
   return {
     left: within(view.x + box.x * view.z + PAD, form.width, stage.width - PAD),
     top: within(view.y + box.y * view.z + PAD, form.height, stage.height - BOTTOM),
   };
+}
+
+/**
+ * The same place for a screen nobody drew (one chosen by size from the Add menu), when where it will land is in view:
+ * its middle is on the stage. Null otherwise.
+ */
+export function landingSpot(box: Box, view: View, stage: Size, form: Size): { left: number; top: number } | null {
+  const x = view.x + (box.x + box.width / 2) * view.z;
+  const y = view.y + (box.y + box.height / 2) * view.z;
+  const seen = x >= 0 && x <= stage.width && y >= 0 && y <= stage.height;
+  return seen ? chooserSpot(box, view, stage, form) : null;
 }
