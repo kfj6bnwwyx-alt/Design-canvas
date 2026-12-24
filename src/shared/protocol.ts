@@ -264,7 +264,7 @@ export type InspectorMessage =
    * whether a cap stopped the count. Sent again when it changes; `settled` once the page has arrived, before which there
    * may be more to come.
    */
-  | { type: 'similar-found'; requestId: string; count: number; capped: boolean; settled: boolean }
+  | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** Every module the page has loaded, by path, where that's known for certain, or null once it no longer is (pageModules.ts). */

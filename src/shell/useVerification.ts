@@ -236,6 +236,8 @@ export interface Verification {
   answered: (msg: Measured) => void;
   /** Why an applied edit was looked for and left Applied, for its row. */
   heldReason: (id: string) => string | undefined;
+  /** Whether that reason is that the element is gone. */
+  elementGone: (id: string) => boolean;
 }
 
 /**
@@ -357,5 +359,5 @@ export function useVerification(opts: Options): Verification {
   // An element the check lost may be opened again: the screens are asked, and the edit is checked once one has it.
   useHeldLooks(opts.edits, held, latest, measure, () => setTurn((n) => n + 1));
 
-  return { answered: requests.answered, heldReason: (id) => held.reason(id) };
+  return { answered: requests.answered, heldReason: (id) => held.reason(id), elementGone: (id) => held.missing(id) };
 }

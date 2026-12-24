@@ -532,3 +532,40 @@ test.describe('a theme that takes spacing away, imported by an alias', () => {
     await expect(screen(page).locator('.card')).toHaveCSS('padding-top', '40px');
   });
 });
+
+// A class name too long for the edits list's row is cut short, and read in full on hover and to assistive tech.
+test('cuts a very long class name short in its row, keeping all of it on hover and to a screen reader', async ({
+  page,
+}) => {
+  const long = 'pt-[var(--very-long-spacing-token-name-that-the-card-header-uses-in-this-project,12px)]';
+  const frames = [{ id: 'f_long', path: '/long-class.html', device: 'Laptop', x: 0, y: 0 }];
+  await page.request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  await inspectorStarted(page, 0);
+  await screen(page).locator('.long-card').click();
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.click();
+  await top.press('ArrowUp');
+  const row = change(page, 'padding-top');
+  const from = row.locator('.from');
+  await expect(from).toHaveText(long);
+  // The whole name is in the row's text, so a screen reader reads it, and hovering the pair says it.
+  await expect(row).toContainText(long);
+  await expect(row.locator('.vals')).toHaveAttribute(
+    'title',
+    new RegExp(`^${long.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} → `),
+  );
+  expect(await from.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // The new class beside it is whole, and nothing runs past the row.
+  expect(await row.locator('.to').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const past = await row.evaluate((li) => {
+    const right = li.getBoundingClientRect().right;
+    return [...li.querySelectorAll('.vals, .from, .to')].some((el) => el.getBoundingClientRect().right > right + 0.5);
+  });
+  expect(past).toBe(false);
+  if (process.env.CANVAS_SHOTS)
+    await page
+      .locator('.edit-list li')
+      .first()
+      .screenshot({ path: `${process.env.CANVAS_SHOTS}/long-class.png` });
+});

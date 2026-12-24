@@ -189,6 +189,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   'similar-found': {
     requestId: str,
     count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    variants: optional((v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES),
     capped: bool,
     settled: bool,
   },

@@ -2,6 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { safeHref } from '../../shared/markdown.ts';
+import { itemAt, toggleTaskItem } from './mixedLists.ts';
 
 export interface Format {
   name: string;
@@ -9,6 +10,8 @@ export interface Format {
   label: string;
   keys?: string;
   isOn: (editor: Editor) => boolean;
+  /** Whether it can be used where the cursor is; always, if it doesn't say. */
+  can?: (editor: Editor) => boolean;
   run: (editor: Editor) => void;
 }
 
@@ -58,6 +61,16 @@ export const FORMATS: Format[] = [
     label: '☐',
     isOn: (e) => e.isActive('taskList'),
     run: (e) => chain(e).toggleTaskList().run(),
+  },
+  {
+    name: 'Task item',
+    label: '☑',
+    isOn: (e) => itemAt(e.state.selection)?.node.type.name === 'taskItem',
+    can: (e) => itemAt(e.state.selection) !== null,
+    run: (e) =>
+      chain(e)
+        .command(({ tr }) => toggleTaskItem(tr))
+        .run(),
   },
   {
     name: 'Quote',

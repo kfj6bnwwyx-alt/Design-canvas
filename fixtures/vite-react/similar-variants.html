@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: variants alike</title>
+    <link rel="stylesheet" href="/similar.css" />
+  </head>
+  <body>
+    <!-- A button of one kind, its variants (one modifier class apart: a sibling, one elsewhere and a wider one), and
+         two that aren't (a class of no kin, and a link of another make) (e2e/showSimilar.spec.ts). -->
+    <main>
+      <p><button type="button" class="btn btn-primary">Save</button> <button type="button" class="btn btn-secondary">Cancel</button></p>
+      <p><button type="button" class="btn btn-danger">Delete</button></p>
+      <p><button type="button" class="btn btn-primary btn--wide">Send</button></p>
+      <p><button type="button" class="btn btn-primary promo">Offer</button> <button type="button" class="link-primary">Help</button></p>
+    </main>
+  </body>
+</html>

@@ -124,7 +124,8 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
 
   const overlay = new Overlay();
   const registry = new ElementRegistry();
-  const { wheel, chosen } = hearChosen(forwardCanvasGestures(send, currentMode));
+  // The picker is made below; a wheel can't come before it is.
+  const { wheel, chosen } = hearChosen(forwardCanvasGestures(send, currentMode, undefined, () => picker.wheeled()));
   const previews = new Previews(
     registry,
     (el) => {

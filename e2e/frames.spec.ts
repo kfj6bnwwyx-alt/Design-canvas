@@ -524,3 +524,66 @@ test('a page still arriving finishes arriving before its loops are held, and wha
   await expect.poll(() => drawing(page), { timeout: 15_000 }).toBe(false);
   await expect(held(page)).toBeVisible();
 });
+
+/** How wide the scroll-driven bar is drawn, as a part of its box: 0 at the top, 1 at the foot. */
+const barAt = (page: Page) =>
+  screen(page, 0)
+    .locator('#bar')
+    .evaluate((el) => el.getBoundingClientRect().width / (el.parentElement?.clientWidth ?? 1));
+
+// What was asked of a held loop: it runs as soon as someone uses the screen, as a scroll-driven animation does.
+test('a held promise loop and a scroll-driven animation run at once on a wheel, a scroll, a press and a key', async ({
+  page,
+}) => {
+  test.slow();
+  const board = {
+    version: 2,
+    frames: [{ id: 'f_scroll', path: '/frames-promise.html?scroll', device: 'Laptop', x: 0, y: 0 }],
+  };
+  await page.request.post('/__canvas/api/board/saved', { data: { ...board, notes: [], connectors: [] } });
+  await page.goto('/__canvas/');
+  const frame = screen(page, 0);
+  const count = frame.locator('#count');
+  await expect(count).not.toHaveText('0');
+  await page.getByRole('radio', { name: 'Interact' }).click();
+  const heldAgain = async () => {
+    await leaveTheScreen(page);
+    await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false);
+    await expect(held(page)).toBeVisible();
+  };
+  const runsAtOnce = async () => {
+    await expect.poll(() => drawing(page), { timeout: 2000 }).toBe(true);
+    await expect(held(page)).toBeHidden();
+  };
+
+  // A scroll the page makes itself while held: the scroll-driven bar follows, and the loop stays held.
+  await heldAgain();
+  expect(await barAt(page)).toBeLessThan(0.05);
+  await frame.locator('#scroller').evaluate((el) => el.scrollTo(0, 600));
+  await expect.poll(() => barAt(page)).toBeGreaterThan(0.1);
+  expect(await drawing(page)).toBe(false);
+
+  // A wheel over a page that loaded under a resting pointer, which hears no move to tell it someone is there.
+  await count.hover();
+  await frame.locator('body').evaluate(() => location.reload());
+  await expect(held(page)).toBeVisible({ timeout: 30_000 });
+  await page.mouse.wheel(0, 100);
+  await runsAtOnce();
+
+  // A press in it, which chooses it: a wheel then scrolls the box, and the bar goes with it.
+  await heldAgain();
+  await frame.locator('#status').click();
+  await runsAtOnce();
+  const before = await barAt(page);
+  await frame.locator('#scroller').hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => barAt(page)).toBeGreaterThan(before);
+
+  // A key in it, with the pointer away: it keeps the focus, so it runs on, and the key scrolls the box.
+  await frame.locator('#scroller').click();
+  await leaveTheScreen(page);
+  const at = await barAt(page);
+  await page.keyboard.press('End');
+  await expect.poll(() => barAt(page)).toBeGreaterThan(at);
+  await runsAtOnce();
+});

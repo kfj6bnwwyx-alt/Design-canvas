@@ -204,6 +204,38 @@ test.describe('across two pages', () => {
   });
 });
 
+test.describe('sibling variants', () => {
+  test.beforeEach(async ({ page, request }) => {
+    const frames = [{ id: 'f_variants', path: '/similar-variants.html', device: 'Tablet', x: 0, y: 0 }];
+    await request.post('/__canvas/api/board/saved', { data: { version: 2, frames, notes: [], connectors: [] } });
+    await page.goto('/__canvas/');
+    await inspectorStarted(page, 0);
+    await screen(page, 0).locator('.btn-primary').first().click();
+    await expect(page.locator('.sel-name')).toHaveText('button.btn');
+  });
+
+  test.afterEach(async ({ request }) => {
+    await request.post('/__canvas/api/edits/withdraw', { data: {} });
+    await request.delete('/__canvas/api/board/saved');
+  });
+
+  test('count as like it, the panel says how many are variants, and so does the edit sent', async ({ page }) => {
+    await toggle(page).click();
+    // The secondary beside it, the danger one and the wide one; not the one with a class of no kin, nor the link.
+    await expect(screen(page, 0).locator('canvas-inspector-overlay')).toHaveAttribute('data-similar', '3');
+    await expect(total(page)).toHaveText('3 on 1 screen, 3 variants');
+    await expect(page.locator('.similar-status')).toHaveCount(0);
+    if (shots) await page.locator('.selection').screenshot({ path: path.join(shots, 'similar-variants.png') });
+    const size = page.locator('.field[title="font-size"] input');
+    await size.click();
+    await size.press('Shift+ArrowUp');
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    const [edit] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+    expect(edit.similar).toEqual({ count: 4, variants: 3, screens: 1 });
+  });
+});
+
 test.describe('with screens at rest', () => {
   // A canvas of its own, in front of a site this file serves: six screens of one page, which stay live, and four of
   // pages of their own, which rest.
