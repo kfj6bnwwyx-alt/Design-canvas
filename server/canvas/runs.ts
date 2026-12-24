@@ -10,7 +10,6 @@ import { LOOPBACK } from './servers.ts';
 
 interface RunsWiring {
   root: string;
-  token: string;
   /** The `claude` command; without it, Claude only comes in over MCP. */
   claudeBin?: string;
   /** The other agents on this machine. */
@@ -53,7 +52,6 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     root: w.root,
     bin: w.claudeBin ?? 'claude',
     mcpUrl: () => `http://${LOOPBACK}:${w.shellPort()}${MCP_PATH}`,
-    token: w.token,
     disabled: whyNoRuns(w),
     others: w.otherAgents,
     agent: w.agent,

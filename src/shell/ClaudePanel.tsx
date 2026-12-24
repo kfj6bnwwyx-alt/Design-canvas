@@ -7,7 +7,8 @@ import {
   type ClaudeState,
   type Turn,
 } from '../shared/claude.ts';
-import { longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
+import { clip } from '../shared/text.ts';
+import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
 import './Claude.css';
@@ -85,18 +86,29 @@ function AgentPicker({ agent, agents, working, onChoose }: Pick<Props, 'agent' |
   );
 }
 
+/** More than this of a request is cut, with the rest in the title: the line only has to say which one it is. */
+const ASKED_FOR = 100;
+
 function ApprovalCard({
   approval,
+  asked,
   name,
   onApprove,
 }: {
   approval: Approval;
+  /** The request it's for, as the person knows it. */
+  asked: string | null;
   name: string;
   onApprove: Props['onApprove'];
 }) {
   const long = longDetailNote(approval.detail);
   return (
     <div className="claude-approval" role="alert">
+      {asked && (
+        <span className="claude-about" title={asked}>
+          {`For: ${clip(asked, ASKED_FOR)}`}
+        </span>
+      )}
       <p>
         {name} wants to use <strong>{approval.tool}</strong>
       </p>
@@ -161,7 +173,7 @@ export function ClaudePanel(props: Props) {
           ))}
         </ul>
         {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} name={name} onApprove={props.onApprove} />
+          <ApprovalCard key={a.id} approval={a} asked={approvalFor(a, turns)} name={name} onApprove={props.onApprove} />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && (

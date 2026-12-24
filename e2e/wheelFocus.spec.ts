@@ -840,10 +840,7 @@ test.describe('a document card', () => {
 
   test('pans when not selected, and scrolls its wide code once selected', async ({ page }) => {
     await open(page);
-    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-    const client = new Client({ name: 'e2e', version: '1.0.0' });
-    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp')));
+    const client = await connectClaude();
     const wide = `${'wide '.repeat(80)}end`;
     await client.callTool({ name: 'write_doc', arguments: { title: 'Wide code', text: `\`\`\`\n${wide}\n\`\`\`` } });
     await client.close();

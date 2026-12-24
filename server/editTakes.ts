@@ -17,8 +17,17 @@ export interface Take {
   heard: number;
 }
 
-/** The run the canvas started: one at a time, so one taker, whose takes go when the run ends. */
-export const RUN_TAKER: Taker = { id: 'run', name: 'the run started from the board' };
+/** What a run's taker id starts with, which no session's may (`takerOf` in mcp.ts). */
+const RUN_PREFIX = 'run:';
+
+/** A run the canvas started, by its turn: each is a taker of its own, whose takes go when that run ends. */
+export const runTaker = (turn: string): Taker => ({
+  id: `${RUN_PREFIX}${turn}`,
+  name: 'the run started from the board',
+});
+
+/** Whether this is the id of a run the canvas started, whichever, rather than a connected session's. */
+export const isRunTaker = (id: string): boolean => id.startsWith(RUN_PREFIX);
 
 export class EditTakes {
   private readonly takes = new Map<string, Take>();
@@ -42,10 +51,10 @@ export class EditTakes {
 
   /**
    * A session that reconnected says which it was (the code `get_pending_edits` gave it): what that one took is its own.
-   * The run's takes are nobody else's to claim.
+   * A run's takes are nobody else's to claim.
    */
   resume(code: string, as: Taker): void {
-    if (code === RUN_TAKER.id || as.id === RUN_TAKER.id) return;
+    if (isRunTaker(code) || isRunTaker(as.id)) return;
     for (const take of this.takes.values()) if (take.by.id === code) take.by = as;
     this.changed();
   }

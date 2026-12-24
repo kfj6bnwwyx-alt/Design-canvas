@@ -1,4 +1,4 @@
-import { COMMAND_SCOPE } from '../shared/claude.ts';
+import { type Approval, COMMAND_SCOPE, type Turn } from '../shared/claude.ts';
 
 /** Past this many lines, what's being approved doesn't fit its box, and what's below the fold counts as much as the rest. */
 const LONG_LINES = 12;
@@ -11,6 +11,15 @@ export function longDetailNote(detail: string): string | null {
   const size =
     lines > LONG_LINES ? `${lines} lines` : detail.length > LONG_CHARS ? `${detail.length} characters` : null;
   return size && `${size}. Scroll through all of it before you allow it.`;
+}
+
+/**
+ * Which request an approval is for, on one line: what the person asked, or what the canvas calls it when it asked for
+ * them. Never the selector it was about, which says nothing to a person. Null for one the panel doesn't have.
+ */
+export function approvalFor(approval: Pick<Approval, 'turn'>, turns: Turn[]): string | null {
+  const turn = turns.find((t) => t.id === approval.turn);
+  return turn ? (turn.title ?? turn.prompt).replace(/\s+/g, ' ').trim() : null;
 }
 
 /**

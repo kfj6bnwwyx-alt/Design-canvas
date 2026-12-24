@@ -1,0 +1,172 @@
+// Who the MCP handler takes a caller for: a run the canvas started, or a connected session.
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Edit } from '../src/shared/edit.ts';
+import { Approvals } from './claude/approvals.ts';
+import { APPROVAL_TOOL, RUN_HEADER } from './claude/command.ts';
+import { NO_RULES } from './claude/denyRules.ts';
+import { EditStore } from './edits.ts';
+import { runTaker } from './editTakes.ts';
+import { mcpHandler } from './mcp.ts';
+
+// A real server: how long it takes is the machine's.
+vi.setConfig({ testTimeout: 30_000 });
+
+const edit: Edit = {
+  id: 'e_1',
+  framework: 'react',
+  css: 'tailwind',
+  element: { source: null, page: '/', selector: '.a', classes: '', text: '', html: '<div></div>' },
+  changes: [{ prop: 'padding-top', from: 'py-3', to: 'pt-4' }],
+  status: 'pending',
+};
+
+const TOKEN = 'token-of-r1';
+/** The two ways a run says it's one: Claude's by a header, another agent's by its address. */
+const WAYS: [Record<string, string>, string][] = [
+  [{ [RUN_HEADER]: TOKEN }, ''],
+  [{}, '?from=run'],
+];
+const open: (() => void)[] = [];
+afterEach(() => {
+  for (const close of open.splice(0)) close();
+});
+
+async function canvas(going: string | null = 'r1', stopped = false, addScreen?: () => Promise<null>) {
+  const store = new EditStore(null, () => {});
+  store.send([edit]);
+  const approvals = new Approvals('/project', () => {});
+  const taker = runTaker(going ?? '');
+  const runs = {
+    taker: () => (going ? taker : undefined),
+    byToken: (token: string) => {
+      if (!going || token !== TOKEN) return undefined;
+      return stopped ? { taker } : { taker, approvals: approvals.of(going, NO_RULES) };
+    },
+  };
+  const setStatus = vi.fn();
+  const handle = mcpHandler(store, async () => ({}) as never, { setStatus, ...(addScreen && { addScreen }) }, runs);
+  const server = http.createServer((req, res) => void handle(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  open.push(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const connect = async (headers: Record<string, string> = {}, query = '') => {
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    const url = new URL(`http://127.0.0.1:${port}/${query}`);
+    await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+    open.push(() => void client.close());
+    return client;
+  };
+  const end = () => {
+    going = null;
+  };
+  return { store, approvals, setStatus, connect, end };
+}
+
+const takeAll = (client: Client) => client.callTool({ name: 'get_pending_edits', arguments: {} });
+const holder = (store: EditStore) => store.takes.holders(['e_1'])[0]?.by.id;
+
+describe('who takes an edit', () => {
+  it('is the run going, known by its header or by its address', async () => {
+    for (const how of WAYS) {
+      const { store, connect } = await canvas();
+      await takeAll(await connect(...how));
+      expect(holder(store)).toBe(runTaker('r1').id);
+    }
+  });
+
+  it('is a session once no run is going, whatever the caller says it is', async () => {
+    for (const how of WAYS) {
+      const { store, connect } = await canvas(null);
+      await takeAll(await connect(...how));
+      expect(holder(store)).toEqual(expect.any(String));
+      expect(holder(store)).not.toContain('run');
+    }
+  });
+
+  it('is never a run for a session that names one as its own', async () => {
+    const { store, connect } = await canvas();
+    await takeAll(await connect({ 'mcp-session-id': runTaker('r1').id }));
+    expect(holder(store)).toBe('outside');
+  });
+});
+
+const toolNames = async (client: Client) => (await client.listTools()).tools.map((t) => t.name);
+
+describe('the permission tool', () => {
+  it('is only for a run that is going, by its own token', async () => {
+    const { connect } = await canvas();
+    expect(await toolNames(await connect({ [RUN_HEADER]: TOKEN }))).toContain(APPROVAL_TOOL);
+    expect(await toolNames(await connect({ [RUN_HEADER]: 'another' }))).not.toContain(APPROVAL_TOOL);
+    expect(await toolNames(await connect())).not.toContain(APPROVAL_TOOL);
+    expect(await toolNames(await connect({}, '?from=run'))).not.toContain(APPROVAL_TOOL);
+  });
+
+  it('is gone once the run was stopped, or has ended, and calling it asks nobody', async () => {
+    for (const [going, stopped] of [
+      ['r1', true],
+      [null, false],
+    ] as const) {
+      const { approvals, connect } = await canvas(going, stopped);
+      const late = await connect({ [RUN_HEADER]: TOKEN });
+      expect(await toolNames(late)).not.toContain(APPROVAL_TOOL);
+      const input = { tool_name: 'Bash', input: { command: 'ls' } };
+      const said = await late.callTool({ name: APPROVAL_TOOL, arguments: input });
+      expect(said.isError).toBe(true);
+      expect(approvals.list()).toEqual([]);
+    }
+  });
+
+  it('puts what a run asks down to that run', async () => {
+    const { approvals, connect } = await canvas();
+    const run = await connect({ [RUN_HEADER]: TOKEN });
+    const input = { tool_name: 'Bash', input: { command: 'ls' } };
+    const asked = run.callTool({ name: APPROVAL_TOOL, arguments: input });
+    await vi.waitFor(() => expect(approvals.list()).toMatchObject([{ turn: 'r1', detail: 'ls' }]));
+    approvals.answer(approvals.list()[0].id, true);
+    expect(JSON.stringify((await asked).content)).toContain('allow');
+  });
+});
+
+describe('what a run may load', () => {
+  it('stays without a query for whatever says it is a run, going or not, and not for a session', async () => {
+    const { connect } = await canvas(null);
+    const add = { name: 'add_screen', arguments: { page: '/a?token=x' } };
+    const refused = await (await connect({ [RUN_HEADER]: TOKEN })).callTool(add);
+    const session = await (await connect()).callTool(add);
+    expect(JSON.stringify(refused.content)).toMatch(/validation/i);
+    expect(JSON.stringify(session.content)).toContain('Adding screens is not available');
+  });
+});
+
+describe('a status', () => {
+  it('is kept by who said it: the run going, or that session', async () => {
+    const { setStatus, connect } = await canvas();
+    const say = { name: 'set_status', arguments: { text: 'Reading' } };
+    await (await connect({ [RUN_HEADER]: TOKEN })).callTool(say);
+    await (await connect({}, '?from=run')).callTool(say);
+    await (await connect({ 'mcp-session-id': 's1' })).callTool(say);
+    expect(setStatus.mock.calls.map(([asker]) => asker)).toEqual([runTaker('r1').id, runTaker('r1').id, 's1']);
+  });
+
+  it('is not taken from a run that ended while its call was under way', async () => {
+    for (const how of WAYS) {
+      let settle = (_: null) => {};
+      const added = new Promise<null>((resolve) => {
+        settle = resolve;
+      });
+      const addScreen = vi.fn(() => added);
+      const { setStatus, connect, end } = await canvas('r1', false, addScreen);
+      const run = await connect(...how);
+      const adding = run.callTool({ name: 'add_screen', arguments: { page: '/' } });
+      await vi.waitFor(() => expect(addScreen).toHaveBeenCalled());
+      end();
+      settle(null);
+      expect((await adding).isError).toBeFalsy();
+      expect(setStatus).not.toHaveBeenCalled();
+    }
+  });
+});

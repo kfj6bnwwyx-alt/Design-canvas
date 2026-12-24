@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Approvals } from './approvals.ts';
-import { DENIED_BY_RULE, denyNotice, denyRule, personalDenyRules } from './denyRules.ts';
+import { DENIED_BY_RULE, denyNotice, denyRule, NO_RULES, personalDenyRules } from './denyRules.ts';
 
 let home: string;
 let root: string;
@@ -180,15 +180,15 @@ describe('personalDenyRules', () => {
       () => true,
     );
     const draft = { file_path: '.canvas/drafts/a.html', content: 'x' };
-    expect(await approvals.request('Write', draft)).toMatchObject({ behavior: 'allow' });
-    approvals.holdTo(personalDenyRules(root, home));
+    expect(await approvals.of('r1', NO_RULES).request('Write', draft)).toMatchObject({ behavior: 'allow' });
+    const run = approvals.of('r2', personalDenyRules(root, home));
     const no = { behavior: 'deny', message: DENIED_BY_RULE };
-    expect(await approvals.request('Write', draft)).toEqual(no);
-    const first = approvals.request('Bash', { command: 'ls' }, undefined, true);
+    expect(await run.request('Write', draft)).toEqual(no);
+    const first = run.request('Bash', { command: 'ls' }, undefined, true);
     approvals.answer(approvals.list()[0].id, true, true);
     await first;
-    expect(await approvals.request('Bash', { command: 'pwd' }, undefined, true)).toMatchObject({ behavior: 'allow' });
-    expect(await approvals.request('Bash', { command: 'grep x y' }, undefined, true)).toEqual(no);
+    expect(await run.request('Bash', { command: 'pwd' }, undefined, true)).toMatchObject({ behavior: 'allow' });
+    expect(await run.request('Bash', { command: 'grep x y' }, undefined, true)).toEqual(no);
     expect(approvals.list()).toEqual([]);
   });
 });

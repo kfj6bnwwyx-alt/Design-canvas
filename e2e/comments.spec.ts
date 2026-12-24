@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -219,10 +219,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
 
   // Claude, as an MCP client: the thread is in its queue with the element it's pinned to. It asks as the run the board
   // started for the thread does, which has taken it: another session would be told it's taken.
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-  const claude = new Client({ name: 'e2e', version: '1.0.0' });
-  await claude.connect(new StreamableHTTPClientTransport(new URL('http://localhost:4410/__canvas/mcp?from=run')));
+  const claude = await connectClaude('?from=run');
   const call = async (name: string, args: Record<string, unknown>) => {
     const r = await claude.callTool({ name, arguments: args });
     return JSON.parse((r.content as { text: string }[])[0].text);

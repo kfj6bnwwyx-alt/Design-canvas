@@ -1,13 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Approvals } from '../claude/approvals.ts';
+import type { RunApprovals } from '../claude/approvals.ts';
 import { APPROVAL_TOOL } from '../claude/command.ts';
 
 /** Often enough that nothing between Claude Code and here takes a quiet connection for a dead one. */
 const KEEP_ALIVE = 30_000;
 
 /** The permission tool for runs the canvas started: Claude Code calls it, and it waits for the person's answer. */
-export function registerApprovalTool(server: McpServer, approvals: Approvals) {
+export function registerApprovalTool(server: McpServer, approvals: RunApprovals) {
   server.registerTool(
     APPROVAL_TOOL,
     {

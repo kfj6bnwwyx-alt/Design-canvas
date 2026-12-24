@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaudeState } from '../../src/shared/claude.ts';
+import { runTaker } from '../editTakes.ts';
 import { ClaudeRuns } from './runs.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
@@ -35,17 +36,25 @@ ${script}`,
 function runs(more: Partial<ConstructorParameters<typeof ClaudeRuns>[0]> = {}) {
   const states: ClaudeState[] = [];
   const setStatus = vi.fn();
+  let started = 0;
   const r = new ClaudeRuns({
     root,
     bin,
     mcpUrl: () => 'http://localhost:1/mcp',
-    token: 't',
+    newToken: () => `t${++started}`,
     onState: (s) => states.push(s),
     setStatus,
     ...more,
   });
   return { r, states, setStatus };
 }
+
+/** Ask as the run with this token does, over MCP: the first a canvas starts has `t1`, the next `t2`. */
+const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>) => {
+  const approvals = r.byToken(token)?.approvals;
+  if (!approvals) throw new Error(`${token} may ask nothing`);
+  return approvals.request(tool, input);
+};
 
 const settled = (r: ClaudeRuns) =>
   vi.waitFor(() => expect(r.state().turns.every((t) => !['queued', 'running'].includes(t.status))).toBe(true), {
@@ -73,7 +82,7 @@ describe('ClaudeRuns', () => {
     expect(r.state().notice).toContain('2 of your own Claude Code deny rules apply');
     for (const rule of deny) expect(JSON.stringify(r.state())).not.toContain(rule);
     const draft = { file_path: path.join(root, '.canvas/drafts/a.html'), content: '' };
-    expect(await r.approvals.request('Write', draft)).toMatchObject({ behavior: 'deny' });
+    expect(await asks(r, 't1', 'Write', draft)).toMatchObject({ behavior: 'deny' });
     await settled(r);
     vi.unstubAllEnvs();
   });
@@ -92,8 +101,8 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
       { kind: 'text', text: 'Hello' },
       { kind: 'tool', text: 'Read a.ts' },
     ]);
-    expect(setStatus).toHaveBeenCalledWith({ text: 'Read a.ts', page: '/' });
-    expect(setStatus).toHaveBeenLastCalledWith(null);
+    expect(setStatus).toHaveBeenCalledWith(runTaker(turn.id).id, { text: 'Read a.ts', page: '/' });
+    expect(setStatus).toHaveBeenLastCalledWith(runTaker(turn.id).id, null);
   });
 
   it('sends the full prompt, while the panel shows what was typed', async () => {
@@ -172,7 +181,7 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     await r.load();
     r.ask({ prompt: 'one', mode: 'change' });
     r.ask({ prompt: 'two', mode: 'change' });
-    const decision = r.approvals.request('Bash', { command: 'ls' });
+    const decision = asks(r, 't1', 'Bash', { command: 'ls' });
     r.stop();
     await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
     expect(r.state().turns.map((t) => t.status)).toEqual(['stopped', 'stopped']);
@@ -183,10 +192,105 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'one', mode: 'change' });
-    const decision = r.approvals.request('Bash', { command: 'ls' });
+    const decision = asks(r, 't1', 'Bash', { command: 'ls' });
     await settled(r);
     await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
     expect(r.approvals.list()).toEqual([]);
+  });
+
+  describe('stopping one turn', () => {
+    const waits = `say('going'); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`;
+    const statuses = (r: ClaudeRuns) => r.state().turns.map((t) => t.status);
+
+    it('drops one that is waiting and leaves the run going, with what it asked', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      const ended: string[] = [];
+      r.onRequestEnded((key, run) => ended.push(`${key} ${run.id}`));
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' }, 'thread:t1');
+      r.ask({ prompt: 'two', mode: 'change' }, 'thread:t2');
+      r.ask({ prompt: 'three', mode: 'change' });
+      asks(r, 't1', 'Bash', { command: 'ls' });
+      const second = r.state().turns[1].id;
+      r.stop(second);
+      expect(statuses(r)).toEqual(['running', 'stopped', 'queued']);
+      expect(ended).toEqual([`thread:t2 ${runTaker(second).id}`]);
+      expect(r.approvals.list()).toHaveLength(1);
+      // The same can be asked for again.
+      r.ask({ prompt: 'two again', mode: 'change' }, 'thread:t2');
+      expect(statuses(r)).toEqual(['running', 'stopped', 'queued', 'queued']);
+      r.stop();
+      expect(statuses(r)).toEqual(['stopped', 'stopped', 'stopped', 'stopped']);
+    });
+
+    it('stops the one going, refuses what it asked, and goes on with the next', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' });
+      r.ask({ prompt: 'two', mode: 'change' });
+      const decision = asks(r, 't1', 'Bash', { command: 'ls' });
+      r.stop(r.state().turns[0].id);
+      await expect(decision).resolves.toMatchObject({ behavior: 'deny' });
+      expect(statuses(r)).toEqual(['stopped', 'queued']);
+      await settled(r);
+      expect(statuses(r)).toEqual(['stopped', 'done']);
+      // What's over stays as it ended.
+      r.stop();
+      expect(statuses(r)).toEqual(['stopped', 'done']);
+    });
+
+    it('keeps a thread asked again while the run on it goes, and does nothing for a turn it does not know', async () => {
+      await fakeClaude(waits);
+      const { r } = runs();
+      const ended: string[] = [];
+      r.onRequestEnded((key) => ended.push(key));
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' }, 'thread:t1');
+      r.ask({ prompt: 'again', mode: 'change' }, 'thread:t1');
+      r.stop('nope');
+      expect(statuses(r)).toEqual(['running', 'queued']);
+      r.stop(r.state().turns[1].id);
+      expect(ended).toEqual([]);
+      r.stop();
+      expect(ended).toEqual(['thread:t1']);
+    });
+  });
+
+  it('gives each run a token of its own, good only for that run, and lets it ask nothing once stopped', async () => {
+    await fakeClaude(
+      `say(args[args.indexOf('--mcp-config') + 1]); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`,
+    );
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    const first = r.state().turns[0].id;
+    expect(r.byToken('t1')?.taker).toEqual(runTaker(first));
+    expect(r.byToken('t2')).toBeUndefined();
+    await settled(r);
+    expect(r.byToken('t1')).toBeUndefined();
+    expect(r.state().turns[0].parts[0].text).toContain('"x-canvas-run":"t1"');
+
+    r.ask({ prompt: 'wait', mode: 'change' });
+    expect(r.byToken('t1')).toBeUndefined();
+    expect(r.byToken('t2')?.approvals).toBeDefined();
+    const second = r.state().turns[1].id;
+    r.stop();
+    // Its process is still going: it keeps what it took until it's gone, and can ask for nothing more.
+    expect(r.byToken('t2')).toEqual({ taker: runTaker(second) });
+    await vi.waitFor(() => expect(r.byToken('t2')).toBeUndefined(), { timeout: 5000 });
+  });
+
+  it('gives a run a token nobody could guess', async () => {
+    await fakeClaude(`say(args[args.indexOf('--mcp-config') + 1]);`);
+    const { r } = runs({ newToken: undefined });
+    await r.load();
+    for (const prompt of ['one', 'two']) r.ask({ prompt, mode: 'change' });
+    await settled(r);
+    const tokens = r.state().turns.map((t) => /"x-canvas-run":"([^"]+)"/.exec(t.parts[0].text)?.[1] ?? '');
+    for (const token of tokens) expect(token).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
+    expect(new Set(tokens).size).toBe(2);
   });
 
   it('ignores what a stopped run says on its way out', async () => {
@@ -238,9 +342,11 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     const { r } = runs();
     await r.load();
     r.ask({ prompt: 'running', mode: 'change' });
-    r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
-    r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
+    r.ask({ prompt: 'edits', mode: 'change', title: '1 edit on /' }, 'edits');
+    r.ask({ prompt: 'edits', mode: 'change', title: '2 edits on /' }, 'edits');
     expect(r.state().turns).toHaveLength(2);
+    // Whatever was sent since goes with it, so it's called what it is now.
+    expect(r.state().turns[1].title).toBe('2 edits on /');
     await settled(r);
     r.ask({ prompt: 'edits', mode: 'change' }, 'edits');
     expect(r.state().turns).toHaveLength(3);

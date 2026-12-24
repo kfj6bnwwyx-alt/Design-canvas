@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
-import { DENIED_BY_RULE, type DenyRules, NO_RULES } from './denyRules.ts';
+import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
 import { realPath } from './realPath.ts';
 import { type Grant, grantFor, RunGrants } from './runGrants.ts';
 
@@ -14,6 +14,8 @@ const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 
 const DENIED = 'The person said no on the canvas. Do not try again; say what you would have done.';
 const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say what you would have done.";
+
+const OVER = 'This run is over on the canvas, so nothing more is allowed for it.';
 
 /** How long a request waits for an answer. */
 export const APPROVAL_TIMEOUT = 30 * 60 * 1000;
@@ -70,8 +72,33 @@ function rawDetail(input: Input, root: string): string {
   return typeof input.url === 'string' ? input.url : JSON.stringify(input);
 }
 
+/** What one run asks through: its requests are held to its own rules, and to what the person allowed for it alone. */
+export interface RunApprovals {
+  /**
+   * Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. `offerRun`
+   * lets the person say yes for the rest of the run to a plain change of a project file, or to every command where
+   * they run in a sandbox (`grantFor`): only for the agent whose tool names that means something for, and never for
+   * a fetch, a request to reach the network, or anything else. What one of the person's own deny rules names is
+   * refused first, before a draft's change, a yes for the run or the person can allow it. Once the run is over
+   * everything is refused.
+   */
+  request(tool: string, input: Input, gone?: AbortSignal, offerRun?: boolean): Promise<Decision>;
+}
+
+/** A run that may still ask. */
+interface Run {
+  /** The turn it answers. */
+  id: string;
+  /** The person's own deny rules, as they were when it started (denyRules.ts). */
+  denied: DenyRules;
+  /** What the person allowed for it, if anything: in memory, and gone when it ends. */
+  grants: RunGrants;
+  over: boolean;
+}
+
 interface Waiting {
   approval: Approval;
+  run: Run;
   input: Input;
   resolve: (d: Decision) => void;
   /** What a yes for the rest of the run would cover, when one was offered. */
@@ -80,15 +107,17 @@ interface Waiting {
   release: () => void;
 }
 
-/** Requests waiting for the person's answer. Each holds a tool call open until it comes. */
+const allow = (input: Input): Decision => ({ behavior: 'allow', updatedInput: input });
+const deny = (message: string): Decision => ({ behavior: 'deny', message });
+
+/**
+ * Requests waiting for the person's answer, from every run. Each holds a tool call open until it comes. A run asks
+ * through a view of its own (`of`), so nothing allowed for one is allowed for another.
+ */
 export class Approvals {
   private seq = 0;
   private readonly waiting = new Map<string, Waiting>();
-  /** What the person allowed for the run in progress, if anything: in memory, and gone when it ends. */
-  private readonly grants = new RunGrants();
-
-  /** The person's own deny rules for the run in progress (denyRules.ts). */
-  private denied: DenyRules = NO_RULES;
+  private readonly runs = new Map<string, Run>();
 
   constructor(
     private readonly root: string,
@@ -102,28 +131,32 @@ export class Approvals {
     return [...this.waiting.values()].map((w) => w.approval);
   }
 
-  /** What a run about to start is held to, in place of what the last one was. */
-  holdTo(rules: DenyRules): void {
-    this.denied = rules;
+  /** What a run about to start asks through, held to these rules. One already there by that id is over. */
+  of(runId: string, denied: DenyRules): RunApprovals {
+    this.endRun(runId, OVER);
+    const run: Run = { id: runId, denied, grants: new RunGrants(), over: false };
+    this.runs.set(runId, run);
+    return {
+      request: async (tool, input, gone, offerRun = false) => {
+        const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
+        return this.decided(run, tool, input, grant) ?? this.ask(run, tool, input, grant, gone);
+      },
+    };
   }
 
-  /**
-   * Waits for the person, for so long, and for as long as the caller is there (`gone`) to hear the answer. `offerRun`
-   * lets the person say yes for the rest of the run to a plain change of a project file, or to every command where
-   * they run in a sandbox (`grantFor`): only for the agent whose tool names that means something for, and never for
-   * a fetch, a request to reach the network, or anything else. What one of the person's own deny rules names is
-   * refused first, before a draft's change, a yes for the run or the person can allow it.
-   */
-  request(tool: string, input: Input, gone?: AbortSignal, offerRun = false): Promise<Decision> {
-    if (this.denied.refuses(tool, input)) return Promise.resolve({ behavior: 'deny', message: DENIED_BY_RULE });
-    if (isDraftChange(tool, input, this.root)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
-    const detail = approvalDetail(input, this.root);
-    if (detail.length > MAX_DETAIL) return Promise.resolve({ behavior: 'deny', message: TOO_LONG });
-    const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
-    if (this.grants.covers(grant)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+  /** What needs nobody asked: refused, or allowed already. In this order, so that a refusal always wins. */
+  private decided(run: Run, tool: string, input: Input, grant: Grant | null): Decision | null {
+    if (run.over) return deny(OVER);
+    if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
+    if (isDraftChange(tool, input, this.root)) return allow(input);
+    if (approvalDetail(input, this.root).length > MAX_DETAIL) return deny(TOO_LONG);
+    return run.grants.covers(grant) ? allow(input) : null;
+  }
+
+  private ask(run: Run, tool: string, input: Input, grant: Grant | null, gone?: AbortSignal): Promise<Decision> {
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
-      const refuse = (message: string) => () => this.settle(id, () => ({ behavior: 'deny', message }));
+      const refuse = (message: string) => () => this.settle(id, () => deny(message));
       const timer = setTimeout(refuse(NO_ANSWER), this.timeout);
       timer.unref();
       const left = refuse('The request was dropped.');
@@ -132,8 +165,9 @@ export class Approvals {
         clearTimeout(timer);
         gone?.removeEventListener('abort', left);
       };
-      const approval: Approval = { id, tool, detail, ...(grant && { forRun: grant.scope }) };
-      this.waiting.set(id, { approval, input, resolve, release, grant });
+      const detail = approvalDetail(input, this.root);
+      const approval: Approval = { id, turn: run.id, tool, detail, ...(grant && { forRun: grant.scope }) };
+      this.waiting.set(id, { approval, run, input, resolve, release, grant });
       this.onChange();
     });
   }
@@ -150,25 +184,28 @@ export class Approvals {
 
   /**
    * The person's answer. Returns whether that request was still waiting. A yes `forRun` also covers what the request
-   * offered (the same kind of change in the same folder, or every command) until the run ends; it does nothing for a request that offered
-   * none, so a forged answer can't widen what was asked about.
+   * offered (the same kind of change in the same folder, or every command) for the run that asked, until it ends; it
+   * does nothing for a request that offered none, so a forged answer can't widen what was asked about.
    */
   answer(id: string, allowed: boolean, forRun = false): boolean {
     return this.settle(id, (w) => {
-      if (!allowed) return { behavior: 'deny', message: DENIED };
-      if (forRun && w.grant) this.grants.keep(w.grant);
-      return { behavior: 'allow', updatedInput: w.input };
+      if (!allowed) return deny(DENIED);
+      if (forRun && w.grant) w.run.grants.keep(w.grant);
+      return allow(w.input);
     });
   }
 
-  /** Nobody's left to answer: the run stopped. */
-  denyAll(message: string): void {
-    for (const id of [...this.waiting.keys()]) this.settle(id, () => ({ behavior: 'deny', message }));
-  }
-
-  /** The run is over, however it ended: nothing allowed for it carries on into the next. */
-  endRun(message: string): void {
-    this.grants.clear();
-    this.denyAll(message);
+  /**
+   * A run is over, however it ended: what it was waiting on is refused, and so is anything it still asks, and nothing
+   * allowed for it carries on into another. Every other run's requests go on waiting.
+   */
+  endRun(runId: string, message: string): void {
+    const run = this.runs.get(runId);
+    if (!run) return;
+    run.over = true;
+    run.grants.clear();
+    this.runs.delete(runId);
+    const its = [...this.waiting].filter(([, w]) => w.run === run);
+    for (const [id] of its) this.settle(id, () => deny(message));
   }
 }

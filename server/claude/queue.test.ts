@@ -11,12 +11,11 @@ describe('RunQueue', () => {
     expect(q.finished('r2')).toBe('thread:t');
   });
 
-  it('gives each key once when everything is dropped', () => {
+  it('lets the same request be asked again once a waiting one is dropped', () => {
     const q = new RunQueue();
-    q.add('r1', 'a', 'thread:t');
-    q.started('r1');
-    q.add('r2', 'b', 'thread:t');
-    q.add('r3', 'c');
-    expect(q.clear()).toEqual(['thread:t']);
+    q.add('r1', 'a', 'edits');
+    expect(q.waiting('edits')).toBe('r1');
+    expect(q.finished('r1')).toBe('edits');
+    expect(q.waiting('edits')).toBeUndefined();
   });
 });
