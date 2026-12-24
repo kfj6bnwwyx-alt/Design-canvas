@@ -68,11 +68,12 @@ export function askSpot(
   view: View,
   stage: { width: number; height: number },
   height = ASK_HEIGHT,
+  width = ASK_WIDTH,
 ): { left: number; top: number } {
   const left = view.x + box.x * view.z;
   const top = view.y + (box.y + box.height) * view.z + GAP;
   return {
-    left: Math.max(EDGE, Math.min(left, stage.width - ASK_WIDTH - EDGE)),
+    left: Math.max(EDGE, Math.min(left, stage.width - width - EDGE)),
     top: Math.max(EDGE, Math.min(top, stage.height - height - BOTTOM)),
   };
 }

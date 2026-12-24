@@ -1,14 +1,17 @@
 import type { KeyboardEvent, Ref } from 'react';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 import { nextRadio } from '../shared/radioArrows.ts';
 import { AddMenu } from './AddMenu.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
+import { FULL_BOARD } from './duplicates.ts';
 import {
   CommentIcon,
   ConnectorIcon,
   CursorIcon,
+  DrawScreenIcon,
   FrameIcon,
   HandIcon,
   HelpIcon,
@@ -21,6 +24,8 @@ import {
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { ThemeMenu } from './ThemeMenu.tsx';
+import type { NewScreenApi } from './useNewScreen.ts';
+import type { SpotFor } from './useSpotOver.ts';
 import { ViewMenu } from './ViewMenu.tsx';
 import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
@@ -31,6 +36,8 @@ const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }
   { tool: 'interact', label: 'Interact with the page', key: 'I', Icon: PlayIcon },
   { tool: 'comment', label: 'Comment', key: 'C', Icon: CommentIcon },
   { tool: 'connect', label: 'Connector', key: 'L', Icon: ConnectorIcon },
+  // Last: on a full board it's off, and the arrows go round the others.
+  { tool: 'draw', label: 'Draw a screen', key: 'R', Icon: DrawScreenIcon },
 ];
 
 interface Props {
@@ -41,6 +48,9 @@ interface Props {
   /** The size of the screen in use. */
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
+  newScreen: NewScreenApi;
+  /** Where the Add menu's form for one screen goes over the board. */
+  spotFor: SpotFor;
   canTidy: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -68,10 +78,17 @@ export function Toolbar(props: Props) {
   const { ref, tool, zoom, canZoomToSelection, hidden, theme, themeChoice, onTheme, onTool, layers, run } = props;
   return (
     <div ref={ref} className="toolbar" role="toolbar" aria-label="Canvas tools" inert={hidden}>
-      <ToolPicker tool={tool} onTool={onTool} />
+      <ToolPicker tool={tool} onTool={onTool} full={props.frames.length >= MAX_SCREENS} />
       <span className="tool-sep" />
       <ActionButton action="add-frame" run={run} Icon={FrameIcon} label="Add a screen" title="Add a screen  F" />
-      <AddMenu frames={props.frames} device={props.device} onAddScreens={props.onAddScreens} run={run} />
+      <AddMenu
+        frames={props.frames}
+        device={props.device}
+        onAddScreens={props.onAddScreens}
+        newScreen={props.newScreen}
+        spotFor={props.spotFor}
+        run={run}
+      />
       <span className="tool-sep" />
       <ActionButton action="undo" run={run} Icon={UndoIcon} label="Undo" title="Undo  ⌘Z" disabled={!props.canUndo} />
       <ActionButton action="redo" run={run} Icon={RedoIcon} label="Redo" title="Redo  ⇧⌘Z" disabled={!props.canRedo} />
@@ -117,8 +134,8 @@ export function Toolbar(props: Props) {
   );
 }
 
-function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
-  const items = TOOLS.map((t) => ({ value: t.tool }));
+function ToolPicker({ tool, onTool, full }: { tool: Tool; onTool: (tool: Tool) => void; full: boolean }) {
+  const items = TOOLS.filter((t) => !(full && t.tool === 'draw')).map((t) => ({ value: t.tool }));
   // An arrow moves the focus along the group and Enter chooses, as a click does: choosing on the way would show the
   // comments or the lines for a tool only passed over.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -142,7 +159,8 @@ function ToolPicker({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void
           aria-checked={tool === t}
           tabIndex={tool === t ? 0 : -1}
           aria-label={label}
-          title={`${label}  ${key}`}
+          title={full && t === 'draw' ? FULL_BOARD : `${label}  ${key}`}
+          disabled={full && t === 'draw'}
           className={`tool${tool === t ? ' on' : ''}`}
           onClick={() => onTool(t)}
         >

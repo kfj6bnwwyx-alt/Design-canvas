@@ -1,0 +1,104 @@
+/* The form for a new screen (NewScreenForm.tsx), in the Add menu and in a drawn rectangle. */
+
+.new-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 8px;
+  text-align: left;
+}
+
+.new-screen-size {
+  display: grid;
+  grid-template-columns: 1fr 100px;
+  gap: 4px 6px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.new-screen-size .field input {
+  padding-left: 6px;
+  text-align: left;
+}
+
+.new-screen-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+/* In a menu too, whose buttons are rows of their own. */
+.new-screen .new-screen-choice button {
+  justify-content: center;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.new-screen .new-screen-choice button[aria-pressed="true"] {
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.new-screen .new-screen-choice button[aria-pressed="false"]:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.new-screen textarea {
+  width: 100%;
+  min-height: 46px;
+  max-height: 120px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--prose);
+  resize: none;
+  field-sizing: content;
+}
+
+.new-screen textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.new-screen-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--prose);
+  white-space: normal;
+}
+
+/* A menu's button is as tall as a row and dims in its own way: the form's is a button of its own. */
+.new-screen button.primary.wide {
+  flex: none;
+  justify-content: center;
+  height: 28px;
+}
+
+.new-screen button.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Over the board, on the rectangle it's for (DrawnChooser.tsx). */
+.new-screen-at {
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  cursor: default;
+}

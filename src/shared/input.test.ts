@@ -39,6 +39,8 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('N', 'KeyN', { shiftKey: true }))).toBe('add-doc');
     expect(matchShortcut(key('H', 'KeyH', { shiftKey: true }))).toBe('add-heading');
     expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
+    expect(matchShortcut(key('r', 'KeyR'))).toBe('tool-draw');
+    expect(matchShortcut(key('r', 'KeyR', { metaKey: true }))).toBeNull();
     expect(matchShortcut(key('o', 'KeyO'))).toBe('toggle-outline');
     expect(matchShortcut(key('o', 'KeyO', { metaKey: true }))).toBeNull();
     expect(matchShortcut(key('Backspace', 'Backspace'))).toBe('delete');
@@ -55,6 +57,9 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('F10', 'F10', { shiftKey: true }))).toBe('context-menu');
     expect(matchShortcut(key('F10', 'F10'))).toBeNull();
     expect(matchShortcut(key('F10', 'F10', { shiftKey: true, metaKey: true }))).toBeNull();
+  });
+  it('leaves R to the page on a published board, which has nothing to draw', () => {
+    expect(BOARD_ONLY_ACTIONS.has('tool-draw')).toBe(true);
   });
   it('duplicates once for a held ⌘D, while held zoom keys keep zooming', () => {
     expect(runsOnRepeat('duplicate')).toBe(false);

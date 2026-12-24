@@ -89,6 +89,15 @@ export async function dragTo(page: Page, from: { x: number; y: number }, to: { x
 /** The world transform: changes whenever the canvas pans or zooms. */
 export const view = (page: Page) => page.locator('.world').evaluate((el) => (el as HTMLElement).style.transform);
 
+/** Saves of the board's file from now on. */
+export function fileSaves(page: Page) {
+  const bodies: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/__canvas/api/board/saved')) bodies.push(r.postData() ?? '');
+  });
+  return bodies;
+}
+
 export async function connectClaude() {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');

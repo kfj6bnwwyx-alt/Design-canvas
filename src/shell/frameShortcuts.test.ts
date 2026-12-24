@@ -23,6 +23,7 @@ const VIEW: Action[] = [
   'tool-interact',
   'tool-comment',
   'tool-connect',
+  'tool-draw',
   'zoom-in',
   'zoom-out',
   'zoom-100',

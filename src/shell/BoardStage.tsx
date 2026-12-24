@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { docPinSpot } from '../shared/docPins.ts';
 import { AgentMarker } from './AgentPresence.tsx';
+import { cardHeights } from './cardHeights.ts';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import { whyNotHere } from './drawnLanding.ts';
 import type { Ready } from './ready.ts';
 import { Stage } from './Stage.tsx';
 import { tabStopScreen } from './screenTabStop.ts';
@@ -95,6 +97,8 @@ export function BoardStage({ ready, view, board, selection, comments, claude, ch
         const on = comments.threads.filter((t) => t.anchor.kind === 'doc' && t.anchor.slug === slug);
         comments.placeComment({ kind: 'doc', slug }, docPinSpot(doc, on.filter((t) => !t.resolved).length));
       }}
+      // The whole board: what's hidden from view is still there to be covered.
+      whyNotDrawn={(box) => whyNotHere(ready.board, board.sizes, cardHeights.all(), box)}
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {
