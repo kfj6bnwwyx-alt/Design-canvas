@@ -9,6 +9,8 @@ import { rejectedFor, withRejected } from './rejectedVersions.ts';
 import { similarReaches, withReach } from './similarReaches.ts';
 import { resendPayload } from './staleEdits.ts';
 import type { EditsApi } from './useEdits.ts';
+import { useLatest } from './useLatest.ts';
+import type { RouteReachApi } from './useRouteReach.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
 
 interface Options {
@@ -19,6 +21,8 @@ interface Options {
   detached: Record<string, Set<string>>;
   /** Which addresses are one page for edits. */
   pages: EditPages;
+  /** Puts on what Claude is told of an edit's param route (useRouteReach.ts). */
+  told: RouteReachApi['told'];
 }
 
 export interface EditSendingApi {
@@ -41,7 +45,15 @@ export interface EditSendingApi {
 }
 
 /** Edits on their way to Claude: which to send, which versions to choose between, and taking them back. */
-export function useEditSending({ frames, edits, sentEdits, connected, detached, pages }: Options): EditSendingApi {
+export function useEditSending({
+  frames,
+  edits,
+  sentEdits,
+  connected,
+  detached,
+  pages,
+  told,
+}: Options): EditSendingApi {
   // Applied (being checked) and verified edits are in the source: their previews stay off.
   // Versions not chosen stay off screen too.
   const inSource = (t: TrackedEdit) => !!t.notChosen || isInSource(t, sentEdits.sent);
@@ -74,8 +86,19 @@ export function useEditSending({ frames, edits, sentEdits, connected, detached, 
     const v = frames.find((f) => f.id === group)?.variant;
     return v ? v.name.trim() || 'Variant' : undefined;
   };
-  /** To Claude, with how many elements are like each one edited as it was last counted. */
-  const sendCounted = (list: Edit[]) => sentEdits.send(withReach(list, similarReaches.of));
+  const board = useLatest(edits.edits);
+  /** To Claude, with how many elements are like each one edited as it was last counted, and the param route it's on. */
+  const sendCounted = (list: Edit[]) => {
+    const before = edits.edits;
+    const ready = told(withReach(list, similarReaches.of), (id) => before.find((t) => t.edit.id === id)?.group ?? '');
+    if (Array.isArray(ready)) return sentEdits.send(ready);
+    // One discarded while the screens were asked isn't sent after all.
+    const gone = (e: Edit) => before.some((t) => t.edit.id === e.id) && !board.current.some((t) => t.edit.id === e.id);
+    return ready.then((all) => {
+      const still = all.filter((e) => !gone(e));
+      return still.length ? sentEdits.send(still) : true;
+    });
+  };
   const send = () => sendCounted(toPayload(needsSending(edits.edits, sentEdits.sent, held), variantName));
 
   const resend = (id: string) => sendCounted(resendPayload(id, edits.edits, sentEdits.sent, variantName));

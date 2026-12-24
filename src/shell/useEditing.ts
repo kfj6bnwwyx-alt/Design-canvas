@@ -27,6 +27,7 @@ import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import { type ReanchorApi, useReanchor } from './useReanchor.ts';
+import { useRouteReach } from './useRouteReach.ts';
 import { useRoutes } from './useRoutes.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
@@ -139,6 +140,7 @@ export function useEditing({
     () => noteVerified(ledger.current, edits.edits, (t) => isVerified(t, sentEdits.sent)),
     [edits.edits, sentEdits.sent],
   );
+  const reach = useRouteReach(inspectors, frames, status.connected, pages);
   const sending = useEditSending({
     frames,
     edits,
@@ -146,6 +148,7 @@ export function useEditing({
     connected: status.connected,
     detached: status.detached,
     pages,
+    told: reach.told,
   });
   const reanchor = useReanchor(inspectors, frames, status.detached, edits, pages);
   const takenBack = useTakenBack(edits.edits, sentEdits);
@@ -248,7 +251,11 @@ export function useEditing({
     reanchor,
     takenBack,
     ledger: ledger.current,
-    onMeasured: verification.answered,
+    // Each goes on with the answers to its own questions.
+    onMeasured: (msg) => {
+      verification.answered(msg);
+      reach.answered(msg);
+    },
     fileValues: context?.fileValues ?? NO_VALUES,
     tokens,
     onTokensRead: reads.answered,

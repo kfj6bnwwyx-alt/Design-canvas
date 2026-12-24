@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Order</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main></main>
+    <script>
+      const add = (parent, tag, cls, text) => {
+        const el = document.createElement(tag);
+        el.className = cls;
+        el.textContent = text;
+        parent.append(el);
+        return el;
+      };
+      // One order: its own title, and one row more than its number. Drawn afresh each time, as a router draws a page.
+      const draw = () => {
+        const id = Number(location.pathname.split('/').pop());
+        const main = document.querySelector('main');
+        main.replaceChildren();
+        add(main, 'h1', 'title', `Order #${id}`);
+        const rows = add(main, 'ul', 'rows', '');
+        for (let n = 1; n <= id + 1; n++) add(rows, 'li', 'row', `Order ${id}, item ${n}`);
+        const next = add(main, 'a', 'next', 'Next order');
+        next.href = `/orders/${id + 1}`;
+        next.addEventListener('click', (e) => {
+          e.preventDefault();
+          history.pushState(null, '', next.href);
+          // A router asks for the record first, so the address changes before the page does.
+          setTimeout(draw, 700);
+        });
+      };
+      draw();
+    </script>
+  </body>
+</html>

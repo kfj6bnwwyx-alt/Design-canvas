@@ -7,6 +7,8 @@ import { isHashRoute, isPath, pageKey, samePage } from './paths.ts';
 
 export const MAX_PATTERNS = 100;
 const MAX_PATTERN = 200;
+/** The most other addresses of its route an edit names (`EditElement.alsoOn`). */
+export const MAX_ALSO_ON = 10;
 const MAX_STATIC = 300;
 
 /** What was read of a project's routes: its static pages, and its param routes, the one that wins first. */
