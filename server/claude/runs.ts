@@ -221,6 +221,11 @@ export class ClaudeRuns {
     this.ended = hear;
   }
 
+  /** Whether anything asked for from the board is going or about to, or was stopped and its process hasn't gone yet. */
+  isWorking(): boolean {
+    return this.running.size > 0 || this.turns.some(isOpenTurn);
+  }
+
   state(): ClaudeState {
     const notice = [this.notice, this.noSandbox, denyNotice(this.denyCount)].filter(Boolean).join(' ') || null;
     return {

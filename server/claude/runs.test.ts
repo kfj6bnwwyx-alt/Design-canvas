@@ -189,6 +189,21 @@ emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
     expect(r.state().turns.map((t) => t.status)).toEqual(['stopped', 'stopped']);
   });
 
+  it('is working from when something is asked for until its process has gone', async () => {
+    await fakeClaude("say('ok'); setInterval(() => {}, 1000);");
+    const { r } = runs();
+    await r.load();
+    expect(r.isWorking()).toBe(false);
+    r.ask({ prompt: 'one', mode: 'change' });
+    expect(r.isWorking()).toBe(true);
+    await vi.waitFor(() => expect(r.byToken('t1')).toBeDefined(), { timeout: 5000 });
+    r.stop();
+    // Stopped, but it may still be writing.
+    expect(r.state().turns.map((t) => t.status)).toEqual(['stopped']);
+    expect(r.isWorking()).toBe(true);
+    await vi.waitFor(() => expect(r.isWorking()).toBe(false), { timeout: 5000 });
+  });
+
   it('refuses what a run was waiting on once it ends by itself', async () => {
     await fakeClaude(`say('ok');`);
     const { r } = runs();

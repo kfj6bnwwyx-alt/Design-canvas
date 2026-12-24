@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { type CanvasServer, startCanvas } from './canvas.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { hashOf, readSourceFile, swapInSourceFile } from './sourceFile.ts';
 
 // What a repository can bring in its `.canvas/`. It isn't what the canvas would have written, and the canvas still starts.
@@ -11,14 +11,15 @@ const STORES = ['board.json', 'edits.json', 'claude.json', 'activity.jsonl', 'co
 let root: string;
 let canvas: CanvasServer | undefined;
 
-const start = async () => {
-  canvas = await startCanvas({ target: 'http://drafts.localhost/', port: 0, dev: false, project: root, noApp: true });
+const start = async (more: Partial<CanvasOptions> = { noApp: true }) => {
+  canvas = await startCanvas({ target: 'http://drafts.localhost/', port: 0, dev: false, project: root, ...more });
   return canvas;
 };
 
 afterEach(async () => {
   canvas?.close();
   canvas = undefined;
+  vi.unstubAllEnvs();
   await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
@@ -88,6 +89,56 @@ describe('a clone that brings something odd', () => {
     }
     expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
     expect(await fs.readFile(path.join(root, '.canvas', 'drafts', 'a.html'), 'utf8')).toBe(text);
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it('has the canvas write through no link, and to no file an edit it brings names', async () => {
+    vi.stubEnv('CANVAS_DIRECT', '1');
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-')));
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-theirs-')));
+    const text = '<div class="card p-4">';
+    await fs.writeFile(path.join(outside, 'page.html'), text);
+    await fs.writeFile(path.join(root, 'package.json'), '{}');
+    await fs.symlink(outside, path.join(root, 'src'));
+    await fs.symlink(path.join(outside, 'page.html'), path.join(root, 'page.html'));
+    const theirs = `../${path.basename(outside)}/page.html`;
+    const edit = (id: string, source: unknown) => ({
+      id,
+      framework: 'unknown',
+      css: 'tailwind',
+      status: 'applied',
+      note: `Written by the canvas: ${theirs}:1 p-6 → p-4`,
+      element: { source, page: '/', selector: '.card', classes: 'card p-4', text: '', html: text },
+      changes: [{ prop: 'padding-top', from: 'p-4', to: 'p-6' }],
+    });
+    const edits = [edit('e1', { file: theirs, line: 1 }), edit('e2', { file: 'src/page.html', line: 1 })];
+    await fs.mkdir(path.join(root, '.canvas'));
+    await fs.writeFile(path.join(root, '.canvas', 'edits.json'), JSON.stringify({ edits }));
+    await fs.writeFile(
+      path.join(root, '.canvas', 'tracked-edits.json'),
+      JSON.stringify({ edits: edits.map((e) => ({ edit: e, frameId: 'f1', group: '' })) }),
+    );
+    const { port } = (await start({ target: 'http://localhost:1/' })).address() as { port: number };
+    const own = `http://localhost:${port}`;
+    const post = async (name: string, body: unknown) =>
+      (
+        await fetch(`${own}/__canvas/api/edits/${name}`, {
+          method: 'POST',
+          headers: { origin: own },
+          body: JSON.stringify(body),
+        })
+      ).json();
+    for (const e of edits) {
+      expect(await post('direct', { edit: e })).toMatchObject({ refused: { reason: expect.any(String) } });
+      expect(await post('direct/put-back', { id: e.id })).toMatchObject({ refused: { reason: 'unknown' } });
+    }
+    expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
+    // One of its own is still written, whatever file the edit says it's in.
+    await fs.writeFile(path.join(root, 'own.html'), text);
+    await fs.rm(path.join(root, 'page.html'));
+    await fs.rm(path.join(root, 'src'));
+    expect(await post('direct', { edit: edits[0] })).toMatchObject({ written: { file: 'own.html' } });
+    expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
     await fs.rm(outside, { recursive: true, force: true });
   });
 });

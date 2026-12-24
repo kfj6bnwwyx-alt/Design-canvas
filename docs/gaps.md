@@ -272,7 +272,14 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4).
-- Direct class swaps without the LLM (phase 5) are being built (SPEC.md section 6b): what counts as one (`src/shared/directSwap.ts`) and the guard on source files (`server/sourceFile.ts`) are in, and so is the search for the one place (`server/direct/`, asked by a read-only route that is there only with `CANVAS_DIRECT=1`). Nothing on the board or any route writes to source yet. What the search is known to leave to Claude, or can get wrong:
+- Direct class swaps without the LLM (phase 5) are being built (SPEC.md section 6b): what counts as one (`src/shared/directSwap.ts`) and the guard on source files (`server/sourceFile.ts`) are in, and so are the search for the one place, the write and putting it back (`server/direct/`, by routes that are there only with `CANVAS_DIRECT=1`). Nothing on the board asks for a write yet. Known of the write:
+  - It puts a new file in the old one's place by a rename, so that no half-written file is ever read. That a dev server's watcher hears it (Vite's, and one that watches a single file) is still to be proved by a browser flow, with the board's button. A file with two names (a hard link) becomes two files.
+  - Between the last look at the file and the rename there is a moment in which another program's save would be lost.
+  - Only an agent working from the board holds it back. A session in a terminal could be changing the same file: a write is refused where the file changed since the search, but nothing tells that session the file was written.
+  - A write can be put back only while the canvas that made it runs and the file has been changed by nothing else since, however far from the class.
+  - The board shows an edit put back as *Failed*, since no status says the canvas took it out of the source.
+
+  What the search is known to leave to Claude, or can get wrong:
   - A list repeated in the source, which is most of them: in the canvas's own fixtures 78 of 172 lists written out are found with certainty by their classes and 12 more by the element's text, in a static HTML site 428 and 313 of 3,740, and in a large site that keeps many exported copies of its pages 220 and 817 of 201,711 (`scripts/directSwapSurvey.ts`).
   - Copies of pages kept under a name nothing gives away (`exports/`, `old-pages/`), or a build an inner folder's `.gitignore` covers and not the root's: each copy counts as another place, and all of them may be more than the 64 MB a search reads, which then finds nothing with certainty.
   - A source folder named `dist-…`, or one named `build-…` or `out-…` outside the folders the canvas knows to hold pages or packages (`isBuildFolder`), or that git ignores, is taken for a build: nothing is found in it, and a second place in it is missed.

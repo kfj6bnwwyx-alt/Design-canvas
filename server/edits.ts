@@ -4,6 +4,7 @@ import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
+import { CANVAS } from './activity.ts';
 import { EditTakes, isRunTaker } from './editTakes.ts';
 import {
   canvasFile,
@@ -95,6 +96,19 @@ export class EditStore {
     }
     this.changed();
     if (edits.length) this.onSent(who);
+  }
+
+  /**
+   * An edit the canvas wrote to source itself (server/direct/): applied, as one Claude says it applied, and checked in
+   * the page like one. It never waits for anybody, so no run starts for it and Claude is never given it.
+   */
+  wrote(edit: Edit, note: string): void {
+    const { reason: _, ...rest } = edit;
+    const written: Edit = { ...rest, status: 'applied', note, sentAt: Date.now() };
+    this.edits.set(edit.id, written);
+    this.takes.release(edit.id);
+    this.onEvent('applied', written, CANVAS, note);
+    this.changed();
   }
 
   /** Move an edit to a new status. Returns the updated edit, or an error message. */

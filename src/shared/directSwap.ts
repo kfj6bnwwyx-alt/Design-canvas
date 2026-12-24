@@ -121,14 +121,35 @@ export const NOT_PLACED = {
 } as const;
 export type NotPlaced = keyof typeof NOT_PLACED;
 
-/** What the canvas answers when asked where an edit's classes are written. */
-export type DirectAnswer =
-  | { found: { file: string; line: number; swaps: ClassSwap[] } }
-  | {
-      refused: {
-        reason: NotASwap | NotPlaced;
-        why: string;
-        /** How many places may give the element its class list, as far as was searched. */
-        count: number;
-      };
-    };
+/** Why a swap whose place is known wasn't written, or put back, in words that go after "Not written: ". */
+export const NOT_WRITTEN = {
+  working: 'an agent is working from the board, and may be changing the same file',
+  pending: 'the edit was sent to Claude and is waiting for it',
+  changed: 'the file changed since the canvas looked at it',
+  refused: 'the file could not be written',
+  unknown: 'the canvas has written nothing for this edit since it started',
+} as const;
+export type NotWritten = keyof typeof NOT_WRITTEN;
+
+/** Where an edit's classes are written, and what is swapped there. */
+export interface SwapPlace {
+  /** Relative to the project. */
+  file: string;
+  line: number;
+  swaps: ClassSwap[];
+}
+
+/** Why the canvas didn't do what was asked. */
+export interface SwapRefusal {
+  refused: {
+    reason: NotASwap | NotPlaced | NotWritten;
+    why: string;
+    /** How many places may give the element its class list, as far as was searched. */
+    count: number;
+  };
+}
+
+/** What the canvas answers when asked where an edit's classes are written, to write it there, and to put that back. */
+export type DirectAnswer = { found: SwapPlace } | SwapRefusal;
+export type DirectWrite = { written: SwapPlace } | SwapRefusal;
+export type DirectPutBack = { putBack: SwapPlace } | SwapRefusal;

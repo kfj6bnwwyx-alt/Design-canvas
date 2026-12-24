@@ -40,6 +40,19 @@ describe('EditStore', () => {
     expect(seen.at(-1)).toEqual(['e_01:applied', 'e_02:failed']);
   });
 
+  it('takes one the canvas wrote as applied, which nobody waits for or is handed', () => {
+    const [sends, told] = [vi.fn(), vi.fn()];
+    const store = new EditStore(null, () => {}, told, sends);
+    store.wrote({ ...edit('e_01'), reason: 'an older one' }, 'Written by the canvas: a.html:1 p-4 → p-6');
+    const written = store.get('e_01');
+    expect(written).toMatchObject({ status: 'applied', note: 'Written by the canvas: a.html:1 p-4 → p-6' });
+    expect(written).not.toHaveProperty('reason');
+    expect(written?.sentAt).toEqual(expect.any(Number));
+    expect([store.pending(), store.free()]).toEqual([[], []]);
+    expect(sends).not.toHaveBeenCalled();
+    expect(told.mock.calls.map(([event, , who]) => [event, who.name])).toEqual([['applied', 'Canvas']]);
+  });
+
   it('notes when each edit was sent, and again when it is resent', () => {
     const store = new EditStore(null, () => {});
     const before = Date.now();
