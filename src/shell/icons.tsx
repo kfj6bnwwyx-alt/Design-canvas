@@ -148,6 +148,12 @@ export const ConnectorIcon = () => (
   </Icon>
 );
 
+export const DrawScreenIcon = () => (
+  <Icon>
+    <path d="M13.5 7V3.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H7M11.5 9.5v5M9 12h5" />
+  </Icon>
+);
+
 export const TidyIcon = () => (
   <Icon>
     <rect x="2.5" y="4" width="3" height="8" rx=".5" />

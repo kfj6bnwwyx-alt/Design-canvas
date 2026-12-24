@@ -490,6 +490,48 @@
   cursor: crosshair;
 }
 
+/* The Draw tool: a drag on the board draws a screen, wherever it starts. */
+.stage.is-drawing,
+.stage.is-drawing .note,
+.stage.is-drawing .device-label,
+.stage.is-drawing .doc-card,
+.stage.is-drawing .heading {
+  cursor: crosshair;
+}
+
+/* The screen being drawn (DrawnGhost.tsx). Its outline and label keep their size on screen (zoomStyle.ts). */
+.draw-ghost {
+  position: absolute;
+  z-index: 5;
+  outline: solid var(--accent);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.draw-ghost-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: var(--small);
+  white-space: nowrap;
+  transform-origin: bottom left;
+}
+
+.draw-ghost.is-refused {
+  outline-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.draw-ghost.is-refused .draw-ghost-label {
+  border: 1px solid var(--warn);
+  background: var(--bg);
+  color: var(--warn);
+}
+
 /* A screen someone signed off */
 .device-ready {
   padding: 0 4px;

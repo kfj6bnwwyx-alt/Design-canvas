@@ -15,6 +15,7 @@ import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
+import { DrawnGhost } from './DrawnGhost.tsx';
 import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
@@ -31,15 +32,16 @@ import { stageClass } from './stageClass.ts';
 import { useHeadingYields } from './useHeadingYields.ts';
 import { useItemDrag } from './useItemDrag.ts';
 import { useLinkDrag } from './useLinkDrag.ts';
+import { useScreenDraw } from './useScreenDraw.ts';
 import { useStableEvents } from './useStableEvents.ts';
 import { useStagePan } from './useStagePan.ts';
 import { useZoomStyle } from './useZoomStyle.ts';
-import type { View } from './viewport.ts';
+import type { Box, View } from './viewport.ts';
 import { boardSheets } from './zoomStyle.ts';
 import './Stage.css';
 import type { FrameOrigins } from './frameOrigins.ts';
 
-export type Tool = 'inspect' | 'hand' | 'interact' | 'comment' | 'connect';
+export type Tool = 'inspect' | 'hand' | 'interact' | 'comment' | 'connect' | 'draw';
 
 interface Props {
   viewport: RefObject<HTMLElement | null>;
@@ -102,6 +104,8 @@ interface Props {
   onCommentDoc: (doc: Doc) => void;
   /** The Connector tool drew a line between these ends. */
   onConnect: (from: ConnectorEnd, to: ConnectorEnd) => void;
+  /** Why the Draw tool can't add a screen as this box, or null. */
+  whyNotDrawn: (box: Box) => string | null;
   /** A selected line's end was dragged somewhere new. */
   onReconnect: (id: string, patch: Partial<Connector>) => void;
   /** A line was double-clicked: write its label. */
@@ -249,6 +253,13 @@ export function Stage(props: Props) {
     onReconnect: props.onReconnect,
   });
   const linkTarget = over?.item ?? null;
+  const onDrawPress = useScreenDraw({
+    viewport,
+    view,
+    drawing: tool === 'draw',
+    canPan,
+    whyNot: props.whyNotDrawn,
+  });
   const { moving, dragItem, dragHeight, dragWidth } = useItemDrag({
     board,
     view,
@@ -303,9 +314,10 @@ export function Stage(props: Props) {
     onHeight: onCardHeight,
   });
 
-  const resizable = tool !== 'connect' && tool !== 'comment';
-  // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines.
-  const shield = canPan || panning || moving || !!link || tool === 'connect';
+  const taken = tool === 'connect' || tool === 'draw';
+  const resizable = !taken && tool !== 'comment';
+  // Shields stop the pages swallowing pointer events while panning, moving things or drawing lines and screens.
+  const shield = canPan || panning || moving || !!link || taken;
   return (
     <main
       ref={viewport}
@@ -315,6 +327,7 @@ export function Stage(props: Props) {
         letGoOfField(e.target, document.activeElement);
         letGoOfButton(e.target, document.activeElement);
         onConnectPress(e);
+        onDrawPress(e);
       }}
       {...handlers}
       // Middle-click autoscroll would fight middle-drag panning.
@@ -352,6 +365,7 @@ export function Stage(props: Props) {
           stands={stands}
         />
         {props.marker}
+        <DrawnGhost />
       </div>
       {props.children}
     </main>

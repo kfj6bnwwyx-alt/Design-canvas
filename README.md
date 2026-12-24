@@ -84,6 +84,7 @@ The other commands are `canvas setup`, `canvas publish` and `canvas issues`, bel
 From there screens get built either way round:
 
 - **You:** press `F` for a new screen, then set its name, size and page in the panel. For several at once, *Several pages* in the toolbar's Add menu (the `+`, which opens *Add pages*) lists the pages your screens link to, the pages the app's `/sitemap.xml` lists (when the app is running on this machine) and those its routes make (Astro, Next.js, SvelteKit and Nuxt route files; a React Router or Vue Router app's routes, read from its `src` or `app` folder as text and never run, a hash router's as `/#/orders`; a route with a dynamic part such as `[id]` or `:id` has no one address and is left out), each marked with where it came from, at the sizes you tick, and *Add other sizes* in the panel adds a screen's page at the sizes it's missing. Tweak what's on it, and send the edits to Claude.
+- **You, by drawing:** press `R` (or *Draw a screen* in the toolbar) and drag a rectangle on open board. The width snaps to the nearest device size and the height is what you drag (let go near the device's own height and it follows the page's). Let go, and say what it shows: a page of the app, or *Ask Claude to draft it* with a line on what it should be. Nothing is added or written until you do; `Esc` drops it, and a rectangle over something else is refused. With the keyboard, use *Screen at a size…* in the Add menu.
 - **Claude:** ask for a page. It builds it in the repo's source, then calls `add_screens` to put it on the board at the sizes you want, `remove_screen` to clear up, and `arrange_screens` to lay it out. Ask it to "lay these out so I can present them" and it hides the controls too (`⌘\` brings them back). The Page field in the panel suggests the same pages.
 - **Both:** add a screen on a page that doesn't exist yet and comment `@Claude` on it saying what should be there.
 
@@ -270,6 +271,7 @@ Canvas navigation follows Figma. Press `?` in the canvas for the full list.
 | `⇧N` | Add a doc, a page of Markdown |
 | `O` | Open or close the outline |
 | `L` | Connector tool: drag from one thing to another |
+| `R` | Draw a screen: drag a rectangle on the board |
 | Drag a screen's name | Move the screen |
 | `⌫` | Delete the selected screen, note or line |
 | `⌘D` | Duplicate the selected screen or note beside it |

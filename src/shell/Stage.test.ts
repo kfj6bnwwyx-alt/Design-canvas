@@ -64,6 +64,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   onCommentDoc: () => {},
   onDocChange: () => {},
   onConnect: () => {},
+  whyNotDrawn: () => null,
   onReconnect: () => {},
   onEditLabel: () => {},
   ...over,

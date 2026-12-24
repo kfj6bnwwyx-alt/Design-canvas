@@ -14,6 +14,7 @@ interface CanvasConfig {
   safe?: boolean;
   allow?: string[];
   review?: boolean;
+  noApp?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
@@ -31,6 +32,8 @@ export interface ShellConfig {
   /** Safe mode, when it's on: what it lets through. */
   safe: { allow: string[] } | null;
   review: boolean;
+  /** The canvas has no app (`--no-app`): there are no pages, only drafts. */
+  noApp: boolean;
   /** Your name, for @mentions. */
   me: string;
   project: ProjectInfo;
@@ -56,6 +59,7 @@ export function useCanvasConfig(): ShellConfig {
   const [origins, setOrigins] = useState<FrameOrigins | null>(null);
   const [safe, setSafe] = useState<{ allow: string[] } | null>(null);
   const [review, setReview] = useState(false);
+  const [noApp, setNoApp] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
@@ -74,6 +78,7 @@ export function useCanvasConfig(): ShellConfig {
         setOrigins({ app: on(c.appPort), draft: on(c.draftPort) });
         setSafe(c.safe ? { allow: c.allow ?? [] } : null);
         setReview(!!c.review);
+        setNoApp(!!c.noApp);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
         setNotices(textsOf(c.notices));
@@ -91,5 +96,5 @@ export function useCanvasConfig(): ShellConfig {
       .catch(() => {});
   }, []);
 
-  return { target, origins, safe, review, me, project, context, notice, notices, codexNote, projectKey };
+  return { target, origins, safe, review, noApp, me, project, context, notice, notices, codexNote, projectKey };
 }

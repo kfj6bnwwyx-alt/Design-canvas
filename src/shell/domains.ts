@@ -32,6 +32,7 @@ import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
+import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { SimilarApi } from './useSimilar.ts';
@@ -122,6 +123,8 @@ export interface BoardDomain
     Pick<UiApi, 'editingNote' | 'setEditingNote' | 'openDoc' | 'setOpenDoc' | 'labelFocus' | 'focusLabel'> {
   /** The project's documents, which cards on the board show. */
   docs: Pick<DocsApi, 'bySlug' | 'loaded' | 'save'>;
+  /** Screens made from a size someone chose. */
+  newScreen: NewScreenApi;
   /** Name a document's file after its new title, with its cards and undo following. */
   renameDoc: RenameDoc;
   /** Back to the page a link followed on a screen's last-seen snapshot left (snapshotTrail.ts). */
@@ -309,6 +312,7 @@ interface BoardParts
     | 'renameDoc'
     | 'snapshotBack'
     | 'trouble'
+    | 'newScreen'
   > {
   docs: DocsApi;
   boards: BoardApi;

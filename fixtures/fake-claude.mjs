@@ -99,7 +99,9 @@ if (picked) {
   say(`got ${edits.map((e) => e.id).join(', ') || 'nothing'}`);
   if (edits.some((e) => e.element?.text === 'hold the run')) await new Promise(() => {});
 } else if (replaces) {
-  await call('draft_screen', { name: 'Built', html: page('Built by Claude'), replaces });
+  // The size it's told to draft at, as Claude would pass it: without one the canvas adds a laptop's screen too.
+  const device = prompt.match(/and device: "([^"]+)"/)?.[1];
+  await call('draft_screen', { name: 'Built', html: page('Built by Claude'), replaces, ...(device && { device }) });
   say('I built your draft.');
 } else if (prompt.includes('change the source')) {
   emit({

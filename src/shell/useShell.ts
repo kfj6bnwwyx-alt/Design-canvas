@@ -54,6 +54,7 @@ import { useLayers } from './useLayers.ts';
 import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
+import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
@@ -260,6 +261,17 @@ export function useShell(): ShellView {
         true,
       ),
   });
+  const newScreen = useNewScreen({
+    boards,
+    selection,
+    checkpoint: history.checkpoint,
+    reveal: actions.reveal,
+    say: trouble.say,
+    setTool,
+    ask: claude.ask,
+    noApp: config.noApp,
+    unavailable: claude.runs.unavailable,
+  });
   const renameDoc = useDocRenaming({
     failed: trouble.say,
     moved: docs.moved,
@@ -404,7 +416,9 @@ export function useShell(): ShellView {
       stage: viewport.current,
       openMenu: menu.openMenu,
       closeMenu: menu.closeMenu,
+      tool,
       setTool,
+      say: trouble.say,
       show,
       toggleUi: ui.toggleUi,
       toggleOutline: outline.toggle,
@@ -444,6 +458,7 @@ export function useShell(): ShellView {
       }),
       board: boardDomain({
         renameDoc,
+        newScreen,
         snapshotBack: now.snapshotBack,
         trouble,
         boards,

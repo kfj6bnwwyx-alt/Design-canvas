@@ -89,6 +89,8 @@ interface CanvasConfig {
   allow: string[];
   /** Reviewing a deployed site. */
   review: boolean;
+  /** No app (`--no-app`): there are no pages to show, only drafts. */
+  noApp: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
@@ -159,6 +161,7 @@ function firstConfig(
   target: URL,
   safe: ReturnType<typeof safeMode>,
   review: boolean,
+  noApp: boolean,
   person: string,
   root: string,
 ): CanvasConfig {
@@ -170,6 +173,7 @@ function firstConfig(
     safe: !!safe,
     allow: safe ? safe.allow : [],
     review,
+    noApp,
     person,
     notice: null,
     notices: [],
@@ -248,7 +252,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
   const person = await localPerson(root);
-  const config = firstConfig(proxy.target, safe, !!opts.review, person.name, root);
+  const config = firstConfig(proxy.target, safe, !!opts.review, !!opts.noApp, person.name, root);
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
 }

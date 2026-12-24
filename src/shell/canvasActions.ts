@@ -1,13 +1,16 @@
 import type { Action } from '../shared/input.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Board } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { type MenuAt, selectionMenuAt } from './contextMenu.ts';
+import { FULL_BOARD } from './duplicates.ts';
 import { fitBoard } from './fitBoard.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
 import { itemDrag } from './itemDrag.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
+import { screenDraw } from './screenDraw.ts';
 import { selectionBox } from './selection.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
@@ -38,7 +41,10 @@ export interface ActionContext {
   sizes: Record<string, Size>;
   help: boolean;
   setHelp: (update: (open: boolean) => boolean) => void;
+  tool: Tool;
   setTool: (tool: Tool) => void;
+  /** Something that couldn't be done, said to the person. */
+  say: (message: string) => void;
   show: (layer: keyof Layers) => void;
   toggleUi: () => void;
   toggleOutline: () => void;
@@ -67,12 +73,28 @@ function selectChild({ selection, inspectors, openDoc }: ActionContext) {
   if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-child' });
 }
 
-/** Undo, redo and Esc while something's dragged put it back where it started, and do nothing else. */
+/** The Draw tool, unless the board has no room for another screen. */
+function takeDrawTool({ boards, setTool, say }: ActionContext) {
+  if ((boards.board?.frames.length ?? 0) >= MAX_SCREENS) return say(FULL_BOARD);
+  setTool('draw');
+}
+
+/** Esc, with nothing being dragged or drawn: the help, then a tool that only draws, then what's selected. */
+function deselect({ help, setHelp, tool, setTool, commentFlow, selection }: ActionContext) {
+  if (help) return setHelp(() => false);
+  if (tool === 'draw') return setTool('inspect');
+  if (!commentFlow.dismiss()) selection.clearSelection();
+}
+
+/**
+ * Undo, redo and Esc while something's dragged put it back where it started, and drop a screen being drawn, and do
+ * nothing else.
+ */
 const CANCELS_DRAG: ReadonlySet<Action> = new Set(['undo', 'redo', 'deselect']);
 
 /** What each toolbar button and keyboard shortcut does. */
 export function runCanvasAction(action: Action, ctx: ActionContext) {
-  if (CANCELS_DRAG.has(action) && itemDrag.cancel()) return;
+  if (CANCELS_DRAG.has(action) && (itemDrag.cancel() || screenDraw.cancel())) return;
   const { actions, camera, selection, inspectors, drawn, sizes } = ctx;
   const { elementSel } = selection;
   switch (action) {
@@ -88,6 +110,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
     case 'tool-connect':
       ctx.show('connectors');
       return ctx.setTool('connect');
+    case 'tool-draw':
+      return takeDrawTool(ctx);
     case 'zoom-in':
       return camera.zoomTo((z) => stepZoom(z, 1));
     case 'zoom-out':
@@ -111,9 +135,7 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return;
     }
     case 'deselect':
-      if (ctx.help) return ctx.setHelp(() => false);
-      if (!ctx.commentFlow.dismiss()) selection.clearSelection();
-      return;
+      return deselect(ctx);
     case 'select-parent':
       if (elementSel) inspectors.send(elementSel.frameId, { type: 'select-parent' });
       return;

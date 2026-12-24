@@ -115,6 +115,7 @@ const ACTIONS: Record<Action, true> = {
   'tool-interact': true,
   'tool-comment': true,
   'tool-connect': true,
+  'tool-draw': true,
   'zoom-in': true,
   'zoom-out': true,
   'zoom-100': true,
