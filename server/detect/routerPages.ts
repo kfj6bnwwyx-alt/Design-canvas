@@ -53,9 +53,15 @@ export interface RouterRoutes {
   patterns: string[];
   /** A route with a param, a splat or a computed path, so an address not in `paths` may still be a page. */
   dynamic: boolean;
-  /** Whether the routes could be read at all: not with a base path, both kinds of router, or no route found. */
+  /** Whether the routes could be read at all: not with a base path, both kinds of router, or no route with a place found. */
   read: boolean;
 }
+
+/**
+ * Whether a param route has a plain part too (`/orders/:id`). One that is nothing but params (`/:id`) may be a table that
+ * is mounted under another (`/orders`) in a way the text doesn't show, and as it is would match every page of the app.
+ */
+const namesItsPlace = (pattern: string) => pattern.split('/').some((part) => part !== '' && !part.startsWith(':'));
 
 /** The routes a project's client-side router has, read as text. */
 export async function routerRoutes(root: string): Promise<RouterRoutes> {
@@ -66,7 +72,10 @@ export async function routerRoutes(root: string): Promise<RouterRoutes> {
   const pages = pagesOf(nodes);
   const onApp = (path: string) => (mode === 'hash' ? `/#${path}` : path);
   const paths = pages.filter((p) => mode !== 'hash' || p !== '/').map(onApp);
-  return { paths, patterns: patternsOf(nodes).map(onApp), dynamic: hasDynamicRoute(nodes), read: paths.length > 0 };
+  const found = patternsOf(nodes);
+  // With no plain page read, param routes alone say the router was read, but only those that name their place.
+  const patterns = (paths.length ? found : found.filter(namesItsPlace)).map(onApp);
+  return { paths, patterns, dynamic: hasDynamicRoute(nodes), read: paths.length > 0 || patterns.length > 0 };
 }
 
 /** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
