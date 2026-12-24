@@ -7,11 +7,13 @@ import type { Edit } from '../../src/shared/edit.ts';
 import { sendState } from '../../src/shell/editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from '../../src/shell/edits.ts';
 import { styleOf } from '../publish/unsentCss.ts';
-import type { ShadowStyle } from '../screenshot.ts';
+import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 
 export interface Dress {
+  /** The element edits' rules; the token values are apart, to be worn by the canvas's preview. */
   css: string;
   shadow: ShadowStyle[];
+  tokens: TokenValue[];
   /** The selectors of the element edits worn, to tell which the page had no shown element for. */
   find: string[];
   /** Edits worn that Claude hasn't been sent, or not as they are now. */
@@ -39,7 +41,8 @@ export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string): Dr
   const state = worn.map((t) => sendState(t, sent(t.edit.id)));
   const unsent = state.filter((s) => s === 'unsent' || s === 'changed').length;
   return {
-    css: all.css,
+    css: all.elementCss,
+    tokens: all.tokenValues,
     shadow: all.shadow,
     find: worn.flatMap((t) => (t.edit.element ? [t.edit.element.selector] : [])),
     unsent,

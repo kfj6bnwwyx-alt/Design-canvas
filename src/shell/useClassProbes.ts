@@ -34,7 +34,9 @@ interface Options {
 const taken = (session: ProbeSession, version: number): ClassProbes => ({
   bootstrap: session.probed,
   colors: new Map(session.colors),
-  notes: [noteFor(session.found, session.missed), colorNote(session.colors)].filter((n): n is string => n !== null),
+  notes: [noteFor(session.found, session.missed, session.whole), colorNote(session.colors)].filter(
+    (n): n is string => n !== null,
+  ),
   version: version + 1,
 });
 

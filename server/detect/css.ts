@@ -30,7 +30,6 @@ function restNote({ classes, sheets }: FromCompiled, ask: BootstrapUnread): stri
 /** What a Bootstrap project's Sass says, in words: what the canvas uses of it, and what it set but couldn't be read. */
 function bootstrapNote(title: string, read: BootstrapReading & { from: FromCompiled }): string {
   const { set, unread, ask, from } = read;
-  if (!set.length && !unread.length) return `${title}, with its default spacing and type scale.`;
   const parts = [];
   if (set.length)
     parts.push(`its Sass sets ${set.join(', ')}, which the canvas uses; the rest is at Bootstrap's defaults`);
@@ -38,19 +37,27 @@ function bootstrapNote(title: string, read: BootstrapReading & { from: FromCompi
   return `${title}: ${parts.join('; ')}.`;
 }
 
-/** What was taken from a build where there is no Sass, in words. */
-const buildNote = (title: string, { classes, sheets }: FromCompiled): string =>
-  classes.length
-    ? `${title}: there is no Sass, so the canvas takes ${classes.join(', ')} from the compiled CSS (${sheets.join(', ')}); the rest is at Bootstrap's defaults.`
+/** What was taken from a build where no Sass sets anything, and what the live page is asked for, in words. */
+function buildNote(title: string, { classes, sheets }: FromCompiled, ask: BootstrapUnread): string {
+  const asks = Object.keys(ask).length > 0;
+  const rest = asks ? "asks the live page for the rest and keeps Bootstrap's defaults where it can't" : '';
+  if (classes.length) {
+    const taken = `there is no Sass, so the canvas takes ${classes.join(', ')} from the compiled CSS (${sheets.join(', ')})`;
+    return `${title}: ${taken}${asks ? `, ${rest}` : "; the rest is at Bootstrap's defaults"}.`;
+  }
+  return asks
+    ? `${title}: no Sass sets its values and there is no built CSS to read, so the canvas asks the live page for them and keeps Bootstrap's defaults where it can't.`
     : `${title}, with its default spacing and type scale.`;
+}
 
-/** A project with no Sass: its customised build, where it has one. */
+/** A project with no Sass that says anything: its customised build, then the live page for what that doesn't settle. */
 async function buildFinding(root: string, title: string): Promise<CssFinding> {
-  const { theme, from } = await readBuild(root);
+  const { theme, from, ask } = await readBuild(root);
+  const bootstrap = Object.keys(ask).length > 0 ? { ...theme, unread: ask } : theme;
   return {
     css: 'bootstrap',
-    ...(Object.keys(theme).length > 0 && { bootstrap: theme }),
-    note: buildNote(title, from),
+    ...(Object.keys(bootstrap).length > 0 && { bootstrap }),
+    note: buildNote(title, from, ask),
   };
 }
 
@@ -59,7 +66,9 @@ async function bootstrapFinding(root: string, title: string): Promise<CssFinding
   const files = await projectCss(root, SASS_FILE);
   if (!files.length) return buildFinding(root, title);
   const sass = await Promise.all(files.map((f) => readProjectFile(f).catch(() => '')));
-  const read = await filledFromCompiled(root, readBootstrap(sass.join('\n')), files);
+  const parsed = readBootstrap(sass.join('\n'));
+  if (!parsed.set.length && !parsed.unread.length) return buildFinding(root, title);
+  const read = await filledFromCompiled(root, parsed, files);
   const bootstrap = Object.keys(read.ask).length > 0 ? { ...read.theme, unread: read.ask } : read.theme;
   return {
     css: 'bootstrap',

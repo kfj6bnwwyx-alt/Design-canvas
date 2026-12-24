@@ -971,23 +971,26 @@ test('a token set on part of the page is not offered to an element outside it', 
   await expect(choices).not.toContainText('--part-ink');
 });
 
-/** How many pixels of a picture are pure red. */
-const redIn = (page: Page, png: string) =>
-  page.evaluate(async (data) => {
-    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext(
-      '2d',
-    ) as OffscreenCanvasRenderingContext2D;
-    canvas.drawImage(bitmap, 0, 0);
-    const pixels = canvas.getImageData(0, 0, bitmap.width, bitmap.height).data;
-    let red = 0;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 250 && pixels[i + 1] < 5 && pixels[i + 2] < 5) red++;
-    return red;
-  }, png);
+/** How many pixels of a picture are pure red, or the colour given. */
+const redIn = (page: Page, png: string, rgb = [255, 0, 0]) =>
+  page.evaluate(
+    async ({ data, rgb }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext(
+        '2d',
+      ) as OffscreenCanvasRenderingContext2D;
+      canvas.drawImage(bitmap, 0, 0);
+      const pixels = canvas.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      let red = 0;
+      const near = (i: number, c: number) => Math.abs(pixels[i + c] - rgb[c]) < 5;
+      for (let i = 0; i < pixels.length; i += 4) if (near(i, 0) && near(i, 1) && near(i, 2)) red++;
+      return red;
+    },
+    { data: png, rgb },
+  );
 
-test('a screenshot wears a token edit that is waiting, and leaves it off the plain page', async ({ page }) => {
-  // The token is changed with one page on the board and worn on another that paints with it: it is the board's.
-  await openTwoSizes(page);
+/** A client of the canvas's MCP server, and `screenshot_page` as it answers, the picture and its words. */
+async function screenshotClient() {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
@@ -998,13 +1001,37 @@ test('a screenshot wears a token edit that is waiting, and leaves it off the pla
     expect(r.isError, JSON.stringify(content).slice(0, 300)).toBeFalsy();
     return { png: content[0].data ?? '', said: content.find((c) => c.type === 'text')?.text ?? '' };
   };
+  return { shot, close: () => client.close() };
+}
+
+test('a screenshot wears a token edit that is waiting, and leaves it off the plain page', async ({ page }) => {
+  // The token is changed with one page on the board and worn on another that paints with it: it is the board's.
+  await openTwoSizes(page);
+  const { shot, close } = await screenshotClient();
   await setBrand(page, '#ff0000');
   await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
   const worn = await shot();
   expect(worn.said).not.toContain('aren’t in the picture');
   expect(await redIn(page, worn.png)).toBeGreaterThan(100);
   expect(await redIn(page, (await shot({ edits: false })).png)).toBe(0);
-  await client.close();
+  await close();
+});
+
+test('a screenshot keeps a theme’s own value of a token on a page that wears the theme by itself, as the canvas does', async ({
+  page,
+}) => {
+  await openTwoSizes(page);
+  const { shot, close } = await screenshotClient();
+  await setBrand(page, '#ff0000');
+  // `dark.html` has `.dark` on its root, which sets `--brand` again: the edit is of the base value.
+  await expect
+    .poll(async () => (await shot({ page: '/dark.html' })).said, { timeout: 20_000 })
+    .toContain('wears 1 edit waiting');
+  const picture = (await shot({ page: '/dark.html' })).png;
+  expect(await redIn(page, picture)).toBe(0);
+  // The dark theme's own `--brand`, #58a6ff, is what's painted.
+  expect(await redIn(page, picture, [88, 166, 255])).toBeGreaterThan(10_000);
+  await close();
 });
 
 test('an edit of a token declared in a generated file says so on its row', async ({ page, request }) => {

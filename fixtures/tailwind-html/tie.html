@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Two tokens of one value</title>
+    <style>
+      :root {
+        --surface: #feffee;
+        --card: #feffee;
+      }
+      /* The heavier selector, but in a layer: the cascade takes the unlayered rule below it (e2e/fieldTokens.spec.ts). */
+      @layer base {
+        div.tie.on {
+          background: var(--surface);
+        }
+      }
+      .tie {
+        padding: 16px;
+        background: var(--card);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="tie on">Two tokens compute to the same colour here</div>
+  </body>
+</html>

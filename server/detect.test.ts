@@ -207,8 +207,9 @@ describe('detectProject', () => {
       'src/theme.scss': '@import "bootstrap/scss/bootstrap";',
     });
     const info = await detectProject(dir);
-    expect(info.bootstrap).toBeUndefined();
-    expect(info.notes).toContain('Bootstrap from package.json, with its default spacing and type scale.');
+    // The defaults stand in, and the live page is asked for every value, since nothing in source says what changed.
+    expect(info.bootstrap).toEqual({ unread: expect.objectContaining({ whole: true, spacers: true }) });
+    expect(info.notes.join(' ')).toMatch(/asks the live page for them.*default/);
   });
 
   it('does not take a page that merely mentions bootstrap for Bootstrap', async () => {

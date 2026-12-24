@@ -14,6 +14,8 @@ export interface ProbeSession {
   probed: ProbedBootstrap;
   found: string[];
   missed: string[];
+  /** Every value was asked for, since no source says what was changed (`BootstrapUnread.whole`). */
+  whole?: boolean;
   /** For each `bg-*` or `text-*` class asked: whether the page says it sets a colour. */
   colors: Map<string, boolean>;
 }
@@ -66,7 +68,7 @@ export async function askBootstrap(
   const answers = await askAll(frameId, asks, send);
   if (!answers || session.bootstrapDone) return false;
   const { probed, found, missed } = learned(unread, together(answers));
-  Object.assign(session, { bootstrapDone: true, probed, found, missed });
+  Object.assign(session, { bootstrapDone: true, probed, found, missed, whole: unread.whole === true });
   return true;
 }
 

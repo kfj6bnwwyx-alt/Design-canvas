@@ -55,6 +55,32 @@ test.describe('Bootstrap whose Sass could not be read', () => {
   });
 });
 
+test.describe('Bootstrap with no Sass and no built CSS, as with a dev server that keeps its CSS in memory', () => {
+  test.use({ baseURL: 'http://localhost:4480' });
+
+  test.beforeEach(async ({ request }) => {
+    await request.delete('/__canvas/api/board/saved');
+  });
+
+  test('asks the live page for every value, and steps by what the page says', async ({ page }) => {
+    await page.goto('/__canvas/');
+    const note = screen(page).locator('p.note');
+    await expect(note).toBeVisible();
+    await expect(page.locator('.board-title')).toHaveAttribute(
+      'title',
+      /read from the live page, since no source says what changed: p-2, p-3, p-4, text-primary/s,
+    );
+    await note.click();
+    // The page's `p-3` is 22px, where Bootstrap's own is 16px: a step down lands on `pt-2` (8px) by the page's spacers,
+    // and would be `pt-3` (16px) by Bootstrap's.
+    const top = page.locator('.field[title^="padding-top"] input');
+    await top.click();
+    await top.press('ArrowDown');
+    await expect(note).toHaveCSS('padding-top', '8px');
+    await expect(change(page, 'padding-top')).toHaveText(/p-3\s*pt-2/);
+  });
+});
+
 test.describe('Tailwind whose palette is not known whole', () => {
   test.use({ baseURL: 'http://localhost:4473' });
 

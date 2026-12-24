@@ -1,6 +1,6 @@
 // The files an aliased `@import "@/styles/theme.css"` may name, from what a project declares in plain text:
-// `compilerOptions.paths` of `tsconfig.json` or `jsconfig.json` (and the configs they extend by a relative path), and a
-// `resolve.alias` written out as strings in the Vite config. Nothing is run.
+// `compilerOptions.paths` of `tsconfig.json` or `jsconfig.json` (and the configs they extend by a relative path or
+// only reference, as Vite's templates do), and a `resolve.alias` written out as strings in the Vite config. Nothing is run.
 
 import path from 'node:path';
 import { isObject, str } from '../../src/shared/guards.ts';
@@ -11,6 +11,8 @@ import { returnedObjectAt, VITE_CONFIGS } from './viteHmr.ts';
 
 const MAX_BYTES = 256 * 1024;
 const MAX_EXTENDS = 3;
+/** The most configs one look reads by following `references`. */
+const MAX_CONFIGS = 12;
 
 /** The files a specifier may name, best first. */
 export type Aliases = (target: string) => string[];
@@ -49,6 +51,33 @@ async function pathRules(root: string, file: string, depth = 0): Promise<Rule[]>
   const parent = config.extends;
   if (!str(parent) || !parent.startsWith('.') || depth >= MAX_EXTENDS) return [];
   return pathRules(root, path.resolve(dir, parent.endsWith('.json') ? parent : `${parent}.json`), depth + 1);
+}
+
+/** The file a `references` entry names: the file itself, or `tsconfig.json` in the folder. */
+const referenced = (from: string, to: string): string => {
+  const at = path.resolve(path.dirname(from), to);
+  return at.endsWith('.json') ? at : path.join(at, 'tsconfig.json');
+};
+
+/** Only those inside the project: a referenced package elsewhere maps names for its own sources. */
+async function referencesOf(root: string, file: string): Promise<string[]> {
+  const { references } = await readJsonc(root, file);
+  return (Array.isArray(references) ? references : []).flatMap((r) => {
+    const to = record(r).path;
+    const at = str(to) ? referenced(file, to) : '';
+    return at.startsWith(root + path.sep) ? [at] : [];
+  });
+}
+
+/** The configs, then those they reference, then theirs: each once, at most `MAX_CONFIGS`. */
+async function withReferenced(root: string, start: string[]): Promise<string[]> {
+  const found = [...start];
+  for (let i = 0; i < found.length && found.length < MAX_CONFIGS; i++) {
+    for (const next of await referencesOf(root, found[i])) {
+      if (found.length < MAX_CONFIGS && !found.includes(next)) found.push(next);
+    }
+  }
+  return found;
 }
 
 /** `{ '@': '/src' }` or `[{ find: '@', replacement: '/src' }]`, strings only. */
@@ -101,8 +130,9 @@ export function resolver(rules: Rule[]): Aliases {
 }
 
 async function declaredPaths(root: string): Promise<Rule[]> {
-  const configs = ['tsconfig.json', 'jsconfig.json'];
-  return (await Promise.all(configs.map((name) => pathRules(root, path.join(root, name))))).flat();
+  const own = ['tsconfig.json', 'jsconfig.json'].map((name) => path.join(root, name));
+  const configs = await withReferenced(root, own);
+  return (await Promise.all(configs.map((file) => pathRules(root, file)))).flat();
 }
 
 export async function importAliases(root: string): Promise<Aliases> {
