@@ -267,6 +267,7 @@ export function useShell(): ShellView {
     checkpoint: history.checkpoint,
     reveal: actions.reveal,
     say: trouble.say,
+    setTool,
   });
   const renameDoc = useDocRenaming({
     failed: trouble.say,
@@ -412,7 +413,9 @@ export function useShell(): ShellView {
       stage: viewport.current,
       openMenu: menu.openMenu,
       closeMenu: menu.closeMenu,
+      tool,
       setTool,
+      say: trouble.say,
       show,
       toggleUi: ui.toggleUi,
       toggleOutline: outline.toggle,

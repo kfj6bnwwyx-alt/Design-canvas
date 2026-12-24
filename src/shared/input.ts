@@ -7,6 +7,7 @@ export type Action =
   | 'tool-interact'
   | 'tool-comment'
   | 'tool-connect'
+  | 'tool-draw'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'
@@ -47,6 +48,7 @@ export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>([
   'paste',
   'context-menu',
   'toggle-outline',
+  'tool-draw',
 ]);
 
 /**
@@ -80,6 +82,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: 'C', label: 'Comment: click an element, a screen or the canvas' },
       { keys: '⌘↵', label: 'Post a comment or reply' },
       { keys: 'L', label: 'Connector: drag from one thing to another' },
+      { keys: 'R', label: 'Draw a screen: drag a rectangle on the board' },
     ],
   },
   {
@@ -168,6 +171,7 @@ const PLAIN_KEYS: Record<string, Action> = {
   i: 'tool-interact',
   c: 'tool-comment',
   l: 'tool-connect',
+  r: 'tool-draw',
   f: 'add-frame',
   d: 'add-draft',
   n: 'add-note',

@@ -1,10 +1,11 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
+import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import type { Box, View } from './viewport.ts';
 import './Claude.css';
 import { useAgentName } from './agentName.ts';
@@ -35,21 +36,6 @@ const placeholderFor = (target: AskTarget, isDraft: boolean, agent: string) => {
 
 /** What the box is open for: going to something else closes it. */
 const keyOf = (t: AskTarget | null) => t && `${t.page}|${t.device}|${t.element?.selector ?? ''}`;
-
-/** An element's height as it changes, for one that's only sometimes there. */
-function useMeasuredHeight(initial: number) {
-  const [height, setHeight] = useState(initial);
-  const watching = useRef<ResizeObserver | null>(null);
-  const ref = useCallback((el: HTMLElement | null) => {
-    watching.current?.disconnect();
-    watching.current = null;
-    if (!el) return;
-    setHeight(el.offsetHeight);
-    watching.current = new ResizeObserver(() => setHeight(el.offsetHeight));
-    watching.current.observe(el);
-  }, []);
-  return [ref, height] as const;
-}
 
 interface BoxProps {
   target: AskTarget;

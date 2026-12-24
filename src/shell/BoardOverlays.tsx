@@ -5,6 +5,7 @@ import { AskBar } from './AskBar.tsx';
 import { askIconBox, pointerOnSelection } from './askTarget.ts';
 import { BoardConflictNotice } from './BoardConflictNotice.tsx';
 import { CommentPins } from './CommentPins.tsx';
+import { DrawnChooser } from './DrawnChooser.tsx';
 import type {
   BoardDomain,
   ClaudeDomain,
@@ -110,7 +111,14 @@ interface BoardOverlaysProps {
   board: PinsProps['board'] &
     Pick<
       BoardDomain,
-      'saveConflict' | 'saveTrouble' | 'mergedNotice' | 'keptNotice' | 'editsNotice' | 'trouble' | 'openDoc'
+      | 'saveConflict'
+      | 'saveTrouble'
+      | 'mergedNotice'
+      | 'keptNotice'
+      | 'editsNotice'
+      | 'trouble'
+      | 'openDoc'
+      | 'newScreen'
     >;
   selection: AskProps['selection'];
   comments: PinsProps['comments'];
@@ -157,6 +165,12 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         showing={view.layers.comments}
         showingDocs={view.layers.docs}
         camera={camera}
+      />
+      <DrawnChooser
+        frames={ready.board.frames}
+        view={camera}
+        stage={view.viewport.current}
+        onPage={board.newScreen.addPage}
       />
       <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>

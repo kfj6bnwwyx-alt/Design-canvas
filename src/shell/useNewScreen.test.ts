@@ -20,6 +20,7 @@ const setup = () => {
     checkpoint: vi.fn(() => calls.push('checkpoint')),
     reveal: vi.fn(),
     say: vi.fn(),
+    setTool: vi.fn(),
   } satisfies NewScreenOptions;
   const { result } = renderHook(() => useNewScreen(options));
   return { api: result.current, options, addDrawn, calls };
@@ -33,6 +34,7 @@ describe('useNewScreen', () => {
     const made = addDrawn.mock.calls[0][0];
     expect(made).toMatchObject({ path: '/pricing-plans', name: 'Pricing plans', x: 1000, y: 0, height: 600 });
     expect(options.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: made.id });
+    expect(options.setTool).toHaveBeenCalledWith('inspect');
     // Where it was drawn is where the person is looking: the view stays put.
     expect(options.reveal).not.toHaveBeenCalled();
   });
@@ -43,6 +45,7 @@ describe('useNewScreen', () => {
     expect(addDrawn).not.toHaveBeenCalled();
     expect(options.checkpoint).not.toHaveBeenCalled();
     expect(options.say).toHaveBeenCalledWith("The screen wasn't added: Over Mobile.");
+    expect(options.setTool).not.toHaveBeenCalled();
   });
 
   it('places a screen of a chosen size beside the one in use, and brings it into view', () => {

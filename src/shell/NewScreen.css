@@ -30,3 +30,14 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Over the board, on the rectangle it's for (DrawnChooser.tsx). */
+.new-screen-at {
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  cursor: default;
+}

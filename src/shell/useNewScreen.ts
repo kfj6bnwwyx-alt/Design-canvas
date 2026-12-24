@@ -4,6 +4,7 @@ import { cardHeights } from './cardHeights.ts';
 import { drawnFrame, whyNotHere } from './drawnLanding.ts';
 import type { Drawn } from './drawnSize.ts';
 import { drawnBeside, type ScreenSize } from './newScreen.ts';
+import type { Tool } from './Stage.tsx';
 import type { BoardApi } from './useBoard.ts';
 import { useLatest } from './useLatest.ts';
 import type { SelectionApi } from './useSelection.ts';
@@ -17,10 +18,11 @@ export interface NewScreenOptions {
   reveal: (frame: FrameModel) => void;
   /** Something an add couldn't do, said to the person. */
   say: (message: string) => void;
+  setTool: (tool: Tool) => void;
 }
 
 export interface NewScreenApi {
-  /** A screen showing `path` where it was drawn. */
+  /** A screen showing `path` where it was drawn, which puts the Draw tool down. */
   addPage: (drawn: Drawn, path: string) => void;
   /** A screen showing `path` at a size chosen by name, beside the screen in use, and brought into view. */
   addPageAtSize: (size: ScreenSize, path: string) => void;
@@ -53,7 +55,7 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
 
   return {
     addPage: (drawn, path) => {
-      land(drawn, path, pageName(path));
+      if (land(drawn, path, pageName(path))) latest.current.setTool('inspect');
     },
     addPageAtSize: (size, path) => {
       const drawn = beside(size);
