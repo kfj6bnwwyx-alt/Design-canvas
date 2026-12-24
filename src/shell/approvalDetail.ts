@@ -22,6 +22,12 @@ export function approvalFor(approval: Pick<Approval, 'turn'>, turns: Turn[]): st
   return turn ? (turn.title ?? turn.prompt).replace(/\s+/g, ' ').trim() : null;
 }
 
+/** Why a command asks each time while another run is going, for its card; null when there's nothing to say. */
+export function besideNote(approval: Pick<Approval, 'tool'>, turns: Turn[]): string | null {
+  const going = turns.filter((t) => t.status === 'running').length;
+  return approval.tool === 'Bash' && going > 1 ? 'Another request is running too, so every command asks.' : null;
+}
+
 /**
  * What a yes "for this run" covers, in plain words, for the panel. A command's reaches further than a file change's, so
  * it says so: any command, until the run ends, and a command can change files in the project.

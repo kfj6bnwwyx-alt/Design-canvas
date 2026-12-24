@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { COMMAND_SCOPE } from '../../src/shared/claude.ts';
+import { realPath } from './realPath.ts';
 
 type Input = Record<string, unknown>;
 
@@ -15,23 +15,6 @@ const NAMES = /^(package(-lock)?\.json|npm-shrinkwrap\.json|.*\.lock|.*\.lockb|p
 const BUILD =
   /^(dockerfile|makefile|justfile|procfile|.*\.(sh|bash|zsh|fish|ps1|bat|cmd|command)|.*\.config\.[cm]?[jt]s|tsconfig.*\.json)$/i;
 
-/** Where a path really leads, for a file that may not exist yet; null when a link leads nowhere yet. */
-function realPath(file: string): string | null {
-  try {
-    return fs.realpathSync(file);
-  } catch {
-    try {
-      if (fs.lstatSync(file).isSymbolicLink()) return null;
-    } catch {
-      // not there at all: its folder decides
-    }
-    const parent = path.dirname(file);
-    if (parent === file) return file;
-    const real = realPath(parent);
-    return real && path.join(real, path.basename(file));
-  }
-}
-
 /** What a yes for the rest of a run would cover: a kind of change in one folder, or every shell command. */
 export interface Grant {
   /** What two requests share when one is covered by the other's yes. */
@@ -42,6 +25,9 @@ export interface Grant {
 
 /** The shell tool, the only one whose yes covers more than one folder. */
 const SHELL_TOOL = 'Bash';
+
+/** Whether it covers commands, any of which can write any file. */
+export const coversCommands = (grant: Grant): boolean => grant.key === SHELL_TOOL;
 
 /**
  * A command's yes for the rest of a run: every later `Bash` command, whatever it says. Only offered where commands run

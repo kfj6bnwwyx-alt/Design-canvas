@@ -394,6 +394,23 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       expect(statuses(r)).toEqual(['stopped', 'stopped']);
     });
 
+    it('keeps a file for the run changing it until that run’s process has gone', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'wait', '/b');
+      const file = { file_path: 'src/Button.tsx' };
+      const first = asks(r, 't1', 'Edit', file);
+      r.approvals.answer(r.approvals.list()[0].id, true);
+      await expect(first).resolves.toMatchObject({ behavior: 'allow' });
+      r.stop(r.state().turns[0].id);
+      await expect(asks(r, 't2', 'Edit', file)).resolves.toMatchObject({ behavior: 'deny' });
+      expect(r.approvals.list()).toEqual([]);
+      await vi.waitFor(() => expect(r.byToken('t1')).toBeUndefined(), { timeout: 5000 });
+      asks(r, 't2', 'Edit', file);
+      expect(r.approvals.list()).toHaveLength(1);
+      r.stop();
+    });
+
     it('waits for a stopped run to go rather than start beside it without the conversation', async () => {
       const { r } = await two();
       ask(r, 'first', '/a');

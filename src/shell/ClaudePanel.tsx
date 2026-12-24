@@ -8,7 +8,7 @@ import {
   type Turn,
 } from '../shared/claude.ts';
 import { clip } from '../shared/text.ts';
-import { approvalFor, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
+import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { isSendKey } from './sendKey.ts';
 import './Claude.css';
@@ -93,12 +93,15 @@ const ASKED_FOR = 100;
 function ApprovalCard({
   approval,
   asked,
+  beside,
   name,
   onApprove,
 }: {
   approval: Approval;
   /** The request it's for, as the person knows it. */
   asked: string | null;
+  /** What another run going at the same time means for it. */
+  beside: string | null;
   name: string;
   onApprove: Props['onApprove'];
 }) {
@@ -115,6 +118,7 @@ function ApprovalCard({
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
+      {beside && <p className="claude-approval-scope">{beside}</p>}
       {approval.forRun && <p className="claude-approval-scope">{runGrantNote(approval.forRun)}</p>}
       <div className="claude-approval-actions">
         <button type="button" onClick={() => onApprove(approval.id, false)}>
@@ -174,7 +178,14 @@ export function ClaudePanel(props: Props) {
           ))}
         </ul>
         {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} asked={approvalFor(a, turns)} name={name} onApprove={props.onApprove} />
+          <ApprovalCard
+            key={a.id}
+            approval={a}
+            asked={approvalFor(a, turns)}
+            beside={besideNote(a, turns)}
+            name={name}
+            onApprove={props.onApprove}
+          />
         ))}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && (

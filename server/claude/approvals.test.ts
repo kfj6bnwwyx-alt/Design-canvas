@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
-import { Approvals, approvalDetail, isDraftChange, MAX_DETAIL } from './approvals.ts';
+import { Approvals, approvalDetail, CLAIMED, isDraftChange, MAX_DETAIL } from './approvals.ts';
 import { NO_RULES } from './denyRules.ts';
 
 const ROOT = '/project';
@@ -249,20 +249,16 @@ describe('Approvals', () => {
       return { approvals, a: approvals.of('a', NO_RULES), b: approvals.of('b', NO_RULES) };
     };
 
-    it('keeps a yes for the run to the run it was given for, though the other asks the very same', async () => {
-      for (const [tool, input] of [
-        ['Edit', edit],
-        ['Bash', { command: 'ls' }],
-      ] as const) {
-        const { approvals, a, b } = twoRuns(true);
-        const first = a.request(tool, input, undefined, true);
-        expect(approvals.list()).toMatchObject([{ turn: 'a', forRun: expect.any(String) }]);
-        approvals.answer(approvals.list()[0].id, true, true);
-        await expect(first).resolves.toMatchObject({ behavior: 'allow' });
-        await expect(a.request(tool, input, undefined, true)).resolves.toMatchObject({ behavior: 'allow' });
-        b.request(tool, input, undefined, true);
-        expect(approvals.list()).toMatchObject([{ turn: 'b', tool }]);
-      }
+    it('keeps a yes for the run to the run it was given for, though the other asks for the same kind of change', async () => {
+      const { approvals, a, b } = twoRuns(true);
+      const first = a.request('Edit', edit, undefined, true);
+      expect(approvals.list()).toMatchObject([{ turn: 'a', forRun: expect.any(String) }]);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await expect(first).resolves.toMatchObject({ behavior: 'allow' });
+      const another = { file_path: 'src/b.ts' };
+      b.request('Edit', another, undefined, true);
+      expect(approvals.list()).toMatchObject([{ turn: 'b', tool: 'Edit' }]);
+      await expect(a.request('Edit', another, undefined, true)).resolves.toMatchObject({ behavior: 'allow' });
     });
 
     it('widens nothing in either for a forged yes for the run', async () => {
@@ -307,6 +303,131 @@ describe('Approvals', () => {
       approvals.of('a', NO_RULES).request('Edit', edit, undefined, true);
       expect(approvals.list()).toHaveLength(1);
       await expect(a.request('Edit', edit, undefined, true)).resolves.toMatchObject({ behavior: 'deny' });
+    });
+  });
+
+  describe('a yes for every command, with two runs going', () => {
+    const command = { command: 'ls' };
+    const forRun = (approvals: Approvals) => approvals.list().map((w) => w.forRun);
+
+    it('is not offered, and one given before is not honoured until the other run is over', async () => {
+      const { approvals, run: a } = oneRun(undefined, undefined, true);
+      const first = a.request('Bash', command, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await first;
+      await expect(a.request('Bash', command, undefined, true)).resolves.toMatchObject({ behavior: 'allow' });
+
+      const b = approvals.of('b', NO_RULES);
+      a.request('Bash', command, undefined, true);
+      b.request('Bash', command, undefined, true);
+      expect(approvals.list()).toMatchObject([{ turn: 'r1' }, { turn: 'b' }]);
+      expect(forRun(approvals)).toEqual([undefined, undefined]);
+      approvals.answer(approvals.list()[0].id, false);
+
+      approvals.endRun('b', 'over');
+      await expect(a.request('Bash', command, undefined, true)).resolves.toMatchObject({ behavior: 'allow' });
+    });
+
+    it('stops being offered on a card that was up when the other started, and an answer from it covers that one only', async () => {
+      const { approvals, run: a } = oneRun(undefined, undefined, true);
+      const first = a.request('Bash', command, undefined, true);
+      expect(forRun(approvals)).toEqual(['any command']);
+      approvals.of('b', NO_RULES);
+      expect(forRun(approvals)).toEqual([undefined]);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await expect(first).resolves.toMatchObject({ behavior: 'allow' });
+      approvals.endRun('b', 'over');
+      a.request('Bash', command, undefined, true);
+      expect(approvals.list()).toHaveLength(1);
+    });
+
+    it('leaves a yes for a plain change of a file as it is', async () => {
+      const { approvals, run: a } = oneRun(undefined, undefined, true);
+      approvals.of('b', NO_RULES);
+      a.request('Edit', { file_path: 'src/a.ts' }, undefined, true);
+      expect(forRun(approvals)).toEqual(['Edit on files in src']);
+    });
+  });
+
+  describe('a file two runs want', () => {
+    const file = { file_path: 'src/Button.tsx' };
+    const twoRuns = () => {
+      const { approvals, run: a } = oneRun();
+      return { approvals, a, b: approvals.of('b', NO_RULES) };
+    };
+    const yes = (approvals: Approvals, forRun = false) => approvals.answer(approvals.list()[0].id, true, forRun);
+
+    it('is refused to the second without asking, whichever tool and however it is written', async () => {
+      const { approvals, a, b } = twoRuns();
+      const first = a.request('Edit', file);
+      yes(approvals);
+      await first;
+      for (const [tool, file_path] of [
+        ['Edit', 'src/Button.tsx'],
+        ['Write', '/project/src/ui/../Button.tsx'],
+        ['MultiEdit', 'src/button.tsx'],
+      ]) {
+        await expect(b.request(tool, { file_path }, undefined, true)).resolves.toEqual({
+          behavior: 'deny',
+          message: CLAIMED,
+        });
+      }
+      expect(approvals.list()).toEqual([]);
+      // Its own run goes on asking for it as before, and any other file is the second's to ask for.
+      a.request('Edit', file);
+      b.request('Edit', { file_path: 'src/Card.tsx' });
+      expect(approvals.list().map((w) => w.turn)).toEqual(['r1', 'b']);
+    });
+
+    it('is refused to one already asking for it, once the other is allowed', async () => {
+      const { approvals, a, b } = twoRuns();
+      const first = a.request('Edit', file);
+      const second = b.request('Edit', file);
+      const other = b.request('Edit', { file_path: 'src/Card.tsx' });
+      yes(approvals);
+      await expect(first).resolves.toMatchObject({ behavior: 'allow' });
+      await expect(second).resolves.toEqual({ behavior: 'deny', message: CLAIMED });
+      expect(approvals.list()).toHaveLength(1);
+      yes(approvals);
+      await expect(other).resolves.toMatchObject({ behavior: 'allow' });
+    });
+
+    it('is refused though the second has a yes for the run that would cover it', async () => {
+      const { approvals, a, b } = twoRuns();
+      const card = b.request('Edit', { file_path: 'src/Card.tsx' }, undefined, true);
+      yes(approvals, true);
+      await card;
+      const first = a.request('Edit', file);
+      yes(approvals);
+      await first;
+      await expect(b.request('Edit', file, undefined, true)).resolves.toMatchObject({ behavior: 'deny' });
+    });
+
+    it('is taken by a yes for the run too, and by a draft’s change, which asks nobody', async () => {
+      const { approvals, a, b } = twoRuns();
+      const card = b.request('Edit', { file_path: 'src/Card.tsx' }, undefined, true);
+      yes(approvals, true);
+      await card;
+      await b.request('Edit', file, undefined, true);
+      await expect(a.request('Edit', file)).resolves.toMatchObject({ behavior: 'deny', message: CLAIMED });
+      const draft = { file_path: '.canvas/drafts/a.html' };
+      await expect(a.request('Write', draft)).resolves.toMatchObject({ behavior: 'allow' });
+      await expect(b.request('Write', draft)).resolves.toMatchObject({ behavior: 'deny', message: CLAIMED });
+    });
+
+    it('is nobody’s after a no, and still the first’s while its process is going', async () => {
+      const { approvals, a, b } = twoRuns();
+      const no = a.request('Edit', file);
+      approvals.answer(approvals.list()[0].id, false);
+      await no;
+      const mine = b.request('Edit', file);
+      yes(approvals);
+      await expect(mine).resolves.toMatchObject({ behavior: 'allow' });
+      approvals.endRun('b', 'Stopped.');
+      await expect(a.request('Edit', file)).resolves.toMatchObject({ behavior: 'deny' });
+      approvals.release('b');
+      a.request('Edit', file);
+      expect(approvals.list()).toHaveLength(1);
     });
   });
 

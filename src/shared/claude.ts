@@ -82,7 +82,8 @@ export interface Approval {
   detail: string;
   /**
    * What a yes for the rest of this run would cover, in words, when it can be given at all: a kind of change in one folder
-   * of the project, or `COMMAND_SCOPE` where commands run in a sandbox; never a fetch or anything touching the network.
+   * of the project, or `COMMAND_SCOPE` where commands run in a sandbox and no other run is going; never a fetch or
+   * anything touching the network.
    * Missing means this yes is for this one.
    */
   forRun?: string;

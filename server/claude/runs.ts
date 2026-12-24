@@ -373,6 +373,7 @@ export class ClaudeRuns {
     const key = this.queue.finished(id);
     if (key) this.ended(key, runTaker(id));
     this.approvals.endRun(id, 'The run ended.');
+    this.approvals.release(id);
     this.update(id, (t) => ended(t, status, detail));
     this.say(id, null);
     this.save();
