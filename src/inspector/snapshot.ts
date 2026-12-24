@@ -1,5 +1,6 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
 import { inLayer } from './inLayer.ts';
@@ -7,7 +8,6 @@ import { partsAround } from './partTokens.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
-import { stableClassNames } from './stateClasses.ts';
 import { unreadableHosts } from './unreadableSheets.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';

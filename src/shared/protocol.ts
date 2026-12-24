@@ -325,6 +325,13 @@ export type ShellMessage =
       /** The element's text and outerHTML when the edit was made, to find it again if the selector no longer does. */
       text?: string;
       html?: string;
+      /**
+       * The page is another address of the param route the edit was made on: the element is told by its selector, tag
+       * and classes, since its text is another record's (inspector/anchors.ts).
+       */
+      sibling?: true;
+      /** The page has just gone to this address by itself: what is found now may be the old one's, so it's followed. */
+      moved?: true;
       prop: StyleProp;
       value: string | null;
       media: string | null;
@@ -333,7 +340,7 @@ export type ShellMessage =
    * Remove overrides from one element, or from every element when `id` is
    * omitted. `selector` finds the element in a screen that never saw that id.
    */
-  | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string }
+  | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string; sibling?: true }
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,
@@ -355,6 +362,9 @@ export type ShellMessage =
       selector: string;
       text: string;
       html?: string;
+      /** As for `set-style`; `changed` are the classes the edit has replaced in the source, which may be gone. */
+      sibling?: true;
+      changed?: string[];
       want: Partial<Record<StyleProp, string>>;
     }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */

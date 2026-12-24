@@ -33,9 +33,11 @@ export class ElementRegistry {
   /** An own element, or else a mirror: remembered, or found now by its anchor. */
   find(id: string, anchor?: AnchorRef): Element | null {
     const own = this.own(id);
-    if (own) return own;
+    if (own?.isConnected) return own;
     const known = this.mirrors.get(id)?.deref();
     if (known?.isConnected) return known;
+    // One of its own that has left the page is still the answer, unless the page has moved to another address.
+    if (own && !anchor?.moved) return own;
     const el = anchor ? (resolveAnchor(anchor)?.el ?? null) : null;
     if (el) this.mirrors.set(id, new WeakRef(el));
     return el;

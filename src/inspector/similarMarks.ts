@@ -17,12 +17,12 @@ import {
   MAX_MATCHES,
   MAX_SHAPE,
 } from '../shared/similar.ts';
+import { stableClassNames } from '../shared/stateClasses.ts';
 import { pageArrived } from './arrival.ts';
 import { openRootsIn } from './openRoots.ts';
 import { selectorFor } from './selectorFor.ts';
 import { watchShadowChanges } from './similarWatch.ts';
 import { resolveSelector } from './snapshot.ts';
-import { stableClassNames } from './stateClasses.ts';
 
 /** How deep an element's shape goes. */
 const SHAPE_DEPTH = 2;

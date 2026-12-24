@@ -94,3 +94,49 @@ describe('resolveAnchor', () => {
     expect(resolveAnchor({ selector: '#host >>> button', text: 'Go' })).toBeNull();
   });
 });
+
+describe('resolveAnchor on another address of the same route', () => {
+  const title = {
+    selector: 'h1.title',
+    text: 'Order #1',
+    html: '<h1 class="title">Order #1</h1>',
+    sibling: true as const,
+  };
+
+  it('finds the element by its selector and kind, whatever it says', () => {
+    page('<h1 class="title">Order #2</h1>');
+    expect(resolveAnchor(title)).toEqual({ el: $('h1'), how: 'exact' });
+    expect(resolveAnchor({ ...title, sibling: undefined })).toBeNull();
+  });
+
+  it('refuses an element of another kind at that selector', () => {
+    page('<div><p class="note">a</p><p class="note paid">b</p></div>');
+    const at = { selector: 'div > p:nth-of-type(2)', text: 'b', html: '<p class="note">b</p>', sibling: true as const };
+    expect(resolveAnchor(at)).toBeNull();
+    expect(resolveAnchor({ ...at, html: '' })).toBeNull();
+    expect(resolveAnchor({ ...at, html: '<p class="no' })).toBeNull();
+  });
+
+  it('finds a label that moved by its text, when exactly one of its kind has it', () => {
+    page('<div><b class="paid">Paid</b><b class="label">Total</b><b class="label">Tax</b></div>');
+    const label = { selector: 'div > b:nth-of-type(1)', text: 'Total', html: '<b class="label">Total</b>' };
+    expect(resolveAnchor({ ...label, sibling: true })).toEqual({ el: $('.label'), how: 'moved' });
+    page('<div><b class="paid">Paid</b><b class="label">Total</b><b class="label">Total</b></div>');
+    expect(resolveAnchor({ ...label, sibling: true })).toBeNull();
+  });
+
+  it('never goes by structure alone', () => {
+    page('<div><h1 class="other">Order #2</h1></div>');
+    expect(resolveAnchor({ ...title, selector: 'div > h1.title' })).toBeNull();
+    expect(resolveAnchor({ ...title, selector: 'div > h1.title', text: '' })).toBeNull();
+  });
+
+  it('finds it with the classes an applied edit replaced gone, as long as one alone fits', () => {
+    const at = { ...title, selector: 'h1.title.py-3', html: '<h1 class="title py-3">Order #1</h1>' };
+    page('<h1 class="title pt-4 pb-3">Order #2</h1><h1>x</h1>');
+    expect(resolveAnchor(at)).toBeNull();
+    expect(resolveAnchor({ ...at, changed: ['py-3'] })).toEqual({ el: $('.title'), how: 'moved' });
+    page('<h1 class="title pt-4">a</h1><h1 class="title pt-4">b</h1>');
+    expect(resolveAnchor({ ...at, changed: ['py-3'] })).toBeNull();
+  });
+});
