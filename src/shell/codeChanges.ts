@@ -5,7 +5,7 @@
 import type { CodeChange } from '../shared/codeChange.ts';
 
 /** How long the code must have been still before screens are refreshed, in ms: a server that builds has built by then. */
-export const QUIET = 5000;
+export const QUIET = 15_000;
 /** A change this soon after screens were woken for one may be the app's own doing: loading a page wrote a file. */
 const OWN_DOING = 5000;
 /** After so many of those in a row, the code must have been still for `LOOP_QUIET`: pages mustn't load for ever. */
@@ -15,6 +15,16 @@ export const LOOP_QUIET = 60_000;
 const CLOCK_SLACK = 50;
 /** How many changes are remembered; one let go counts as a change of any file. */
 const KEPT = 500;
+
+/**
+ * How long the code must be still, which the page's address may shorten (`?code-still=2000`, in ms) as `?rest-after`
+ * does for resting, so a test needn't wait for it: nothing in the interface says so.
+ */
+export function quietOf(search: string): number {
+  const raw = new URLSearchParams(search).get('code-still');
+  const ms = raw ? Number(raw) : Number.NaN;
+  return Number.isFinite(ms) && ms >= 0 ? ms : QUIET;
+}
 
 export class CodeChanges {
   private last: CodeChange | null = null;
@@ -26,6 +36,8 @@ export class CodeChanges {
   /** The last change heard, as the server counts them. */
   private count = 0;
   private unknownAt = Number.NEGATIVE_INFINITY;
+
+  constructor(private readonly quiet = QUIET) {}
 
   /** The code changed. The server tells the last change again when a tab connects. */
   note(change: CodeChange): void {
@@ -60,7 +72,7 @@ export class CodeChanges {
   /** When the code last changed, once it has been still long enough to look at what came of it; else null. */
   settled(now: number): number | null {
     if (!this.last) return null;
-    return now - this.last.at >= (this.loops >= LOOPS ? LOOP_QUIET : QUIET) ? this.last.at : null;
+    return now - this.last.at >= (this.loops >= LOOPS ? LOOP_QUIET : this.quiet) ? this.last.at : null;
   }
 
   /** Whether the code changed after `since` and by `until`: what a page did at `until` came after that change. */
@@ -88,5 +100,5 @@ export class CodeChanges {
   }
 }
 
-/** The shell's own. */
-export const codeChanges = new CodeChanges();
+/** The shell's own. (A unit test has no address.) */
+export const codeChanges = new CodeChanges(quietOf(globalThis.location?.search ?? ''));

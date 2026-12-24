@@ -17,6 +17,8 @@ const CANVAS = 4644 + 4 * W;
 const SCREENS = 10;
 const LIVE = 6;
 const REST_AFTER = 2000;
+/** How long the code must be still, in place of the 15 s a person's board waits. */
+const CODE_STILL = 3000;
 
 /** As Vite serves a page: its client, a module they share and one of the page's own. */
 const modules = (own: string) =>
@@ -125,7 +127,7 @@ const snapshotPages = async (p: Page) =>
 
 /** The board, open, the screens beyond the six live ones at rest, each standing as a snapshot of its page. */
 async function openBoard(p: Page) {
-  await p.goto(`/__canvas/?rest-after=${REST_AFTER}`);
+  await p.goto(`/__canvas/?rest-after=${REST_AFTER}&code-still=${CODE_STILL}`);
   await expect(live(p, 0)).toHaveCount(1);
   await p.mouse.move(5, 450);
   await expect.poll(() => snapshotPages(p), { timeout: 30_000 }).toEqual(['/', '/p6', '/p7', '/p8', '/p9']);
@@ -196,10 +198,13 @@ test('with every screen of the changed pages resting and no page reloaded, a cha
   asked.length = 0;
   mostInFlight = 0;
   slow = 1500;
+  const changed = Date.now();
   await fs.writeFile(path.join(project, 'src', 'page.css'), 'h1 { color: red }');
   await sawChange(page, 4);
   await expect(resting(page)).toHaveCount(SCREENS - LIVE, { timeout: 60_000 });
   expect(mostInFlight).toBeLessThanOrEqual(2);
+  // Not before the code had been still for a while.
+  expect(Math.min(...asked.map((a) => a.at))).toBeGreaterThanOrEqual(changed + CODE_STILL);
   slow = 0;
 });
 

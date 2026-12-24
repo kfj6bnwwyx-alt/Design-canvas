@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type MenuSpot, menuSpot } from './menuSpot.ts';
 import { bySize, matching, SEARCH_FROM } from './sizeTokens.ts';
-import { useClosedByMoving } from './TokenMenu.tsx';
-import type { TokenChoice } from './tokenRows.ts';
+import { ChoiceName, choiceTitle, useClosedByMoving } from './TokenMenu.tsx';
+import { rowsTall, type TokenChoice } from './tokenRows.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -45,16 +45,16 @@ function Rows({
   current?: string;
   pick: (name: string) => void;
 }) {
-  return rows.map(({ name, value }) => (
+  return rows.map(({ name, value, part }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={`${name}: ${value}`}
+      title={choiceTitle({ name, value, part })}
       onClick={() => pick(name)}
     >
-      <span className="token-name">{name}</span>
+      <ChoiceName name={name} part={part} />
       <span className="token-size">{value}</span>
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>
@@ -105,7 +105,7 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
         aria-expanded={open}
         aria-label={`${label} token`}
         title={`Use a size token for ${label.toLowerCase()} (Alt + ↓)`}
-        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, rows.length + 1, searching))}
+        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, rowsTall(rows) + 1, searching))}
       >
         <span aria-hidden="true">◇</span>
       </button>

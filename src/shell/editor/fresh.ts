@@ -1,7 +1,7 @@
 // A changed block's Markdown, written so that it reads back as the same block. The usual way of writing it is tried
-// first, then other delimiters, each piece in its own, and punctuation left out of emphasis (the editor takes the
-// emphasis off that punctuation too). Some formatting GFM can't
-// hold at all: bold around code with a letter straight after it (**`npm`**s), code with `\|` in a table cell. Then
+// first, then other delimiters, each piece in its own, then the letter that keeps emphasis from opening or closing as
+// its HTML character reference (**`npm`**&#115;), and punctuation left out of emphasis (the editor takes the emphasis
+// off that punctuation too). Some formatting GFM can't hold at all: code with `\|` in a table cell. Then
 // that formatting is taken off, the fewest marks first, until the block reads back; the editor takes it off too and
 // says so. Text with no formatting always reads back, so every block can be written.
 
@@ -33,12 +33,17 @@ export function readBlock(md: string, schema: Schema, defs = ''): PmNode | null 
 }
 
 const DELIMITERS: Style[] = [STYLE, { em: '_', strong: '**' }, { em: '*', strong: '__' }, { em: '_', strong: '__' }];
-/** The ways of writing emphasis tried, in order: the usual one first, punctuation left out of it last. */
+/** Put for a style that codes letters: each try counts its own (`firstThatReadsBack`). */
+const UNCOUNTED = () => {};
+/** The ways of writing emphasis tried, in order: the usual one first, letters coded next, punctuation left out of it last. */
 const STYLES: Style[] = [
   ...DELIMITERS,
   ...DELIMITERS.map((d) => ({ ...d, split: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, links: true })),
   ...DELIMITERS.map((d) => ({ ...d, short: true })),
+  ...DELIMITERS.map((d) => ({ ...d, coded: UNCOUNTED })),
+  ...DELIMITERS.map((d) => ({ ...d, split: true, coded: UNCOUNTED })),
+  ...DELIMITERS.map((d) => ({ ...d, short: true, coded: UNCOUNTED })),
   ...DELIMITERS.map((d) => ({ ...d, loose: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, loose: true })),
   ...DELIMITERS.map((d) => ({ ...d, split: true, links: true, loose: true })),
@@ -59,6 +64,8 @@ function stylesFor(node: PmNode): Style[] {
 interface Writing {
   md: string;
   left: Removal[];
+  /** How many letters are written as HTML character references, so the formatting beside them holds. */
+  coded?: number;
 }
 
 /** A block with some formatting taken off, in a document of its own (the block at 0). */
@@ -85,13 +92,14 @@ function readsAs(md: string, node: PmNode, loose: boolean): Writing | null {
 function firstThatReadsBack(node: PmNode, around: Around): Writing | null {
   const tried = new Set<string>();
   for (const style of stylesFor(node)) {
-    const md = blockMarkdown(node, { ...around, style });
+    let coded = 0;
+    const md = blockMarkdown(node, { ...around, style: style.coded ? { ...style, coded: () => coded++ } : style });
     if (tried.has(md)) continue;
     tried.add(md);
     // A blank block, an empty paragraph say, is written as nothing at all.
     if (md === '' && isBlank(node)) return { md, left: [] };
     const writing = readsAs(md, node, !!style.loose);
-    if (writing) return writing;
+    if (writing) return coded ? { ...writing, coded } : writing;
   }
   return null;
 }
@@ -106,6 +114,8 @@ export interface Fresh {
   md: string;
   node: PmNode;
   fixes: Fix[];
+  /** How many letters in it are written as HTML character references (`Style.coded`), which changes nothing shown. */
+  coded?: number;
 }
 
 const isList = (node: PmNode) => ['bulletList', 'orderedList', 'taskList'].includes(node.type.name);
@@ -133,7 +143,8 @@ function formatted(node: PmNode, around: Around): Fresh {
   const lines = { node: fitted.node, fixes: [...cells.fixes, ...fitted.fixes] };
   const writing = firstThatReadsBack(lines.node, around);
   if (writing) {
-    return { md: writing.md, node: without(lines.node, writing.left), fixes: [...lines.fixes, ...writing.left] };
+    const { md, left, coded } = writing;
+    return { md, node: without(lines.node, left), fixes: [...lines.fixes, ...left], coded };
   }
   const loose = looseFromPieces(lines.node);
   if (loose) {
@@ -498,5 +509,5 @@ function withoutMarks(node: PmNode, around: Around): Fresh {
   }
   if (!writing) throw new Error(`A ${node.type.name} can't be written as Markdown`);
   for (const r of writing.left) s.take({ ...r, mark: node.type.schema.marks[r.mark] as MarkType });
-  return { md: writing.md, node: s.block, fixes: s.removals };
+  return { md: writing.md, node: s.block, fixes: s.removals, coded: writing.coded };
 }

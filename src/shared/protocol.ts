@@ -6,7 +6,7 @@
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
-import type { PartReport } from './partTokens.ts';
+import type { PartReport, PartToken } from './partTokens.ts';
 import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
@@ -133,6 +133,11 @@ export interface ElementSnapshot {
   fontToken?: string;
   /** The hosts of the page's stylesheets no script may read, so a token name may be missing: the selection's snapshot only. */
   unreadable?: string[];
+  /**
+   * The tokens declared on part of the page this element is in, or is (`.card { --pad }`), each as it comes to on the
+   * element, so a field can be given it: the selection's snapshot only (`partsAround` in `src/inspector/partTokens.ts`).
+   */
+  partTokens?: PartToken[];
 }
 
 export type InspectorMessage =

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PARTS } from '../shared/partTokens.ts';
-import { readParts } from './partTokens.ts';
+import { partsAround, readParts } from './partTokens.ts';
 
 function page(css: string, html: string): void {
   document.head.innerHTML = '';
@@ -97,5 +97,61 @@ describe('readParts', () => {
   it('asks the page about so many selectors and no more, and says there is more', () => {
     page(Array.from({ length: 230 }, (_, i) => `.c${i} { --x${i}: 1px }`).join(' '), '<p class="c229"></p>');
     expect(read()).toEqual({ list: [], more: true });
+  });
+});
+
+describe('partsAround', () => {
+  const around = (selector: string) =>
+    partsAround(document.querySelector(selector) as Element, () => null).map(
+      (t) => `${t.selector} ${t.name} ${t.value}`,
+    );
+
+  beforeEach(inheritTokens);
+
+  it('gives the tokens of the parts an element is in, or is, and none to an element outside them', () => {
+    page(
+      ':root { --base: 1px } #app { --tone: #123456 } .card { --pad: 4px }',
+      '<main id="app"><i class="card"><b></b></i><u></u></main><p></p>',
+    );
+    expect(around('b')).toEqual(['#app --tone #123456', '.card --pad 4px']);
+    expect(around('.card')).toEqual(['#app --tone #123456', '.card --pad 4px']);
+    expect(around('u')).toEqual(['#app --tone #123456']);
+    expect(around('p')).toEqual([]);
+  });
+
+  it('gives the nearest declaration of a name, as it is inherited, over the page’s own', () => {
+    page(
+      ':root { --pad: 1px } .outer { --pad: 2px } .inner { --pad: 3px }',
+      '<div class="outer"><i></i><div class="inner"><b></b></div></div>',
+    );
+    expect(around('b')).toEqual(['.inner --pad 3px']);
+    expect(around('i')).toEqual(['.outer --pad 2px']);
+  });
+
+  it('says what a reference comes to on the element', () => {
+    page(':root { --brand: #abcdef } .card { --ink: var(--brand) }', '<i class="card"><b></b></i>');
+    expect(around('b')).toEqual(['.card --ink #abcdef']);
+  });
+
+  it('gives none the element has another value of, by an inline style between', () => {
+    page('.card { --pad: 4px }', '<i class="card"><u style="--pad: 9px"><b></b></u></i>');
+    expect(around('u')).toEqual([]);
+    expect(around('b')).toEqual([]);
+  });
+
+  it('gives an element of a shadow root what its host is in', () => {
+    page('.card { --pad: 4px }', '<i class="card"><u></u></i>');
+    const root = (document.querySelector('u') as Element).attachShadow({ mode: 'open' });
+    root.innerHTML = '<b></b>';
+    vi.restoreAllMocks();
+    const view = document.defaultView as Window & typeof globalThis;
+    vi.spyOn(view, 'getComputedStyle').mockReturnValue({ getPropertyValue: () => '4px' } as never);
+    expect(partsAround(root.querySelector('b') as Element, () => null)).toMatchObject([{ name: '--pad' }]);
+  });
+
+  it('keeps to its limit', () => {
+    const css = Array.from({ length: MAX_PARTS + 5 }, (_, i) => `--t${i}: ${i}px`).join(';');
+    page(`.card { ${css} }`, '<i class="card"></i>');
+    expect(around('.card')).toHaveLength(MAX_PARTS);
   });
 });

@@ -193,16 +193,22 @@ test('a size token is picked from a menu opened by the keyboard, smallest first,
   const radius = field(page, 'Border radius');
   await radius.focus();
   await radius.press('Alt+ArrowDown');
-  await expect(page.locator('.token-choices .token-name')).toHaveText(['No token', '--card-radius', '--card-pad']);
+  // `--local` is the card's own, declared by its rule and not on the root.
+  await expect(page.locator('.token-choices .token-name')).toHaveText([
+    'No token',
+    '--local',
+    '--card-radius',
+    '--card-pad',
+  ]);
+  await expect(menuRow(page, '--local').locator('.token-part')).toHaveText('set in .token-card');
   await expect(menuRow(page, '--card-radius')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.token-choices .token-size').first()).toHaveText('8px');
+  await expect(menuRow(page, '--card-radius').locator('.token-size')).toHaveText('8px');
   await page.keyboard.press('Escape');
   await expect(page.locator('.token-choices')).toHaveCount(0);
   await expect(radius).toBeFocused();
 
   await radius.press('Alt+ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (let row = 0; row < 3; row++) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(card(page)).toHaveCSS('border-top-left-radius', '16px');
   await expect(radius).toBeFocused();
@@ -404,4 +410,47 @@ test('of two tokens that compute alike, the one whose rule the cascade takes is 
   // `--surface` is on a heavier selector, `--card` on an unlayered one, which beats every layer.
   await selectOn(page, '/tie.html', '.tie', 'div.tie');
   await expect(fill(page).locator('.color-value')).toHaveText('--card');
+});
+
+test('tokens set on part of the page are offered to an element inside it, said to be that part’s, and sent as any other', async ({
+  page,
+}) => {
+  await selectOn(page, '/part-tokens.html', '.part-card >> nth=0', 'div.part-card');
+  const partCard = screen(page, 1).locator('.part-card').first();
+
+  // The part's own colours come first, over which part; the page's follow with nothing said.
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(menuRow(page, '--part-tone').locator('.token-part')).toHaveText('set in #part-app');
+  await expect(menuRow(page, '--part-ink').locator('.token-part')).toHaveText('set in .part-card');
+  await expect(menuRow(page, '--part-brand').locator('.token-part')).toHaveCount(0);
+  await expect(menuRow(page, '--part-tone')).toHaveAttribute('title', '--part-tone: #8250df, set in #part-app');
+  if (process.env.CANVAS_SHOTS)
+    await page.locator('.panel').screenshot({ path: `${process.env.CANVAS_SHOTS}/part-token-menu.png` });
+  await menuRow(page, '--part-tone').click();
+  await expect(partCard).toHaveCSS('background-color', 'rgb(130, 80, 223)');
+  await expect(fill(page).locator('.color-value')).toHaveText('--part-tone');
+
+  // A number field takes one by name.
+  await field(page, 'Margin top').fill('--part-pad');
+  await field(page, 'Margin top').press('Enter');
+  await expect(partCard).toHaveCSS('margin-top', '12px');
+
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    expect.objectContaining({ prop: 'background-color', token: '--part-tone', to: 'bg-(--part-tone)' }),
+    expect.objectContaining({ prop: 'margin-top', token: '--part-pad', to: 'mt-(--part-pad)' }),
+  ]);
+});
+
+test('an element in one part of the page is not offered another part’s tokens', async ({ page }) => {
+  await selectOn(page, '/part-tokens.html', '.part-note', 'p.part-note');
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(menuRow(page, '--part-tone')).toHaveCount(1);
+  await expect(menuRow(page, '--part-ink')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Nor by name: `--part-pad` is the cards', and the field drops what it can't read.
+  await field(page, 'Margin top').fill('--part-pad');
+  await field(page, 'Margin top').press('Enter');
+  await expect(field(page, 'Margin top')).not.toHaveValue('--part-pad');
+  await expect(page.locator('.edit-list li')).toHaveCount(0);
 });

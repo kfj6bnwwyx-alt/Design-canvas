@@ -1,6 +1,7 @@
 // Tokens a page declares on part of itself (SPEC.md, "Tokens"): `.card { --pad: 4px }`, `#app { --tone: … }`. The panel
 // lists them to be read: such a token means nothing outside the elements its rule reaches, so it is no `LiveToken`, and
-// no field, reference or edit takes one.
+// no reference or token edit takes one. A field of an element inside that part can be given one, by the word of the
+// page alone (`partTokens` on the selection's snapshot).
 
 import { isTokenName, isTokenValue } from './tokens.ts';
 
@@ -50,5 +51,9 @@ function isPartToken(v: unknown): v is PartToken {
 export function isPartReport(v: unknown): v is PartReport {
   if (typeof v !== 'object' || v === null) return false;
   const { list, more } = v as Record<string, unknown>;
-  return typeof more === 'boolean' && Array.isArray(list) && list.length <= MAX_PARTS && list.every(isPartToken);
+  return typeof more === 'boolean' && isPartList(list);
 }
+
+/** The tokens of the parts of the page an element is in, as its snapshot carries them. */
+export const isPartList = (v: unknown): v is PartToken[] =>
+  Array.isArray(v) && v.length <= MAX_PARTS && v.every(isPartToken);
