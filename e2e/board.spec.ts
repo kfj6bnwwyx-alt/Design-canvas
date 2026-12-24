@@ -499,7 +499,7 @@ test('the Add menu names what it adds, and adds it', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add more' }).click();
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText([/Several pages/, /Draft/, /Note/, /Heading/, /Doc/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/Several pages/, /Screen at a size/, /Draft/, /Note/, /Heading/, /Doc/]);
   await menu.getByRole('menuitem', { name: /^Note/ }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('.note')).toHaveCount(1);
@@ -720,9 +720,9 @@ test('the tool group is one tab stop: the arrow keys move along it, wrapping, an
   // Before the first, round to the last; past the last, round to the first.
   await radio('Inspect').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(radio('Connector')).toBeFocused();
+  await expect(radio('Draw a screen')).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(radio('Comment')).toBeFocused();
+  await expect(radio('Connector')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(radio('Inspect')).toBeFocused();
