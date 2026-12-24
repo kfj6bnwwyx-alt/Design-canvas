@@ -93,7 +93,7 @@
   <li>A change shows only after you deploy. An applied edit waits for that, then is checked when you reload the canvas.</li>
   <li>What you select, comment on or send from the site's pages goes to Claude. What's marked private is left out of snapshots, not out of what you select.</li>
   <li>Claude's pictures of the site are a visitor's, not signed in as you.</li>
-  <li>From the board Claude only loads pages the board shows or the project's routes name, with no <code>?</code> or <code>#</code>. A draft it writes can still ask the site for a file by a path of its choosing.</li>
+  <li>From the board Claude only loads pages the board shows or the project's routes name, with no <code>?</code> or <code>#</code>. A draft gets from the site only the styles, fonts and pictures the site's own pages have loaded, so it can't have the site asked for a path of its own choosing. If a draft looks unstyled just after a start, reload it (right-click, <em>Reload</em>) once the site's screens have shown.</li>
   <li>The canvas won't start with it for an app on this machine (unless under <code>--review</code>), with <code>--no-app</code>, <code>--no-claude</code>, <code>--agent codex</code> or <code>devin</code>, or in a home or root folder.</li>
 </ul>
 </div>
@@ -398,7 +398,7 @@
   <li>The canvas runs your real app against its real backend. Use <code>--safe</code> if a click could change data that matters.</li>
   <li>Your own Claude Code deny rules (<code>permissions.deny</code> in <code>~/.claude/settings.json</code>) hold for what a run from the board asks to do, and the Claude tab says how many apply. They don't cover what Claude does without asking, such as reading files in the project, and nothing else in your settings is used.</li>
   <li><em>Run</em> starts a project's own dev script with no sandbox, so read it first in a repo you don't trust.</li>
-  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run from the board unless <code>--source-here</code> says this folder is its source. The pictures a connected Claude takes of it are a visitor's, not signed in as you, and an applied edit waits for a deploy.</li>
+  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run from the board unless <code>--source-here</code> says this folder is its source. The pictures a connected Claude takes of it are a visitor's, not signed in as you, and an applied edit waits for a deploy. A draft gets from such a site only the styles, fonts and pictures its own pages have loaded.</li>
   <li>Claude doesn't run from the board in a folder whose path has any of <code>* ? [ ] { }</code> in it.</li>
 </ul>
 </div>

@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DRAFT_BASE } from '../../src/shared/drafts.ts';
 import { SNAPSHOT_BASE } from '../../src/shared/snapshots.ts';
+import { AskedPaths, passToSite } from '../askedPaths.ts';
 import { type DraftFiles, serveDraft, serveNoApp } from '../drafts.ts';
 import { BASE, json, localHost, safely } from '../http.ts';
 import { EARLY_PATH, INSPECTOR_PATH } from '../inject.ts';
@@ -96,6 +97,12 @@ function allowFont(req: http.IncomingMessage, res: http.ServerResponse, draftOri
   if (allowed) res.setHeader('access-control-allow-origin', allowed);
 }
 
+/** For a draft's path the site's own pages haven't loaded: kept by no cache, since they may yet. */
+const notAsked = (res: http.ServerResponse) =>
+  res
+    .writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+    .end('No page of the site has loaded this yet.');
+
 const moved = (res: http.ServerResponse, location: string) => res.writeHead(302, { location }).end();
 
 interface AppServerOptions {
@@ -114,6 +121,12 @@ export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }
   // The canvas's own scripts that pages here load, by path.
   const scripts = new Map([[INSPECTOR_PATH, inspector]]);
   if (early) scripts.set(EARLY_PATH, early);
+  // What a site elsewhere has been asked for by its own pages (askedPaths.ts).
+  const asked = new AskedPaths();
+  const toTarget = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    if (proxy.keepsCookies && !passToSite(req, res, asked)) return notAsked(res);
+    return proxy.web(req, res);
+  };
   const app = http.createServer(
     safely((req, res) => {
       if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -131,7 +144,7 @@ export function appServer({ proxy, inspector, early, draftPort, appPort, noApp }
       }
       req.url = forTheApp(req);
       allowFont(req, res, originOn(req, draftPort()));
-      return proxy.web(req, res);
+      return toTarget(req, res);
     }),
   );
   app.on('upgrade', (req, socket, head) => {

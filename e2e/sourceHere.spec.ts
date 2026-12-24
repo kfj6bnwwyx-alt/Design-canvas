@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { expect, type Page, test } from '@playwright/test';
 import { DeployedSite, editState, pictureIsVisitors, sendPadding, useCanvas, waitsForDeploy } from './deployedSite.ts';
-import { inspectorStarted } from './helpers.ts';
+import { inspectorStarted, screenSettled } from './helpers.ts';
 
 // Claude on a deployed site's source (`--source-here`, SPEC.md "Claude from the board"): a canvas with the option and
 // ones without it, in front of a site this file serves. The site is at an address of this machine that the canvas
@@ -91,6 +91,50 @@ test.describe('without the option, with a conversation saved', () => {
   });
 });
 
+/** A tool call as a connected session makes it, over the canvas's MCP server. */
+async function callTool(baseURL: string | undefined, name: string, args: Record<string, unknown>) {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${baseURL}/__canvas/mcp`)));
+  const answer = await client.callTool({ name, arguments: args });
+  await client.close();
+  expect(answer.isError).toBeFalsy();
+}
+
+/**
+ * A draft that asks the app, in every way a page without scripts can, for a path that says what it was written with,
+ * and for what the site's own page loads. `app` is the app's origin; a path alone goes there too, by a redirect.
+ */
+const talkingDraft = (app: string) => {
+  const said = (how: string) => `/what-i-read-${how}`;
+  const full = (how: string) => `${app}${said(how)}`;
+  return `<!doctype html><html><head>
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="${app}/app.css?what-i-read-query">
+<link rel="stylesheet" href="${said('stylesheet')}">
+<link rel="stylesheet" href="${full('crossorigin')}" crossorigin>
+<link rel="preload" as="image" href="${full('preload')}">
+<link rel="preload" as="fetch" href="${full('preload-fetch')}" crossorigin>
+<link rel="prefetch" href="${full('prefetch')}">
+<link rel="icon" href="${full('icon')}">
+<style>
+@import url("${full('import')}");
+@font-face { font-family: Said; src: url("${full('font')}"); }
+body { background-image: url("${full('background')}"); font-family: Said; }
+</style></head><body>
+<p class="from-app">Styled by the app</p>
+<img src="/shown.svg" alt="">
+<img src="${said('image')}" alt="">
+<img src="${full('no-referrer')}" referrerpolicy="no-referrer" alt="">
+<img src="${full('anonymous')}" crossorigin="anonymous" alt="">
+<img srcset="${full('srcset')} 1x, ${full('srcset-dense')} 2x" alt="">
+<svg width="10" height="10"><image href="${full('svg')}" width="10" height="10"/></svg>
+<video poster="${full('poster')}" src="${full('video')}"></video>
+<input type="image" src="${full('input')}" alt="">
+</body></html>`;
+};
+
 test.describe('with --source-here', () => {
   useCanvas(site, WITH, [target, '--source-here']);
 
@@ -119,6 +163,40 @@ test.describe('with --source-here', () => {
     baseURL,
   }) => {
     await pictureIsVisitors(page, site, baseURL);
+  });
+
+  test('a draft gets from the site only what the site’s own pages have loaded', async ({ page, baseURL }) => {
+    const app = `http://localhost:${WITH + 1}`;
+    const sent = new Set<string>();
+    page.context().on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin === app && url.pathname.startsWith('/what-i-read-')) sent.add(url.pathname.slice(13));
+    });
+    await page.goto('/__canvas/');
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+
+    await callTool(baseURL, 'draft_screen', { name: 'Talking', html: talkingDraft(app) });
+    await inspectorStarted(page, 1);
+    const draft = page.locator('.device iframe').nth(1).contentFrame();
+    await expect(draft.locator('.from-app')).toHaveCSS('color', 'rgb(12, 34, 56)');
+    await expect
+      .poll(() =>
+        draft
+          .locator('img')
+          .first()
+          .evaluate((i: HTMLImageElement) => i.naturalWidth),
+      )
+      .toBe(20);
+    // What a browser does send, which the canvas turns away.
+    const ways = ['stylesheet', 'crossorigin', 'image', 'no-referrer', 'anonymous', 'background', 'poster', 'svg'];
+    for (const how of [...ways, 'import', 'font', 'srcset', 'input']) await expect.poll(() => [...sent]).toContain(how);
+    await screenSettled(page, 1);
+    // Claude's picture of the draft asks from a browser of its own.
+    await callTool(baseURL, 'screenshot_page', { page: '/__canvas-draft/talking' });
+
+    expect(site.asked.filter((url) => url.includes('what-i-read'))).toEqual([]);
+    expect(site.referers.filter((from) => from.includes('draft'))).toEqual([]);
   });
 
   test('a run can’t have the site asked for a page the board and the routes don’t name', async ({ page }) => {
