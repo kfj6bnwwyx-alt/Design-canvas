@@ -64,3 +64,9 @@
   margin: 4px 0 0;
   color: var(--muted);
 }
+
+.similar-status .link-btn {
+  display: inline-flex;
+  color: inherit;
+  text-decoration: underline;
+}

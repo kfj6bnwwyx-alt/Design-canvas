@@ -201,7 +201,7 @@ export interface SelectedItemProps {
       | 'setOpenDoc'
     >;
   selection: ElementProps['selection'] & Pick<SelectionDomain, 'selected'>;
-  edits: ElementProps['edits'] & ScreenProps['edits'] & Pick<EditsDomain, 'tokens'>;
+  edits: ElementProps['edits'] & ScreenProps['edits'] & Pick<EditsDomain, 'tokens' | 'fileValues'>;
 }
 
 /** Whatever's selected, with its controls. */
@@ -279,7 +279,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         </button>
       </p>
       {connected && <FirstMoves />}
-      {connected && <TokensPanel {...edits.tokens} />}
+      {connected && <TokensPanel {...edits.tokens} fileValues={edits.fileValues} />}
     </>
   );
 }

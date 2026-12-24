@@ -8,7 +8,7 @@
 // declared. And a winning literal that happens to equal a token's value (`#feffee` beside `--surface: #feffee`) still names that token if any rule
 // that reaches the element uses it. Claude reads the source, which is what settles it (docs/gaps.md).
 
-import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { type NameProp, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
 import { compareStanding, type Standing } from './cascade.ts';
 import { fontParts } from './fontShorthand.ts';
@@ -19,6 +19,9 @@ import { parentOf } from './snapshot.ts';
 import type { Weight } from './specificity.ts';
 import { partsFor, sourcesOf } from './tokenSources.ts';
 
+/** The props a token may be named for: the panel's, and a shape's paint. */
+const TOKEN_PROPS: readonly NameProp[] = [...STYLE_PROPS, ...PAINT_PROPS];
+
 /** The most rules one element's walk looks at, as a read of the tokens' own is bounded. */
 export const MAX_RULES = 20_000;
 /** The most candidates one prop has confirmed, strongest first. */
@@ -27,18 +30,18 @@ const MAX_TRIES = 8;
 /** What the page says: whether a value holds on the element, whether a token is defined for it, and how far to look. */
 export interface Env {
   /** Whether `value` tried on `prop` of the element computes to what it computes to now (probe.ts). */
-  holds: (el: Element, prop: StyleProp, value: string) => boolean;
+  holds: (el: Element, prop: NameProp, value: string) => boolean;
   /** Whether the custom property has a value on the element: a `var()` of one that doesn't is its fallback's, not its. */
   defined: (el: Element, name: string) => boolean;
   /** Whether the token's value on the element is one `prop` takes (a `16px` is no colour, `8px 16px` no padding). */
-  fits: (el: Element, prop: StyleProp, name: string) => boolean;
+  fits: (el: Element, prop: NameProp, name: string) => boolean;
   /** Whether the token's value on the element is one `font` takes (a `16px` is no font). */
   fitsFont?: (el: Element, name: string) => boolean;
   maxRules: number;
 }
 
 /** What an answer of the probe depends on besides the value: the prop and the token as the element computes them, and its inline style for the prop. */
-function stateOf(el: Element, prop: StyleProp, value: string): string {
+function stateOf(el: Element, prop: NameProp, value: string): string {
   const cs = getComputedStyle(el);
   const name = tokenUse(value, true)?.name;
   const inline = (el as HTMLElement).style;
@@ -58,7 +61,7 @@ const pageEnv: Env = {
 
 /** A declaration, or the part of a shorthand's value that lands in the prop, that is one token: for which prop, the token's name, and the value as written. */
 interface Candidate extends Standing {
-  prop: StyleProp;
+  prop: NameProp;
   name: string;
   value: string;
   /** Written inline, as the prop's own declaration, with `!important`, as a preview is: nothing outranks it. */
@@ -70,7 +73,7 @@ const INLINE: Weight = [Number.MAX_SAFE_INTEGER, 0, 0];
 /** The declarations in a block whose whole value is one token, for each prop they can set. */
 function candidatesIn({ style, weight, layer, host }: Matched, order: number): Candidate[] {
   const found: Candidate[] = [];
-  for (const prop of STYLE_PROPS) {
+  for (const prop of TOKEN_PROPS) {
     for (const source of sourcesOf(prop)) {
       const important = style.getPropertyPriority(source) === 'important';
       for (const part of partsFor(prop, source, style.getPropertyValue(source))) {
@@ -172,7 +175,7 @@ function candidatesFor(el: Element, maxRules: number): Candidate[] {
 }
 
 /** The element's own inline declarations, which win over any rule: a token, or `'plain'` for any other value. */
-function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
+function inlineFor(el: Element, prop: NameProp): Candidate | 'plain' | null {
   const style = (el as HTMLElement).style;
   if (!style) return null;
   for (const source of sourcesOf(prop)) {
@@ -192,7 +195,7 @@ function inlineFor(el: Element, prop: StyleProp): Candidate | 'plain' | null {
 const outranks = (a: Standing, b: Standing): number => compareStanding(b, a);
 
 /** The first candidate, strongest first, that the page confirms is what the prop is now. */
-function confirmed(el: Element, prop: StyleProp, from: Candidate[], env: Env): string | undefined {
+function confirmed(el: Element, prop: NameProp, from: Candidate[], env: Env): string | undefined {
   const tries = from
     .filter((c) => c.prop === prop)
     .sort(outranks)
@@ -206,7 +209,7 @@ function confirmed(el: Element, prop: StyleProp, from: Candidate[], env: Env): s
   return undefined;
 }
 
-function tokenOf(el: Element, prop: StyleProp, rules: Candidate[], env: Env): string | undefined {
+function tokenOf(el: Element, prop: NameProp, rules: Candidate[], env: Env): string | undefined {
   const inline = inlineFor(el, prop);
   // A value written inline that is no token's hides every rule's.
   if (inline === 'plain') return undefined;
@@ -217,10 +220,10 @@ function tokenOf(el: Element, prop: StyleProp, rules: Candidate[], env: Env): st
  * For each style prop whose value comes from one custom property, that property's name. Bounded to `env.maxRules`
  * rules and kept for an element while its sheets, its window and the classes up its tree stay as they were.
  */
-export function usedTokens(el: Element, env: Env = pageEnv): Partial<Record<StyleProp, string>> {
+export function usedTokens(el: Element, env: Env = pageEnv): Partial<Record<NameProp, string>> {
   const rules = candidatesFor(el, env.maxRules);
-  const used: Partial<Record<StyleProp, string>> = {};
-  for (const prop of STYLE_PROPS) {
+  const used: Partial<Record<NameProp, string>> = {};
+  for (const prop of TOKEN_PROPS) {
     const name = tokenOf(el, prop, rules, env);
     if (name) used[prop] = name;
   }

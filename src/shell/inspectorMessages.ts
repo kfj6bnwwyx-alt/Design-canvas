@@ -77,6 +77,7 @@ export interface MessageContext {
   /** A screen's page changed its root's class or attributes by itself, while the Tokens panel follows it. */
   onRootChanged: () => void;
   onDescribed: (msg: Message<'described'>) => void;
+  onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
   /** A line over the board. */
   say: (text: string) => void;
@@ -407,6 +408,17 @@ function noteModules(
   if (origins && from === origins.app) pageModules.note(pagePath(msg.url, from), msg.modules);
 }
 
+/** What a screen says of *Show similar*: its count, or a match the person took out there. */
+function similarHeard(
+  frameId: string,
+  msg: Message<'similar-found' | 'similar-taken-out'>,
+  ctx: MessageContext,
+  from: string,
+): void {
+  if (msg.type === 'similar-found') similarCounts.answered(frameId, msg, from === SNAPSHOT_FROM);
+  else similarCounts.takeOut(msg, ctx.boards.board?.frames ?? []);
+}
+
 /**
  * What the shell does about each message from a screen's inspector. `from` is the origin it came from: a page's own
  * scripts can post anything the inspector can, so what changes saved things is checked against it.
@@ -492,6 +504,9 @@ export function handleInspectorMessage(
     case 'described':
       ctx.onDescribed(msg);
       break;
+    case 'candidates':
+      ctx.onCandidates(msg);
+      break;
     case 'classes-probed':
       classAnswers.answered(frameId, msg);
       break;
@@ -499,7 +514,8 @@ export function handleInspectorMessage(
       stylesChanged(frameId, msg);
       break;
     case 'similar-found':
-      similarCounts.answered(frameId, msg, from === SNAPSHOT_FROM);
+    case 'similar-taken-out':
+      similarHeard(frameId, msg, ctx, from);
       break;
     case 'comment-at':
       commentClicked(frameId, msg, ctx);

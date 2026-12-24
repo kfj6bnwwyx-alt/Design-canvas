@@ -7,7 +7,7 @@ import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Action, Wheel } from './input.ts';
 import type { PartReport } from './partTokens.ts';
-import type { Likeness } from './similar.ts';
+import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
 export const CHANNEL = 'canvas';
@@ -42,6 +42,11 @@ export const STYLE_PROPS = [
 ] as const;
 
 export type StyleProp = (typeof STYLE_PROPS)[number];
+
+/** A shape's own paint, which no other element has: named like the style props, but not one the panel edits. */
+export const PAINT_PROPS = ['fill', 'stroke'] as const;
+/** What a token or a class can be named for. */
+export type NameProp = StyleProp | (typeof PAINT_PROPS)[number];
 
 /** `comment`: like inspect (hover outlines, the app never sees clicks), but a click drops a comment pin. */
 export type InspectMode = 'inspect' | 'interact' | 'comment';
@@ -111,12 +116,12 @@ export interface ElementSnapshot {
    * a declaration that is whole one `var()` which the page confirmed (`src/inspector/usedTokens.ts`). A canvas
    * preview is an inline style, so a token chosen for a field is named here too.
    */
-  tokens?: Partial<Record<StyleProp, string>>;
+  tokens?: Partial<Record<NameProp, string>>;
   /**
    * For each prop the panel shows whose value comes from a rule that ends in a single class of the element's own
    * (`.p-3`, `.card .title`), that class's name, without the dot (`src/inspector/setByClass.ts`).
    */
-  setBy?: Partial<Record<StyleProp, string>>;
+  setBy?: Partial<Record<NameProp, string>>;
   /**
    * For each prop whose value the cascade takes from a class of the element's own under a variant (`dark:p-6`), that
    * class, as the page rests: not one that only the pointer or the focus brings about (`src/inspector/variantSetting.ts`).
@@ -184,6 +189,8 @@ export type InspectorMessage =
   | { type: 'attached'; id: string }
   /** The page is going (a reload, a link): the previewed elements it has as it does. */
   | { type: 'page-leaving'; ids: string[] }
+  /** The answer to `find-candidates`: the likeliest elements for one that can't be found, for a person to pick from. */
+  | { type: 'candidates'; requestId: string; elements: ElementSnapshot[] }
   /** The answer to `describe`: a snapshot of the element, or null when the selector finds nothing. */
   | { type: 'described'; requestId: string; element: ElementSnapshot | null }
   /**
@@ -265,6 +272,8 @@ export type InspectorMessage =
    * may be more to come.
    */
   | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
+  /** The × on a match's outline was pressed: the board leaves it out from here on. */
+  | { type: 'similar-taken-out'; page: string; selector: string }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
   | { type: 'motion-held'; held: boolean }
   /** Every module the page has loaded, by path, where that's known for certain, or null once it no longer is (pageModules.ts). */
@@ -345,6 +354,8 @@ export type ShellMessage =
     }
   /** Snapshot an element by selector without selecting it (for a variant Claude proposes). */
   | { type: 'describe'; requestId: string; selector: string }
+  /** The elements most like one that can't be found again, answered with `candidates` (inspector/candidates.ts). */
+  | { type: 'find-candidates'; requestId: string; selector: string; text: string; html: string }
   /**
    * What's at this point of the page (client px), for the end of a line dragged over the screen: outlined as the
    * pointer's hover would be, and answered with `described`; null for the page itself.
@@ -367,7 +378,7 @@ export type ShellMessage =
    * Outline every element like the one described, and count them (answered with `similar-found`); null takes the
    * outlines off. What's sent is a description, not a selector, so a screen of any page can answer. Throwaway.
    */
-  | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness } | null }
+  | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness; except?: TakenOut[] } | null }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

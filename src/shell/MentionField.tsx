@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CLAUDE_NAME, mentionAt, splitMentions, suggestNames } from '../shared/mentions.ts';
 import { mentionKey } from './mentionKeys.ts';
 
@@ -26,6 +26,12 @@ export function MentionField({ value, onChange, names, onSubmit, onEscape, label
   const [typing, setTyping] = useState<{ start: number; query: string } | null>(null);
   const [pick, setPick] = useState(0);
   const options = typing ? suggestNames(names, typing.query) : [];
+
+  // Text it starts with (a quoted passage) is written under, not before.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the box opens
+  useLayoutEffect(() => {
+    if (autoFocus) box.current?.setSelectionRange(value.length, value.length);
+  }, []);
 
   const follow = (el: HTMLTextAreaElement) => {
     const at = mentionAt(el.value, el.selectionStart);

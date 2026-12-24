@@ -91,6 +91,34 @@ test.describe('across two pages', () => {
     await expect(rows(page)).toHaveCount(0);
   });
 
+  test('a match is taken out by the × on its outline, stays out when looked for again, and can be put back', async ({
+    page,
+  }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    // The × sits on the top right corner of the second card's outline.
+    // A box on the board's page, so the screen's zoom is in it.
+    const box = await screen(page, 0).locator('.card').nth(1).boundingBox();
+    if (!box) throw new Error('no card');
+    await page.mouse.click(box.x + box.width - 1, box.y + 1);
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '1');
+    await expect(total(page)).toHaveText('3 on 2 screens');
+    await expect(rows(page).nth(0).locator('.similar-count')).toHaveText('1');
+    await expect(rows(page).nth(1).locator('.similar-count')).toHaveText('2');
+    await expect(page.locator('.similar')).not.toContainText('Still counting');
+    // The press took the match out, and selected nothing else.
+    await expect(page.locator('.sel-name')).toHaveText('article.card');
+    await expect(page.locator('.similar')).toContainText('1 taken out');
+
+    // Off and on again, it's still out.
+    await toggle(page).click();
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('3 on 2 screens');
+    await page.getByRole('button', { name: 'Put back' }).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '2');
+  });
+
   test('goes when something else is selected', async ({ page }) => {
     await toggle(page).click();
     await expect(outlined(page, 1)).toHaveAttribute('data-similar', '2');

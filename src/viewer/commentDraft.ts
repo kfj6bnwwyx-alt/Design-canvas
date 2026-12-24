@@ -24,6 +24,8 @@ export interface CommentDraft {
   document?: string;
   /** Its card, which keeps its id when the file is renamed. */
   card?: string;
+  /** What was selected in the document, as a quote to write under. */
+  quote?: string;
 }
 
 /**
@@ -88,6 +90,7 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
     ...(draft.element && { element: draft.element }),
     ...(draft.document && { document: draft.document }),
     ...(draft.card && { card: draft.card }),
+    ...(draft.quote && { quote: draft.quote }),
     board,
   };
 }
@@ -96,8 +99,17 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
 export const issueLink = (repository: string, draft: CommentDraft, frame: FrameModel | undefined, board: string) =>
   issueUrl(repository, issueCommentOf(draft, frame, board));
 
-/** The new-issue form for a comment started from an open document; none where the board takes no comments. */
-export function docCommentLink(published: PublishedBoard, card: Doc): string | undefined {
+/** The maker of those links for an open document; none where the board takes no comments. */
+export function quotedLink(published: PublishedBoard, card: Doc) {
+  return published.issues ? (quote: string) => docCommentLink(published, card, quote) : undefined;
+}
+
+/**
+ * The new-issue form for a comment started from an open document, with what was selected in it quoted; none where the
+ * board takes no comments.
+ */
+export function docCommentLink(published: PublishedBoard, card: Doc, quote = ''): string | undefined {
   if (!published.issues) return undefined;
-  return issueLink(published.issues, draftOnDoc(published, card), undefined, boardAddress(location.href));
+  const draft = { ...draftOnDoc(published, card), ...(quote && { quote }) };
+  return issueLink(published.issues, draft, undefined, boardAddress(location.href));
 }

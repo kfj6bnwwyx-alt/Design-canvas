@@ -279,7 +279,7 @@ function counted(el: ElementSnapshot, ctx: EditContext): { similar?: SimilarReac
 }
 
 /** How the payload tells Claude which element it is, from the selection as it is now. */
-const described = (el: ElementSnapshot) => ({
+export const described = (el: ElementSnapshot) => ({
   page: el.page,
   selector: el.selector,
   classes: el.classes,

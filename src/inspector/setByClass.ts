@@ -4,7 +4,7 @@
 // `@layer` order, then weight and order; an inline style that sets the value hides every rule but an `!important` one,
 // and an inline `!important` hides them all.
 
-import type { StyleProp } from '../shared/protocol.ts';
+import type { NameProp } from '../shared/protocol.ts';
 import { type Standing, winnerOf } from './cascade.ts';
 import { type Matched, matchingStyles } from './matchingStyles.ts';
 import { splitList } from './specificity.ts';
@@ -28,14 +28,14 @@ function endingClasses(el: Element, selectorList: string): string[] {
 }
 
 /** How this block declares the prop, itself or by a shorthand: `'important'`, `'normal'`, or null when it doesn't. */
-function declared(style: CSSStyleDeclaration, prop: StyleProp): 'important' | 'normal' | null {
+function declared(style: CSSStyleDeclaration, prop: NameProp): 'important' | 'normal' | null {
   const source = sourcesOf(prop).find((s) => style.getPropertyValue(s).trim() !== '');
   if (source === undefined) return null;
   return style.getPropertyPriority(source) === 'important' ? 'important' : 'normal';
 }
 
 /** How the element's own inline style sets the prop: normal hides every normal rule, important hides every rule. */
-export function inline(el: Element, prop: StyleProp): 'important' | 'normal' | null {
+export function inline(el: Element, prop: NameProp): 'important' | 'normal' | null {
   const style = (el as HTMLElement).style;
   return style ? declared(style, prop) : null;
 }
@@ -43,11 +43,7 @@ export function inline(el: Element, prop: StyleProp): 'important' | 'normal' | n
 type Declared = Matched & Standing;
 
 /** The declarations of the prop in these rules that can still win over the element's own inline style. */
-export function contenders(
-  rules: (Matched & { order: number })[],
-  prop: StyleProp,
-  own: 'important' | 'normal' | null,
-) {
+export function contenders(rules: (Matched & { order: number })[], prop: NameProp, own: 'important' | 'normal' | null) {
   const found: Declared[] = [];
   if (own === 'important') return found;
   for (const r of rules) {
@@ -60,11 +56,11 @@ export function contenders(
 /** For each of these props, the class whose rule set it: at most one a prop, and none where nothing says. */
 export function classesSetting(
   el: Element,
-  props: readonly StyleProp[],
+  props: readonly NameProp[],
   maxRules: number,
-): Partial<Record<StyleProp, string>> {
+): Partial<Record<NameProp, string>> {
   const rules = matchingStyles(el, maxRules).map((m, order) => ({ ...m, order }));
-  const out: Partial<Record<StyleProp, string>> = {};
+  const out: Partial<Record<NameProp, string>> = {};
   for (const prop of props) {
     // The rule the cascade takes, `!important` and layers weighed; a `:host` rule takes part but names no class.
     const winner = winnerOf(contenders(rules, prop, inline(el, prop)));

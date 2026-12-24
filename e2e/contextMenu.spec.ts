@@ -93,6 +93,17 @@ test('right-clicking inside a page opens the screen’s menu there, but not whil
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
+test('a menu a page opened closes when a board key is used, from the page or the board', async ({ page }) => {
+  await open(page);
+  const header = screen(page, 0).locator('.card-header');
+  await header.click({ button: 'right', position: { x: 10, y: 5 } });
+  await expect(menu(page, 'Screen')).toBeVisible();
+  // Focus is still in the page, so this is the screen's forwarded key.
+  await page.keyboard.press('h');
+  await expect(page.getByRole('radio', { name: 'Hand' })).toBeChecked();
+  await expect(menu(page, 'Screen')).toHaveCount(0);
+});
+
 test('after a real right-click in a page, moving down to Delete and clicking it deletes the screen', async ({
   page,
 }) => {

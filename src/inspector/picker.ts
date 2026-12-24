@@ -31,6 +31,8 @@ export class Picker {
   hovered: Element | null = null;
   /** Called as the selected element is found gone from the page, before the board is told. */
   onLost: () => void = () => {};
+  /** Whether a press at this point was one on a match's ×, and so no pick. */
+  takeOut: (x: number, y: number) => boolean = () => false;
   selected: Element | null = null;
   private pointer = { page: false, selection: false };
   /** When a real press last reached the page. */
@@ -232,7 +234,7 @@ export class Picker {
   /** What a click on `el` at a point does in the current tool: a pin in Comment, a pick otherwise. */
   private clickOn(el: Element | null, x: number, y: number): void {
     if (this.mode() === 'comment') this.commentAt(x, y, el);
-    else if (el) this.select(el, this.mode(), { x, y });
+    else if (!this.takeOut(x, y) && el) this.select(el, this.mode(), { x, y });
   }
 
   /**

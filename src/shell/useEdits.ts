@@ -13,6 +13,7 @@ import {
   forkInto,
   type IsInSource,
   proposeChange,
+  reanchorEdit,
   reopenPage,
   replayIn,
   resetElement,
@@ -38,6 +39,8 @@ export interface EditsApi {
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
   resetElement: (elementId: string) => void;
   resetAll: () => void;
+  /** Move an edit whose element can't be found onto the one picked for it. */
+  reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
   /** Go back to a list from before (undo). */
   restore: (to: TrackedEdit[]) => void;
   /** The last list taken with another browser's changes in it, for undo's history to take them too. */
@@ -128,6 +131,7 @@ export function useEdits(
     setToken: (change) => applyToken(work, change),
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
+    reanchor: (...args) => reanchorEdit(work, ...args),
     restore: (to) => restoreList(work, to),
     carried,
     removeGroup: (group) => changeEdits((list) => list.filter((t) => t.group !== group)),

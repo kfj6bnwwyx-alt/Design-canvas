@@ -13,6 +13,8 @@ export class FrameHearing {
   /** Screens whose load gave up waiting: a `ready` after that is the same load's, late, not the next one's early. */
   private lapsed = new Set<string>();
   private waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Silent screens the person said to use anyway, until their next load. */
+  private through = new Set<string>();
   private silent: (frameId: string) => void = () => {};
   private readonly listeners = new Set<() => void>();
 
@@ -25,6 +27,17 @@ export class FrameHearing {
   /** The screen's last load gave up waiting for an inspector and none has answered since: its page isn't answering. */
   isDeaf(frameId: string): boolean {
     return this.lapsed.has(frameId);
+  }
+
+  /** The person lets the pointer through to a silent screen's page, or takes that back. */
+  letThrough(frameId: string, on: boolean): void {
+    if (on) this.through.add(frameId);
+    else this.through.delete(frameId);
+    this.changed();
+  }
+
+  isLetThrough(frameId: string): boolean {
+    return this.through.has(frameId);
   }
 
   private changed(): void {
@@ -66,7 +79,8 @@ export class FrameHearing {
 
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
-    if (this.lapsed.delete(frameId)) this.changed();
+    const wasThrough = this.through.delete(frameId);
+    if (this.lapsed.delete(frameId) || wasThrough) this.changed();
     if (this.answered.delete(frameId)) return;
     clearTimeout(this.waiting.get(frameId));
     this.waiting.set(

@@ -1,5 +1,6 @@
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
+import { candidatesFor } from './candidates.ts';
 import { probeClasses } from './classProbe.ts';
 import { findLater } from './findLater.ts';
 import type { BoardUse } from './inUse.ts';
@@ -61,6 +62,15 @@ function answerDescribe({ send, registry, previews }: InspectorParts, requestId:
   send({ type: 'described', requestId, element });
 }
 
+/** Offer the elements most like one that can't be found, for a person to pick from. */
+function answerCandidates(
+  { send, registry, previews }: InspectorParts,
+  msg: Extract<ShellMessage, { type: 'find-candidates' }>,
+): void {
+  const elements = candidatesFor(msg).map((el) => snapshot(el, registry.idOf(el), previews.props(el)));
+  send({ type: 'candidates', requestId: msg.requestId, elements });
+}
+
 /** What each message from the shell does. A flat list of cases on purpose: one place to read the protocol's other half. */
 export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): void {
   const { send, registry, previews, picker } = parts;
@@ -89,6 +99,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
         },
         (el) => picker.select(el),
       );
+      break;
+    case 'find-candidates':
+      answerCandidates(parts, msg);
       break;
     case 'select-parent':
       picker.selectParent();

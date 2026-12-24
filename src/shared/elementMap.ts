@@ -4,7 +4,14 @@
 // `parseElementMap`. Both ends go by the limits here.
 
 import { isObject } from './guards.ts';
-import { type ElementSnapshot, type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
+import {
+  type ElementSnapshot,
+  type NameProp,
+  PAINT_PROPS,
+  type Rect,
+  STYLE_PROPS,
+  type StyleProp,
+} from './protocol.ts';
 import { clip } from './text.ts';
 
 export const ELEMENT_MAP_VERSION = 1;
@@ -68,12 +75,16 @@ export const NAME_PROPS = [
   'justify-content',
   'gap',
   ...BOX_PROPS,
-] as const satisfies readonly StyleProp[];
+  // Named after the rest, so a busy element gives these up first.
+  'width',
+  'height',
+  ...PAINT_PROPS,
+] as const satisfies readonly NameProp[];
 /** Of one element: the tokens and classes that set its values, together, so a busy element can't make the map big. */
 export const MAX_NAMES = 12;
 export const MAX_NAME = 80;
 
-export type Names = Partial<Record<StyleProp, string>>;
+export type Names = Partial<Record<NameProp, string>>;
 
 const isToken = (v: unknown): v is string => text(v, MAX_NAME) && /^--[^\s]+$/.test(v);
 const isClass = (v: unknown): v is string => text(v, MAX_NAME) && /^[^\s.]\S*$/.test(v);

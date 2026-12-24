@@ -206,3 +206,29 @@ test('a comment left in an open document hidden from AI never asks Claude', asyn
     })
     .toEqual([]);
 });
+
+test('text selected in an open document is quoted into the comment started there', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await addDoc(page);
+  await fs.writeFile(`${DOCS}/pricing.md`, 'The Team plan is twelve a month.\n\nAsk @Claude about yearly plans.\n');
+  await page.locator('.doc-card').dblclick();
+  const reader = page.getByRole('dialog');
+  await expect(reader.locator('.doc-reader-page')).toContainText('yearly plans');
+  const box = reader.getByRole('textbox', { name: 'Comment' });
+  const comment = reader.getByRole('button', { name: 'Comment', exact: true });
+
+  // With nothing selected the box is empty.
+  await comment.click();
+  await expect(box).toHaveValue('');
+  await comment.click();
+
+  await reader.locator('.doc-reader-page p').last().selectText();
+  await comment.click();
+  // The `@` is escaped, so a quoted name neither asks Claude nor tells anyone.
+  await expect(box).toHaveValue('> Ask \\@Claude about yearly plans.\n\n');
+  await page.keyboard.type('Which ones?');
+  await expect(box).toHaveValue('> Ask \\@Claude about yearly plans.\n\nWhich ones?');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(reader.locator('.doc-comments-count')).toHaveText('1 comment');
+});

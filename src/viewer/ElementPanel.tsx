@@ -74,16 +74,18 @@ function BoxModel({ box }: { box: Panel['box'] }) {
   );
 }
 
-/** What set the padding and margin, under the figure, when the page said. */
+const FIGURE_ROWS = { padding: 'Padding', margin: 'Margin', size: 'Size' } as const;
+
+/** What set the padding, margin and size, under the figure, when the page said. */
 function BoxFrom({ from }: { from: Panel['box']['from'] }) {
-  const rings = (['padding', 'margin'] as const).filter((ring) => from[ring]);
+  const rings = (['padding', 'margin', 'size'] as const).filter((ring) => from[ring]);
   if (!rings.length) return null;
   return (
     <figcaption>
       <dl className="ep-rows ep-box-from">
         {rings.map((ring) => (
           <div key={ring} className="ep-row">
-            <dt>{ring === 'padding' ? 'Padding' : 'Margin'}</dt>
+            <dt>{FIGURE_ROWS[ring]}</dt>
             <dd>
               <span className="ep-from">{from[ring]}</span>
             </dd>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fixture: an element that can't be found again</title>
+    <style>
+      body { margin: 0; font: 14px sans-serif; }
+      main { display: flex; gap: 8px; padding: 16px; }
+      .primary { padding: 8px 12px; border: 1px solid #333; }
+    </style>
+  </head>
+  <body>
+    <!-- With localStorage `lost` set, the first button says something else: its edit's anchor finds nothing
+         (e2e/reanchor.spec.ts). -->
+    <main>
+      <button class="primary" id="first" type="button">Save changes</button>
+      <button class="primary" type="button">Delete</button>
+    </main>
+    <script>
+      const first = document.getElementById('first');
+      first.removeAttribute('id');
+      if (localStorage.getItem('lost')) first.textContent = 'Save all changes';
+    </script>
+  </body>
+</html>

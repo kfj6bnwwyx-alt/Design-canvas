@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_TIMEOUT } from './approvals.ts';
-import { claudeArgs, claudeEnv, TOOL_TIMEOUT } from './command.ts';
+import { claudeArgs, claudeEnv, SECRET_FILES, TOOL_TIMEOUT } from './command.ts';
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 
@@ -12,6 +12,39 @@ describe('claudeArgs', () => {
     expect(refused).toEqual(
       expect.arrayContaining(['AskUserQuestion', 'Read(./.env)', 'Read(./**/.env.*)', 'Read(./**/*.pem)']),
     );
+  });
+
+  it('knows the usual names of files that hold keys and tokens, and no ordinary one', () => {
+    const matches = (name: string) =>
+      SECRET_FILES.some((p) =>
+        new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(name),
+      );
+    const secret = [
+      'prod.env',
+      '.git-credentials',
+      '.htpasswd',
+      '.vault-token',
+      'release.keystore',
+      'upload.jks',
+      'AuthKey_AB12.p8',
+      'server.ppk',
+      'id_ecdsa',
+      'id_dsa.old',
+      'secrets.toml',
+      'credentials.yml',
+      'credentials.yaml',
+      'service-account.json',
+      'serviceAccountKey.json',
+      'app-firebase-adminsdk-x1.json',
+      'client_secret_123.apps.googleusercontent.com.json',
+      'terraform.tfstate',
+      'terraform.tfstate.backup',
+      'prod.tfvars.json',
+      '.env.example',
+    ];
+    expect(secret.filter((name) => !matches(name))).toEqual([]);
+    const ordinary = ['package.json', 'auth.json', 'tsconfig.json', 'environment.ts', 'account.json', 'env.d.ts'];
+    expect(ordinary.filter(matches)).toEqual([]);
   });
 
   it('keeps shell commands from those files too, with no way to opt out', () => {
