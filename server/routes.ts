@@ -20,6 +20,7 @@ import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { commentRoutes } from './routes/comments.ts';
+import { directRoutes } from './routes/direct.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
@@ -35,6 +36,8 @@ export interface RouteOptions {
   config: () => unknown;
   /** The project's folder: its images are served to the documents that show them. */
   root: string;
+  /** Whether this canvas has direct class swaps. */
+  direct: boolean;
   events: EventStream;
   claude: ClaudeOnCanvas;
   runs: ClaudeRuns;
@@ -76,6 +79,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...projectRoutes(o),
     ...commentRoutes(o),
     ...editRoutes(o),
+    ...directRoutes(o),
     ...snapshotRoutes(o),
     ...mcpRoutes(o),
   ];

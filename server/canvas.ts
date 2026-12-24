@@ -319,6 +319,14 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
   });
 }
 
+/**
+ * Whether this canvas has direct class swaps (SPEC.md section 6b). Only by an environment variable while they're being
+ * built, and only where the project's source is what the screens show: not for a deployed or remote site, a board of
+ * drafts, or a home or root folder.
+ */
+const directSwapsOn = (opts: CanvasOptions, { proxy, root }: Project): boolean =>
+  process.env.CANVAS_DIRECT === '1' && !opts.review && !opts.noApp && !proxy.keepsCookies && !isProtectedRoot(root);
+
 /** What the canvas has made by the time its servers are built. */
 interface Parts {
   opts: CanvasOptions;
@@ -359,6 +367,7 @@ async function buildServers(parts: Parts) {
   const routes = canvasRoutes({
     config: () => config,
     root,
+    direct: directSwapsOn(opts, project),
     events,
     claude,
     runs,

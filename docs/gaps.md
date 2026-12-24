@@ -269,7 +269,11 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read.
 - The canvas chrome doesn't follow the app's theme (phase 3).
 - No `file:line` source mapping (phase 4).
-- Direct class swaps without the LLM (phase 5) are being built (SPEC.md section 6b): what counts as one (`src/shared/directSwap.ts`) and the guard on source files (`server/sourceFile.ts`) are in. Nothing on the board or any route writes to source yet.
+- Direct class swaps without the LLM (phase 5) are being built (SPEC.md section 6b): what counts as one (`src/shared/directSwap.ts`) and the guard on source files (`server/sourceFile.ts`) are in, and so is the search for the one place (`server/direct/`, asked by a read-only route that is there only with `CANVAS_DIRECT=1`). Nothing on the board or any route writes to source yet. What the search is known to leave to Claude, or can get wrong:
+  - A list repeated in the source, which is most of them: in the canvas's own fixtures 78 of 171 lists written out would be found with certainty, in a static HTML site 428 of 3,740 (`scripts/directSwapSurvey.ts`).
+  - A project that keeps built pages under a name the canvas doesn't know (`dist-next/`, a folder git ignores): each copy counts as another place, so nothing in it is certain.
+  - A class added as the page runs (`svelte-x1y2`, `is-active`): the element's list is then written nowhere.
+  - An unquoted `class=card`, a list in an escaped string, a list in JSON or a stylesheet, and an `import` that leaves the project with no link or alias saying so are not seen, so a second place there would be missed; checking the page after a write is what is to catch that.
 - Phase 6 is partly built: an element's fields name the token a value comes from and a token can be chosen for one (*Tokens on an element*, below); adapters and a mapping file are not. Editing a token's own value is built (phase 6b, below).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
 
