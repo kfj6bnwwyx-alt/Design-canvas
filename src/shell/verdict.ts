@@ -3,7 +3,9 @@
 // away).
 
 import type { Finding } from './reloadForCheck.ts';
+import { siblingShows, unwitnessed } from './siblingChecks.ts';
 import { NO_SCREEN_SHOWS_BASE } from './variantOverride.ts';
+import type { Check } from './verify.ts';
 
 /** What an applied edit's row says when the check's own reload closed what its element was in. */
 export const LOST_TO_RELOAD =
@@ -17,16 +19,25 @@ export const LOST_TO_APP_RELOAD =
 export const LOST_TO_UPDATE =
   'The app updated the page after the edit was sent, and the dialog or menu it was in closed with it. Open it again and the edit is checked.';
 
+/** What it says when no screen shows the page it was made on, and none on its route's other addresses shows the change. */
+export const NO_SIBLING_SHOWS =
+  'The page this was made on isn’t open, and no other address of its route on the board shows the change. Open that page and the edit is checked there.';
+
 export type Verdict =
   | { kind: 'verified' }
   | { kind: 'failed'; problems: string[] }
-  /** Left Applied, with why; `missing` is one to look for again, in the screens that lost it. */
-  | { kind: 'held'; reason: string; missing: boolean };
+  /**
+   * Left Applied, with why; `missing` is one to look for again, in the screens that lost it, and `unshown` one that only
+   * other addresses of its route could show, and don't.
+   */
+  | { kind: 'held'; reason: string; missing: boolean; unshown?: true };
 
 export interface Checked {
   /** What's wrong after all the looking; a `hidden` one is a value a variant's class holds. */
   found: readonly Finding[];
-  /** How many values (a property in a screen) the check expected. */
+  /** What was asked of each screen, those on other addresses of its route included. */
+  checks?: readonly Check[];
+  /** How many values (a property in a screen) the check expected of the edit's own address. */
   expected: number;
   /** The screens the check reloaded, and what was wrong before it did. */
   reloaded: readonly string[];
@@ -54,14 +65,20 @@ function lostReason(wrong: readonly Finding[], checked: Checked): string | null 
   return wrong.some((f) => lostToApp(f, checked)) ? LOST_TO_APP_RELOAD : LOST_TO_UPDATE;
 }
 
+/** Nothing wrong at its own address: verified, unless no screen there or on its route's other addresses shows it. */
+function nothingWrong(hidden: readonly Finding[], { found, expected, checks = [] }: Checked): Verdict {
+  const allHidden = hidden.length > 0 && hidden.length >= expected;
+  if (allHidden && !hidden.every((f) => f.prop !== undefined && siblingShows(checks, found, f.prop)))
+    return { kind: 'held', reason: NO_SCREEN_SHOWS_BASE, missing: false };
+  if (unwitnessed(checks, found)) return { kind: 'held', reason: NO_SIBLING_SHOWS, missing: false, unshown: true };
+  return { kind: 'verified' };
+}
+
 export function verdictOf(checked: Checked): Verdict {
-  const wrong = checked.found.filter((f) => !f.hidden);
-  if (!wrong.length) {
-    const hidden = checked.found.length;
-    return hidden > 0 && hidden >= checked.expected
-      ? { kind: 'held', reason: NO_SCREEN_SHOWS_BASE, missing: false }
-      : { kind: 'verified' };
-  }
+  // Another address of its route shows another record: what is wrong there says nothing against the edit.
+  const own = checked.found.filter((f) => f.sibling === undefined);
+  const wrong = own.filter((f) => !f.hidden);
+  if (!wrong.length) return nothingWrong(own, checked);
   const lost = lostReason(wrong, checked);
   if (lost) return { kind: 'held', reason: lost, missing: true };
   return { kind: 'failed', problems: [...new Set(wrong.map((f) => f.problem))] };

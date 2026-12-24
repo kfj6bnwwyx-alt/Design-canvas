@@ -17,6 +17,7 @@ import { madeOn, notOnSiblings, type RouteNotes } from './routeSay.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
+import { siblingLines } from './siblingChecks.ts';
 import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
@@ -34,7 +35,7 @@ import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
-import { showingFrames } from './verify.ts';
+import { showingFrames, siblingsShowing } from './verify.ts';
 import type { Device } from './viewport.ts';
 
 type Measured = Extract<InspectorMessage, { type: 'measured' }>;
@@ -152,6 +153,7 @@ export function useEditing({
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const verification = useVerification({
     shadowed,
+    routes: pages,
     stateVariant: scale.stateVariant,
     review,
     edits: edits.edits,
@@ -209,7 +211,11 @@ export function useEditing({
     const state = sendState(t, sentEdits.sent[t.edit.id]);
     if (state !== 'applied') return null;
     if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
-    if (unshowable(t, showingFrames(t, frames, status.connected), shadowed)) return NO_SCREEN_SHOWS_BASE;
+    const showing = [
+      ...showingFrames(t, frames, status.connected),
+      ...siblingsShowing(t, frames, status.connected, pages),
+    ];
+    if (unshowable(t, showing, shadowed)) return NO_SCREEN_SHOWS_BASE;
     const held = verification.heldReason(t.edit.id);
     if (held) return held;
     return review ? WAITS_FOR_DEPLOY : null;
@@ -224,6 +230,9 @@ export function useEditing({
   const routeNotes = (t: TrackedEdit): RouteNotes | null => {
     const made = madeOn(t, pages);
     if (made === null) return null;
+    // What the check saw, for one that was applied; before that, what the screens it previews in say.
+    const seen = verification.siblings(t.edit.id);
+    if (seen) return { made, others: siblingLines(seen) };
     const without = notOnSiblings(t, frames, pages, status);
     return { made, others: without ? [without] : [] };
   };

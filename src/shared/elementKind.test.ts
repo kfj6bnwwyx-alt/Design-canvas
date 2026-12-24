@@ -35,5 +35,7 @@ describe('sameKind', () => {
   it('lets the classes an edit replaced be gone, and others be there, but no class besides', () => {
     expect(same('<h1 class="title py-3">', '<h1 class="title pt-4 pb-3">', ['py-3'])).toBe(true);
     expect(same('<h1 class="title py-3">', '<h1 class="pt-4">', ['py-3'])).toBe(false);
+    // The change went into a class of its own.
+    expect(same('<h1 class="title">', '<h1 class="title title-tall">', [])).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
+import { editPagesFor } from './editPages.ts';
 import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 import { shadowedBy, unshowable } from './variantOverride.ts';
@@ -223,5 +224,44 @@ describe('notFoundOn', () => {
     expect(notFoundOn('/orders/1')).toBe(
       'element not found on /orders/1 (if it sits in a dialog or menu opened by a click, the page lost that when it reloaded: open it again and resend)',
     );
+  });
+});
+
+describe('plan on a param route', () => {
+  const pages = editPagesFor({ paths: [], patterns: ['/orders/:id'] });
+  const t = (scoped = false): TrackedEdit => {
+    const made = editWith(scoped);
+    return { ...made, edit: { ...made.edit, element: { ...made.edit.element, page: '/orders/1' } } } as TrackedEdit;
+  };
+  const [one, two, tab] = [
+    frame('a', '/orders/1', 'Laptop'),
+    frame('b', '/orders/2', 'Laptop'),
+    frame('t', '/orders/2', 'Tablet'),
+  ];
+  const on = { a: true, b: true, t: true };
+
+  it('looks at the other addresses beside its own, which are marked as such', () => {
+    expect(plan(t(), [one, two, frame('n', '/orders', 'Laptop')], { ...on, n: true }, undefined, pages)).toEqual([
+      { frameId: 'a', expected: { 'padding-top': '16px' } },
+      { frameId: 'b', expected: { 'padding-top': '16px' }, sibling: '/orders/2' },
+    ]);
+    expect(plan(t(), [one, two], on)?.map((c) => c.frameId)).toEqual(['a']);
+  });
+
+  it('has another address stand in where its own is not open, or not at the device a change is for', () => {
+    expect(plan(t(), [two], on, undefined, pages)).toEqual([
+      { frameId: 'b', expected: { 'padding-top': '16px' }, sibling: '/orders/2', alone: ['padding-top'] },
+    ]);
+    expect(plan(t(), [two], on)).toBeNull();
+    expect(plan(t(true), [one, two], on, undefined, pages)).toBeNull();
+    expect(plan(t(true), [one, tab], on, undefined, pages)).toEqual([
+      { frameId: 'a', expected: { 'padding-top': '16px' } },
+      { frameId: 't', expected: { 'padding-top': '24px' }, sibling: '/orders/2', alone: ['padding-top'] },
+    ]);
+  });
+
+  it("leaves out a variant's screens, and those that aren't connected", () => {
+    const v = { ...two, id: 'v', variant: { name: 'V', of: 'a' } };
+    expect(plan(t(), [one, v, two], { a: true, v: true }, undefined, pages)?.map((c) => c.frameId)).toEqual(['a']);
   });
 });

@@ -23,13 +23,13 @@ export function kindOf(html: string | undefined): ElementKind | null {
 }
 
 /**
- * Whether `got` is the kind `want` is. `changed` are classes an edit applied to source has replaced: those may be gone,
- * and what replaced them may be there, but every other class still has to be.
+ * Whether `got` is the kind `want` is. `changed` is given once the source has the edit: the classes it replaced, which
+ * may be gone. The element may then have others (what replaced them), but every other class still has to be there.
  */
-export function sameKind(want: ElementKind, got: ElementKind, changed: readonly string[] = []): boolean {
+export function sameKind(want: ElementKind, got: ElementKind, changed?: readonly string[]): boolean {
   if (want.tag !== got.tag) return false;
   const has = new Set(got.classes);
-  if (!want.classes.every((c) => has.has(c) || changed.includes(c))) return false;
+  if (!want.classes.every((c) => has.has(c) || changed?.includes(c))) return false;
   const known = new Set(want.classes);
-  return changed.length > 0 || got.classes.every((c) => known.has(c));
+  return changed !== undefined || got.classes.every((c) => known.has(c));
 }
