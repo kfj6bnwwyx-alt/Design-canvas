@@ -1,0 +1,8 @@
+{
+  "name": "canvas-fixture-direct-swap-off",
+  "private": true,
+  "description": "Looks like a Tailwind 4 project to detection, in front of the pages of direct-swap, for a canvas started with --no-direct (e2e/directSwap.spec.ts).",
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}

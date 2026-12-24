@@ -1,0 +1,23 @@
+/* Hand-written stand-ins for the Tailwind 4 utilities index.html uses (default theme: 4px spacing). */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+.card,
+.note,
+.row {
+  background: #eef1f5;
+  margin-bottom: 24px;
+}
+.pt-2 {
+  padding-top: 8px;
+}
+.pt-4 {
+  padding-top: 16px;
+}
+.pt-5 {
+  padding-top: 20px;
+}
+.pt-6 {
+  padding-top: 24px;
+}

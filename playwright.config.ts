@@ -142,6 +142,31 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5210 --port 4492 --app-port 4493 --draft-port 4494 --project fixtures/param-routes',
       url: 'http://localhost:4492/__canvas/',
     },
+    // Two apps the canvas writes class swaps in itself, and one it is told never to (e2e/directSwap.spec.ts). Each
+    // project is only that canvas's, so nothing it writes reloads another flow's screens.
+    {
+      command: 'node fixtures/plain-html/serve.mjs 5211 fixtures/direct-swap',
+      url: 'http://localhost:5211',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5211 --port 4520 --app-port 4521 --draft-port 4522 --project fixtures/direct-swap',
+      url: 'http://localhost:4520/__canvas/',
+    },
+    {
+      command: 'vite fixtures/direct-swap-vite --port 5212 --strictPort',
+      url: 'http://localhost:5212',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5212 --port 4530 --app-port 4531 --draft-port 4532 --project fixtures/direct-swap-vite',
+      url: 'http://localhost:4530/__canvas/',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5211 --port 4540 --app-port 4541 --draft-port 4542 --project fixtures/direct-swap-off --no-direct',
+      url: 'http://localhost:4540/__canvas/',
+    },
     // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
     // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
     {

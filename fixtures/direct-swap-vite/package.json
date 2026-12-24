@@ -1,0 +1,12 @@
+{
+  "name": "canvas-fixture-direct-swap-vite",
+  "private": true,
+  "description": "A React app on Vite that looks like a Tailwind 4 project to detection, for the canvas to write class swaps in (e2e/directSwap.spec.ts). Tailwind isn't installed: src/style.css hand-writes the few utilities the page uses.",
+  "dependencies": {
+    "react": "*",
+    "react-dom": "*"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}
