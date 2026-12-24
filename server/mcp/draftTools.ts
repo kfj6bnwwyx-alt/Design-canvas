@@ -15,6 +15,7 @@ import { draftSource, type PageSources } from './draftSource.ts';
 import { catchAllNote } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
+import { screenHeight } from './screenHeight.ts';
 
 export interface DraftOptions {
   drafts: DraftFiles;
@@ -85,6 +86,7 @@ const DRAFT_SCREEN_SCHEMA = {
     .optional()
     .describe('With from_page: rules added in a <style> for the new element.'),
   device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
+  height: screenHeight(),
   replaces: z
     .string()
     .max(2048)
@@ -102,7 +104,7 @@ type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
   { drafts, snapshots, addScreen, boardPages, noApp, readPage, setStatus }: DraftOptions,
-  { name, html, from_page, selector, element_html, css, device, replaces, option_of }: DraftScreenInput,
+  { name, html, from_page, selector, element_html, css, device, height, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
   if (typeof slug !== 'string') return error(slug.error);
@@ -124,6 +126,7 @@ async function draftScreen(
     page,
     name,
     ...(device && { device }),
+    ...(height !== undefined && { height }),
     ...(option_of && { optionOf: option_of }),
   });
   const why = typeof said === 'string' ? said : null;

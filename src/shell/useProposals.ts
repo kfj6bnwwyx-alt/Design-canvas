@@ -46,7 +46,9 @@ interface Options {
   /** Bring the new variant into view. */
   /** `alongside`: what it is to be seen with, such as the screen a variant or an option is of. */
   reveal: (frame: FrameModel, alongside?: FrameModel[]) => void;
-  addScreen: (path: string, device: string, name?: string, optionOf?: string) => FrameModel | null;
+  addScreen: (path: string, device: string, name?: string, optionOf?: string, height?: number) => FrameModel | null;
+  /** Give a screen already there a height of its own. */
+  setHeight: (id: string, height: number) => void;
   /** Mark a screen shown again as an option for this one. */
   tagOption: (frame: FrameModel, optionOf: string) => void;
   swapPage: (from: string, to: string) => void;
@@ -113,6 +115,7 @@ function useProposals(opts: Options): (msg: Described) => void {
     const o = latest.current;
     if (source && shown.id !== source.id) o.tagOption(shown, source.id);
     if (r.name) o.rename(shown, r.name);
+    if (r.height !== undefined) o.setHeight(shown.id, r.height);
     o.reload(shown);
     o.reveal(shown, withOptions(o.frames, source));
   };
@@ -130,7 +133,7 @@ function useProposals(opts: Options): (msg: Described) => void {
       return { existed: true };
     }
     if (o.frames.length >= MAX_SCREENS) return { error: boardFullWhy(o.frames.length) };
-    const frame = o.addScreen(r.page, device, r.name, source?.id);
+    const frame = o.addScreen(r.page, device, r.name, source?.id, r.height);
     if (!frame) return { error: "The canvas couldn't add that screen." };
     o.reveal(frame, withOptions(o.frames, source));
     return await endOfAdd(frame, r.page);
@@ -188,7 +191,7 @@ interface BoardProposals {
   names: NamedThing[];
   active: FrameModel | undefined;
   inspectors: Inspectors;
-  boards: Pick<BoardApi, 'addScreen' | 'addVariant' | 'updateFrame'>;
+  boards: Pick<BoardApi, 'addScreen' | 'addVariant' | 'setFrameHeight' | 'updateFrame'>;
   edits: Pick<EditsApi, 'change' | 'fork' | 'groupOf' | 'propose'>;
   actions: Pick<BoardActionsApi, 'navigate' | 'reveal' | 'swapPage'>;
   tell: (text: string) => void;
@@ -207,6 +210,7 @@ export function useBoardProposals({ frames, names, active, inspectors, boards, e
     groupOf: edits.groupOf,
     addVariant: boards.addVariant,
     addScreen: boards.addScreen,
+    setHeight: boards.setFrameHeight,
     swapPage: actions.swapPage,
     reload: (frame) => actions.navigate(frame.id, frame.path),
     rename: (frame, name) => boards.updateFrame(frame.id, { name }),

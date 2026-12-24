@@ -1,6 +1,7 @@
 // A variant Claude proposes through the MCP tool propose_variant (SPEC.md
 // section 8): the server forwards it to the open canvas as an event.
 
+import { askedHeight } from './frameHeight.ts';
 import { STYLE_PROPS, type StyleProp } from './protocol.ts';
 
 interface ProposedChange {
@@ -48,6 +49,8 @@ export interface ScreenRequest {
   name?: string;
   /** `Mobile`, `Tablet`, `Laptop` or `Desktop`. */
   device?: string;
+  /** A height of its own, in px, which it keeps whatever its page does. */
+  height?: number;
   /** It's an option for choosing between: for the screen showing this page. */
   optionOf?: string;
 }
@@ -58,10 +61,12 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
   const r = data as Record<string, unknown>;
   if (typeof r.page !== 'string' || !r.page.startsWith('/')) return null;
   const name = typeof r.name === 'string' ? r.name.trim().slice(0, 60) : '';
+  const height = askedHeight(r.height);
   return {
     page: r.page,
     ...(name && { name }),
     ...(typeof r.device === 'string' && { device: r.device }),
+    ...(height !== undefined && { height }),
     ...(typeof r.optionOf === 'string' && r.optionOf.startsWith('/') && { optionOf: r.optionOf }),
   };
 }

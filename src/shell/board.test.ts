@@ -146,6 +146,8 @@ describe('placeFrame', () => {
       const m = { x: made.x, y: made.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
       for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(m, box)).toBe(false);
     }
+    const chosen = screenOnPage(board, sizes, { path: '/tall', device: 'Laptop', height: 640 });
+    expect(chosen.height).toBe(640);
     const draft = screenOnPage(board, sizes, { path: '/tall', device: 'Laptop' });
     const d = { x: draft.x, y: draft.y - LABEL_SPACE, width: 1280, height: 2192 + LABEL_SPACE };
     for (const box of itemBoxes(board, sizes, {})) expect(boxesOverlap(d, box)).toBe(false);
