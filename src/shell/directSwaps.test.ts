@@ -4,13 +4,13 @@ import type { Edit, ElementEdit } from '../shared/edit.ts';
 import {
   asOnPage,
   directRow,
-  isPutBack,
   isWritten,
   type Look,
   lookKey,
   mayBeDirect,
   refusedText,
   whyBlocked,
+  writtenFailure,
 } from './directSwaps.ts';
 import type { TrackedEdit } from './edits.ts';
 
@@ -117,13 +117,58 @@ it('looks for the classes the page has now, by the same selector', () => {
   expect(now.element).toMatchObject({ classes: 'card p-6', text: 'Hey', similar: 2, selector: '.card' });
 });
 
-it('tells what the canvas wrote, and put back, from what Claude did', () => {
+it('tells what the canvas wrote from what Claude did', () => {
   const sent = (status: Edit['status'], note?: string, reason?: string) =>
     ({ ...edit(), status, note, reason }) as Edit;
   const wrote = 'Written by the canvas: a.html:1 p-4 → p-6';
   expect(isWritten(sent('applied', wrote))).toBe(true);
   expect(isWritten(sent('applied', 'src/Card.tsx:12'))).toBe(false);
-  expect(isPutBack(sent('failed', wrote, 'padding. Put back by the canvas: a.html:1 p-6 → p-4'))).toBe(true);
-  expect(isPutBack(sent('failed', wrote, 'padding. Still in the source, not put back: it changed.'))).toBe(false);
-  expect(isPutBack(sent('failed', undefined, 'Put back by the canvas: a.html:1'))).toBe(false);
+});
+
+describe('what a row says of a write the page did not show', () => {
+  const wrote = 'Written by the canvas: a.html:1 p-4 → p-6';
+  const failed = (reason?: string, note = wrote) => ({ ...edit(), status: 'failed', note, reason }) as Edit;
+  const measured = 'padding-top: wanted 28px, got 0px';
+  const reloaded = `${measured} (the page was reloaded after the apply and still shows this).`;
+
+  it('is the place it was put back at, and apart from it the measurement alone', () => {
+    const reason = `${reloaded} Put back by the canvas: index.html:11 pt-7 → pt-6`;
+    expect(writtenFailure(failed(reason))).toEqual({
+      label: 'Put back',
+      words: 'index.html:11 pt-7 → pt-6',
+      measured,
+      whole: reason,
+    });
+  });
+
+  it('is that the change is still there, and why, when it was not put back', () => {
+    const reason = `${reloaded} Still in the source, not put back: the file changed since the canvas looked at it.`;
+    expect(writtenFailure(failed(reason))).toEqual({
+      label: 'Still in the source, not put back',
+      words: 'the file changed since the canvas looked at it',
+      measured,
+      whole: reason,
+    });
+  });
+
+  it('keeps every measurement, and brackets that are part of a value', () => {
+    const two = 'color: wanted rgb(0, 0, 0), got rgb(9, 9, 9); padding-top: wanted 28px, got 0px';
+    const said = (notes: string) =>
+      writtenFailure(failed(`${two}${notes}. Put back by the canvas: a.html:1 p-6 → p-4`));
+    expect(said('')?.measured).toBe(two);
+    expect(said(' (the page took a hot update) (the page was reloaded)')?.measured).toBe(two);
+    expect(said(' in rgb(1, 2, 3)')?.measured).toBe(`${two} in rgb(1, 2, 3)`);
+  });
+
+  it('has no measurement where none was made', () => {
+    expect(writtenFailure(failed('Put back by the canvas: a.html:1 p-6 → p-4'))?.measured).toBeNull();
+  });
+
+  it('is nothing for an edit Claude applied, one not failed, or one not yet put back', () => {
+    const back = 'Put back by the canvas: a.html:1 p-6 → p-4';
+    expect(writtenFailure(failed(back, 'src/Card.tsx:12'))).toBeNull();
+    expect(writtenFailure({ ...failed(back), status: 'applied' })).toBeNull();
+    expect(writtenFailure(failed(measured))).toBeNull();
+    expect(writtenFailure(undefined)).toBeNull();
+  });
 });

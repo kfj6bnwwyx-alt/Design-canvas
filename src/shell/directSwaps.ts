@@ -4,6 +4,7 @@
 import {
   type DirectAnswer,
   NOT_A_SWAP,
+  NOT_PUT_BACK,
   NOT_WRITTEN,
   PUT_BACK_NOTE,
   type SwapRefusal,
@@ -117,6 +118,35 @@ export function directRow(t: TrackedEdit, look: Look | undefined, blocked: strin
 /** Whether the canvas wrote what an edit asks for, by the note it left. */
 export const isWritten = (sent: Edit | undefined): boolean => !!sent?.note?.startsWith(WRITTEN_NOTE);
 
-/** Whether the canvas wrote an edit, the page didn't show it, and it was put back. */
-export const isPutBack = (sent: Edit | undefined): boolean =>
-  sent?.status === 'failed' && isWritten(sent) && !!sent.reason?.includes(PUT_BACK_NOTE);
+/** A write the page didn't show, in the short parts its row draws. */
+export interface WrittenFailure {
+  /** What became of the write. */
+  label: string;
+  /** The place it was put back at and the swap, or why it wasn't. */
+  words: string;
+  /** What the check measured, with nothing of how it was made; null where nothing was. */
+  measured: string | null;
+  /** The reason as it is kept, which the activity log and Claude are given. */
+  whole: string;
+}
+
+/** What `failureReason` adds, in brackets, of what the page did before it was measured. */
+const HOW_MEASURED = /(?: \(the page [^()]*\))+$/;
+const noStop = (text: string): string => text.trim().replace(/\.$/, '');
+
+/** An edit the canvas wrote and the page didn't show, once it was put back or couldn't be; null for any other. */
+export function writtenFailure(sent: Edit | undefined): WrittenFailure | null {
+  if (sent?.status !== 'failed' || !isWritten(sent)) return null;
+  const whole = sent.reason ?? '';
+  for (const said of [PUT_BACK_NOTE, NOT_PUT_BACK]) {
+    const at = whole.lastIndexOf(said);
+    if (at < 0) continue;
+    return {
+      label: said === PUT_BACK_NOTE ? 'Put back' : noStop(said).replace(/:$/, ''),
+      words: noStop(whole.slice(at + said.length)),
+      measured: noStop(whole.slice(0, at)).replace(HOW_MEASURED, '') || null,
+      whole,
+    };
+  }
+  return null;
+}

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { DirectRow } from './directSwaps.ts';
+import type { DirectRow, WrittenFailure } from './directSwaps.ts';
 import './Direct.css';
 
 /** An edit's line on having the canvas write it: the button and the place, or why it can't be. */
@@ -33,6 +33,25 @@ export function DirectNote({ row, onApply }: { row: DirectRow | null; onApply: (
         </span>
       )}
     </p>
+  );
+}
+
+/** A write the page didn't show: that, what became of it, and what was measured, each on its own line. */
+export function WrittenNote({ failure: { label, words, measured, whole } }: { failure: WrittenFailure }) {
+  return (
+    <>
+      <p className="edit-direct">Written, but the page didn’t show it.</p>
+      <p className="edit-state is-failed">
+        {label}
+        <span className="edit-reason">: {words}</span>
+      </p>
+      {measured && (
+        <p className="edit-state" title={whole}>
+          <span aria-hidden="true">{measured}</span>
+          <span className="sr-only">{whole}</span>
+        </p>
+      )}
+    </>
   );
 }
 

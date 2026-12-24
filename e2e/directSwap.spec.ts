@@ -110,8 +110,13 @@ test('puts back a write the page does not show, to the byte', async ({ page }) =
   await turnOn(page);
   await button(page).click();
   await expect.poll(() => now(STATIC.file)).toContain('note pt-7');
-  await expect(state(page)).toContainText('Put back', { timeout: 30_000 });
-  await expect(state(page)).not.toContainText('Failed');
+  const [became, measured] = [state(page).first(), state(page).nth(1)];
+  await expect(became).toHaveText('Put back: index.html:11 pt-7 → pt-6', { timeout: 30_000 });
+  // The measurement alone, and the whole reason in its title and for a screen reader.
+  await expect(measured.locator('[aria-hidden]')).toHaveText('padding-top: wanted 28px, got 0px');
+  const whole = /the page was reloaded after the apply.*Put back by the canvas: index\.html:11/;
+  await expect(measured).toHaveAttribute('title', whole);
+  await expect(measured.locator('.sr-only')).toHaveText(whole);
   await expect(direct(page)).toHaveText('Written, but the page didn’t show it.');
   untouched(STATIC.file);
   await expect(send(page)).toBeEnabled();

@@ -3,9 +3,9 @@ import type { EditHold } from '../shared/editHolds.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { useAgentName } from './agentName.ts';
 import { DetachedNote } from './DetachedNote.tsx';
-import { DirectNote } from './DirectNote.tsx';
+import { DirectNote, WrittenNote } from './DirectNote.tsx';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
-import { type DirectRow, isPutBack } from './directSwaps.ts';
+import { type DirectRow, writtenFailure } from './directSwaps.ts';
 import { type SendState, sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GoneNotice } from './GoneNotice.tsx';
@@ -173,12 +173,10 @@ function labelOf(
   held: boolean | undefined,
   hold: EditHold | undefined,
   agent: string,
-  sent: Edit | undefined,
 ): string {
   if (t.notChosen) return 'Not chosen';
   if (held && (state === 'unsent' || state === 'changed'))
     return 'Pick a version: select a screen, then Send this version';
-  if (state === 'failed' && isPutBack(sent)) return 'Put back';
   if (state !== 'pending') return STATE_LABEL[state];
   return hold ? holdLabel(hold, agent) : `Waiting for ${agent}`;
 }
@@ -188,6 +186,20 @@ function stateWords(state: SendState, sent: Edit | undefined): string | undefine
   if (state === 'failed') return sent?.reason;
   if (state === 'verified') return sent?.reason ?? sent?.note;
   return state === 'applied' ? sent?.note : undefined;
+}
+
+/** Where an edit stands, and what there is to say of it. */
+function StateLine(o: { state: SendState; notChosen?: boolean; label: string; sent: Edit | undefined }) {
+  const { state, notChosen, label, sent } = o;
+  const failure = state === 'failed' && !notChosen ? writtenFailure(sent) : null;
+  if (failure) return <WrittenNote failure={failure} />;
+  const reason = stateWords(state, sent);
+  return (
+    <p className={`edit-state is-${notChosen ? 'not-chosen' : state}`} title={reason}>
+      {label}
+      {reason && <span className="edit-reason">: {reason}</span>}
+    </p>
+  );
 }
 
 /** An edit in the list: its element, its changes and where it stands. */
@@ -214,8 +226,7 @@ export function EditRow({
 }: EditRowProps) {
   const agent = useAgentName();
   const state = sendState(t, sent);
-  const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, hold, agent, sent);
-  const reason = stateWords(state, sent);
+  const label = uncheckable === WAITS_FOR_DEPLOY ? WAITING_FOR_DEPLOY : labelOf(t, state, held, hold, agent);
   return (
     <li className={selected ? 'is-selected' : undefined}>
       <div className="edit-head">
@@ -273,11 +284,7 @@ export function EditRow({
       {onSay && <GoneNotice onSay={onSay} />}
       {stale && sent && <StaleNotice edit={sent} now={now} onResend={on.onResend} onWithdraw={on.onWithdraw} />}
       <DirectNote row={direct} onApply={() => on.onApply(t)} />
-      {state === 'failed' && isPutBack(sent) && <p className="edit-direct">Written, but the page didn’t show it.</p>}
-      <p className={`edit-state is-${t.notChosen ? 'not-chosen' : state}`} title={reason}>
-        {label}
-        {reason && <span className="edit-reason">: {reason}</span>}
-      </p>
+      <StateLine state={state} notChosen={t.notChosen} label={label} sent={sent} />
     </li>
   );
 }
