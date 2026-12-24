@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AgentId } from '../../src/shared/claude.ts';
 import type { Agent } from '../agents/types.ts';
 import { runsAtOnce } from '../claude/runLanes.ts';
@@ -38,6 +39,19 @@ const isElsewhere = ({ review, target, noApp }: Where) => !!review || (!noApp &&
 export const deployedTo = (w: Where): string | undefined =>
   w.sourceHere && isElsewhere(w) ? w.target.host : undefined;
 
+/**
+ * What the board and the terminal say where Claude works on a deployed site's source, naming both sides; null
+ * anywhere else, or where it won't run. The folder by its name alone: the path isn't for the board.
+ */
+export function sourceHereNotice(w: Where & Pick<RunsWiring, 'root'>, unavailable: string | null): string | null {
+  const host = deployedTo(w);
+  if (!host || unavailable) return null;
+  return (
+    `Claude changes the folder "${path.basename(w.root)}", which you said deploys to ${host}. Changes show there ` +
+    'after a deploy. What you select, comment on or send from its pages goes to Claude.'
+  );
+}
+
 /** Why Claude can't work on the source of a deployed site from here, though the person said it's here. */
 function whyNotSource({ noApp, root, agent }: Pick<RunsWiring, 'noApp' | 'root' | 'agent'>): string | undefined {
   if (noApp) return "Claude can't work on a deployed site's source with no app (--no-app).";
@@ -69,7 +83,10 @@ export function whyNoRuns({
   // What's on its pages would go into prompts, and a page Claude was shown would tell that site what it asked for.
   if (isElsewhere({ review, target, noApp })) {
     if (sourceHere) return whyNotSource({ noApp, root, agent });
-    return "Claude doesn't run for a site on another machine: its pages aren't yours, and there's no source here to change.";
+    return (
+      "Claude doesn't run for a site on another machine: its pages aren't yours, and there's no source here to change. " +
+      'If this folder is the source of that site, start the canvas with --source-here.'
+    );
   }
   return undefined;
 }

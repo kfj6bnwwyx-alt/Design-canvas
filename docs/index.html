@@ -85,6 +85,17 @@
 <h3>Reviewing a deployed site?</h3>
 <p>Nothing of the app has to run on your machine, and the site's writes are refused. Comments and edits collect in <code>.canvas/</code>, to share through git with someone who has the repo. An edit applied in the source stays <em>Applied, waiting for a deploy</em>; once it's deployed, reload the canvas and the edit is checked. For a protected Vercel preview, put its protection bypass in <code>CANVAS_BYPASS_TOKEN</code>.</p>
 <pre><code>canvas --target https://my-preview.example.com --review --project /path/to/folder</code></pre>
+<h3 id="source-here">Claude for a staging site elsewhere</h3>
+<p>If the deployed site is built from a folder on your machine, say so with <code>--source-here</code>, with <code>--review</code> or without, and Claude can be asked from the board to change that folder. The terminal and the board say which folder and which site. The canvas can't check that they belong together, so it's your word. Only what you type turns it on: no file in the project can.</p>
+<pre><code>canvas --target https://staging.example.com --source-here --project /path/to/source</code></pre>
+<ul>
+  <li>Claude asks before it changes a file or runs a command, as ever.</li>
+  <li>A change shows only after you deploy. An applied edit waits for that, then is checked when you reload the canvas.</li>
+  <li>What you select, comment on or send from the site's pages goes to Claude. What's marked private is left out of snapshots, not out of what you select.</li>
+  <li>Claude's pictures of the site are a visitor's, not signed in as you.</li>
+  <li>From the board Claude only loads pages the board shows or the project's routes name, with no <code>?</code> or <code>#</code>. A draft it writes can still ask the site for a file by a path of its choosing.</li>
+  <li>The canvas won't start with it for an app on this machine (unless under <code>--review</code>), with <code>--no-app</code>, <code>--no-claude</code>, <code>--agent codex</code> or <code>devin</code>, or in a home or root folder.</li>
+</ul>
 </div>
 </section>
 
@@ -349,7 +360,8 @@
     <tr><td><code>--also</code></td><td>Start this script of the project's <code>package.json</code> too, before the app's, when the app is started from the canvas: an API the app needs, say. Repeatable. Only a script name, never a command line; a name the project doesn't have is an error at start. It stops with the canvas, and the notice about starting the app names it, what it runs and how it's going. Its output is never read for where the app is. The app waits, up to 15 seconds, for each of these to print the address it listens on (one that ends, or says it is only watching files, is not waited for). For one that says nothing, or prints its address before it can answer, name its port after an <code>@</code>, as in <code>--also api@4000</code>: the app starts as soon as that port on this machine takes a connection, whatever the script prints, and still after 15 seconds at most, when the terminal and the notice say nothing answered. One that ends without an error, having left its server running in the background, is still waited for.</td></tr>
     <tr><td><code>--safe</code></td><td>Refuse the app's writes, so clicking around can't change your data</td></tr>
     <tr><td><code>--allow</code></td><td>With <code>--safe</code>, let writes under this path through. Repeatable</td></tr>
-    <tr><td><code>--review</code></td><td>The target is a deployed site: safe mode is on, and Claude doesn't run. Its links to itself, windows it opens, forms it posts and (in a browser with the Navigation API, Chrome) its scripts’ moves to its address, with or without <code>www.</code> and over <code>http</code> or <code>https</code>, stay in the canvas, and safe mode judges the posts</td></tr>
+    <tr><td><code>--review</code></td><td>The target is a deployed site: safe mode is on, and Claude doesn't run unless you also give <code>--source-here</code>. Its links to itself, windows it opens, forms it posts and (in a browser with the Navigation API, Chrome) its scripts’ moves to its address, with or without <code>www.</code> and over <code>http</code> or <code>https</code>, stay in the canvas, and safe mode judges the posts</td></tr>
+    <tr><td><code>--source-here</code></td><td>The project folder is the source of the deployed site that is the target, so <a href="#source-here">Claude may be asked from the board to change it</a>. Only for a site on another machine or with <code>--review</code>, and only with Claude</td></tr>
     <tr><td><code>--no-app</code></td><td>No app to show: start with an empty canvas and draft screens</td></tr>
     <tr><td><code>--no-claude</code></td><td>Don't run an agent from the board. Claude can still connect over MCP</td></tr>
     <tr><td><code>--no-direct</code></td><td>Never write a class swap to the source from the board: every edit goes to Claude, and the switch for it is gone</td></tr>
@@ -386,7 +398,7 @@
   <li>The canvas runs your real app against its real backend. Use <code>--safe</code> if a click could change data that matters.</li>
   <li>Your own Claude Code deny rules (<code>permissions.deny</code> in <code>~/.claude/settings.json</code>) hold for what a run from the board asks to do, and the Claude tab says how many apply. They don't cover what Claude does without asking, such as reading files in the project, and nothing else in your settings is used.</li>
   <li><em>Run</em> starts a project's own dev script with no sandbox, so read it first in a repo you don't trust.</li>
-  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run from the board. The pictures a connected Claude takes of it are a visitor's, not signed in as you, and an applied edit waits for a deploy.</li>
+  <li>For a target off this machine, the canvas's server holds the site's cookies, so a page's script can't read them, and Claude doesn't run from the board unless <code>--source-here</code> says this folder is its source. The pictures a connected Claude takes of it are a visitor's, not signed in as you, and an applied edit waits for a deploy.</li>
   <li>Claude doesn't run from the board in a folder whose path has any of <code>* ? [ ] { }</code> in it.</li>
 </ul>
 </div>

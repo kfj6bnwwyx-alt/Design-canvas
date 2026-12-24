@@ -11,7 +11,7 @@ import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
 import { stampOf } from './boardStamp.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
-import { startRuns } from './canvas/runs.ts';
+import { sourceHereNotice, startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
@@ -69,8 +69,8 @@ export interface CanvasOptions {
   /** The target is a deployed site being reviewed, so safe mode is on and no source is expected to change here. */
   review?: ReviewOptions;
   /**
-   * The project's folder is the source of the deployed site the target is, so Claude may be asked to change it. Being
-   * built: no option of the command line sets it, and nothing in the project's files may.
+   * The project's folder is the source of the deployed site the target is, so Claude may be asked to change it
+   * (`--source-here`). Only what the person typed: nothing in the project's files, the environment or a request sets it.
    */
   sourceHere?: boolean;
   /** The `claude` command for working from the board; without it, Claude only comes in over MCP. */
@@ -304,6 +304,9 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
     shellPort,
   });
   const stores = await openStores(root, events, runs);
+  const { sourceHere, review, noApp } = opts;
+  const deploys = sourceHereNotice({ sourceHere, review, noApp, target: proxy.target, root }, runs.state().unavailable);
+  if (deploys) config.notices.push(deploys);
   config.notice = keepsNothing ? protectedRootNote(root) : stores.savedBoard.notice;
   if (stores.trackedEdits.notice) config.notices.push(stores.trackedEdits.notice);
   events.onConnect(() => whatsGoingOn(runs, stores, claude, project.code.last()));

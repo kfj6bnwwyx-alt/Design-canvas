@@ -265,6 +265,10 @@
   line-height: 1.5;
 }
 
+.claude-option {
+  white-space: nowrap;
+}
+
 .claude-asked {
   padding: 8px;
   border-radius: 8px;

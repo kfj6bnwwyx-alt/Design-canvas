@@ -153,6 +153,21 @@ function ApprovalCard({
   );
 }
 
+const OPTION_NAME = /(--[a-z][a-z-]+)/;
+
+/** A message with the command-line options in it kept each on one line, since a narrow panel would break one at its hyphens. */
+const unbroken = (text: string) =>
+  text.split(OPTION_NAME).map((part, i) =>
+    i % 2 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed message
+      <span key={i} className="claude-option">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 /** The conversation with the agent: what it's been asked, what it did, and anything it needs a yes for. */
 export function ClaudePanel(props: Props) {
   const { turns, approvals, unavailable, working, target } = props;
@@ -186,7 +201,9 @@ export function ClaudePanel(props: Props) {
       <div className="claude-log" role="log" aria-label="Conversation">
         {!turns.length && (
           <p className="claude-empty">
-            {unavailable ?? `Select a screen or an element and ask ${name} to change it, or write here.`}
+            {unavailable
+              ? unbroken(unavailable)
+              : `Select a screen or an element and ask ${name} to change it, or write here.`}
           </p>
         )}
         <ul ref={list}>
@@ -204,6 +221,8 @@ export function ClaudePanel(props: Props) {
             onApprove={props.onApprove}
           />
         ))}
+        {/* With a conversation shown, this is what says why there's no box to write in. */}
+        {!!turns.length && unavailable && <p className="claude-note">{unbroken(unavailable)}</p>}
         {props.notice && <p className="claude-note">{props.notice}</p>}
         {props.error && (
           <p className="claude-error" role="alert">

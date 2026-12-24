@@ -138,6 +138,17 @@ if (picked) {
   const { behavior, message } = JSON.parse(answer.content[0].text);
   say(message ?? behavior);
   if (behavior === 'allow') await new Promise(() => {});
+} else if (prompt.includes('look for a page nobody showed')) {
+  // What it was told of two pages it has no business asking a deployed site for, which a flow reads.
+  const refused = [];
+  for (const [name, input] of [
+    ['screenshot_page', { page: '/what-i-read' }],
+    ['add_screen', { page: '/what-i-read-too' }],
+  ]) {
+    const answer = await call(name, input);
+    refused.push(`${name} ${answer.isError ? answer.content[0].text : 'went'}`);
+  }
+  say(refused.join(' | '));
 } else if (prompt.includes('hold the thread')) {
   // Works on the thread and never answers: a flow asks as another session meanwhile.
   say('Working on it.');
