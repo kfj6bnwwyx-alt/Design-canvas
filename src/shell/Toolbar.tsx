@@ -19,6 +19,7 @@ import {
   UndoIcon,
 } from './icons.tsx';
 import type { Layers } from './layers.ts';
+import type { ScreenSize } from './newScreen.ts';
 import type { Tool } from './Stage.tsx';
 import { ThemeMenu } from './ThemeMenu.tsx';
 import { ViewMenu } from './ViewMenu.tsx';
@@ -41,6 +42,7 @@ interface Props {
   /** The size of the screen in use. */
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
+  onAddAtSize: (size: ScreenSize, path: string) => void;
   canTidy: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -71,7 +73,13 @@ export function Toolbar(props: Props) {
       <ToolPicker tool={tool} onTool={onTool} />
       <span className="tool-sep" />
       <ActionButton action="add-frame" run={run} Icon={FrameIcon} label="Add a screen" title="Add a screen  F" />
-      <AddMenu frames={props.frames} device={props.device} onAddScreens={props.onAddScreens} run={run} />
+      <AddMenu
+        frames={props.frames}
+        device={props.device}
+        onAddScreens={props.onAddScreens}
+        onAddAtSize={props.onAddAtSize}
+        run={run}
+      />
       <span className="tool-sep" />
       <ActionButton action="undo" run={run} Icon={UndoIcon} label="Undo" title="Undo  ⌘Z" disabled={!props.canUndo} />
       <ActionButton action="redo" run={run} Icon={RedoIcon} label="Redo" title="Redo  ⇧⌘Z" disabled={!props.canRedo} />

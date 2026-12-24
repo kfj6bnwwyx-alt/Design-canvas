@@ -1,0 +1,32 @@
+/* The form for a new screen (NewScreenForm.tsx), in the Add menu and in a drawn rectangle. */
+
+.new-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 8px;
+  text-align: left;
+}
+
+.new-screen-size {
+  display: grid;
+  grid-template-columns: 1fr 100px;
+  gap: 6px;
+}
+
+.new-screen-label {
+  color: var(--muted);
+}
+
+/* A menu's button is as tall as a row and dims in its own way: the form's is a button of its own. */
+.new-screen button.primary.wide {
+  flex: none;
+  justify-content: center;
+  height: 28px;
+}
+
+.new-screen button.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
