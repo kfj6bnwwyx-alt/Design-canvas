@@ -44,7 +44,8 @@ interface ElementProps {
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const { scope } = edits;
-  const choices = useMemo(() => choicesOf(edits.tokens.rows), [edits.tokens.rows]);
+  const parts = elementSel?.el.partTokens;
+  const choices = useMemo(() => choicesOf(edits.tokens.rows, parts), [edits.tokens.rows, parts]);
   if (!elementSel) return null;
   return (
     <SelectionPanel

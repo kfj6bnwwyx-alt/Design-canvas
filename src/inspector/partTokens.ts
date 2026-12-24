@@ -1,5 +1,5 @@
 // The tokens a page declares on an element inside its body (`#app { --tone }`, `.card { --pad }`), to be listed and
-// never edited (src/shared/partTokens.ts). One is told only when it is certain: an element of the page matches the
+// never edited (src/shared/partTokens.ts), and those of them in force on one element, for its fields to choose from. One is told only when it is certain: an element of the page matches the
 // rule, the cascade takes that declaration there, and what the browser computes there is what the text comes to. A
 // page's selector is only ever asked of `matches()` and `querySelectorAll()`.
 
@@ -7,6 +7,7 @@ import { isPartSelector, MAX_PARTS, type PartReport, type PartToken } from '../s
 import { couldNameBody } from '../shared/rootSelector.ts';
 import { isRootSelector, isTokenValue } from '../shared/tokens.ts';
 import { matchesBody } from './bodyTokens.ts';
+import { SheetSignature } from './sheetSignature.ts';
 import { eachStyleRule, type Place, winnerOn } from './tokenCascade.ts';
 import { declaredBy, matchesRoot } from './tokenThemes.ts';
 
@@ -148,4 +149,82 @@ export function readParts(doc: Document, colorOf: (doc: Document, value: string)
     list.push(withColor(doc, part, colorOf));
   }
   return { list, more: reach.spent };
+}
+
+const computedOn = (el: Element, name: string): string =>
+  spaced(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue(name) ?? '');
+
+/** The element and what it is inside, from it out to the body, which isn't one: those the page's own rules can match. */
+function elementsAround(el: Element): Element[] {
+  const doc = el.ownerDocument;
+  const found: Element[] = [];
+  // From a shadow root on to its host, which is what its elements inherit from.
+  let node: Node | null = el;
+  while (node && node !== doc.body && node !== doc.documentElement) {
+    if (node.nodeType === Node.ELEMENT_NODE && node.getRootNode() === doc) found.push(node as Element);
+    node = node.parentNode ?? (node as ShadowRoot).host ?? null;
+  }
+  return found;
+}
+
+/**
+ * The declaration of one token by part of the page that is in force on `el`: the nearest of `around` a rule gives the
+ * token is given it by a part's rule, and `el` has the value it comes to there. Null for any other, or when unsure.
+ */
+function inForceOn(el: Element, around: Element[], rivals: Declared[], ofPart: (selector: string) => boolean) {
+  if (!rivals.some((d) => ofPart(d.selector))) return null;
+  for (const node of around) {
+    const d = winnerOn(node, rivals, (p) => matches(node, p.selector));
+    if (!d) continue;
+    const value = ofPart(d.selector) ? valueOn(node, d) : null;
+    // Not the same on the element: something between that this walk can't read declares it again.
+    return isTokenValue(value) && computedOn(el, d.name) === value ? { d, value } : null;
+  }
+  return null;
+}
+
+/** How long a walk of the page's rules is kept, as the walk for an element's own tokens is (usedTokens.ts). */
+const KEEP_MS = 1000;
+interface Walked {
+  sheets: SheetSignature;
+  read: string;
+  at: number;
+  all: Map<string, Declared[]>;
+}
+const walked = new WeakMap<Document, Walked>();
+
+/** `allDeclared`, once for the many times a selection is measured again while a value is dragged. */
+function declaredNow(doc: Document): Map<string, Declared[]> {
+  const had = walked.get(doc);
+  const sheets = had?.sheets ?? new SheetSignature(doc);
+  const read = sheets.read();
+  const at = performance.now();
+  if (had && had.read === read && at - had.at < KEEP_MS) return had.all;
+  const all = allDeclared(doc);
+  walked.set(doc, { sheets, read, at, all });
+  return all;
+}
+
+/**
+ * The tokens declared on part of the page that `el` is in, or is, each with what it comes to on `el`: what `var(--name)`
+ * written on it would be, for its fields to be given. The nearest declaration of a name, as it is inherited.
+ */
+export function partsAround(el: Element, colorOf: (doc: Document, value: string) => string | null): PartToken[] {
+  const doc = el.ownerDocument;
+  const around = elementsAround(el);
+  const known = new Map<string, boolean>();
+  const ofPart = (selector: string): boolean => {
+    const is = known.get(selector) ?? isOfPart(doc, selector);
+    known.set(selector, is);
+    return is;
+  };
+  const list: PartToken[] = [];
+  for (const rivals of declaredNow(doc).values()) {
+    if (list.length >= MAX_PARTS) break;
+    const found = inForceOn(el, around, rivals, ofPart);
+    if (!found) continue;
+    const { selector, name, text } = found.d;
+    list.push(withColor(doc, { selector, name, declared: text, value: found.value }, colorOf));
+  }
+  return list;
 }

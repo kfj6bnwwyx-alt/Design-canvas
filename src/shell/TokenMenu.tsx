@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type MenuSpot, menuSpot } from './menuSpot.ts';
-import type { TokenChoice } from './tokenRows.ts';
+import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -55,6 +55,20 @@ export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | n
   });
 }
 
+export const choiceTitle = ({ name, value, part }: TokenChoice): string =>
+  `${name}: ${value}${part ? `, ${partNote(part)}` : ''}`;
+
+/** A choice's name, over the part of the page it's set on when it's one only elements there have. */
+export function ChoiceName({ name, part }: Pick<TokenChoice, 'name' | 'part'>) {
+  if (!part) return <span className="token-name">{name}</span>;
+  return (
+    <span className="token-of-part">
+      <span className="token-name">{name}</span>
+      <span className="token-part">{partNote(part)}</span>
+    </span>
+  );
+}
+
 /** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
 export function TokenMenu({ label, shown, options, current, onPick }: Props) {
   const [spot, setSpot] = useState<MenuSpot | null>(null);
@@ -80,26 +94,26 @@ export function TokenMenu({ label, shown, options, current, onPick }: Props) {
         aria-expanded={open}
         aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, options.length))}
+        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rowsTall(options)))}
       >
         <span className="color-value">{shown}</span>
       </button>
       {open && (
         <div className="menu token-choices" role="menu" aria-label={`${label} tokens`} style={spot}>
-          {options.map(({ name, value }) => (
+          {options.map(({ name, value, part }) => (
             <button
               type="button"
               key={name}
               role="menuitemradio"
               aria-checked={name === current}
-              title={`${name}: ${value}`}
+              title={choiceTitle({ name, value, part })}
               onClick={() => {
                 close();
                 if (name !== current) onPick(name);
               }}
             >
               <span className="token-swatch" style={{ background: value }} />
-              <span className="token-name">{name}</span>
+              <ChoiceName name={name} part={part} />
               <span className="token-tick">{name === current ? '✓' : ''}</span>
             </button>
           ))}

@@ -1,7 +1,9 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
+import { resolveColor } from './colorTokens.ts';
 import { inLayer } from './inLayer.ts';
+import { partsAround } from './partTokens.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
@@ -56,11 +58,16 @@ export function snapshot(
   };
 }
 
-/** The token the whole `font` comes from, and the stylesheets that couldn't be read for token names. */
-function sheetFacts(el: Element): Pick<ElementSnapshot, 'fontToken' | 'unreadable'> {
+/** The token the whole `font` comes from, the stylesheets that couldn't be read for token names, and the tokens of the part of the page it's in. */
+function sheetFacts(el: Element): Pick<ElementSnapshot, 'fontToken' | 'unreadable' | 'partTokens'> {
   const fontToken = fontTokenOf(el);
   const unreadable = unreadableHosts(el.ownerDocument);
-  return { ...(fontToken && { fontToken }), ...(unreadable.length && { unreadable }) };
+  const partTokens = partsAround(el, resolveColor);
+  return {
+    ...(fontToken && { fontToken }),
+    ...(unreadable.length && { unreadable }),
+    ...(partTokens.length && { partTokens }),
+  };
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
