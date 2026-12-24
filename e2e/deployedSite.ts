@@ -1,0 +1,157 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { inspectorStarted, screenSettled } from './helpers.ts';
+
+// A site this process serves and "deploys" by changing what it answers, and a canvas of its own in front of it. For the
+// flows of a deployed site (e2e/reviewEdits.spec.ts, e2e/sourceHere.spec.ts).
+
+export class DeployedSite {
+  /** The deployed site's padding, in px. */
+  padding = 12;
+  /** The cookie each request for the page came with. */
+  cookies: (string | undefined)[] = [];
+  /** Every address asked for. */
+  asked: string[] = [];
+  private server: http.Server | undefined;
+
+  constructor(readonly port: number) {}
+
+  // The header sits well down the page, clear of the notices over the top of the board.
+  private html() {
+    return `<!doctype html><html><head><title>Deployed</title>
+<style>body{margin:300px 40px;height:900px}.card-header{padding-top:${this.padding}px}</style></head>
+<body><div class="card-header">Recent orders</div></body></html>`;
+  }
+
+  async listen() {
+    this.server = http.createServer((req, res) => {
+      this.asked.push(req.url ?? '');
+      if (req.url === '/') this.cookies.push(req.headers.cookie);
+      const headers = { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'session=signed-in; Path=/' };
+      res.writeHead(200, headers).end(this.html());
+    });
+    await new Promise<void>((resolve) => this.server?.listen(this.port, '127.0.0.1', resolve));
+  }
+
+  close() {
+    this.server?.closeAllConnections();
+    this.server?.close();
+  }
+}
+
+/** A canvas in front of `target` (and whatever else goes on its line) for the tests around this. */
+export function useCanvas(
+  site: DeployedSite,
+  port: number,
+  target: string[],
+  plant?: (project: string) => Promise<void>,
+) {
+  let canvas: ChildProcess;
+  let project: string;
+  test.use({ baseURL: `http://localhost:${port}` });
+
+  test.beforeAll(async () => {
+    project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-deployed-'));
+    await fs.writeFile(path.join(project, 'package.json'), '{}');
+    await plant?.(project);
+    const args = ['bin/canvas.js', '--target', ...target, '--port', String(port), '--app-port', String(port + 1)];
+    canvas = spawn('node', [...args, '--draft-port', String(port + 2), '--project', project], {
+      stdio: 'ignore',
+      env: { ...process.env, CANVAS_FAKE_TAKES: '1' },
+    });
+    const up = () =>
+      fetch(`http://localhost:${port}/__canvas/`).then(
+        (r) => r.ok,
+        () => false,
+      );
+    await expect.poll(up, { timeout: 20_000 }).toBe(true);
+  });
+
+  test.afterAll(async () => {
+    canvas?.kill();
+    await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+
+  test.beforeEach(async ({ request }) => {
+    site.padding = 12;
+    await request.delete('/__canvas/api/board/saved');
+    const held = await request.get('/__canvas/api/edits').then((r) => r.json());
+    for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  });
+}
+
+const header = (page: Page) => page.locator('.device iframe').first().contentFrame().locator('.card-header');
+export const editState = (page: Page) => page.locator('.edit-state');
+
+/** Change the header's padding in the panel and send it. */
+export async function sendPadding(page: Page) {
+  await page.goto('/__canvas/');
+  await inspectorStarted(page, 0);
+  await screenSettled(page, 0);
+  await header(page).click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  const top = page.locator('.field[title^="padding-top"] input');
+  await top.fill('14');
+  await top.press('Enter');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+}
+
+const heldEdit = (page: Page) =>
+  page.request
+    .get('/__canvas/api/edits')
+    .then((r) => r.json())
+    .then(([e]) => e);
+
+/** The sent edit is applied in the source: it waits for the deploy, and is verified once the site shows it. */
+export async function waitsForDeploy(page: Page, site: DeployedSite, whenWaiting?: () => Promise<void>) {
+  await page.request.post('/__canvas/api/edits/status', { data: { id: (await heldEdit(page)).id, status: 'applied' } });
+
+  await expect(editState(page)).toHaveText('Applied, waiting for a deploy');
+  await expect(page.locator('.edit-unchecked')).toContainText('deployed site');
+  // The look at the site is over (the preview is back), and it still waits.
+  await expect(header(page)).toHaveAttribute('style', /padding-top/);
+  await expect(editState(page)).toHaveText('Applied, waiting for a deploy');
+  expect((await heldEdit(page)).status).toBe('applied');
+  await whenWaiting?.();
+
+  // Opened again with nothing deployed: looked at again, and still waiting.
+  await page.reload();
+  await expect(header(page)).toHaveAttribute('style', /padding-top/);
+  await expect(editState(page)).toHaveText('Applied, waiting for a deploy');
+
+  site.padding = 14;
+  await page.reload();
+  await expect(editState(page)).toHaveText('Verified');
+  await expect(header(page)).toHaveCSS('padding-top', '14px');
+}
+
+/** A picture Claude asks for, over the canvas's own MCP server. */
+async function screenshot(baseURL: string | undefined) {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${baseURL}/__canvas/mcp`)));
+  const answer = await client.callTool({ name: 'screenshot_page', arguments: { page: '/' } });
+  await client.close();
+  return answer;
+}
+
+/** The screen is signed in through the cookies the canvas keeps; Claude's picture of the same page isn't. */
+export async function pictureIsVisitors(page: Page, site: DeployedSite, baseURL: string | undefined) {
+  await page.goto('/__canvas/');
+  await inspectorStarted(page, 0);
+  // Its first load was given the cookie; this one sends it.
+  await page.reload();
+  await inspectorStarted(page, 0);
+  expect(site.cookies.at(-1)).toBe('session=signed-in');
+  site.cookies = [];
+  expect((await screenshot(baseURL)).isError).toBeFalsy();
+  expect(site.cookies).toEqual([undefined]);
+  await page.reload();
+  await inspectorStarted(page, 0);
+  expect(site.cookies.at(-1)).toBe('session=signed-in');
+}

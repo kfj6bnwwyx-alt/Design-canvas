@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { deployedTo, whyNoRuns } from './runs.ts';
+import { deployedTo, sourceHereNotice, whyNoRuns } from './runs.ts';
 
 const wiring = {
   claudeBin: 'claude',
@@ -24,6 +24,12 @@ describe('whyNoRuns', () => {
   it('refuses a site on another machine', () => {
     expect(whyNoRuns({ ...wiring, target: new URL('https://site.example') })).toContain('another machine');
     expect(whyNoRuns({ ...wiring, review: { headers: {} } })).toContain('another machine');
+  });
+
+  it('names the option for someone whose folder is that site’s source', () => {
+    const said = whyNoRuns({ ...wiring, target: new URL('https://site.example') });
+    expect(said).toContain('start the canvas with --source-here');
+    expect(said).not.toContain(wiring.root);
   });
 
   describe('with the source of the site here', () => {
@@ -50,6 +56,23 @@ describe('whyNoRuns', () => {
       expect(deployedTo(here)).toBe('site.example');
       expect(deployedTo({ ...here, sourceHere: false })).toBeUndefined();
       expect(deployedTo({ ...wiring, sourceHere: true })).toBeUndefined();
+    });
+  });
+
+  describe('the notice', () => {
+    const here = { ...wiring, root: '/work/shop', target: new URL('https://site.example/'), sourceHere: true };
+
+    it('names the folder and the site, and never the path to the folder', () => {
+      expect(sourceHereNotice(here, null)).toBe(
+        'Claude changes the folder "shop", which you said deploys to site.example. Changes show there after a deploy. ' +
+          'What you select, comment on or send from its pages goes to Claude.',
+      );
+    });
+
+    it('is left unsaid where Claude won’t run, or the site is this machine’s', () => {
+      expect(sourceHereNotice(here, 'Claude isn’t installed.')).toBeNull();
+      expect(sourceHereNotice({ ...here, sourceHere: false }, null)).toBeNull();
+      expect(sourceHereNotice({ ...here, target: wiring.target }, null)).toBeNull();
     });
   });
 

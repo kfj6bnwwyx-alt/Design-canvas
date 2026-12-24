@@ -11,6 +11,7 @@ import { MCP_PATH } from './mcp.ts';
 import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
+import { problemWithSourceHere } from './sourceHereArgs.ts';
 import { canvasVersion } from './version.ts';
 
 if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
@@ -22,6 +23,7 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
        canvas issues [--project <dir>] [--repo <owner/name>] [--check] (see canvas issues --help)
        canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
        canvas --target <deployed url> --review [--project <dir>]
+       canvas --target <deployed url> --source-here [--review] [--project <dir>]
        canvas --target <url> --also <script> [--project <dir>]
        canvas --no-app [--project <dir>]
 
@@ -43,6 +45,11 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
       --review   The target is a deployed site, such as a preview: safe mode is on, and
                  comments and edits collect in .canvas/ for someone with the repo. Put a
                  Vercel preview's protection bypass in CANVAS_BYPASS_TOKEN if it needs one
+      --source-here
+                 The project folder is the source of the deployed site that is the target, so
+                 Claude may be run from the board to change it. Changes show on the site after a
+                 deploy, and what you select, comment on or send from its pages goes to Claude.
+                 Only for a site on another machine, or with --review, and only with Claude
       --no-app   No app to show: start with an empty canvas and draft screens on it
       --no-claude  Don't run an agent from the board; Claude can still connect over MCP
       --no-direct  Never write a class swap to the source from the board; every edit goes
@@ -66,6 +73,7 @@ const parsed = parseCommand(
       review: { type: 'boolean', default: false },
       'no-app': { type: 'boolean', default: false },
       also: { type: 'string', multiple: true, default: [] },
+      'source-here': { type: 'boolean', default: false },
       'no-claude': { type: 'boolean', default: false },
       'no-direct': { type: 'boolean', default: false },
       agent: { type: 'string' },
@@ -120,17 +128,31 @@ if (values.agent && !chosenAgent) {
   process.stderr.write(`--agent is claude, codex or devin, not ${values.agent}\n`);
   process.exit(1);
 }
-const otherAgents = values['no-claude'] ? [] : await findOtherAgents();
-if (chosenAgent && chosenAgent !== 'claude' && !otherAgents.some((a) => a.id === chosenAgent)) {
-  process.stderr.write(`--agent ${chosenAgent}: it isn't installed here, or it's too old\n`);
-  process.exit(1);
-}
-
 let targetUrl: URL;
 try {
   targetUrl = new URL(/^https?:\/\//.test(target) ? target : `http://${target}`);
 } catch {
   process.stderr.write(`Invalid --target: ${target}\n`);
+  process.exit(1);
+}
+
+// Before the other agents are looked for: it refuses them, installed or not.
+const sourceHereProblem = await problemWithSourceHere(values['source-here'], {
+  project: path.resolve(values.project ?? '.'),
+  noApp,
+  review: values.review,
+  noClaude: values['no-claude'],
+  agent: chosenAgent,
+  target: targetUrl,
+});
+if (sourceHereProblem) {
+  process.stderr.write(`${sourceHereProblem}\n`);
+  process.exit(1);
+}
+
+const otherAgents = values['no-claude'] ? [] : await findOtherAgents();
+if (chosenAgent && chosenAgent !== 'claude' && !otherAgents.some((a) => a.id === chosenAgent)) {
+  process.stderr.write(`--agent ${chosenAgent}: it isn't installed here, or it's too old\n`);
   process.exit(1);
 }
 
@@ -184,6 +206,7 @@ try {
     noApp,
     also: values.also.length ? values.also : undefined,
     review: values.review ? reviewOptions() : undefined,
+    sourceHere: values['source-here'],
     claudeBin: values['no-claude'] ? undefined : (process.env.CANVAS_CLAUDE_BIN ?? 'claude'),
     direct: !values['no-direct'],
     otherAgents,
