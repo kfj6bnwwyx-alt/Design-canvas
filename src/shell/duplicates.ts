@@ -1,14 +1,15 @@
 // Duplicating a screen, a note or a heading: a copy placed at the nearest free place by the original: to its right, else below it,
 // else the nearer way round what's in the way, and never over anything.
 //
-// A document card isn't duplicated: a board shows each document once (`parseDocCard` drops a second card for the same
-// file), and a copy of the file is a new document that would then go its own way, which belongs to the document
-// itself rather than to its place on the board.
+// A document is duplicated from its card's menu, and its copy is a file of its own (a board shows each document once:
+// `parseDocCard` drops a second card for the same file). So its card is made here (`docCopy`) only once the server has
+// made that file, and ⌘D and the clipboard, which put a copy down at once, leave documents alone.
 
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import {
   type Board,
   type CanvasItem,
+  type Doc,
   type FrameModel,
   type Heading,
   NOTE_SIZE,
@@ -16,11 +17,11 @@ import {
   newId,
   sizeOf,
 } from './board.ts';
-import { MAX_COORD, MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
+import { MAX_BOARD_DOCS, MAX_COORD, MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
 import type { Size } from './camera.ts';
 import { freeAt, type NearRequest, nearestFree } from './freeSpace.ts';
 import { headingBox } from './headings.ts';
-import type { Heights } from './shapes.ts';
+import { DOC_HEIGHT, type Heights } from './shapes.ts';
 
 type Sizes = Record<string, Size>;
 
@@ -34,6 +35,7 @@ export type Duplicate =
 export const FULL_BOARD = `The board holds at most ${MAX_SCREENS} screens`;
 export const FULL_NOTES = `The board holds at most ${MAX_NOTES} notes`;
 export const FULL_HEADINGS = `The board holds at most ${MAX_HEADINGS} headings`;
+export const FULL_DOCS = `The board holds at most ${MAX_BOARD_DOCS} documents`;
 /** Why nothing more goes to the right of it: the board ends there, as far as a saved one can be read. */
 export const NO_ROOM = 'No room by it: the board ends there';
 
@@ -113,6 +115,21 @@ export function headingCopy(b: Board, h: Heading, sizes: Sizes, heights: Heights
   return { ...rest, id: newId('h'), x: spot.x + (h.x - box.x), y: spot.y };
 }
 
+/** A card like `doc`'s beside it, for the copy of its document in `slug`; null when there's no room by it. */
+export function docCopy(b: Board, doc: Doc, slug: string, sizes: Sizes, heights: Heights = {}): Doc | null {
+  const height = heights[doc.id] ?? DOC_HEIGHT;
+  const from = { x: doc.x, y: doc.y, width: doc.width, height };
+  const spot = nearestFree(b, sizes, heights, { from, width: doc.width, height, above: 0 });
+  if (!fitsAt(spot.x, doc.width) || !fitsAt(spot.y, height)) return null;
+  return { ...doc, id: newId('d'), x: spot.x, y: spot.y, slug };
+}
+
+/** Why a document can't be duplicated from its card now; null when it can. */
+export function whyNoDocCopy(b: Board, doc: Doc, sizes: Sizes, heights: Heights = {}): string | null {
+  if ((b.docs?.length ?? 0) >= MAX_BOARD_DOCS) return FULL_DOCS;
+  return docCopy(b, doc, doc.slug, sizes, heights) ? null : NO_ROOM;
+}
+
 /**
  * A copy of `item` beside it, or null for what isn't duplicated or isn't on the board, or when a saved board couldn't
  * keep it: past its caps, or with no room to its right (a copy is never stacked at the edge).
@@ -146,7 +163,7 @@ export function whyNotDuplicated(b: Board, item: CanvasItem, sizes: Sizes, heigh
   if (item.kind === 'frame' && b.frames.length >= MAX_SCREENS) return FULL_BOARD;
   if (item.kind === 'note' && b.notes.length >= MAX_NOTES) return FULL_NOTES;
   if (item.kind === 'heading' && (b.headings?.length ?? 0) >= MAX_HEADINGS) return FULL_HEADINGS;
-  if (!canDuplicate(item.kind)) return "Documents and lines aren't duplicated";
+  if (!canDuplicate(item.kind)) return "Documents and lines aren't duplicated this way";
   return duplicateOf(b, item, sizes, heights) ? null : NO_ROOM;
 }
 

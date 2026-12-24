@@ -15,6 +15,7 @@ import type { DraftFiles } from './drafts.ts';
 import type { EditStore } from './edits.ts';
 import type { EventStream } from './events.ts';
 import type { FitsFile } from './fitsFile.ts';
+import type { HiddenCopies } from './hiddenCopies.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
@@ -46,6 +47,9 @@ export interface RouteOptions {
   drafts: DraftFiles;
   snapshots: SnapshotFiles;
   docs: DocFiles;
+  /** The documents kept from Claude, and the copies of them that are before their own card says so. */
+  hiddenDocs: () => Set<string>;
+  hiddenCopies: HiddenCopies;
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;

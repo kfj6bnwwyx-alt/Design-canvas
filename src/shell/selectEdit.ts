@@ -1,7 +1,7 @@
 // Choosing an edit in the list selects its element in the screen's page. A screen at rest has no page: it is woken
 // first, and the element is found by the anchor the edit recorded, since the ids of the page before were its own.
 
-import type { ShellMessage } from '../shared/protocol.ts';
+import type { ClickedElement, ShellMessage } from '../shared/protocol.ts';
 import type { TrackedEdit } from './edits.ts';
 
 interface Doors {
@@ -12,13 +12,19 @@ interface Doors {
   whenLive: (frameId: string) => Promise<void>;
 }
 
-export function selectEdit(t: Pick<TrackedEdit, 'frameId' | 'elementId' | 'edit'>, d: Doors): void {
-  const el = t.edit.element;
-  if (!el || !d.showsSnapshot(t.frameId)) {
-    d.send(t.frameId, { type: 'select', id: t.elementId });
+/** What finds an element again on a page that loaded since. */
+type Anchor = Pick<ClickedElement, 'selector' | 'text' | 'html'>;
+
+/** Select the element the page knows as `id`; in a screen at rest, the one `el` finds once its page is live. */
+export function selectIn(frameId: string, id: string, el: Anchor | null | undefined, d: Doors): void {
+  if (!el || !d.showsSnapshot(frameId)) {
+    d.send(frameId, { type: 'select', id });
     return;
   }
   void d
-    .whenLive(t.frameId)
-    .then(() => d.send(t.frameId, { type: 'select-anchored', selector: el.selector, text: el.text, html: el.html }));
+    .whenLive(frameId)
+    .then(() => d.send(frameId, { type: 'select-anchored', selector: el.selector, text: el.text, html: el.html }));
 }
+
+export const selectEdit = (t: Pick<TrackedEdit, 'frameId' | 'elementId' | 'edit'>, d: Doors): void =>
+  selectIn(t.frameId, t.elementId, t.edit.element, d);

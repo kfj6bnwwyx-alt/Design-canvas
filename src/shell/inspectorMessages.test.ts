@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
+import { parseInspectorMessage } from './inspectorParse.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
 import { textHolds } from './textHolds.ts';
@@ -312,6 +313,17 @@ describe('context-menu', () => {
     const { menu } = withScreen();
     handle({ type: 'context-menu', x: 40, y: 60 }, origins.app);
     expect(menu).toHaveBeenLastCalledWith({ item: { kind: 'frame', id: 'f1' }, x: 120, y: 230, fromScreen: true });
+  });
+
+  it('carries the element it was on, held to what an element is told as', () => {
+    acted(true);
+    const { menu } = withScreen();
+    const element = { id: 'e1', tag: 'a', selector: '#a', classes: '', text: 'Go', html: '<a>' };
+    handle({ type: 'context-menu', x: 40, y: 60, element }, origins.app);
+    expect(menu).toHaveBeenLastCalledWith(expect.objectContaining({ element }));
+    expect(parseInspectorMessage({ type: 'context-menu', x: 1, y: 2, element })).not.toBeNull();
+    for (const bad of ['a', null, { ...element, text: 4 }, { id: 'e1' }])
+      expect(parseInspectorMessage({ type: 'context-menu', x: 1, y: 2, element: bad })).toBeNull();
   });
 
   it('keeps a forged point on the screen', () => {

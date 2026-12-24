@@ -56,6 +56,16 @@ describe('the document routes', () => {
     expect((await ask('docs/pricing-brief/rename', 'POST', {})).status).toBe(400);
   });
 
+  it('copies a document into a file of its own', async () => {
+    await ask('docs/pricing-brief', 'PUT', { text: '---\ntitle: Pricing brief\n---\n\nWords' });
+    const res = await ask('docs', 'POST', { copyOf: 'pricing-brief', hidden: true });
+    expect(await res.json()).toMatchObject({
+      slug: 'pricing-brief-copy',
+      text: '---\ntitle: Pricing brief (copy)\n---\n\nWords',
+    });
+    expect((await ask('docs', 'POST', { copyOf: 'nothing' })).status).toBe(404);
+  });
+
   it('writes the typing a rename carries, and refuses text that is not text', async () => {
     await ask('docs', 'POST', {});
     const bad = await ask('docs/untitled/rename', 'POST', { title: 'Plan', text: 5 });

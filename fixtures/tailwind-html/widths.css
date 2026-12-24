@@ -1,0 +1,20 @@
+/* Tokens set again inside media queries, for e2e/tokens.spec.ts (widths.html links it): one with a plain value and a
+   reference, and one whose value a token can't carry (it fetches), of which only the condition is said. */
+:root {
+  --gap: 1rem;
+  --pic: none;
+  --same: 4px;
+}
+
+@media (min-width: 5000px) {
+  :root {
+    --gap: 2rem;
+    --pic: url("/nothing.png");
+  }
+}
+
+@media print {
+  :root {
+    --gap: var(--same);
+  }
+}

@@ -83,8 +83,28 @@ function claimRoute(cards: DocPlacements): Handler {
 
 const isRename = (path: string) => path.startsWith(DOC_PATH) && path.endsWith(RENAME);
 
+type DocRoutes = Pick<RouteOptions, 'docs' | 'claude' | 'hiddenDocs' | 'hiddenCopies'>;
+
+/**
+ * `POST docs` with `{ copyOf }`: a copy of that document (*Duplicate* on its card). A copy of one hidden from Claude is
+ * hidden before its file is there; `hidden` is the tab's word, whose save of the board may not have said so yet.
+ */
+function copyOf(o: DocRoutes, slug: string, hidden: boolean) {
+  return o.docs.copy(slug, (copy) => {
+    if (hidden || o.hiddenDocs().has(slug)) o.hiddenCopies.add(copy);
+  });
+}
+
+/** `POST docs`: a new document from `{ title, text, replaces }`, or a copy of one. */
+function newDoc(o: DocRoutes, body: Record<string, unknown>) {
+  if (isDocSlug(body.copyOf)) return copyOf(o, body.copyOf, body.hidden === true);
+  const title = typeof body.title === 'string' ? body.title : undefined;
+  const text = typeof body.text === 'string' ? body.text : undefined;
+  return o.docs.create(title, text, isDocSlug(body.replaces) ? body.replaces : undefined);
+}
+
 /** Documents in `.canvas/docs/`: the list, a new one, and each one. The `docs` event goes out from the store. */
-export function documentRoutes(o: Pick<RouteOptions, 'docs' | 'claude'>): Route[] {
+export function documentRoutes(o: DocRoutes): Route[] {
   return [
     at(
       api('docs'),
@@ -100,10 +120,7 @@ export function documentRoutes(o: Pick<RouteOptions, 'docs' | 'claude'>): Route[
       async (req, res) => {
         try {
           const body = await readJson(req, MAX_DOC_BODY);
-          const title = isObject(body) && typeof body.title === 'string' ? body.title : undefined;
-          const text = isObject(body) && typeof body.text === 'string' ? body.text : undefined;
-          const replaces = isObject(body) && isDocSlug(body.replaces) ? body.replaces : undefined;
-          json(res, await o.docs.create(title, text, replaces));
+          json(res, await newDoc(o, isObject(body) ? body : {}));
         } catch (err) {
           if (err instanceof BadRequest) return refuse(res, err);
           json(res, { error: (err as Error).message }, 500);

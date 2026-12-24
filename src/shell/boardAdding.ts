@@ -25,11 +25,16 @@ import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 /** Said when the server made no file for a new document. */
 export const DOC_NOT_MADE = "Couldn't make a new document. The canvas didn't save one, so nothing was added.";
 
+/** Said when the server made no file for a copy, or the copy had no room left by its original. */
+export const DOC_NOT_COPIED = "Couldn't duplicate the document. The canvas didn't save a copy, so nothing was added.";
+export const DOC_COPY_NOT_PLACED = 'The copy was made, but there is no room by the original. The outline can place it.';
+
 export interface AddingOptions {
   boards: Pick<
     BoardApi,
     | 'addConnector'
     | 'addDoc'
+    | 'addDocCopy'
     | 'addDuplicate'
     | 'addHeadingNear'
     | 'addFrame'
@@ -42,7 +47,7 @@ export interface AddingOptions {
     | 'board'
     | 'sizes'
   >;
-  docs: Pick<DocsApi, 'create'>;
+  docs: Pick<DocsApi, 'create' | 'copy'>;
   camera: Pick<CameraApi, 'animateTo' | 'bringingInto' | 'fitting' | 'safeView' | 'worldAt' | 'worldCenter'>;
   selection: Pick<SelectionApi, 'active' | 'selectItem'>;
   edits: Pick<EditsApi, 'fork'>;
@@ -67,7 +72,7 @@ export interface AddingActions {
   addScreens: (screens: NewScreen[]) => void;
   /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
   addDraft: () => Promise<void>;
-  /** A copy of a screen or note beside it, selected (duplicates.ts). Documents aren't duplicated. */
+  /** A copy of a screen, note or heading beside it, selected (duplicates.ts). A document's is `duplicateDoc`. */
   duplicate: (item: CanvasItem) => void;
   /** Copy a screen or note to the board's own clipboard (boardClipboard.ts). Nothing else is copied. */
   copy: (item: CanvasItem) => void;
@@ -85,6 +90,8 @@ export interface AddingActions {
   addHeading: () => void;
   /** A new document's file, and its card where a new note would go, selected and open for writing. */
   addDoc: () => Promise<void>;
+  /** A copy of a card's document, in a file of its own, on a card beside it. Undo takes the card and leaves the file. */
+  duplicateDoc: (id: string) => Promise<void>;
   /** A line the Connector tool just drew: selected, ready to style or delete, with the tool put down. */
   addConnector: (from: ConnectorEnd, to: ConnectorEnd) => void;
 }
@@ -191,7 +198,7 @@ function copyAdding(opts: AddingOptions, view: AddingView): Pick<AddingActions, 
 function cardAdding(
   opts: AddingOptions,
   view: AddingView,
-): Pick<AddingActions, 'addNote' | 'addHeading' | 'addDoc' | 'addConnector'> {
+): Pick<AddingActions, 'addNote' | 'addHeading' | 'addDoc' | 'duplicateDoc' | 'addConnector'> {
   const { boards, camera, selection } = opts;
   const { selectItem } = selection;
   return {
@@ -234,6 +241,16 @@ function cardAdding(
       // It may have been moved off the middle to clear what's there.
       view.bringIntoView({ x: doc.x, y: doc.y, width: doc.width, height: DOC_HEIGHT });
       opts.setOpenDoc({ id: doc.id, edit: true, fresh: true });
+    },
+    duplicateDoc: async (id) => {
+      const from = boards.board?.docs?.find((d) => d.id === id);
+      if (!from) return;
+      const info = await opts.docs.copy(from.slug, !!from.hiddenFromAI).catch(() => null);
+      if (!info) return opts.onFailed(DOC_NOT_COPIED);
+      const doc = boards.addDocCopy(id, info.slug);
+      if (!doc) return opts.onFailed(DOC_COPY_NOT_PLACED);
+      selectItem({ kind: 'doc', id: doc.id });
+      view.bringIntoView({ ...doc, height: cardHeights.all()[id] ?? DOC_HEIGHT });
     },
     addConnector: (from, to) => {
       const connector = boards.addConnector(from, to);

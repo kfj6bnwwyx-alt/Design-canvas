@@ -335,3 +335,108 @@ test('Copy name and Ask Claude in a screen’s menu bring the controls back when
   await expect(page.locator('.app')).not.toHaveClass(/ui-hidden/);
   await expect(page.getByLabel('Ask Claude', { exact: true })).toBeFocused();
 });
+
+test('right-clicking an element in a page offers Copy name and Ask Claude for it, above the screen’s own rows', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  const header = screen(page, 0).locator('.card-header');
+  const openOn = async () => {
+    await page.waitForTimeout(1000); // a page's menu opens at most once a second
+    await header.click({ button: 'right', position: { x: 10, y: 5 } });
+    await expect(menu(page, 'Screen')).toBeVisible();
+    await page.waitForTimeout(400); // and takes no click in its first moment
+  };
+
+  await openOn();
+  await expect(menu(page, 'Screen').locator('.menu-heading')).toHaveText([
+    'Element · Recent orders',
+    'Screen · Laptop /',
+  ]);
+  await expect(menu(page, 'Screen').getByRole('menuitem').locator('.menu-label')).toHaveText([
+    'Copy name',
+    'Ask Claude',
+    'Duplicate',
+    'Copy',
+    'Paste',
+    'Duplicate as variant',
+    'Show at other sizes',
+    'Screen size',
+    'Reload',
+    'Fit height',
+    'Copy name',
+    'Ask Claude',
+    'Delete',
+  ]);
+  // Opening it picks nothing: only a click on a row does.
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+
+  await item(page, 'Copy name: Recent orders').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Recent orders · / · Laptop');
+
+  // Asking opens the box about the element, with something else selected before.
+  await page.locator('.device-label').first().click();
+  await openOn();
+  await item(page, 'Ask Claude: Recent orders').click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  await expect(page.locator('.ask-bar textarea')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // And with another element of the same screen selected, which taking the menu up lets go of.
+  await screen(page, 0).locator('.lede').click();
+  await expect(page.locator('.sel-name')).not.toHaveText('div.card-header');
+  await openOn();
+  await item(page, 'Ask Claude: Recent orders').click();
+  await expect(page.locator('.ask-bar textarea')).toBeFocused();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  await page.waitForTimeout(500); // nothing the page says late takes it away again
+  await expect(page.locator('.ask-bar textarea')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // The screen's own Copy name is still the screen's.
+  await openOn();
+  await item(page, 'Copy name').click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^(?!Recent orders).* · \/ · Laptop$/);
+
+  // On the page itself there is no element, and the menu is the screen's alone.
+  await page.waitForTimeout(1000);
+  const frame = await page.locator('.device iframe').first().boundingBox();
+  if (!frame) throw new Error('no screen');
+  await page.mouse.click(frame.x + 3, frame.y + frame.height - 3, { button: 'right' });
+  await expect(menu(page, 'Screen').locator('.menu-heading')).toHaveText('Screen · Laptop /');
+});
+
+test('an element’s Copy name copies while Claude is working too, when a pick leaves its conversation showing', async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  const asked = await request.post('/__canvas/api/claude/ask', { data: { prompt: 'run commands', mode: 'change' } });
+  expect(asked.ok()).toBe(true);
+  await expect(page.locator('.claude-approval')).toContainText('ls');
+  await page.evaluate(() => navigator.clipboard.writeText('before'));
+
+  const choose = async (row: string) => {
+    await page.waitForTimeout(1000); // a page's menu opens at most once a second
+    await screen(page, 0)
+      .locator('.card-header')
+      .click({ button: 'right', position: { x: 10, y: 5 } });
+    await expect(menu(page, 'Screen')).toBeVisible();
+    await page.waitForTimeout(400); // and takes no click in its first moment
+    await item(page, `${row}: Recent orders`).click();
+  };
+  await choose('Copy name');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Recent orders · / · Laptop');
+  await choose('Ask Claude');
+  await expect(page.locator('.ask-bar textarea')).toBeFocused();
+});
+
+// A run left waiting would hold up every flow after it.
+test.afterEach(({ request }) => request.post('/__canvas/api/claude/stop'));

@@ -101,6 +101,20 @@ describe('tokens-read', () => {
     expect(read([{ name: '--a', value: '1', themes: [theme] }])).toBeNull();
   });
 
+  it('takes what a token is declared as under a media condition, as a token’s value and nothing else', () => {
+    const token = { name: '--a', value: '1px', media: ['print'], mediaValues: [{ media: 'print', declared: '2px' }] };
+    expect(read([token])).not.toBeNull();
+    const bad = [
+      '2px',
+      [{ media: 'print' }],
+      [{ media: 'print', declared: '2px; } a { b: c' }],
+      [{ media: 'print', declared: 'url(https://elsewhere.example/x)' }],
+      [{ media: '.a { x: y }', declared: '2px' }],
+      Array.from({ length: 5 }, () => ({ media: 'print', declared: '2px' })),
+    ];
+    for (const mediaValues of bad) expect(read([{ ...token, mediaValues }]), JSON.stringify(mediaValues)).toBeNull();
+  });
+
   it('takes the media conditions a token is declared again under, as safe text only', () => {
     const tokens = [{ name: '--a', value: '1px', media: ['(min-width: 5000px)', 'print'] }];
     expect(read(tokens)).toEqual({ type: 'tokens-read', requestId: 't1', tokens });

@@ -58,6 +58,26 @@ beforeEach(async () => {
 afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
 describe('ClaudeRuns', () => {
+  it('holds each run to the person’s own deny rules as they are when it starts, and says how many', async () => {
+    const home = path.join(root, 'home');
+    vi.stubEnv('CANVAS_CLAUDE_HOME', home);
+    await fakeClaude("say('ok');");
+    const { r } = runs();
+    await r.load();
+    expect(r.state().notice ?? '').not.toContain('deny rule');
+
+    await fs.mkdir(path.join(home, '.claude'), { recursive: true });
+    const deny = ['Bash(rm *)', 'Edit(.canvas/drafts/**)'];
+    await fs.writeFile(path.join(home, '.claude/settings.json'), JSON.stringify({ permissions: { deny } }));
+    r.ask({ prompt: 'Hi', mode: 'change' });
+    expect(r.state().notice).toContain('2 of your own Claude Code deny rules apply');
+    for (const rule of deny) expect(JSON.stringify(r.state())).not.toContain(rule);
+    const draft = { file_path: path.join(root, '.canvas/drafts/a.html'), content: '' };
+    expect(await r.approvals.request('Write', draft)).toMatchObject({ behavior: 'deny' });
+    await settled(r);
+    vi.unstubAllEnvs();
+  });
+
   it('streams a reply into the conversation', async () => {
     await fakeClaude(`emit({ type: 'system', subtype: 'init', session_id: '${S1}' }); say('Hel'); say('lo');
 emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: 'a.ts' } }] } }); emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c1' }] } });`);

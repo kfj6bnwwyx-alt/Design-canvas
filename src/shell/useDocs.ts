@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type DocInfo, parseDocStamps, parseOmitted } from '../shared/docs.ts';
 import {
+  copyDoc,
   createDoc,
   type DocWrite,
   listedDocs,
@@ -27,6 +28,8 @@ export interface DocsApi {
   loaded: boolean;
   /** A new file, or null if the server wouldn't make one. */
   create: (title?: string) => Promise<DocInfo | null>;
+  /** A copy of a document in a file of its own, or null if the server wouldn't make one. */
+  copy: (slug: string, hidden: boolean) => Promise<DocInfo | null>;
   /**
    * Replace a document's whole file; null if it was refused, `gone` if there's no file of that name any more (renamed
    * or removed elsewhere: nothing is made). `keepalive` for a write as the page goes.
@@ -131,11 +134,12 @@ export function useDocs(projectKey: string | null = null): DocsApi {
   useServerEvent('docs', (data) => hold.event(data));
 
   const create = useCallback((title?: string) => createDoc(title).then(take), [take]);
+  const copy = useCallback((slug: string, hidden: boolean) => copyDoc(slug, hidden).then(take), [take]);
   const save = useCallback(
     (slug: string, text: string, keepalive?: boolean) => writeDoc(slug, text, keepalive).then(take),
     [take],
   );
 
   const bySlug = useMemo(() => Object.fromEntries(list.map((d) => [d.slug, d])), [list]);
-  return { bySlug, loaded, omitted, create, save, renamed, moved, during: hold.during };
+  return { bySlug, loaded, omitted, create, copy, save, renamed, moved, during: hold.during };
 }

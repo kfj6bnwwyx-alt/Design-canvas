@@ -11,7 +11,7 @@ import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
 import { withoutHiddenThreads } from '../comments/forClaude.ts';
 import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
-import { docCardCount, docsHiddenFromAI } from '../documents.ts';
+import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
@@ -146,8 +146,8 @@ export function mcpEndpoint({
       propose: claude.propose,
       suggest: claude.suggest,
       activity,
-      hiddenDocs: () => docsHiddenFromAI(stores.savedBoard.get()),
-      comments: withoutHiddenThreads(comments, () => docsHiddenFromAI(stores.savedBoard.get())),
+      hiddenDocs: stores.hiddenDocs,
+      comments: withoutHiddenThreads(comments, stores.hiddenDocs),
       who: runs.who,
       drafts: {
         drafts,
@@ -160,7 +160,7 @@ export function mcpEndpoint({
       // The saved board says which documents are kept from Claude; one with no card on it isn't.
       docs: {
         docs: stores.docs,
-        hidden: () => docsHiddenFromAI(stores.savedBoard.get()),
+        hidden: stores.hiddenDocs,
         place: (placement) => claude.docCards.place(placement),
         cardCount: () => docCardCount(stores.savedBoard.get()),
       },

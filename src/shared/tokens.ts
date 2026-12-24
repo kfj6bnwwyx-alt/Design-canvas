@@ -1,6 +1,7 @@
 // Design tokens as the canvas means them: a CSS custom property declared on the page's root, read from the live page.
 // Changing a token's own value is not phase 6's use of tokens as values on an element (SPEC.md section 3, "Tokens").
 
+import { isObject } from './guards.ts';
 import type { TripletFn } from './tripletColors.ts';
 
 /** A custom property's name: the `--`, then plain word characters, so it is safe in a rule and in a file. */
@@ -98,6 +99,18 @@ export const isMediaCondition = (v: unknown): v is string =>
 export const isMediaList = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length > 0 && v.length <= MAX_MEDIA && v.every(isMediaCondition);
 
+/** What a token is declared as under one of its media queries: text the panel shows, and nothing else uses. */
+export interface MediaValue {
+  media: string;
+  declared: string;
+}
+
+/** What a page may say of a token's values in its media queries: at most one for each condition it may name. */
+export const isMediaValues = (v: unknown): v is MediaValue[] =>
+  Array.isArray(v) &&
+  v.length <= MAX_MEDIA &&
+  v.every((m) => isObject(m) && isMediaCondition(m.media) && isTokenValue(m.declared));
+
 /** A declaration of a token under a selector the root can match, as the page declares it. */
 export interface ThemeDeclaration {
   /** The rule's selector as the browser writes it (`.dark`, `[data-theme="dark"]`). */
@@ -131,6 +144,8 @@ export interface LiveToken {
    * widths (or in print): told, never edited. A token declared only inside a query is not read at all.
    */
   media?: string[];
+  /** What it is declared as under those of them where that can be said: shown in its row, never edited. */
+  mediaValues?: MediaValue[];
 }
 
 /**

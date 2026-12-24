@@ -53,6 +53,39 @@ describe('DocFiles', () => {
     expect((await docs.create(long)).slug).toBe(`${'a'.repeat(58)}-2`);
   });
 
+  it('copies a document under a title and a name of its own, everything else in the file the same', async () => {
+    const text = '---\ntitle: Plan\nabout: /a, /b\nowner: design\n---\n\n# One\r\n\nTwo\n';
+    await docs.write('plan', text);
+    const named: string[] = [];
+    const first = await docs.copy('plan', (slug) => {
+      // Told before the file is there, so what hides it does from the start.
+      expect(changes.at(-1)?.map((d) => d.slug)).toEqual(['plan']);
+      named.push(slug);
+    });
+    expect(first).toMatchObject({ slug: 'plan-copy', title: 'Plan (copy)', about: ['/a', '/b'] });
+    expect(first.text).toBe(text.replace('title: Plan', 'title: Plan (copy)'));
+    const second = await docs.copy('plan', (slug) => named.push(slug));
+    expect(second).toMatchObject({ slug: 'plan-copy-2', title: 'Plan (copy) 2' });
+    expect(named).toEqual(['plan-copy', 'plan-copy-2']);
+    expect((await docs.read('plan'))?.text).toBe(text);
+  });
+
+  it('copies a document named by its heading or its file, and cuts a title too long to add to', async () => {
+    await docs.write('notes', '# A heading\n\nText');
+    expect((await docs.copy('notes')).text).toBe('---\ntitle: A heading (copy)\n---\n\n# A heading\n\nText');
+    await docs.write('long', `---\ntitle: ${'a'.repeat(120)}\n---\n\nx`);
+    expect((await docs.copy('long')).title).toBe(`${'a'.repeat(113)} (copy)`);
+  });
+
+  it('copies nothing for a document that is gone, or once the folder is full', async () => {
+    await expect(docs.copy('gone')).rejects.toThrow(/no document called gone/);
+    await docs.write('plan', 'x');
+    await Promise.all(
+      Array.from({ length: MAX_DOCS - 1 }, (_, i) => fs.writeFile(path.join(folder(), `d${i}.md`), 'x')),
+    );
+    await expect(docs.copy('plan')).rejects.toThrow(/already holds/);
+  });
+
   it('writes and replaces, reads back, and lists by title', async () => {
     await docs.write('zeta', '# Alpha\n\nFirst.');
     await docs.write('alpha', '---\ntitle: Zulu\nabout: /checkout\n---\n\nText');
