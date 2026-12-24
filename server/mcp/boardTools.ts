@@ -18,6 +18,7 @@ import { registerNoteTools } from './noteTools.ts';
 import { catchAllWarning, whyPageMissing } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, outcomeOf, text } from './replies.ts';
+import { screenHeight } from './screenHeight.ts';
 import type { McpOptions } from './server.ts';
 import { redirectNote, seenNote } from './shotNotes.ts';
 import { splitSetsNote } from './splitSets.ts';
@@ -100,7 +101,7 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll, routes
       title: 'Add a screen to the board',
       description:
         'Show a page of the app on the canvas, for example one you just built, at a device size and with a name. ' +
-        "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and " +
+        "Doesn't change source. If a screen already shows that page at that size it reloads, takes the new name and height, and " +
         'comes into view instead of being added twice. A page the app answers with an error is refused. An app that ' +
         "answers every path (a single-page app) can't be asked whether a page exists: for a page the project's " +
         "routes don't name (or can't settle) the reply carries a note saying to check with screenshot_page. If the page sends the screen to another address (a redirect), the reply " +
@@ -110,6 +111,7 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll, routes
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
         name: z.string().min(1).max(60).optional().describe('What to call the screen, e.g. "Checkout".'),
         device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
+        height: screenHeight(),
         allow_missing: z.boolean().optional().describe(OK_MISSING),
       },
     },
@@ -129,6 +131,7 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll, routes
         ok: true,
         page: r.page,
         device: r.device ?? 'Laptop',
+        ...(r.height !== undefined && { height: r.height }),
         ...(existed && { existed: true }),
         ...(endedAt && { endedAt }),
         ...(alsoShownBy && { alsoShownBy }),

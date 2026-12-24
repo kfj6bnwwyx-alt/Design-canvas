@@ -1,9 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { askSpot } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import { chooserSpot } from './chooserSpot.ts';
 import type { Drawn } from './drawnSize.ts';
 import { NewScreenForm } from './NewScreenForm.tsx';
 import { screenDraw } from './screenDraw.ts';
+import type { Point } from './shapes.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
@@ -21,32 +23,47 @@ interface Props {
   newScreen: NewScreenApi;
 }
 
-/** What the screen just drawn shows: a form in its rectangle. A press outside it, or Esc, drops the rectangle. */
+/**
+ * What the screen just drawn shows: a form in its rectangle, or, for one asked for by right-click, at that spot with its
+ * size to choose. A press outside it, or Esc, drops the rectangle.
+ */
 export function DrawnChooser(props: Props) {
   const pending = useSyncExternalStore(screenDraw.subscribe, screenDraw.pending);
-  return pending?.phase === 'chosen' ? <Chooser {...props} drawn={pending.drawn} /> : null;
+  if (pending?.phase !== 'chosen') return null;
+  const { drawn, anchor, why } = pending;
+  return <Chooser {...props} drawn={drawn} anchor={anchor} why={why} />;
 }
 
-function Chooser({ frames, view, stage, newScreen, drawn }: Props & { drawn: Drawn }) {
+type ChooserProps = Props & { drawn: Drawn; anchor?: Point; why?: string | null };
+
+function Chooser({ frames, view, stage, newScreen, drawn, anchor, why }: ChooserProps) {
   const ref = useOutsideClose(true, screenDraw.clear);
   const [measure, height] = useMeasuredHeight(FORM_HEIGHT);
   const box = useRef<HTMLDivElement>(null);
 
-  // A new rectangle: the keyboard starts in what it asks.
+  // A new rectangle, or a new spot: the keyboard starts in what it asks. Changing the size keeps the keyboard where it is.
+  const asked = anchor ?? drawn;
   useEffect(() => {
-    if (drawn) box.current?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
-  }, [drawn]);
+    if (asked) box.current?.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true });
+  }, [asked]);
 
   if (!stage) return null;
   const size = { width: stage.clientWidth, height: stage.clientHeight };
-  const spot = chooserSpot(drawn.box, view, size, { width: FORM_WIDTH, height });
+  // By right-click the form stays by the spot, whatever size is chosen.
+  const spot = anchor
+    ? askSpot({ ...anchor, width: 0, height: 0 }, view, size, height, FORM_WIDTH)
+    : chooserSpot(drawn.box, view, size, { width: FORM_WIDTH, height });
   return (
     // Presses here don't select or pan the board behind it.
     <div ref={ref} className="new-screen-at" style={spot} onPointerDown={(e) => e.stopPropagation()}>
       <div ref={measure}>
         <div ref={box} role="dialog" aria-label="New screen">
           <NewScreenForm
+            key={anchor && `${anchor.x},${anchor.y}`}
             frames={frames}
+            sizeFrom={anchor && drawn.device}
+            onSize={anchor && ((chosen) => newScreen.resizeHere(anchor, chosen))}
+            why={why}
             noApp={newScreen.noApp}
             unavailable={newScreen.unavailable}
             onPage={(path) => {

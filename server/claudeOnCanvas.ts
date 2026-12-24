@@ -113,7 +113,7 @@ export class ClaudeOnCanvas {
     // So that a list_screens straight after has it, where its page sent it if it moved.
     const device = r.device ?? 'Laptop';
     const shown = said?.movedTo?.page ?? r.page;
-    await this.until(() => this.screens.some((n) => samePage(n.page, shown) && n.device === device));
+    await this.until(() => this.screens.some((n) => samePage(n.page, shown) && (r.anySize || n.device === device)));
     return said;
   };
 

@@ -7,7 +7,7 @@ export function DrawnGhost() {
   const pending = useSyncExternalStore(screenDraw.subscribe, screenDraw.pending);
   if (!pending) return null;
   const { x, y, width, height } = pending.drawn.box;
-  const why = pending.phase === 'drawing' ? pending.why : null;
+  const { why } = pending;
   return (
     <div className={`draw-ghost${why ? ' is-refused' : ''}`} style={{ left: x, top: y, width, height }}>
       <span className="draw-ghost-label">{why ?? drawnLabel(pending.drawn)}</span>

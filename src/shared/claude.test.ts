@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseClaudeState } from './claude.ts';
+import { parseAskRequest, parseClaudeState } from './claude.ts';
 
 describe('parseClaudeState', () => {
   it('has nothing to show for what is not a state', () => {
@@ -30,5 +30,16 @@ describe('parseClaudeState', () => {
     expect(state.notice).toBe('Hm');
     expect(state.turns).toEqual([{ id: 'a', prompt: 'p', status: 'done', parts: [{ kind: 'text', text: 'ok' }] }]);
     expect(state.approvals).toEqual([{ id: 'a1', turn: 'r1', tool: 'Bash', detail: 'ls' }]);
+  });
+});
+
+describe('parseAskRequest height', () => {
+  it('keeps a height within what a screen can be, and drops what is not one', () => {
+    const at = (height: unknown) =>
+      parseAskRequest({ prompt: 'x', target: { page: '/', device: 'Tablet', name: 'a', height } })?.target?.height;
+    expect(at(640)).toBe(640);
+    expect(at(1e9)).toBe(20_000);
+    expect(at('640')).toBeUndefined();
+    expect(at(undefined)).toBeUndefined();
   });
 });

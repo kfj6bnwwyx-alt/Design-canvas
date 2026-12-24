@@ -1,3 +1,4 @@
+import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
 
@@ -12,6 +13,8 @@ export const DEFAULT_OPTIONS = 3;
 export interface AskTarget {
   page: string;
   device: string;
+  /** Set when the screen keeps a height of its own, in px. */
+  height?: number;
   /** What the screen is called on the board. */
   name: string;
   element?: { selector: string; text: string; html: string };
@@ -134,9 +137,11 @@ function parseTarget(v: unknown): AskTarget | undefined {
   if (!isPath(page)) return undefined;
   const el = t.element as Record<string, unknown> | null | undefined;
   const selector = text(el?.selector, 1000);
+  const height = askedHeight(t.height);
   return {
     page,
     device: text(t.device, 20),
+    ...(height !== undefined && { height }),
     name: text(t.name, 200),
     ...(selector && { element: { selector, text: text(el?.text, 500), html: text(el?.html, 4000) } }),
   };

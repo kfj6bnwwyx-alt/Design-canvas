@@ -15,6 +15,7 @@ import { draftSource, type PageSources } from './draftSource.ts';
 import { catchAllNote } from './pageCheck.ts';
 import { pagePath, pageToLoad } from './pagePath.ts';
 import { error, text } from './replies.ts';
+import { screenHeight } from './screenHeight.ts';
 
 export interface DraftOptions {
   drafts: DraftFiles;
@@ -85,6 +86,7 @@ const DRAFT_SCREEN_SCHEMA = {
     .optional()
     .describe('With from_page: rules added in a <style> for the new element.'),
   device: z.enum(DEVICE_NAMES).optional().describe('The screen size. Laptop if left out.'),
+  height: screenHeight(),
   replaces: z
     .string()
     .max(2048)
@@ -99,10 +101,12 @@ const DRAFT_SCREEN_SCHEMA = {
 
 type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
 
+const UPDATED = "The draft's screen on the board was updated, and no screen was added.";
+
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
   { drafts, snapshots, addScreen, boardPages, noApp, readPage, setStatus }: DraftOptions,
-  { name, html, from_page, selector, element_html, css, device, replaces, option_of }: DraftScreenInput,
+  { name, html, from_page, selector, element_html, css, device, height, replaces, option_of }: DraftScreenInput,
 ) {
   const slug = slugForDraft({ name, replaces, option_of });
   if (typeof slug !== 'string') return error(slug.error);
@@ -123,7 +127,8 @@ async function draftScreen(
   const said = await addScreen({
     page,
     name,
-    ...(device && { device }),
+    ...(device ? { device } : { anySize: true }),
+    ...(height !== undefined && { height }),
     ...(option_of && { optionOf: option_of }),
   });
   const why = typeof said === 'string' ? said : null;
@@ -131,7 +136,8 @@ async function draftScreen(
   const extra = { ...(source.from && { madeFrom: source.from }), ...(keptOld && { keptOld }) };
   if (why) return text({ ok: true, file, page, shown: false, why, ...extra });
   setStatus({ text: `Drew ${name}`, page });
-  return text({ ok: true, file, page, shown: true, ...extra });
+  const updated = typeof said === 'object' && said?.existed;
+  return text({ ok: true, file, page, shown: true, ...(updated && { updated: true, note: UPDATED }), ...extra });
 }
 
 function registerDraftScreen(server: McpServer, options: DraftOptions) {
@@ -142,8 +148,9 @@ function registerDraftScreen(server: McpServer, options: DraftOptions) {
       description:
         'Draw a new screen on the canvas from HTML, without touching source or needing the app to run: for ideas, ' +
         'and for trying a page before building it. It shows a look, not behaviour: no script in it runs. The HTML goes in .canvas/drafts and shows as a screen people can ' +
-        'comment on and edit. Calling it again with the same name replaces that draft and reloads it; call it with ' +
-        'another device to show it at another size. Write one self-contained page: it can only load from the app and ' +
+        'comment on and edit. Calling it again with the same name replaces that draft and reloads it: with no device ' +
+        'it stays on the screen it has, whatever its size (the reply says updated: true); call it with another device ' +
+        'to show it at another size too. Write one self-contained page: it can only load from the app and ' +
         'Google Fonts, so put images inline. To look like the app, link its stylesheets by path, which only load while ' +
         'the app runs, or copy its tokens from canvas://context.',
       inputSchema: DRAFT_SCREEN_SCHEMA,

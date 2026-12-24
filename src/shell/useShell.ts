@@ -277,6 +277,7 @@ export function useShell(): ShellView {
     reveal: actions.reveal,
     say: trouble.say,
     setTool,
+    worldAt: camera.worldAt,
     ask: claude.ask,
     noApp: config.noApp,
     unavailable: claude.runs.unavailable,

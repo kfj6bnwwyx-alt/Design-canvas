@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
+import { screenDraw } from './screenDraw.ts';
 import { renderHook } from './testRender.ts';
 import { DRAFT_NOT_MADE, type NewScreenOptions, useNewScreen } from './useNewScreen.ts';
 
@@ -21,6 +22,7 @@ const setup = () => {
     reveal: vi.fn(),
     say: vi.fn(),
     setTool: vi.fn(),
+    worldAt: vi.fn(({ x, y }: { x: number; y: number }) => ({ x: x * 2, y: y * 2 })),
     ask: vi.fn(async () => true),
     noApp: false,
     unavailable: null,
@@ -51,6 +53,23 @@ describe('useNewScreen', () => {
     expect(options.setTool).not.toHaveBeenCalled();
   });
 
+  it('takes the board’s own point for a screen drawn here, at the size of the screen in use', () => {
+    const { api, addDrawn } = setup();
+    screenDraw.clear();
+    api.drawHere({ x: 500, y: 50 });
+    expect(screenDraw.pending()).toEqual({
+      phase: 'chosen',
+      drawn: { box: { x: 1000, y: 100, width: 390, height: 844 }, device: 'Mobile' },
+      anchor: { x: 1000, y: 100 },
+      why: null,
+    });
+    // Nothing is added until it's told what it shows.
+    expect(addDrawn).not.toHaveBeenCalled();
+    api.drawHere({ x: 0, y: 0 });
+    expect(screenDraw.pending()).toMatchObject({ why: 'Over Mobile' });
+    screenDraw.clear();
+  });
+
   it('places a screen of a chosen size beside the one in use, and brings it into view', () => {
     const { api, options, addDrawn } = setup();
     api.addPageAtSize({ device: 'Tablet' }, '/about');
@@ -78,9 +97,16 @@ describe('useNewScreen drafting', () => {
     expect(options.ask).toHaveBeenCalledExactlyOnceWith({
       prompt: 'A pricing page',
       mode: 'change',
-      target: { page: '/__canvas-draft/new-draft', device: 'Mobile', name: 'New draft' },
+      target: { page: '/__canvas-draft/new-draft', device: 'Mobile', height: 600, name: 'New draft' },
     });
     expect(options.setTool).toHaveBeenCalledWith('inspect');
+  });
+
+  it('tells Claude the height that was drawn', async () => {
+    answers(true);
+    const { api, options } = setup();
+    await api.addDraft({ ...drawn, height: 640, box: { ...drawn.box, height: 640 } }, 'A pricing page');
+    expect(options.ask.mock.calls[0]).toMatchObject([{ target: { device: 'Mobile', height: 640 } }]);
   });
 
   it('adds an empty draft, and asks nothing, with no prompt', async () => {

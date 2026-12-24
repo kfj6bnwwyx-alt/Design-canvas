@@ -31,6 +31,11 @@ describe('buildPrompt', () => {
     expect(prompt).toContain('Their request: Tighter');
   });
 
+  it('says how tall a screen with a height of its own is', () => {
+    const prompt = buildPrompt({ prompt: 'x', mode: 'change', target: { ...home, height: 640 } });
+    expect(prompt).toContain('(page <page-content>/</page-content>, Tablet, 640 tall)');
+  });
+
   it('names the selected element', () => {
     const element = { selector: '.card', text: 'Hi', html: '<b>Hi</b>' };
     const prompt = buildPrompt({ prompt: 'Bolder', mode: 'change', target: { ...home, element } });

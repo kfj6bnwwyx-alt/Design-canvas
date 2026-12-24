@@ -34,14 +34,9 @@ export interface FrameModel {
   sizeSet?: string;
 }
 
+export { clampFrameHeight, MAX_FRAME_HEIGHT, MIN_FRAME_HEIGHT } from '../shared/frameHeight.ts';
+
 export const MAX_VARIANT_NAME = 60;
-export const MIN_FRAME_HEIGHT = 200;
-export const MAX_FRAME_HEIGHT = 20_000;
-
-/** A height a frame can have: whole pixels, within limits. */
-export const clampFrameHeight = (height: number): number =>
-  Math.round(Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, height)));
-
 export const MAX_FRAME_NAME = 60;
 
 /** The name a frame's label shows. */
