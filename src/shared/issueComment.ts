@@ -23,6 +23,8 @@ export interface IssueComment {
   card?: string;
   /** The board's own address, if known. */
   board?: string;
+  /** Text selected in the document, already a Markdown quote (docQuote.ts); it goes above where the person writes. */
+  quote?: string;
 }
 
 /** What `readIssueComment` finds in an issue's body. */
@@ -88,7 +90,7 @@ function bodyOf(c: IssueComment, anchor: CommentAnchor): string {
     ...(c.breakpoint && { breakpoint: c.breakpoint }),
     ...(c.card && { card: c.card }),
   });
-  return `${INVITATION}\n\n${footer(c)}\n\n<!-- canvas-comment ${block} -->\n`;
+  return `${c.quote ?? ''}${INVITATION}\n\n${footer(c)}\n\n<!-- canvas-comment ${block} -->\n`;
 }
 
 function titleOf(anchor: CommentAnchor): string {
@@ -143,8 +145,10 @@ export function issueUrl(repository: string, comment: IssueComment): string {
     url = formUrl(repository, title, bodyOf(comment, shortened(comment.anchor, html, text)));
     if (url.length <= MAX_URL) return url;
   }
-  url = formUrl(repository, title, bodyOf(comment, asScreen(comment.anchor)));
-  return url.length <= MAX_URL ? url : formUrl(repository, title, bodyOf(comment, shortPage(comment.anchor)));
+  // The quote is the next to go: the anchor matters more.
+  const bare = { ...comment, quote: undefined };
+  url = formUrl(repository, title, bodyOf(bare, asScreen(comment.anchor)));
+  return url.length <= MAX_URL ? url : formUrl(repository, title, bodyOf(bare, shortPage(comment.anchor)));
 }
 
 function readBlock(json: string): Omit<ReadComment, 'text'> | null {

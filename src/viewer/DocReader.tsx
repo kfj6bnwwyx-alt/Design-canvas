@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { quoteOf, selectedIn } from '../shared/docQuote.ts';
 import type { PublishedDoc } from '../shared/published.ts';
 import { Markdown } from '../shell/Markdown.tsx';
 import { CommentCard } from './CommentCard.tsx';
@@ -7,8 +8,8 @@ import { docParts } from './docCards.ts';
 interface Props {
   slug: string;
   doc: PublishedDoc;
-  /** GitHub's new-issue form for a comment on this document; absent where the board takes none. */
-  comment?: string;
+  /** GitHub's new-issue form for a comment on this document, quoting this; absent where the board takes none. */
+  comment?: (quote: string) => string | undefined;
   onClose: () => void;
 }
 
@@ -20,10 +21,11 @@ export function DocReader({ slug, doc, comment, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const page = useRef<HTMLElement>(null);
   const titleId = useId();
-  const [composing, setComposing] = useState(false);
+  // The new-issue form's address while a comment is being started.
+  const [composing, setComposing] = useState<string | null>(null);
   const start = useRef<HTMLButtonElement>(null);
   const stop = () => {
-    setComposing(false);
+    setComposing(null);
     start.current?.focus();
   };
   useEffect(() => {
@@ -59,7 +61,14 @@ export function DocReader({ slug, doc, comment, onClose }: Props) {
       <div className="doc-reader-bar">
         <span className="doc-reader-file">{`${slug}.md`}</span>
         {comment && (
-          <button ref={start} type="button" className="doc-reader-comment" onClick={() => setComposing(true)}>
+          <button
+            ref={start}
+            type="button"
+            className="doc-reader-comment"
+            // A press on the button leaves the selection in the document alone.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setComposing(comment(quoteOf(selectedIn(page.current))) ?? null)}
+          >
             Comment on this document
           </button>
         )}
@@ -69,9 +78,9 @@ export function DocReader({ slug, doc, comment, onClose }: Props) {
           </svg>
         </button>
       </div>
-      {composing && comment && (
+      {composing && (
         <div className="doc-reader-composer" role="group" aria-label="New comment">
-          <CommentCard what={`Document · ${slug}`} href={comment} of={comment} onClose={stop} />
+          <CommentCard what={`Document · ${slug}`} href={composing} of={composing} onClose={stop} />
         </div>
       )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the page scrolls, so it takes focus for the keys that scroll it */}

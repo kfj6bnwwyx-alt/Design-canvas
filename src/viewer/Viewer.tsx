@@ -3,7 +3,7 @@ import type { PublishedBoard } from '../shared/published.ts';
 import { OutlinePanel } from '../shell/OutlinePanel.tsx';
 import { focusOutlineToggle } from '../shell/outlineKeys.ts';
 import { useCamera, useView } from '../shell/useCamera.ts';
-import { docCommentLink } from './commentDraft.ts';
+import { quotedLink } from './commentDraft.ts';
 import { DocReader } from './DocReader.tsx';
 import { panelFor, pictureNote } from './elementPanel.ts';
 import { viewerKeyActions } from './keyActions.ts';
@@ -219,7 +219,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
           <DocReader
             slug={docs.openDoc.slug}
             doc={published.docs[docs.openDoc.slug]}
-            comment={docCommentLink(published, docs.openDoc)}
+            comment={quotedLink(published, docs.openDoc)}
             onClose={docs.close}
           />
         )}

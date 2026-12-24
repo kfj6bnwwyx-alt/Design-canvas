@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { readIssueComment } from '../src/shared/issueComment.ts';
+import { INVITATION, readIssueComment } from '../src/shared/issueComment.ts';
 import { spendClock } from './helpers.ts';
 import {
   boardView,
@@ -846,6 +846,17 @@ test('a comment starts from the open document, in a box of its own that Esc clos
   await expect(link).toHaveCount(0);
   await expect(reader).toBeVisible();
   await expect(start).toBeFocused();
+
+  // Text selected in the document is quoted into the new issue, above the line to write over.
+  const paragraph = reader.locator('.doc-reader-page p').first();
+  const words = ((await paragraph.textContent()) ?? '').trim();
+  await paragraph.selectText();
+  await start.click();
+  const quoting = (await link.getAttribute('href')) ?? '';
+  const body = new URL(quoting).searchParams.get('body') ?? '';
+  expect(body.startsWith(`> ${words}\n\n${INVITATION}`)).toBe(true);
+  expect(readIssueComment(body)?.text).toBe(`> ${words}`);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
 });

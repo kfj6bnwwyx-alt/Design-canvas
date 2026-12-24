@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type RefObject, useRef, useState } from 'react';
+import { quoteOf } from '../shared/docQuote.ts';
 import { CommentForm } from './CommentForm.tsx';
 import { countLabel } from './docThreads.ts';
 import { CommentIcon } from './icons.tsx';
@@ -16,16 +17,19 @@ export interface DocCommentsProps {
 interface Props extends DocCommentsProps {
   /** What's typed and not posted, for whoever closes the document. */
   unposted: RefObject<string>;
+  /** The text selected in the document now, to quote. */
+  selected: () => string;
 }
 
 /** Commenting on the document that's open: how many comments it has, and a box to write one, without closing it. */
-export function DocComments({ count, names, onPost, onShow, unposted }: Props) {
-  const [writing, setWriting] = useState(false);
+export function DocComments({ count, names, onPost, onShow, unposted, selected }: Props) {
+  // The box while it's open, with what it starts with.
+  const [writing, setWriting] = useState<{ quote: string } | null>(null);
   const [posted, setPosted] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const stop = () => {
     unposted.current = '';
-    setWriting(false);
+    setWriting(null);
     button.current?.focus();
   };
   const post = async (body: string) => {
@@ -55,12 +59,14 @@ export function DocComments({ count, names, onPost, onShow, unposted }: Props) {
         ref={button}
         type="button"
         className="doc-comments-add"
-        aria-expanded={writing}
-        title="Comment on this document"
+        aria-expanded={!!writing}
+        title="Comment on this document (quoting what's selected)"
+        // A press on the button leaves the selection in the document alone.
+        onPointerDown={(e) => e.preventDefault()}
         onClick={() => {
           if (writing) return stop();
           setPosted(false);
-          setWriting(true);
+          setWriting({ quote: quoteOf(selected()) });
         }}
       >
         <CommentIcon />
@@ -69,6 +75,7 @@ export function DocComments({ count, names, onPost, onShow, unposted }: Props) {
       {writing && (
         <div className="doc-comments-box">
           <CommentForm
+            initial={writing.quote}
             names={names}
             onPost={post}
             onCancel={stop}
