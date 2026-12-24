@@ -307,7 +307,7 @@ function rewritten(part: Part, around: Around): Part | null {
   const fresh = writeBlock(part.node, part.source?.spread ? { ...around, spread: true } : around);
   const fixes = fresh.fixes.map((f) => shifted(f, part.pos));
   const size = fresh.node.nodeSize;
-  return { ...part, text: fresh.md, source: null, fixes, size, reading: undefined };
+  return { ...part, text: fresh.md, source: null, fixes, size, reading: undefined, coded: fresh.coded };
 }
 
 /** The block before closed, if that keeps the two apart, with this block written afresh if it has to be. */
@@ -437,6 +437,8 @@ export class WriteFault extends Error {
 export interface Written {
   markdown: string;
   fixes: Fix[];
+  /** How many letters in blocks written afresh are HTML character references, so the formatting beside them holds. */
+  coded: number;
 }
 
 /**
@@ -475,6 +477,7 @@ export function writeDocument(doc: PmNode, sources: Sources): Written {
   return {
     markdown: joinedEnds([sources.head ?? '', ...pieces, sources.rawTail ?? sources.tail]),
     fixes: parts.flatMap((p) => p.fixes),
+    coded: parts.reduce((n, p) => n + (p.coded ?? 0), 0),
   };
 }
 

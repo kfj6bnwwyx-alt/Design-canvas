@@ -29,13 +29,14 @@ function editorFor(body: string, edit: (state: EditorState) => EditorState) {
   return { editor, session, sent, asEditor: editor as unknown as Pick<Editor, 'isDestroyed' | 'state' | 'view'> };
 }
 
-/** Bold put on `npm` in `npm`s: Markdown can't hold it, so it comes off. */
-const boldOnCode = (state: EditorState) => state.apply(state.tr.addMark(1, 4, schema.marks.bold.create()));
+/** A link to an address that's refused put on `npm`: it can't be written, so it comes off. */
+const badLink = (state: EditorState) =>
+  state.apply(state.tr.addMark(1, 4, schema.marks.link.create({ href: 'javascript:alert(1)' })));
 const BODY = '`npm`s\n';
 
 describe('bringing the editor in line with what was written', () => {
   it('takes formatting Markdown can’t hold off, as no step of its own for undo', async () => {
-    const { editor, session, sent, asEditor } = editorFor(BODY, boldOnCode);
+    const { editor, session, sent, asEditor } = editorFor(BODY, badLink);
     bringInLine(asEditor, session);
     await tick();
     expect(sent).toHaveLength(1);
@@ -44,7 +45,7 @@ describe('bringing the editor in line with what was written', () => {
   });
 
   it('waits while letters are being composed, then runs', async () => {
-    const { editor, session, sent, asEditor } = editorFor(BODY, boldOnCode);
+    const { editor, session, sent, asEditor } = editorFor(BODY, badLink);
     editor.view.composing = true;
     bringInLine(asEditor, session);
     await tick();
@@ -56,14 +57,14 @@ describe('bringing the editor in line with what was written', () => {
   });
 
   it('checks the document as it is when it runs, so a change made first is not undone or skipped', async () => {
-    const { editor, session, sent, asEditor } = editorFor(BODY, boldOnCode);
+    const { editor, session, sent, asEditor } = editorFor(BODY, badLink);
     bringInLine(asEditor, session);
-    // The person takes the bold off themselves before the check runs: nothing is left to do.
-    editor.state = editor.state.apply(editor.state.tr.removeMark(1, 4, schema.marks.bold));
+    // The person takes the link off themselves before the check runs: nothing is left to do.
+    editor.state = editor.state.apply(editor.state.tr.removeMark(1, 4, schema.marks.link));
     await tick();
     expect(sent).toHaveLength(0);
     // And a later change that needs it is still brought in line.
-    editor.state = boldOnCode(editor.state);
+    editor.state = badLink(editor.state);
     bringInLine(asEditor, session);
     await tick();
     expect(sent).toHaveLength(1);

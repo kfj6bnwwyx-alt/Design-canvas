@@ -34,6 +34,12 @@ describe('the notice for formatting taken off', () => {
     expect(droppedNotice(['apart'])).toMatch(/^A space was put after a reference/);
   });
 
+  it('says a letter was written as HTML so the formatting beside it holds', () => {
+    expect(droppedNotice(['coded'])).toBe(
+      'Markdown can’t hold formatting up against that letter, so the letter was written as HTML in the file (&#116; for t). It reads as the same letter. What you see is what’s saved.',
+    );
+  });
+
   it('says what is shown is what is saved', () => {
     expect(droppedNotice(['link'])).toMatch(/What you see is what’s saved\.$/);
   });

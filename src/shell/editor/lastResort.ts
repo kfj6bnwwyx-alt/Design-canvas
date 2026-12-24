@@ -21,6 +21,8 @@ export interface Part {
   size: number;
   /** What the editor changes so it shows what's written (`fixes.ts`), from the document's start. */
   fixes: Fix[];
+  /** How many letters of it, written afresh, are HTML character references. */
+  coded?: number;
   /** What it must read as, when that isn't what it was read as or what its text reads as alone (it was closed). */
   reading?: string;
   /** Known to read as it did: it's where it was, after the blocks it followed. */
@@ -33,7 +35,14 @@ function flattenPart(part: Part, prev: Part | undefined, next: string | null): b
   const flat = flattened(part.node, { before: prev?.text ?? null, after: next });
   if (!flat?.md) return false;
   const fixes = flat.fixes.map((f) => shifted(f, part.pos));
-  Object.assign(part, { text: flat.md, node: flat.node, fixes, size: flat.node.nodeSize, reading: undefined });
+  Object.assign(part, {
+    text: flat.md,
+    node: flat.node,
+    fixes,
+    size: flat.node.nodeSize,
+    reading: undefined,
+    coded: 0,
+  });
   return true;
 }
 

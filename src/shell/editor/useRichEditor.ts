@@ -29,7 +29,7 @@ export interface RichEditorEvents {
   onUnreadable: () => void;
   /**
    * What the editor changed so the last change could be written (mark names, `cell`), said once for each spot; the
-   * editor has made the change too (`fixes.ts`).
+   * editor has made the change too (`fixes.ts`). `coded` changes nothing shown: it's a letter written as HTML.
    */
   onDropped: (marks: string[]) => void;
   /** Whether the last change couldn't be written at all (a fault: it always can), so isn't saved. */
@@ -47,6 +47,8 @@ export interface Session {
   fixing: boolean;
   /** The spots already told about (`spotOf`), so taking the same formatting off again isn't said again. */
   told: Set<string>;
+  /** The most letters written as HTML character references so far, so only one more is told about. */
+  coded?: number;
   /** When each change is checked. */
   later?: LaterCheck;
 }
@@ -146,11 +148,11 @@ function checkChange(e: Editor, events: RefObject<RichEditorEvents>, session: Se
   showStuck(e, stuck && out >= 0 ? out : null);
   // Not written: the last version that was stands, and counts as unsaved until a change can be.
   if (stuck) return;
-  if (out.fixes.length) {
-    bringInLine(e, session);
-    const names = untold(e.state.doc, out.fixes, session.told);
-    if (names.length) events.current.onDropped(names);
-  }
+  if (out.fixes.length) bringInLine(e, session);
+  const names = untold(e.state.doc, out.fixes, session.told);
+  if (out.coded > (session.coded ?? 0)) names.push('coded');
+  session.coded = Math.max(session.coded ?? 0, out.coded);
+  if (names.length) events.current.onDropped(names);
   session.body = out.markdown;
   if (out.markdown !== events.current.body) events.current.onBody(out.markdown);
 }
