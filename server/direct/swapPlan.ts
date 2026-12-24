@@ -2,11 +2,11 @@
 
 import {
   type ClassSwap,
-  type DirectAnswer,
   NOT_A_SWAP,
   NOT_PLACED,
   type NotASwap,
   type NotPlaced,
+  type SwapRefusal,
   swapsOf,
 } from '../../src/shared/directSwap.ts';
 import type { Edit } from '../../src/shared/edit.ts';
@@ -53,10 +53,8 @@ export interface SwapPlan {
   swaps: PlacedSwap[];
 }
 
-type Refused = Extract<DirectAnswer, { refused: unknown }>;
-
 /** The answer that an edit isn't a direct swap, or that its place isn't certain. */
-export function refusal(reason: NotASwap | NotPlaced, count = 0): Refused {
+export function refusal(reason: NotASwap | NotPlaced, count = 0): SwapRefusal {
   const why = { ...NOT_A_SWAP, ...NOT_PLACED }[reason];
   return { refused: { reason, why, count } };
 }
@@ -96,7 +94,7 @@ function whyNotOne({ count, conditional, incomplete, sole }: SearchOutcome): Not
 }
 
 /** Where to write an edit, from what the search for its classes came to, or why it's Claude's. */
-export function planSwap(edit: Edit, found: SearchOutcome): { plan: SwapPlan } | Refused {
+export function planSwap(edit: Edit, found: SearchOutcome): { plan: SwapPlan } | SwapRefusal {
   const direct = swapsOf(edit);
   if ('refused' in direct) return refusal(direct.refused);
   const { sole, count } = found;
