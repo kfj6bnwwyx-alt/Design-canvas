@@ -590,7 +590,7 @@ test('opening a document and closing it leaves its file byte for byte as it was'
   await expect(richText(page).locator('h1')).toHaveText('Setext');
   // What it can't show formatted is kept as written, in plain view.
   await expect(richText(page).locator('.md-kept')).toHaveCount(2);
-  await expect(richText(page).locator('.md-piece')).toHaveText(['[ref][r]', '[^1]', '<b>', '</b>']);
+  await expect(richText(page).locator('.md-piece')).toHaveText(['ref', '1', '<b>', '</b>']);
   await richText(page).click();
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
@@ -681,7 +681,15 @@ test('a list with a footnote in it opens formatted, and editing an item changes 
   await reader.getByRole('button', { name: 'Edit' }).click();
   await expect(richText(page).locator('li')).toHaveCount(4);
   const pieces = richText(page).locator('li .md-piece');
-  await expect(pieces).toHaveText(['[^1]', '[the plan][plan]', '[the brief](https://example.com/brief "Brief")']);
+  // The footnote is its number and the reference a link, as the reader draws them; their Markdown is in the title and
+  // read out.
+  await expect(pieces).toHaveText(['1', 'the plan', '[the brief](https://example.com/brief "Brief")']);
+  await expect(pieces.nth(0)).toHaveAttribute('title', 'A footnote, kept as written: [^1]');
+  await expect(pieces.nth(0)).toHaveAttribute('role', 'doc-noteref');
+  await expect(pieces.nth(0)).toHaveAccessibleName('Footnote 1, written [^1]');
+  await expect(pieces.nth(1)).toHaveAttribute('title', 'A reference, kept as written: [the plan][plan]');
+  await expect(richText(page).getByRole('link', { name: 'the plan, written [the plan][plan]' })).toBeVisible();
+  if (process.env.CANVAS_SHOTS) await reader.screenshot({ path: `${process.env.CANVAS_SHOTS}/footnote-in-editor.png` });
   // Only the definitions are blocks of Markdown.
   await expect(richText(page).locator('.md-kept')).toHaveCount(2);
   await richText(page).getByText('Tell everyone').click();

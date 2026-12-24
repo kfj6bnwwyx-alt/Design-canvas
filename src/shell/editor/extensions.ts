@@ -1,7 +1,7 @@
 // What the rich editor's documents are made of: Tiptap's nodes and marks for what Markdown (GFM) has, and five of the
 // canvas's own. A link keeps only an address `safeHref` allows; an image never loads by being shown (`imageView.ts`);
-// raw HTML, a footnote's marker, a reference or a titled link in a line of text is a piece of its own, shown as its
-// characters (`mdPiece`), and so is a block of it in a list or quote (`mdHtml`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
+// raw HTML, a footnote's marker, a reference or a titled link in a line of text is a piece of its own, kept as its
+// characters (`mdPiece`, drawn by `pieceView.ts`), and so is a block of it in a list or quote (`mdHtml`); and a block the editor can't represent stays exactly as it was written (`mdKept`). The schema is all a pasted page
 // can become: anything else in it is dropped.
 
 import { type AnyExtension, Extension, Mark, Node } from '@tiptap/core';
@@ -28,6 +28,7 @@ import { imageView } from './imageView.ts';
 import { MixedListKeys, MixedLists } from './mixedLists.ts';
 import { PieceInCode } from './pieceInCode.ts';
 import { pieceText } from './pieces.ts';
+import { DrawnPieces, PIECE_TITLES, pieceView } from './pieceView.ts';
 import { StuckBlock } from './stuckBlock.ts';
 
 export type Align = 'left' | 'right' | 'center' | null;
@@ -92,21 +93,10 @@ const MdImage = Node.create({
   },
 });
 
-/** What a piece says it is, pointed at. */
-const PIECE_TITLES: Record<PieceKind, string> = {
-  html: 'HTML, kept as written',
-  note: 'A footnote, kept as written',
-  ref: 'A reference, kept as written',
-  short: 'A reference, kept as written',
-  titled: 'A link or image with a title, kept as written',
-  link: 'A link the canvas doesn’t follow, kept as written',
-  image: 'An image the editor doesn’t show, kept as written',
-};
-
 /**
  * A piece of a line exactly as written (`pieces.ts`): raw HTML (`<kbd>`, `<br>`, a comment), a footnote's marker, a
- * reference, a link or image with a title or with an address that isn't `http` or `https`. It's shown as its characters, moved or deleted whole and never typed into,
- * so the text around it stays formatted. Like a block kept as written, it has no rule to be made from pasted HTML:
+ * reference, a link or image with a title or with an address that isn't `http` or `https`. It's moved or deleted whole and never typed into,
+ * so the text around it stays formatted, and shown as its characters, or as the number or link it is in the document (`pieceView.ts`). Like a block kept as written, it has no rule to be made from pasted HTML:
  * copied and pasted, it's text.
  */
 const MdPiece = Node.create({
@@ -126,6 +116,7 @@ const MdPiece = Node.create({
     return ['span', { class: `md-piece md-piece-${kind}`, title: PIECE_TITLES[kind] }, pieceText(node)];
   },
   renderText: ({ node }) => pieceText(node),
+  addNodeView: () => pieceView,
 });
 
 /**
@@ -306,6 +297,7 @@ export function editorExtensions(hooks: EditorHooks): AnyExtension[] {
     StuckBlock,
     CleanText,
     PieceInCode,
+    DrawnPieces,
     AutoLink,
   ];
 }

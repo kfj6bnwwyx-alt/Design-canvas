@@ -494,6 +494,21 @@
   cursor: default;
 }
 
+/* A footnote's marker or a reference, drawn as the reader draws it: its number, or a link. */
+.doc-reader-rich .md-piece.is-drawn {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.doc-reader-rich .md-piece.is-drawn sup {
+  font-size: 0.8em;
+  line-height: 0;
+}
+
 /* Grips to drag the caret's row and column in a table, and the line showing where they land. The layer takes no
    pointer: only the grips do. */
 .table-grips {
