@@ -26,7 +26,7 @@
   </div>
   <div class="wrap hero short">
     <h1>Canvas and <span class="sel">AI tools</span></h1>
-    <p class="lede">The canvas never changes your code itself. It collects what you want, hands it to Claude Code over MCP, and checks the result in your running app.</p>
+    <p class="lede">The canvas collects what you want, hands it to Claude Code over MCP, and checks the result in your running app. The one change it can write itself is a plain class swap, and only when you turn that on and press the button.</p>
   </div>
 </header>
 
@@ -47,8 +47,8 @@
     <tr><th scope="row">Your settings, hooks and skills</th><td>Left out, so a cloned repo can't add any</td><td>Yours, as usual</td></tr>
   </tbody>
 </table></div>
-<pre><code>claude mcp add --transport http canvas http://localhost:4400/__canvas/mcp</code></pre>
-<p>Any MCP client on the same machine that speaks HTTP can connect the same way. Only Claude Code is tested, and <em>Send to Claude</em> always starts Claude Code.</p>
+<pre><code>claude mcp add --scope user --transport http canvas http://localhost:4400/__canvas/mcp</code></pre>
+<p>Any MCP client on the same machine that speaks HTTP can connect the same way. Only Claude Code is tested as a connected client. From the board, <em>Send</em> starts Claude Code unless you've chosen Codex or Devin.</p>
 </div>
 </section>
 
@@ -87,8 +87,8 @@
 <h2>What stays where</h2>
 <div class="body">
 <ul>
-  <li><strong>Shared through git:</strong> <code>.canvas/board.json</code>, <code>comments.json</code>, <code>activity.jsonl</code> and <code>drafts/</code>.</li>
-  <li><strong>Just yours, kept out of git:</strong> <code>.canvas/edits.json</code> and <code>claude.json</code>, the conversation.</li>
+  <li><strong>Shared through git:</strong> <code>.canvas/board.json</code>, <code>tracked-edits.json</code>, <code>comments.json</code>, <code>activity.jsonl</code>, <code>drafts/</code> and <code>docs/</code>, with your settings files such as <code>routes.json</code> and <code>private.json</code>.</li>
+  <li><strong>Just yours, kept out of git:</strong> <code>.canvas/edits.json</code>, <code>claude.json</code> (the conversation), <code>snapshots/</code> and the canvas's other working files, listed in <code>.canvas/.gitignore</code>.</li>
   <li><strong>Sent to Anthropic:</strong> what Claude Code normally sends, including the pages and comments the canvas gives it. The canvas itself has no hosted part.</li>
 </ul>
 </div>
