@@ -268,7 +268,8 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read.
 - The canvas chrome doesn't follow the app's theme (phase 3).
-- No `file:line` source mapping (phase 4), and no direct class swaps without the LLM (phase 5).
+- No `file:line` source mapping (phase 4).
+- Direct class swaps without the LLM (phase 5) are being built (SPEC.md section 6b): what counts as one (`src/shared/directSwap.ts`) and the guard on source files (`server/sourceFile.ts`) are in. Nothing on the board or any route writes to source yet.
 - Phase 6 is partly built: an element's fields name the token a value comes from and a token can be chosen for one (*Tokens on an element*, below); adapters and a mapping file are not. Editing a token's own value is built (phase 6b, below).
 - The hard cases in SPEC.md still stand: `text-*` line heights, runtime classes, one component in many places, and Shadow DOM.
 
