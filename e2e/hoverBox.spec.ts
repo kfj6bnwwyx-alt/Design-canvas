@@ -13,10 +13,15 @@ clearBoardBeforeEach();
 // on the board). The fixture's page has a dot that fades for ever, which the inspector holds still wherever it had got
 // to once the screen isn't in use (and a picture can't reset a held animation), so the whole screen never looks the same
 // twice.
+//
+// The ends of the header are left out, as far in as the card's corners round: after the box has been drawn and cleared,
+// Chrome now and then draws a pixel of a curve one shade of 255 off what it drew before, which made the two pictures
+// differ with no box there. A box left drawn tints and outlines the whole width, so what's compared still shows it.
+const CORNER = 8;
 const picture = async (page: Page) => {
   const header = await screen(page, 0).locator('.card-header').first().boundingBox();
   if (!header) throw new Error('no header');
-  const clip = { x: header.x - 2, y: header.y - 24, width: header.width + 4, height: header.height + 26 };
+  const clip = { x: header.x + CORNER, y: header.y - 24, width: header.width - 2 * CORNER, height: header.height + 26 };
   return page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
 };
 
