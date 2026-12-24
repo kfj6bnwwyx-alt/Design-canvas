@@ -359,6 +359,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 
 ## Small bugs
 
+- Two flows that ask for several screenshots (`e2e/claude.spec.ts` "a screenshot wears the edits waiting in the canvas", `e2e/tokens.spec.ts` "a screenshot wears a token edit that is waiting") run out of their 30 s on a heavily loaded machine: the first picture after *Discard edit* is taken before the edits are saved (a 300 ms wait) and still wears the edit, and the second doesn't return in time. Seen on main too (6 of 10 under load, 10 of 10 otherwise). A picture that wears a token edit waits for the page to rest a second time, 300 ms more.
 - A press on a resting screen's snapshot can still be lost, rarely: one made on the old frame whose first message reaches the board only after a newer snapshot of the page takes its place (a few ms), or one still unanswered 3 s after the newer frame was drawn (`src/shell/snapshotSwap.ts`, `pressHold.ts`). A press Chrome drops on a frame only just drawn is replayed in the page (`src/shell/snapshotPress.ts`).
 - `canvas setup`'s Chrome check was only tried through its fakes (`screenshots` says `no-package`, `no-chrome` or `works`); with Chrome really missing on a machine it hasn't been run, and it hasn't been run for real against Claude Code's settings.
 - `claude plugin validate` passes `plugin/` and the marketplace, and warns only for the plugin directory's own checks: no icon and no `privacyPolicyUrl` in `plugin.json`. They matter only if the plugin is submitted there.
