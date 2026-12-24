@@ -182,7 +182,17 @@ export interface EditsDomain
     Pick<Sent, 'sent' | 'holds' | 'unreachable' | 'withdraw'>,
     Pick<
       EditingApi,
-      'scale' | 'scope' | 'scopeDevice' | 'uncheckable' | 'gone' | 'say' | 'generated' | 'reanchor' | 'fileValues'
+      | 'scale'
+      | 'scope'
+      | 'scopeDevice'
+      | 'uncheckable'
+      | 'gone'
+      | 'say'
+      | 'generated'
+      | 'reanchor'
+      | 'fileValues'
+      | 'pages'
+      | 'routeNotes'
     >,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
@@ -423,6 +433,8 @@ export function editsDomain(editing: EditingApi, ui: UiApi): EditsDomain {
     unreachable: sentEdits.unreachable,
     withdraw: sentEdits.withdraw,
     scale: editing.scale,
+    pages: editing.pages,
+    routeNotes: editing.routeNotes,
     uncheckable: editing.uncheckable,
     gone: editing.gone,
     say: editing.say,

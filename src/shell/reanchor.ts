@@ -3,16 +3,22 @@
 
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import type { EditPages } from './editPages.ts';
 import { described, onPage, type TrackedEdit } from './edits.ts';
 
 /** The matches that can take this edit: not an element another edit of its group is already on. */
-export function offerable(edits: TrackedEdit[], t: TrackedEdit, found: ElementSnapshot[]): ElementSnapshot[] {
+export function offerable(
+  edits: TrackedEdit[],
+  t: TrackedEdit,
+  found: ElementSnapshot[],
+  pages?: EditPages,
+): ElementSnapshot[] {
   const taken = (el: ElementSnapshot) =>
     edits.some(
       (other) =>
         other !== t &&
         other.group === t.group &&
-        onPage(other, el.page) &&
+        onPage(other, el.page, pages) &&
         other.edit.element?.selector === el.selector,
     );
   return found.filter((el) => !taken(el));

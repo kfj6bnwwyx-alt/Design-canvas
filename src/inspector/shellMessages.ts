@@ -71,6 +71,11 @@ function answerCandidates(
   send({ type: 'candidates', requestId: msg.requestId, elements });
 }
 
+/** How to find the element of a reset in a page that never knew its id. */
+function resetAnchor({ selector, text, html, sibling }: Extract<ShellMessage, { type: 'reset' }>) {
+  return selector ? { selector, text, html, ...(sibling && { sibling }) } : undefined;
+}
+
 /** What each message from the shell does. A flat list of cases on purpose: one place to read the protocol's other half. */
 export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): void {
   const { send, registry, previews, picker } = parts;
@@ -83,7 +88,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       previews.set(msg);
       break;
     case 'reset':
-      previews.reset(msg.id, msg.selector ? { selector: msg.selector, text: msg.text, html: msg.html } : undefined);
+      previews.reset(msg.id, resetAnchor(msg));
       picker.report();
       break;
     case 'select': {

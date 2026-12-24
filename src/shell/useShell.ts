@@ -73,6 +73,7 @@ import { useSnapshotRequests } from './useSnapshotRequests.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
+import { plan } from './verify.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 const NO_TOKEN_FILES: Record<string, string[]> = {};
@@ -198,8 +199,15 @@ export function useShell(): ShellView {
   useCodeChanges();
   const verifying = useMemo(
     // Under review an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
-    () => verifyingScreens(config.review ? [] : edits.edits, editing.sentEdits.sent, frames, status.connected),
-    [config.review, edits.edits, editing.sentEdits.sent, frames, status.connected],
+    () =>
+      verifyingScreens(
+        config.review ? [] : edits.edits,
+        editing.sentEdits.sent,
+        frames,
+        status.connected,
+        (t, shown, connected) => plan(t, shown, connected, undefined, editing.pages),
+      ),
+    [config.review, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
   );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
   const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, frames);
@@ -234,6 +242,7 @@ export function useShell(): ShellView {
     viewport,
     selection: selection.selection,
     edits: edits.edits,
+    pages: editing.pages,
     verified: (t) => isVerified(t, editing.sentEdits.sent),
     sent: editing.sentEdits.sent,
     snapshotAgain: (frameId) => inspectors.send(frameId, { type: 'snapshot-again' }),

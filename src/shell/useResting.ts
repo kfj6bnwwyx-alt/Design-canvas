@@ -3,6 +3,7 @@ import { pageKey } from '../shared/paths.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import { codeChanges } from './codeChanges.ts';
+import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
 import { pageModules } from './pageModules.ts';
@@ -33,6 +34,8 @@ interface Options {
   viewport: RefObject<HTMLElement | null>;
   selection: Selection | null;
   edits: readonly TrackedEdit[];
+  /** Which addresses are one page for edits. */
+  pages: EditPages;
   /** Whether an edit is in the app's source and checked. */
   verified: (t: TrackedEdit) => boolean;
   /** What `verified` reads, so a look is made when an edit's standing changes. */
@@ -81,6 +84,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
     needsPage: screensNeedingPage({
       frames: o.frames,
       edits: o.edits,
+      pages: o.pages,
       working: o.working,
       layered: o.layered,
       commentOn: o.commentOn,
@@ -166,7 +170,8 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
   }
   for (const t of clock.note(o.edits, o.verified)) {
     // Verified: a snapshot taken from now on shows the source's value, and lets the screen rest.
-    for (const f of o.frames) if (editShows(t, f) && !restingScreens.showsSnapshot(f.id)) o.snapshotAgain(f.id);
+    for (const f of o.frames)
+      if (editShows(t, f, o.pages) && !restingScreens.showsSnapshot(f.id)) o.snapshotAgain(f.id);
   }
   const facts = keepingCounted(factsOf(o, lastUsed, clock), now);
   noteUse(facts, lastUsed, now);

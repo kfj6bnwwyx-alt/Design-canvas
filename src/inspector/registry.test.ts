@@ -98,3 +98,16 @@ describe('ElementRegistry.find', () => {
     expect(registry.find('other-1')).toBeNull();
   });
 });
+
+describe('ElementRegistry.find once an own element has left the page', () => {
+  it('still answers with it, unless the page has moved to another address', () => {
+    page('<h1 class="t">One</h1>');
+    const registry = new ElementRegistry();
+    const old = $('h1');
+    const id = registry.idOf(old);
+    page('<h1 class="t">One</h1>');
+    expect(registry.find(id, { selector: 'h1.t', text: 'One' })).toBe(old);
+    expect(registry.find(id, { selector: 'h1.t', text: 'One', moved: true })).toBe($('h1'));
+    expect(registry.find(id)).toBe($('h1'));
+  });
+});

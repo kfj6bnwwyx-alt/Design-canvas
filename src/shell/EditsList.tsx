@@ -9,6 +9,7 @@ import { needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
+import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
 import { boardClock } from './slowClock.ts';
 import { staleIds } from './staleEdits.ts';
@@ -48,6 +49,8 @@ interface Props {
   reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  /** What a row says of its element's param route. */
+  routeNotes: (t: TrackedEdit) => RouteNotes | null;
   generated: (t: TrackedEdit) => string | null;
   /** Its element is gone and the person is asked about it. */
   gone: (t: TrackedEdit) => boolean;
@@ -73,6 +76,7 @@ export function EditsList(props: Props) {
     isDetached,
     reanchor,
     uncheckable,
+    routeNotes,
     generated,
     gone,
     onSay,
@@ -109,6 +113,7 @@ export function EditsList(props: Props) {
               detached={isDetached(t)}
               reanchor={reanchor}
               uncheckable={uncheckable(t)}
+              route={routeNotes(t)}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
               scaleName={scaleName}

@@ -2,6 +2,8 @@
 // "Anchors, not ids"): edits, mirrors, replays and verification all point at
 // elements this way, since the page's own element ids last one page load.
 
+import { type ElementKind, kindOf, sameKind } from '../shared/elementKind.ts';
+import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
 import { resolveSelector } from './snapshot.ts';
 
@@ -12,6 +14,12 @@ export interface AnchorRef {
   text?: string;
   /** Trimmed outerHTML: its opening tag gives the tag and classes. */
   html?: string;
+  /** The page is another address of the param route it was recorded on, so it shows another record: see `resolveSibling`. */
+  sibling?: true;
+  /** For a sibling whose source has the edit: the classes the edit replaced there. */
+  changed?: string[];
+  /** The page has just gone to another address by itself, so an element known by id may have left it (previews.ts). */
+  moved?: true;
 }
 
 /** `exact`: the selector still finds it. `moved`: found again by tag, classes or structure, confirmed by text. */
@@ -34,6 +42,7 @@ export { normalize as normalizeText };
  * Null means detached: the element changed beyond recognition or is gone.
  */
 export function resolveAnchor(a: AnchorRef): Resolved {
+  if (a.sibling) return resolveSibling(a);
   const want = normalize(a.text ?? '');
   const ok = (el: Element) => !want || textOf(el) === want;
   const exact = resolveSelector(a.selector);
@@ -47,14 +56,8 @@ export function resolveAnchor(a: AnchorRef): Resolved {
     return fits.length === 1 ? fits[0] : null;
   };
 
-  const last = a.selector.split(' >>> ').pop() ?? '';
-  const loose = last.replace(/\.(-?[A-Za-z_][\w-]*|\\.)+/g, '').replace(/\s+/g, ' ');
-  try {
-    const byStructure = only(Array.from(root.querySelectorAll(loose)));
-    if (byStructure) return { el: byStructure, how: 'moved' };
-  } catch {
-    // not a valid selector once classes are gone: try the next way
-  }
+  const byStructure = only(sameStructure(root, a.selector));
+  if (byStructure) return { el: byStructure, how: 'moved' };
 
   const tag = /^<([\w-]+)/.exec(a.html ?? '')?.[1];
   const classes = normalize(/^<[^>]*\sclass="([^"]*)"/.exec(a.html ?? '')?.[1] ?? '');
@@ -66,6 +69,44 @@ export function resolveAnchor(a: AnchorRef): Resolved {
     if (byTag) return { el: byTag, how: 'moved' };
   }
   return null;
+}
+
+/** What the selector's last part finds once its classes are taken out; nothing if that leaves no valid selector. */
+function sameStructure(root: ParentNode, selector: string): Element[] {
+  const last = selector.split(' >>> ').pop() ?? '';
+  const loose = last.replace(/\.(-?[A-Za-z_][\w-]*|\\.)+/g, '').replace(/\s+/g, ' ');
+  try {
+    return Array.from(root.querySelectorAll(loose));
+  } catch {
+    return [];
+  }
+}
+
+const kindIn = (el: Element): ElementKind => ({
+  tag: el.tagName.toLowerCase(),
+  classes: stableClassNames(el.getAttribute('class') ?? ''),
+});
+
+/**
+ * The element on another address of the same param route. It shows another record, so its text says nothing: the
+ * selector finds it, and it has to be of the recorded kind (its tag and classes). Where the source has the edit, its
+ * classes changed, which the selector may hold: then the same structure without them, still of that kind but for what
+ * was replaced. Otherwise only a label that reads the same in every record is found again, where exactly one of that
+ * kind does. Never by structure alone: with neither classes nor text to confirm it, it would be a guess.
+ */
+function resolveSibling(a: AnchorRef): Resolved {
+  const kind = kindOf(a.html);
+  if (!kind) return null;
+  const fits = (el: Element) => sameKind(kind, kindIn(el), a.changed);
+  const exact = resolveSelector(a.selector);
+  if (exact && fits(exact)) return { el: exact, how: 'exact' };
+  const root = rootFor(a.selector);
+  if (!root) return null;
+  const alone = (els: Element[]) => (els.length === 1 ? { el: els[0], how: 'moved' as const } : null);
+  const changed = a.changed?.length ? alone(sameStructure(root, a.selector).filter(fits)) : null;
+  const want = normalize(a.text ?? '');
+  if (changed || !want) return changed;
+  return alone(Array.from(root.querySelectorAll(kind.tag)).filter((el) => fits(el) && textOf(el) === want));
 }
 
 /** The document, or for a selector through shadow roots (` >>> `) the innermost root. */

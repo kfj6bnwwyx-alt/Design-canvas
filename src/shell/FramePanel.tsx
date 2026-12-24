@@ -16,6 +16,8 @@ interface FrameProps {
   copySignal: number;
   host: string;
   connected: boolean;
+  /** The param route its page is on, in words, and how many screens share its edits (routeSay.ts). */
+  route: string | null;
   canDelete: boolean;
   onDevice: (name: string) => void;
   onNavigate: (path: string) => void;
@@ -171,8 +173,9 @@ function PageGroup({
   frame,
   host,
   connected,
+  route,
   onNavigate,
-}: Pick<FrameProps, 'frame' | 'host' | 'connected' | 'onNavigate'>) {
+}: Pick<FrameProps, 'frame' | 'host' | 'connected' | 'route' | 'onNavigate'>) {
   // The parent keys the panel by frame and path, so the draft starts fresh when either changes.
   const [draft, setDraft] = useState(frame.path);
   const seenPages = useSeenPages();
@@ -213,6 +216,7 @@ function PageGroup({
           ))}
         </datalist>
       </form>
+      {route && <p className="hint">{route}</p>}
       <DraftHint path={frame.path} />
     </div>
   );

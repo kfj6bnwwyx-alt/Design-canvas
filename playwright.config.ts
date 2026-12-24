@@ -132,6 +132,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5190 --port 4460 --app-port 4461 --draft-port 4462 --project fixtures/static-edit',
       url: 'http://localhost:4460/__canvas/',
     },
+    // Pages of one param route, which the project's code names (e2e/paramRoutes.spec.ts).
+    {
+      command: 'node fixtures/param-routes/serve.mjs 5210',
+      url: 'http://localhost:5210/orders/1',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5210 --port 4492 --app-port 4493 --draft-port 4494 --project fixtures/param-routes',
+      url: 'http://localhost:4492/__canvas/',
+    },
     // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
     // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
     {

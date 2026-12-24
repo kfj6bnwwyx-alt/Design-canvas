@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
@@ -10,16 +10,19 @@ import {
   changesInScope,
   choosePage,
   type EditWork,
+  followPage,
   forkInto,
   type IsInSource,
   proposeChange,
   reanchorEdit,
+  regroup,
   reopenPage,
   replayIn,
   resetElement,
   resetEverything,
   restoreList,
 } from './editOperations.ts';
+import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
@@ -65,6 +68,8 @@ export interface EditsApi {
   groupOf: (frameId: string) => string;
   /** Re-apply the edits for `page` in a screen that just loaded it, less those `skip` leaves out. */
   replay: (frameId: string, page: string, skip?: IsInSource) => void;
+  /** The same for a page that went to `page` by itself: only on a param route, whose addresses share their edits. */
+  followPage: (frameId: string, page: string, skip?: IsInSource) => void;
   /** Drop an element's previews in every screen, keeping its edit (to measure the source's styles). */
   clearPreview: (t: TrackedEdit) => void;
   restorePreview: (t: TrackedEdit) => void;
@@ -97,19 +102,30 @@ export function useEdits(
   /** The target app: edits are saved per target and come back after a reload. */
   target: string | null = null,
   standing?: Standing,
+  /** Which addresses are one page for edits. */
+  pages: EditPages = NO_ROUTES,
 ): EditsApi {
   const [edits, setEdits] = useState<TrackedEdit[]>([]);
   const { latest, change: changeEdits } = useChanges(edits, setEdits);
   const ids = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
-  const previews = editPreviews(frames, inspectors);
+  const previews = editPreviews(frames, inspectors, pages);
   const context: EditContext = {
     ...ids,
+    pages,
     similarOf: similarReaches.of,
     ...(standing && { verified: standing.verified }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
+
+  // The routes are read after the first pages have loaded, and again as the code changes.
+  const grouped = useRef(pages);
+  useEffect(() => {
+    const was = grouped.current;
+    grouped.current = pages;
+    if (was !== pages) regroup(work, was, standing?.inSource);
+  });
 
   const [carried, setCarried] = useState<EditsCarried | null>(null);
   const adopt = (merged: TrackedEdit[]) => {
@@ -140,7 +156,8 @@ export function useEdits(
     choose: (...args) => choosePage(work, ...args),
     propose: (...args) => proposeChange(work, ...args),
     groupOf: previews.groupOf,
-    replay: (...args) => replayIn(work, ...args),
+    replay: (frameId, page, skip) => replayIn(work, frameId, page, skip),
+    followPage: (...args) => followPage(work, ...args),
     clearPreview: previews.resetIn,
     restorePreview: previews.restorePreview,
     changedProps: (sel, scope) => changedIn(changesInScope(work, sel, scope)),

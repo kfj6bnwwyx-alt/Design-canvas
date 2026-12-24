@@ -8,13 +8,16 @@ import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
+import type { EditPages } from './editPages.ts';
 import { isInSource, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
+import { madeOn, notOnSiblings, type RouteNotes } from './routeSay.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
+import { siblingLines } from './siblingChecks.ts';
 import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
@@ -24,6 +27,8 @@ import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import { type ReanchorApi, useReanchor } from './useReanchor.ts';
+import { useRouteReach } from './useRouteReach.ts';
+import { useRoutes } from './useRoutes.ts';
 import type { SelectionApi } from './useSelection.ts';
 import { type SentEditsApi, useSentEdits } from './useSentEdits.ts';
 import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
@@ -31,7 +36,7 @@ import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
-import { showingFrames } from './verify.ts';
+import { showingFrames, siblingsShowing } from './verify.ts';
 import type { Device } from './viewport.ts';
 
 type Measured = Extract<InspectorMessage, { type: 'measured' }>;
@@ -80,6 +85,10 @@ export interface EditingApi {
   say: (t: TrackedEdit, said: Said) => void;
   /** What a row says where the files its edit goes into look generated. */
   generated: (t: TrackedEdit) => string | null;
+  /** Which addresses are one page for edits: those of a param route the project's code names. */
+  pages: EditPages;
+  /** What a row says of its element's param route; null when it's on none. */
+  routeNotes: (t: TrackedEdit) => RouteNotes | null;
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -118,30 +127,36 @@ export function useEditing({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` stands for what the page said
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
-  const edits = useEdits(board, inspectors, scale, project.framework, target, {
-    verified: (t) => isVerified(t, sentEdits.sent),
-    inSource: (t) => isInSource(t, sentEdits.sent),
-    isSent: (id) => id in sentEdits.sent,
-  });
+  const pages = useRoutes();
+  const standing = {
+    verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
+    inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    isSent: (id: string) => id in sentEdits.sent,
+  };
+  const edits = useEdits(board, inspectors, scale, project.framework, target, standing, pages);
   // What each edit leaves in the source as it verifies, for undo to go from (undoRebase.ts).
   const ledger = useRef<SourceLedger>(new Map());
   useEffect(
     () => noteVerified(ledger.current, edits.edits, (t) => isVerified(t, sentEdits.sent)),
     [edits.edits, sentEdits.sent],
   );
+  const reach = useRouteReach(inspectors, frames, status.connected, pages);
   const sending = useEditSending({
     frames,
     edits,
     sentEdits,
     connected: status.connected,
     detached: status.detached,
+    pages,
+    told: reach.told,
   });
-  const reanchor = useReanchor(inspectors, frames, status.detached, edits);
+  const reanchor = useReanchor(inspectors, frames, status.detached, edits, pages);
   const takenBack = useTakenBack(edits.edits, sentEdits);
   const reads = useTokenReads(inspectors, frames, themesEdited(edits.edits));
   const shadowed = useMemo(() => shadowedBy(scale), [scale]);
   const verification = useVerification({
     shadowed,
+    routes: pages,
     stateVariant: scale.stateVariant,
     review,
     edits: edits.edits,
@@ -199,7 +214,11 @@ export function useEditing({
     const state = sendState(t, sentEdits.sent[t.edit.id]);
     if (state !== 'applied') return null;
     if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
-    if (unshowable(t, showingFrames(t, frames, status.connected), shadowed)) return NO_SCREEN_SHOWS_BASE;
+    const showing = [
+      ...showingFrames(t, frames, status.connected),
+      ...siblingsShowing(t, frames, status.connected, pages),
+    ];
+    if (unshowable(t, showing, shadowed)) return NO_SCREEN_SHOWS_BASE;
     const held = verification.heldReason(t.edit.id);
     if (held) return held;
     return review ? WAITS_FOR_DEPLOY : null;
@@ -211,7 +230,18 @@ export function useEditing({
     if (status === 'failed') edits.restorePreview(t);
     void sentEdits.setStatus(t.edit.id, status, reason, true);
   };
+  const routeNotes = (t: TrackedEdit): RouteNotes | null => {
+    const made = madeOn(t, pages);
+    if (made === null) return null;
+    // What the check saw, for one that was applied; before that, what the screens it previews in say.
+    const seen = verification.siblings(t.edit.id);
+    if (seen) return { made, others: siblingLines(seen) };
+    const without = notOnSiblings(t, frames, pages, status);
+    return { made, others: without ? [without] : [] };
+  };
   return {
+    pages,
+    routeNotes,
     gone,
     say,
     scale,
@@ -221,7 +251,11 @@ export function useEditing({
     reanchor,
     takenBack,
     ledger: ledger.current,
-    onMeasured: verification.answered,
+    // Each goes on with the answers to its own questions.
+    onMeasured: (msg) => {
+      verification.answered(msg);
+      reach.answered(msg);
+    },
     fileValues: context?.fileValues ?? NO_VALUES,
     tokens,
     onTokensRead: reads.answered,

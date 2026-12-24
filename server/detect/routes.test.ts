@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { kindsOf, routeFilePaths, routeOf, routeReport } from './routes.ts';
+import { kindsOf, patternOf, routeFilePaths, routeOf, routeReport } from './routes.ts';
 
 describe('routeOf', () => {
   it('reads Astro pages by their names', () => {
@@ -38,6 +38,27 @@ describe('routeOf', () => {
     expect(routeOf('nuxt', ['index.vue'])).toBe('/');
     expect(routeOf('nuxt', ['team', 'index.vue'])).toBe('/team');
     expect(routeOf('nuxt', ['[id].vue'])).toBeNull();
+  });
+});
+
+describe('patternOf', () => {
+  it('writes a whole dynamic folder or file as a param, for every kind', () => {
+    expect(patternOf('next-app', ['orders', '[id]', 'page.tsx'])).toBe('/orders/:id');
+    expect(patternOf('next-app', ['(shop)', '[shop]', 'orders', '[id]', 'page.tsx'])).toBe('/:shop/orders/:id');
+    expect(patternOf('next-pages', ['orders', '[id]', 'index.tsx'])).toBe('/orders/:id');
+    expect(patternOf('astro', ['blog', '[slug].astro'])).toBe('/blog/:slug');
+    expect(patternOf('sveltekit', ['orders', '[id]', '+page.svelte'])).toBe('/orders/:id');
+    expect(patternOf('nuxt', ['orders', '[order-id].vue'])).toBe('/orders/:order-id');
+  });
+
+  it('leaves out a catch-all, an optional segment, a matcher, a mixed one, and a static page', () => {
+    expect(patternOf('next-app', ['docs', '[...slug]', 'page.tsx'])).toBeNull();
+    expect(patternOf('next-app', ['docs', '[[...slug]]', 'page.tsx'])).toBeNull();
+    expect(patternOf('sveltekit', ['[[lang]]', 'docs', '+page.svelte'])).toBeNull();
+    expect(patternOf('sveltekit', ['orders', '[id=int]', '+page.svelte'])).toBeNull();
+    expect(patternOf('astro', ['[lang]-[slug].astro'])).toBeNull();
+    expect(patternOf('next-app', ['orders', 'page.tsx'])).toBeNull();
+    expect(patternOf('next-app', ['orders', '[id]', 'layout.tsx'])).toBeNull();
   });
 });
 
@@ -149,17 +170,17 @@ describe('routeReport', () => {
 
   it('says the routes were read when route files made pages, and that none has a dynamic part', async () => {
     await make({ dependencies: { astro: '*' } }, { 'src/pages/index.astro': '', 'src/pages/about.astro': '' });
-    expect(await routeReport(dir)).toEqual({ paths: ['/', '/about'], dynamic: false, read: true });
+    expect(await routeReport(dir)).toEqual({ paths: ['/', '/about'], patterns: [], dynamic: false, read: true });
   });
 
   it('says a route file with a dynamic part may match an address the pages do not list', async () => {
     await make({ dependencies: { astro: '*' } }, { 'src/pages/index.astro': '', 'src/pages/blog/[slug].astro': '' });
-    expect(await routeReport(dir)).toEqual({ paths: ['/'], dynamic: true, read: true });
+    expect(await routeReport(dir)).toEqual({ paths: ['/'], patterns: ['/blog/:slug'], dynamic: true, read: true });
   });
 
   it('says nothing was read for a project whose routes are not in files or a router it understands', async () => {
     await make({ dependencies: { react: '*' } }, { 'src/App.tsx': '' });
-    expect(await routeReport(dir)).toEqual({ paths: [], dynamic: false, read: false });
+    expect(await routeReport(dir)).toEqual({ paths: [], patterns: [], dynamic: false, read: false });
     await fs.rm(dir, { recursive: true, force: true });
     await make(router, { 'src/a.tsx': 'createBrowserRouter([{ path: "/a" }], { basename: "/app" })' });
     expect((await routeReport(dir)).read).toBe(false);
@@ -169,11 +190,40 @@ describe('routeReport', () => {
     await make(router, {
       'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: "orders" }, { path: "orders/:id" }])',
     });
-    expect(await routeReport(dir)).toEqual({ paths: ['/', '/orders'], dynamic: true, read: true });
+    expect(await routeReport(dir)).toEqual({
+      paths: ['/', '/orders'],
+      patterns: ['/orders/:id'],
+      dynamic: true,
+      read: true,
+    });
     await fs.rm(dir, { recursive: true, force: true });
     await make(router, {
       'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: "orders" }, { path: "*" }])',
     });
-    expect(await routeReport(dir)).toEqual({ paths: ['/', '/orders'], dynamic: false, read: true });
+    expect(await routeReport(dir)).toEqual({ paths: ['/', '/orders'], patterns: [], dynamic: false, read: true });
+  });
+
+  it('has no param routes where the router could not be read, however they are written', async () => {
+    for (const text of [
+      'createBrowserRouter([{ path: "/" }, { path: "orders/:id" }], { basename: "/app" })',
+      'createBrowserRouter([{ path: "/orders/:id" }]); createHashRouter([{ path: "/orders/:id" }])',
+    ]) {
+      await make(router, { 'src/main.tsx': text });
+      const { read, patterns } = await routeReport(dir);
+      expect({ read, patterns }).toEqual({ read: false, patterns: [] });
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes a hash router's param routes after the hash", async () => {
+    await make(router, { 'src/main.tsx': 'createHashRouter([{ path: "/orders" }, { path: "/orders/:id" }])' });
+    expect((await routeReport(dir)).patterns).toEqual(['/#/orders/:id']);
+  });
+
+  it('puts the pattern with the most static parts first', async () => {
+    await make(router, {
+      'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: ":a/:b" }, { path: "orders/:id" }])',
+    });
+    expect((await routeReport(dir)).patterns).toEqual(['/orders/:id', '/:a/:b']);
   });
 });

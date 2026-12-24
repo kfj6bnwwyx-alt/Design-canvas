@@ -35,5 +35,7 @@ export function projectRoutes(o: RouteOptions): Route[] {
         o.pages().then((pages) => ({ pages })),
       ),
     ),
+    // Asked as the board opens and again as the code changes: which addresses are one param route, so one page for edits.
+    at(api('routes'), (_req, res) => answer(res, o.routes())),
   ];
 }

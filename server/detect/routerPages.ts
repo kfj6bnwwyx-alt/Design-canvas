@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
-import { hasDynamicRoute, pagesOf } from './routeTree.ts';
+import { hasDynamicRoute, pagesOf, patternsOf } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
 
 // The pages a client-side router makes (React Router, Vue Router), for the apps whose routes are written in code
@@ -49,6 +49,8 @@ async function sources(root: string): Promise<string[]> {
 export interface RouterRoutes {
   /** The static pages, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
   paths: string[];
+  /** Its param routes, the same way: `/orders/:id`, or `/#/orders/:id`. */
+  patterns: string[];
   /** A route with a param, a splat or a computed path, so an address not in `paths` may still be a page. */
   dynamic: boolean;
   /** Whether the routes could be read at all: not with a base path, both kinds of router, or no route found. */
@@ -59,11 +61,12 @@ export interface RouterRoutes {
 export async function routerRoutes(root: string): Promise<RouterRoutes> {
   const texts = await sources(root);
   const mode = routerMode(texts);
-  if (mode === 'mixed' || texts.some(hasBase)) return { paths: [], dynamic: false, read: false };
+  if (mode === 'mixed' || texts.some(hasBase)) return { paths: [], patterns: [], dynamic: false, read: false };
   const nodes = texts.flatMap(routesInSource);
   const pages = pagesOf(nodes);
-  const paths = mode === 'hash' ? pages.filter((p) => p !== '/').map((p) => `/#${p}`) : pages;
-  return { paths, dynamic: hasDynamicRoute(nodes), read: paths.length > 0 };
+  const onApp = (path: string) => (mode === 'hash' ? `/#${path}` : path);
+  const paths = pages.filter((p) => mode !== 'hash' || p !== '/').map(onApp);
+  return { paths, patterns: patternsOf(nodes).map(onApp), dynamic: hasDynamicRoute(nodes), read: paths.length > 0 };
 }
 
 /** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */
