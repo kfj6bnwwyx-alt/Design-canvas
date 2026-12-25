@@ -30,7 +30,7 @@ const ACCEPT: Record<Want, string> = {
 const mb = (bytes: number) => `${bytes / 1024 / 1024} MB`;
 
 /** The body, read as far as `max` bytes; null if there's more than that. */
-async function readUpTo(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array | null> {
+export async function readUpTo(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array | null> {
   if (!body) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let size = 0;

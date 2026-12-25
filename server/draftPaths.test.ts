@@ -8,8 +8,11 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type CanvasServer, startCanvas } from './canvas.ts';
 
+const SHEET = '@font-face { font-family: f; src: url(/fonts/f.woff2?v=1) } p { background: url(/bg.png) }';
 const PRICING =
-  '<!doctype html><link rel="stylesheet" href="/style.css?v=2"><img src="logo.png"><h1>Pricing</h1><p class="plan">Basic</p><a href="/linked">more</a>';
+  '<!doctype html><style>@import "/themed.css";</style><link rel="stylesheet" href="/style.css?v=2"><img src="logo.png"><h1>Pricing</h1><p class="plan">Basic</p><a href="/linked">more</a>';
+
+const SHEETS: Record<string, string> = { '/style.css': SHEET, '/themed.css': 'p { cursor: url(/c.cur), auto }' };
 
 let root: string;
 let site: http.Server;
@@ -22,7 +25,7 @@ beforeEach(async () => {
   site = http.createServer((req, res) => {
     seen.push({ url: req.url ?? '', referer: req.headers.referer });
     if (req.url === '/pricing') return void res.writeHead(200, { 'content-type': 'text/html' }).end(PRICING);
-    res.writeHead(200, { 'content-type': 'text/css' }).end('p{}');
+    res.writeHead(200, { 'content-type': 'text/css' }).end(SHEETS[req.url ?? ''] ?? 'p{}');
   });
   await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
 });
@@ -98,6 +101,22 @@ it('gets what a page read to draw it over names, and nothing the draft’s write
   expect(await get(port, '/logo.png', { ...draft, 'sec-fetch-dest': 'image' })).toBe(200);
   for (const url of ['/what-i-read-element', '/what-i-read-css', '/linked'])
     expect(await get(port, url, draft)).toBe(404);
+  expect(seen.map((s) => s.url).filter((url) => url.includes('what-i-read'))).toEqual([]);
+});
+
+it('gets what that page’s stylesheets name too, read by the canvas before the draft is drawn', async () => {
+  const port = await open('0.0.0.0');
+  await draftFromPricing();
+  // Each sheet asked once by the canvas, without its query.
+  expect(seen.map((s) => s.url)).toEqual(expect.arrayContaining(['/style.css', '/themed.css']));
+  for (const url of ['/fonts/f.woff2', '/bg.png', '/c.cur'])
+    expect(await get(port, url, { ...draft, 'sec-fetch-dest': 'image' })).toBe(200);
+});
+
+it('reads no stylesheet of an app on this machine', async () => {
+  await open('localhost');
+  await draftFromPricing();
+  expect(seen.map((s) => s.url)).toEqual(['/pricing']);
 });
 
 it('loads what it likes of an app on this machine, as before', async () => {

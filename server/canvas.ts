@@ -492,7 +492,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
   const mcp = mcpEndpoint({
-    asked,
+    // Only a site elsewhere holds a draft to what was asked for, so only there is anything read for it.
+    ...(proxy.keepsCookies && { asked }),
     stores,
     snapshots,
     context,
