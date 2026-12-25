@@ -3,10 +3,11 @@ import type { AskedPaths } from './askedPaths.ts';
 import { cssRefs } from './publish/cssRefs.ts';
 import { type Found, namedIn } from './publish/draftApp.ts';
 import { parseSrcset } from './publish/srcset.ts';
+import { sheetPaths } from './sheetPaths.ts';
 
 // The paths a page of a site names for its look, read from the markup the canvas itself asked the site for, to draw over
-// (`from_page`). A draft made of it may load them (askedPaths.ts): the site wrote them, not whoever wrote the draft.
-// What its stylesheets name in turn isn't read.
+// (`from_page`), and by the stylesheets it names (sheetPaths.ts). A draft made of it may load them (askedPaths.ts): the
+// site wrote them, not whoever wrote the draft.
 
 /** The addresses as written: of its stylesheets, icons and pictures, and in its own styles. */
 function written({ slots, sets, styles }: Found): string[] {
@@ -30,21 +31,46 @@ function baseHref(node: Node): string | null {
   return null;
 }
 
-/** The paths on `page`'s own origin that its markup names, without queries. */
-export function namedPaths(html: string, page: URL): string[] {
+/** The page's stylesheets: the ones it links, and what its own styles import. */
+function sheetAddresses({ slots, styles }: Found): string[] {
+  const linked = slots.filter((slot) => slot.want === 'css');
+  return [
+    ...linked.map(({ element, attr }) => element.attrs.find((a) => a.name === attr)?.value ?? ''),
+    ...styles.flatMap((style) => cssRefs(style.get()).flatMap((ref) => (ref.kind === 'import' ? [ref.value] : []))),
+  ];
+}
+
+interface Named {
+  /** The paths on `page`'s own origin that its markup names, without queries. */
+  paths: string[];
+  /** Its stylesheets on that origin, to be read for what they name. */
+  sheets: URL[];
+}
+
+export function readNamed(html: string, page: URL): Named {
   try {
     const doc = parse(html);
     const base = new URL(baseHref(doc) ?? page, page);
-    return written(namedIn(doc)).flatMap((address) => {
-      const url = URL.parse(address, base);
-      return address && url?.origin === page.origin ? [url.pathname] : [];
-    });
+    const found = namedIn(doc);
+    const here = (addresses: string[]) =>
+      addresses.flatMap((address) => {
+        const url = URL.parse(address, base);
+        return address && url?.origin === page.origin ? [url] : [];
+      });
+    return { paths: here(written(found)).map((url) => url.pathname), sheets: here(sheetAddresses(found)) };
   } catch {
-    return []; // Nested so deep that the parser runs out of stack.
+    return { paths: [], sheets: [] }; // Nested so deep that the parser runs out of stack.
   }
 }
 
-/** Keeps what a page read from the site names. Given the site's own markup, never a draft's. */
-export const learnNamed = (asked: AskedPaths) => (html: string, page: URL) => {
-  for (const path of namedPaths(html, page)) asked.add(path);
+export const namedPaths = (html: string, page: URL): string[] => readNamed(html, page).paths;
+
+/**
+ * Keeps what a page read from the site names, and what its stylesheets do. Given the site's own markup, never a
+ * draft's. `headers` are sent for the stylesheets as they were for the page.
+ */
+export const learnNamed = (asked: AskedPaths, headers?: Record<string, string>) => async (html: string, page: URL) => {
+  const { paths, sheets } = readNamed(html, page);
+  for (const path of paths) asked.add(path);
+  for (const path of await sheetPaths(page, sheets, { headers })) asked.add(path);
 };

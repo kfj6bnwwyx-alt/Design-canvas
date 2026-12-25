@@ -15,8 +15,8 @@ export interface AppPages {
   base: URL;
   /** Sent with the request: a preview's protection bypass. */
   headers?: Record<string, string>;
-  /** Told of a page read, with its address after its redirects. */
-  onRead?: (html: string, url: URL) => void;
+  /** Told of a page read, with its address after its redirects, and waited for. */
+  onRead?: (html: string, url: URL) => void | Promise<void>;
 }
 
 /** Full addresses of the site in links and sources, made paths, which the drafts' origin sends on to the app. */
@@ -30,7 +30,7 @@ export function localAddresses(html: string, origins: string[]): string {
 }
 
 /** The address a redirect goes to, or why it isn't followed. */
-function hop(from: URL, location: string | null, base: URL): URL | { error: string } {
+export function hop(from: URL, location: string | null, base: URL): URL | { error: string } {
   const to = location ? new URL(location, from) : null;
   if (!to) return { error: 'it redirects nowhere' };
   return to.origin === base.origin ? to : { error: `it redirects to ${to.origin}, another address` };
@@ -68,7 +68,7 @@ const localised = (read: PageRead, base: URL): PageRead =>
 /** The page's text as a draft takes it, with whoever wants to know told of it. */
 async function answered(res: Response, url: URL, { base, onRead }: AppPages): Promise<PageRead> {
   const read = await pageText(res);
-  if ('html' in read) onRead?.(read.html, url);
+  if ('html' in read) await onRead?.(read.html, url);
   return localised(read, base);
 }
 

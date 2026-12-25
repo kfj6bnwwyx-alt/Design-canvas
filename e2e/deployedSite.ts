@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -9,13 +10,24 @@ import { inspectorStarted, screenSettled } from './helpers.ts';
 // A site this process serves and "deploys" by changing what it answers, and a canvas of its own in front of it. For the
 // flows of a deployed site (e2e/reviewEdits.spec.ts, e2e/sourceHere.spec.ts).
 
-/** What the site's page loads for its look. */
-const LOOKS: Record<string, [string, string]> = {
+/** A page no screen opens by itself, whose stylesheet names a font and a picture nothing else does. */
+const PRICING = `<!doctype html><html><head><title>Pricing</title><link rel="stylesheet" href="/pricing.css"></head>
+<body><h1 class="priced">Pricing</h1><p class="plan">Basic</p></body></html>`;
+
+/** What the site's pages load for their look. */
+const LOOKS: Record<string, [string, string | Buffer]> = {
   '/app.css': ['text/css', '.from-app{color:rgb(12,34,56)}'],
   '/shown.svg': [
     'image/svg+xml',
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
   ],
+  '/pricing': ['text/html; charset=utf-8', PRICING],
+  '/pricing.css': [
+    'text/css',
+    "@font-face{font-family:Priced;src:url(face.ttf?v=1)}.priced{font-family:Priced;background-image:url('/tile.svg?v=1')}",
+  ],
+  '/face.ttf': ['font/ttf', readFileSync('fixtures/tailwind-html/fixture-font.ttf')],
+  '/tile.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'],
 };
 
 export class DeployedSite {
@@ -43,7 +55,7 @@ export class DeployedSite {
       this.asked.push(req.url ?? '');
       this.referers.push(req.headers.referer ?? '');
       if (req.url === '/') this.cookies.push(req.headers.cookie);
-      const look = LOOKS[req.url ?? ''];
+      const look = LOOKS[(req.url ?? '').split('?')[0]];
       if (look) return void res.writeHead(200, { 'content-type': look[0], 'cache-control': 'no-store' }).end(look[1]);
       const headers = { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'session=signed-in; Path=/' };
       res.writeHead(200, headers).end(this.html());

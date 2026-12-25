@@ -64,8 +64,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   draftPort: () => number;
   /** A review's headers, sent when a page is asked of the site. */
   pageHeaders?: Record<string, string>;
-  /** What a site elsewhere has asked for by its own pages (askedPaths.ts). */
-  asked: AskedPaths;
+  /** What a site elsewhere has asked for by its own pages (askedPaths.ts); absent for an app on this machine. */
+  asked?: AskedPaths;
   /** What the browser taking pictures carries for a site on another machine, so it sees it signed out. */
   visitor?: VisitorCookie;
   /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
@@ -177,8 +177,10 @@ export function mcpEndpoint({
         snapshots,
         boardPages,
         noApp: !!promote.noApp,
-        readPage: (page) =>
-          readAppPage({ base: promote.target.live, headers: pageHeaders, onRead: learnNamed(asked) }, page),
+        readPage: (page) => {
+          const onRead = asked && learnNamed(asked, pageHeaders);
+          return readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
+        },
         promote: promoter({ ...promote, comments }),
       },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.

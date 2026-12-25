@@ -199,6 +199,34 @@ test.describe('with --source-here', () => {
     expect(site.referers.filter((from) => from.includes('draft'))).toEqual([]);
   });
 
+  test('a draft drawn over a page no screen has shown has that page’s fonts and backgrounds', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto('/__canvas/');
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    site.asked = [];
+
+    await callTool(baseURL, 'draft_screen', {
+      name: 'Priced',
+      from_page: '/pricing',
+      selector: 'p.plan',
+      element_html: '<p class="plan">Pro</p>',
+    });
+    await inspectorStarted(page, 1);
+    const draft = page.locator('.device iframe').nth(1).contentFrame();
+    await expect(draft.locator('.plan')).toHaveText('Pro');
+    const loaded = () =>
+      draft
+        .locator(':root')
+        .evaluate(() => [...document.fonts].some((f) => f.family === 'Priced' && f.status === 'loaded'));
+    await expect.poll(loaded).toBe(true);
+    // Read by the canvas and then loaded by the draft, never with the query the site wrote.
+    await expect.poll(() => site.asked).toEqual(expect.arrayContaining(['/pricing.css', '/face.ttf', '/tile.svg']));
+    expect(site.asked.filter((url) => url.includes('?'))).toEqual([]);
+  });
+
   test('a run can’t have the site asked for a page the board and the routes don’t name', async ({ page }) => {
     await openClaude(page);
     await box(page).fill('look for a page nobody showed');
