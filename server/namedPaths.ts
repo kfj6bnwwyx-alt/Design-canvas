@@ -22,7 +22,7 @@ function written({ slots, sets, styles }: Found): string[] {
 type Node = DefaultTreeAdapterMap['node'];
 
 /** The first `<base href>`, which the page's other addresses go from. */
-function baseHref(node: Node): string | null {
+export function baseHref(node: Node): string | null {
   if (node.nodeName === 'base' && 'attrs' in node) return node.attrs.find((a) => a.name === 'href')?.value ?? null;
   for (const child of 'childNodes' in node ? node.childNodes : []) {
     const found = baseHref(child);

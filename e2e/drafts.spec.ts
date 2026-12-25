@@ -484,3 +484,36 @@ test('a draft drawn again with no size named updates the screen it has, whatever
   await expect(page.locator('.device')).toHaveCount(3);
   await claude.close();
 });
+
+test('a draft drawn over a page that isn’t at the root has its relative styles and pictures', async ({ page }) => {
+  await open(page);
+  const claude = await connectClaude();
+  const reply = await claude.callTool({
+    name: 'draft_screen',
+    arguments: {
+      name: 'Post',
+      from_page: '/blog/post.html',
+      selector: 'p.lead',
+      element_html: '<p class="lead">Ours</p>',
+    },
+  });
+  expect(reply.isError).toBeFalsy();
+  const draft = screen(page, 1);
+  await expect(draft.locator('.lead')).toHaveText('Ours');
+  await expect(draft.locator('h1')).toHaveCSS('color', 'rgb(12, 34, 56)');
+  const width = (name: string) => () => draft.locator(name).evaluate((img: HTMLImageElement) => img.naturalWidth);
+  await expect.poll(width('img.plain')).toBe(12);
+  await expect.poll(width('img.set')).toBe(14);
+  // The style block's picture: the address the browser made of it, asked for as a picture.
+  const tile = () =>
+    draft.locator('.tile').evaluate(async (el) => {
+      const picture = new Image();
+      picture.src = /url\("(.*)"\)/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? '';
+      await picture.decode().catch(() => {});
+      return picture.naturalWidth;
+    });
+  await expect.poll(tile).toBe(14);
+  const fonts = () => draft.locator(':root').evaluate(() => [...document.fonts].map((f) => `${f.family} ${f.status}`));
+  await expect.poll(fonts).toContain('Posted loaded');
+  await claude.close();
+});

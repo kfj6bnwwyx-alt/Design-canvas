@@ -227,6 +227,31 @@ test.describe('with --source-here', () => {
     expect(site.asked.filter((url) => url.includes('?'))).toEqual([]);
   });
 
+  test('a draft drawn over a page under a folder has what the page names beside itself', async ({ page, baseURL }) => {
+    await page.goto('/__canvas/');
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    site.asked = [];
+
+    await callTool(baseURL, 'draft_screen', {
+      name: 'Post',
+      from_page: '/blog/post.html',
+      selector: 'p.plan',
+      element_html: '<p class="plan">Pro</p>',
+    });
+    await inspectorStarted(page, 1);
+    const draft = page.locator('.device iframe').nth(1).contentFrame();
+    await expect(draft.locator('h1')).toHaveCSS('color', 'rgb(12, 34, 56)');
+    const width = (name: string) => () => draft.locator(name).evaluate((img: HTMLImageElement) => img.naturalWidth);
+    await expect.poll(width('img.plain')).toBe(12);
+    await expect.poll(width('img.set')).toBe(14);
+    const fonts = () =>
+      draft.locator(':root').evaluate(() => [...document.fonts].map((f) => `${f.family} ${f.status}`));
+    await expect.poll(fonts).toContain('Posted loaded');
+    expect(site.asked).toEqual(expect.arrayContaining(['/blog/img/b.svg', '/blog/fonts/face.ttf']));
+    expect(site.asked.filter((url) => url.includes('__canvas'))).toEqual([]);
+  });
+
   test('a run can’t have the site asked for a page the board and the routes don’t name', async ({ page }) => {
     await openClaude(page);
     await box(page).fill('look for a page nobody showed');

@@ -14,6 +14,15 @@ import { inspectorStarted, screenSettled } from './helpers.ts';
 const PRICING = `<!doctype html><html><head><title>Pricing</title><link rel="stylesheet" href="/pricing.css"></head>
 <body><h1 class="priced">Pricing</h1><p class="plan">Basic</p></body></html>`;
 
+/** A page under a folder, which names everything it looks like beside itself. */
+const POST = `<!doctype html><html><head><title>A post</title><link rel="stylesheet" href="css/post.css">
+<style>.tile{width:40px;height:40px;background-image:url(img/b.svg)}</style></head>
+<body><h1>A post</h1><img class="plain" src="img/a.svg" alt=""><img class="set" srcset="./img/b.svg 1x" alt="">
+<div class="tile"></div><p class="plan">Basic</p></body></html>`;
+
+const square = (size: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}"/></svg>`;
+
 /** What the site's pages load for their look. */
 const LOOKS: Record<string, [string, string | Buffer]> = {
   '/app.css': ['text/css', '.from-app{color:rgb(12,34,56)}'],
@@ -21,6 +30,14 @@ const LOOKS: Record<string, [string, string | Buffer]> = {
     'image/svg+xml',
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
   ],
+  '/blog/post.html': ['text/html; charset=utf-8', POST],
+  '/blog/css/post.css': [
+    'text/css',
+    '@font-face{font-family:Posted;src:url(../fonts/face.ttf)}h1{font-family:Posted;color:rgb(12,34,56)}',
+  ],
+  '/blog/fonts/face.ttf': ['font/ttf', readFileSync('fixtures/tailwind-html/fixture-font.ttf')],
+  '/blog/img/a.svg': ['image/svg+xml', square(12)],
+  '/blog/img/b.svg': ['image/svg+xml', square(14)],
   '/pricing': ['text/html; charset=utf-8', PRICING],
   '/pricing.css': [
     'text/css',
