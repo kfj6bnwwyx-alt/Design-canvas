@@ -1,0 +1,8 @@
+@font-face {
+  font-family: Posted;
+  src: url(../fonts/face.ttf);
+}
+h1 {
+  font-family: Posted, serif;
+  color: rgb(12, 34, 56);
+}

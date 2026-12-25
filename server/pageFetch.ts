@@ -3,6 +3,7 @@
 // a visitor gets, never a signed-in page. Scripts don't run, so what they draw isn't in it.
 
 import { MAX_DRAFT_FILE } from './drafts.ts';
+import { rootedAddresses } from './rootedAddresses.ts';
 
 /** The most redirects followed, all of them on the app. */
 const MAX_HOPS = 5;
@@ -62,14 +63,15 @@ function decoder(charset: string | undefined): TextDecoder {
   }
 }
 
-const localised = (read: PageRead, base: URL): PageRead =>
-  'html' in read ? { html: localAddresses(read.html, [base.origin]) } : read;
+/** For a draft: what the page wrote beside itself or with the app's full address, as paths from the root. */
+const localised = (read: PageRead, base: URL, url: URL): PageRead =>
+  'html' in read ? { html: localAddresses(rootedAddresses(read.html, url), [base.origin]) } : read;
 
 /** The page's text as a draft takes it, with whoever wants to know told of it. */
 async function answered(res: Response, url: URL, { base, onRead }: AppPages): Promise<PageRead> {
   const read = await pageText(res);
   if ('html' in read) await onRead?.(read.html, url);
-  return localised(read, base);
+  return localised(read, base, url);
 }
 
 /** `page` (a path on the app) as the app serves it to a visitor, following its own redirects. */
