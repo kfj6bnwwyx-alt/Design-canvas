@@ -15,6 +15,8 @@ export interface AppPages {
   base: URL;
   /** Sent with the request: a preview's protection bypass. */
   headers?: Record<string, string>;
+  /** Told of a page read, with its address after its redirects. */
+  onRead?: (html: string, url: URL) => void;
 }
 
 /** Full addresses of the site in links and sources, made paths, which the drafts' origin sends on to the app. */
@@ -63,15 +65,23 @@ function decoder(charset: string | undefined): TextDecoder {
 const localised = (read: PageRead, base: URL): PageRead =>
   'html' in read ? { html: localAddresses(read.html, [base.origin]) } : read;
 
+/** The page's text as a draft takes it, with whoever wants to know told of it. */
+async function answered(res: Response, url: URL, { base, onRead }: AppPages): Promise<PageRead> {
+  const read = await pageText(res);
+  if ('html' in read) onRead?.(read.html, url);
+  return localised(read, base);
+}
+
 /** `page` (a path on the app) as the app serves it to a visitor, following its own redirects. */
-export async function readAppPage({ base, headers }: AppPages, page: string): Promise<PageRead> {
+export async function readAppPage(app: AppPages, page: string): Promise<PageRead> {
+  const { base, headers } = app;
   let url = new URL(page, base);
   if (url.origin !== base.origin) return { error: 'it isn\u2019t on the app' };
   try {
     const signal = AbortSignal.timeout(TIMEOUT);
     for (let hops = 0; hops <= MAX_HOPS; hops++) {
       const res = await fetch(url, { redirect: 'manual', signal, headers: { accept: 'text/html', ...headers } });
-      if (res.status < 300 || res.status >= 400) return localised(await pageText(res), base);
+      if (res.status < 300 || res.status >= 400) return answered(res, url, app);
       await res.body?.cancel();
       const next = hop(url, res.headers.get('location'), base);
       if ('error' in next) return next;

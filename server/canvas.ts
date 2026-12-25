@@ -9,6 +9,7 @@ import { draftPage } from '../src/shared/drafts.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
+import { AskedPaths } from './askedPaths.ts';
 import { stampOf } from './boardStamp.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
 import { sourceHereNotice, startRuns } from './canvas/runs.ts';
@@ -376,16 +377,27 @@ interface Parts {
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
+  /** What a site elsewhere has been asked for by its own pages (askedPaths.ts). */
+  asked: AskedPaths;
   shellPort: () => number;
 }
 
 /** The app's and the drafts' servers, and the routes of the canvas's own (not yet listening), once the shell's files are read. */
 async function buildServers(parts: Parts) {
-  const { opts, project, events, claude, runs, stores, context, drafts, devServer, snapshots, pages, mcp } = parts;
+  const { opts, project, events, claude, runs, stores, context, drafts, devServer, snapshots, pages, mcp, asked } =
+    parts;
   const { proxy, root, config, person } = project;
   const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
-  const app = appServer({ proxy, inspector, early, draftPort: () => config.draftPort, appPort, noApp: opts.noApp });
+  const app = appServer({
+    proxy,
+    asked,
+    inspector,
+    early,
+    draftPort: () => config.draftPort,
+    appPort,
+    noApp: opts.noApp,
+  });
   const kept = snapshotsOn(stores.savedBoard.get());
   // Drafts whose files are unchanged for 14 days and that are on no screen (nor linked to from a draft that is) are
   // set aside, and the canvas says which (draftTidy.ts).
@@ -478,7 +490,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
   const readRoutes = ownRoutes(named.project);
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
+  const asked = new AskedPaths();
   const mcp = mcpEndpoint({
+    asked,
     stores,
     snapshots,
     context,
@@ -497,6 +511,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
+    asked,
     opts,
     project,
     events,

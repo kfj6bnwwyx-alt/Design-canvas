@@ -228,6 +228,17 @@ describe('a page of a deployed site the canvas doesn’t know', () => {
     expect(asked).toEqual([]);
   });
 
+  it('is refused to a run with a ? or a #, on any app, by every tool that would load it', async () => {
+    const { connect, asked } = await setup();
+    const run = await connect({ [RUN_HEADER]: TOKEN });
+    for (const page of ['/known?said=x', '/known#said'])
+      for (const [name, args] of calls(page)) {
+        const answer = await run.callTool({ name, arguments: args });
+        expect(JSON.stringify(answer.content), name).toContain('A page with no ? or #');
+      }
+    expect(asked).toEqual([]);
+  });
+
   it('is loaded for a run that is known to have it, and for a connected session either way', async () => {
     const { connect, asked } = await setup();
     const run = await connect({ [RUN_HEADER]: TOKEN });

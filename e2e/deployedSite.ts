@@ -9,13 +9,23 @@ import { inspectorStarted, screenSettled } from './helpers.ts';
 // A site this process serves and "deploys" by changing what it answers, and a canvas of its own in front of it. For the
 // flows of a deployed site (e2e/reviewEdits.spec.ts, e2e/sourceHere.spec.ts).
 
+/** What the site's page loads for its look. */
+const LOOKS: Record<string, [string, string]> = {
+  '/app.css': ['text/css', '.from-app{color:rgb(12,34,56)}'],
+  '/shown.svg': [
+    'image/svg+xml',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>',
+  ],
+};
+
 export class DeployedSite {
   /** The deployed site's padding, in px. */
   padding = 12;
   /** The cookie each request for the page came with. */
   cookies: (string | undefined)[] = [];
-  /** Every address asked for. */
+  /** Every address asked for, and the address of what asked. */
   asked: string[] = [];
+  referers: string[] = [];
   private server: http.Server | undefined;
 
   constructor(readonly port: number) {}
@@ -23,14 +33,18 @@ export class DeployedSite {
   // The header sits well down the page, clear of the notices over the top of the board.
   private html() {
     return `<!doctype html><html><head><title>Deployed</title>
+<link rel="stylesheet" href="/app.css">
 <style>body{margin:300px 40px;height:900px}.card-header{padding-top:${this.padding}px}</style></head>
-<body><div class="card-header">Recent orders</div></body></html>`;
+<body><div class="card-header">Recent orders</div><img src="/shown.svg" alt="" width="20" height="20"></body></html>`;
   }
 
   async listen() {
     this.server = http.createServer((req, res) => {
       this.asked.push(req.url ?? '');
+      this.referers.push(req.headers.referer ?? '');
       if (req.url === '/') this.cookies.push(req.headers.cookie);
+      const look = LOOKS[req.url ?? ''];
+      if (look) return void res.writeHead(200, { 'content-type': look[0], 'cache-control': 'no-store' }).end(look[1]);
       const headers = { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'session=signed-in; Path=/' };
       res.writeHead(200, headers).end(this.html());
     });

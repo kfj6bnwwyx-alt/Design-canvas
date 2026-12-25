@@ -7,6 +7,7 @@ import { parseBoard } from '../../src/shell/boardParse.ts';
 import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import type { AppAddress } from '../appAddress.ts';
+import type { AskedPaths } from '../askedPaths.ts';
 import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
@@ -19,6 +20,7 @@ import { whyNotKnown } from '../mcp/knownPages.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
+import { learnNamed } from '../namedPaths.ts';
 import { readAppPage } from '../pageFetch.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
@@ -62,6 +64,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   draftPort: () => number;
   /** A review's headers, sent when a page is asked of the site. */
   pageHeaders?: Record<string, string>;
+  /** What a site elsewhere has asked for by its own pages (askedPaths.ts). */
+  asked: AskedPaths;
   /** What the browser taking pictures carries for a site on another machine, so it sees it signed out. */
   visitor?: VisitorCookie;
   /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
@@ -83,6 +87,7 @@ export function mcpEndpoint({
   routes,
   editRoutes,
   pageHeaders,
+  asked,
   visitor,
   onlyKnownPages,
   ...promote
@@ -172,7 +177,8 @@ export function mcpEndpoint({
         snapshots,
         boardPages,
         noApp: !!promote.noApp,
-        readPage: (page) => readAppPage({ base: promote.target.live, headers: pageHeaders }, page),
+        readPage: (page) =>
+          readAppPage({ base: promote.target.live, headers: pageHeaders, onRead: learnNamed(asked) }, page),
         promote: promoter({ ...promote, comments }),
       },
       // The saved board says which documents are kept from Claude; one with no card on it isn't.

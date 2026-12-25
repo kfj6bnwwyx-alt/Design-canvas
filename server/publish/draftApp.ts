@@ -41,7 +41,7 @@ function pictureSlots(el: Element): Slot[] {
 }
 
 /** The addresses to point, and the pieces of style to read for more. */
-interface Found {
+export interface Found {
   slots: Slot[];
   /** The elements with a set of pictures to choose from: an `<img>`, or a `<source>` of a `<picture>`. */
   sets: Element[];
@@ -79,6 +79,13 @@ function visit(node: Node, found: Found): void {
   if (isElement(node)) visitElement(node, found);
   if ('childNodes' in node) for (const child of node.childNodes) visit(child, found);
   if ('content' in node) visit(node.content, found);
+}
+
+/** Every address a page's markup names for its look, and where its styles are. */
+export function namedIn(doc: Node): Found {
+  const found: Found = { slots: [], sets: [], styles: [] };
+  visit(doc, found);
+  return found;
 }
 
 /** Point the draft's address in a slot at its copy, when it has one; says whether it did. */
@@ -125,8 +132,7 @@ async function pointSet(el: Element, app: AppCopier): Promise<boolean> {
 export async function withAppFiles(html: string, app: AppCopier): Promise<string> {
   try {
     const doc = parse(html);
-    const found: Found = { slots: [], sets: [], styles: [] };
-    visit(doc, found);
+    const found = namedIn(doc);
     const changed = await Promise.all([
       ...found.slots.map((slot) => pointSlot(slot, app)),
       ...found.styles.map((style) => pointStyle(style, app)),

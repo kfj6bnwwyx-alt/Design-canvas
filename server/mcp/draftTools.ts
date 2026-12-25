@@ -59,7 +59,7 @@ export function registerDraftTools(server: McpServer, options: DraftOptions) {
   registerPromoteDraft(server, options);
 }
 
-const DRAFT_SCREEN_SCHEMA = {
+const draftScreenSchema = (run: boolean) => ({
   name: z.string().min(1).max(60).describe('What to call the screen, e.g. "Checkout". It names the file, too.'),
   html: z
     .string()
@@ -67,7 +67,7 @@ const DRAFT_SCREEN_SCHEMA = {
     .max(MAX_DRAFT)
     .optional()
     .describe('The whole page, from <!doctype html> on. Or give from_page, selector and element_html instead.'),
-  from_page: pagePath()
+  from_page: pageToLoad(run)
     .optional()
     .describe(
       'To change one element of a page without sending the page: the page, like "/pricing". It\'s made from the page as the canvas last saw it (or, with no saved copy, as the app serves it, with no scripts run), or from a draft\'s file. Use it with selector and element_html, in place of html.',
@@ -102,9 +102,9 @@ const DRAFT_SCREEN_SCHEMA = {
     .describe(
       'This is one of several options for that page, to choose between. The canvas shows it beside the screen with a way to pick it.',
     ),
-};
+});
 
-type DraftScreenInput = z.infer<z.ZodObject<typeof DRAFT_SCREEN_SCHEMA>>;
+type DraftScreenInput = z.infer<z.ZodObject<ReturnType<typeof draftScreenSchema>>>;
 
 /** For a new draft whose name another run has: the name is what they have in common, not the work. */
 const NAME_TAKEN =
@@ -166,7 +166,7 @@ function registerDraftScreen(server: McpServer, options: DraftOptions) {
         'to show it at another size too. Write one self-contained page: it can only load from the app and ' +
         'Google Fonts, so put images inline. To look like the app, link its stylesheets by path, which only load while ' +
         'the app runs, or copy its tokens from canvas://context.',
-      inputSchema: DRAFT_SCREEN_SCHEMA,
+      inputSchema: draftScreenSchema(options.run),
     },
     async (input) => draftScreen(options, input),
   );
