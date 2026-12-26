@@ -6,6 +6,7 @@ import { problemWithAlso } from './alsoArgs.ts';
 import { startCanvas } from './canvas.ts';
 import { parseCommand, portProblem } from './cliArgs.ts';
 import { BASE } from './http.ts';
+import { isClone } from './install.ts';
 import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
 import { protectedRootNote } from './protectedRoot.ts';
@@ -121,6 +122,11 @@ if (values.help) {
 }
 if (!target) {
   process.stderr.write(`${NEEDS_TARGET}\n${USAGE}`);
+  process.exit(1);
+}
+
+if (values.dev && !(await isClone())) {
+  process.stderr.write('--dev is for developing the canvas, and needs a clone of it: this one is installed.\n');
   process.exit(1);
 }
 

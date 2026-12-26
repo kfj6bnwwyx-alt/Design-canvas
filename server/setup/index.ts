@@ -3,6 +3,7 @@ import net from 'node:net';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
 import { parseCommand, portProblem } from '../cliArgs.ts';
+import { isClone } from '../install.ts';
 import { ghBin } from '../issues/gh.ts';
 import { BROWSER } from '../screenshot.ts';
 import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
@@ -54,7 +55,7 @@ const portInUse = (port: number) =>
     probe.listen(port, () => probe.close(() => resolve(false)));
   });
 
-const probes: Probes = {
+const probes: Omit<Probes, 'fromClone'> = {
   nodeVersion: process.version,
   claudeBin: process.env.CANVAS_CLAUDE_BIN ?? 'claude',
   ghBin: ghBin(),
@@ -96,7 +97,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     return 1;
   }
   const port = Number(values.port);
-  const { text, ok } = report(await runChecks(probes, port, !values.check), port);
+  const { text, ok } = report(await runChecks({ ...probes, fromClone: await isClone() }, port, !values.check), port);
   process.stdout.write(text);
   return ok ? 0 : 1;
 }
