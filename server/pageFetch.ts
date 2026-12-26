@@ -9,15 +9,16 @@ import { rootedAddresses } from './rootedAddresses.ts';
 const MAX_HOPS = 5;
 const TIMEOUT = 10_000;
 
-export type PageRead = { html: string } | { error: string };
+/** `note` is what couldn't be read of the page's look, to be said with the draft. */
+export type PageRead = { html: string; note?: string } | { error: string };
 
 export interface AppPages {
   /** Where the app is reached. */
   base: URL;
   /** Sent with the request: a preview's protection bypass. */
   headers?: Record<string, string>;
-  /** Told of a page read, with its address after its redirects, and waited for. */
-  onRead?: (html: string, url: URL) => void | Promise<void>;
+  /** Told of a page read, with its address after its redirects, and waited for; may give the read's note. */
+  onRead?: (html: string, url: URL) => Promise<string | undefined> | undefined;
 }
 
 /** Full addresses of the site in links and sources, made paths, which the drafts' origin sends on to the app. */
@@ -70,8 +71,9 @@ const localised = (read: PageRead, base: URL, url: URL): PageRead =>
 /** The page's text as a draft takes it, with whoever wants to know told of it. */
 async function answered(res: Response, url: URL, { base, onRead }: AppPages): Promise<PageRead> {
   const read = await pageText(res);
-  if ('html' in read) await onRead?.(read.html, url);
-  return localised(read, base, url);
+  if (!('html' in read)) return read;
+  const note = await onRead?.(read.html, url);
+  return { ...localised(read, base, url), ...(note && { note }) };
 }
 
 /** `page` (a path on the app) as the app serves it to a visitor, following its own redirects. */

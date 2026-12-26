@@ -45,12 +45,14 @@ beforeEach(() => {
   strangers = [];
 });
 
-const from = (paths: string[], options = {}) =>
+const from = (paths: string[], options = {}) => read(paths, options).then((r) => [...new Set(r.paths)].sort());
+
+const read = (paths: string[], options = {}) =>
   sheetPaths(
     new URL('/page', origin),
     paths.map((p) => new URL(p, origin)),
     options,
-  ).then((found) => [...new Set(found)].sort());
+  );
 
 const fetched = () => seen.map((s) => s.url).sort();
 
@@ -123,4 +125,42 @@ describe('what a site’s stylesheets name', () => {
     answers['/slow.css'] = { silent: true };
     expect(await from(['/a.css'], { patience: 200 })).toEqual(['/slow.css', '/x.png']);
   });
+
+  it('says nothing where no limit cut the read short', async () => {
+    answers['/a.css'] = { css: '@import "b.css";' };
+    answers['/b.css'] = { css: '@import "a.css";' };
+    answers['/page.css'] = { type: 'text/html' };
+    expect((await read(['/a.css', '/page.css', '/missing.css', `${elsewhere}/x.css`])).note).toBeUndefined();
+  });
+
+  it(`says when there were more than ${MOST_SHEETS} sheets`, async () => {
+    const paths = Array.from({ length: MOST_SHEETS + 1 }, (_, i) => `/${i}.css`);
+    expect((await read(paths)).note).toBe(cut(`only the first ${MOST_SHEETS} were read`));
+  });
+
+  it(`says when imports went more than ${MOST_DEEP} deep`, async () => {
+    for (let i = 0; i < 6; i++) answers[`/${i}.css`] = { css: `@import "${i + 1}.css";` };
+    expect((await read(['/0.css'])).note).toBe(cut(`imports more than ${MOST_DEEP} deep weren’t read`));
+  });
+
+  it('says when a sheet was too long to read', async () => {
+    answers['/long.css'] = { css: ' '.repeat(MAX_CSS_READ + 1) };
+    expect((await read(['/long.css'])).note).toBe(cut('one over 1 MB wasn’t read'));
+  });
+
+  it('says when time ran out', async () => {
+    answers['/slow.css'] = { silent: true };
+    expect((await read(['/slow.css'], { patience: 200 })).note).toBe(cut('some didn’t answer in time'));
+  });
+
+  it('says every limit that was met', async () => {
+    answers['/long.css'] = { css: ' '.repeat(MAX_CSS_READ + 1) };
+    answers['/slow.css'] = { silent: true };
+    expect((await read(['/long.css', '/slow.css'], { patience: 500 })).note).toBe(
+      cut('one over 1 MB wasn’t read; some didn’t answer in time'),
+    );
+  });
 });
+
+const cut = (why: string) =>
+  `Not all of the page’s stylesheets were read (${why}), so some fonts or backgrounds may be missing from the draft.`;

@@ -146,7 +146,11 @@ async function draftScreen(
   });
   const why = typeof said === 'string' ? said : null;
   // It's saved either way, and goes on the board by calling this again once the canvas is open.
-  const extra = { ...(source.from && { madeFrom: source.from }), ...(keptOld && { keptOld }) };
+  const extra = {
+    ...(source.from && { madeFrom: source.from }),
+    ...(source.note && { notAllRead: source.note }),
+    ...(keptOld && { keptOld }),
+  };
   if (why) return text({ ok: true, file, page, shown: false, why, ...extra });
   setStatus({ text: `Drew ${name}`, page });
   const updated = typeof said === 'object' && said?.existed;
