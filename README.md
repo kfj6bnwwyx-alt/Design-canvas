@@ -131,6 +131,8 @@ Start the canvas with `CANVAS_RUNS_AT_ONCE=1` in its environment to have one at 
 
 **What it took.** A finished request ends with a line such as *Took 1 min 12 s · 40.1K tokens in, 1.9K out*. The time includes waiting for your answers. Tokens in count the conversation each time Claude reads it again, mostly from the cache (hover the line for how many), and tokens a subagent used aren't counted. A stopped request, and Codex and Devin's, show only the time.
 
+**Model and effort.** *Model* and *Effort*, under the ask box and under the panel's message box, choose what Claude runs with: Fable, Opus, Sonnet or Haiku, and an effort from low to max. *Default* passes nothing, so Claude Code goes by itself (a run reads none of your settings files, so not by a model you set there). The choice goes with everything you start from then on (an ask, a comment that asks, *Send to Claude*), is kept in your browser for each project, and is never written to the project or the board. A finished request says what it ran with. Codex and Devin have no such choice here.
+
 ### Using Codex or Devin instead
 
 Claude is the default and the one the canvas is built around. If Codex or Devin's CLI is installed and signed in, the Claude tab offers them under *Agent*, and `--agent codex` or `--agent devin` starts with one. The canvas looks on your `PATH` and where the Codex desktop app and the Devin installer put them; `CANVAS_CODEX_BIN` and `CANVAS_DEVIN_BIN` name one elsewhere. Everything in the panel works the same, and asks you the same way. They differ in how far a run is kept in, and the panel says so:

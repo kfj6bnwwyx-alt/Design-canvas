@@ -40,7 +40,15 @@ const call = async (name, input) => {
   return answer;
 };
 
-emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
+/** What a flag was given, as the command line has it: undefined when it wasn't there. */
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+// The real one says the model in full, whatever it was asked by.
+emit({
+  type: 'system',
+  subtype: 'init',
+  session_id: 'fake-session',
+  model: `claude-${flag('--model') ?? 'fake'}-0`,
+});
 
 const picked = prompt.match(
   /They picked an option for <page-content>([^<]+)<\/page-content>: .*, page <page-content>([^<]+)<\/page-content>/,
@@ -149,6 +157,8 @@ if (picked) {
     refused.push(`${name} ${answer.isError ? answer.content[0].text : 'went'}`);
   }
   say(refused.join(' | '));
+} else if (prompt.includes('which flags')) {
+  say(`model ${flag('--model') ?? 'none'}, effort ${flag('--effort') ?? 'none'}`);
 } else if (prompt.includes('hold the thread')) {
   // Works on the thread and never answers: a flow asks as another session meanwhile.
   say('Working on it.');

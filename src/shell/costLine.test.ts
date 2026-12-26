@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costLine, costTitle, took } from './costLine.ts';
+import { costLine, costTitle, ranLine, took } from './costLine.ts';
 
 describe('took', () => {
   it('says a time in the two units that matter', () => {
@@ -32,5 +32,13 @@ describe('costTitle', () => {
     for (const text of ['40,120', '38,000', '950', 'waiting for your answer']) expect(title).toContain(text);
     expect(costTitle({ ms: 1 })).not.toContain('token');
     expect(costTitle({ ms: 1, tokens: { in: 4, cached: 0, out: 9 } })).not.toContain('cache');
+  });
+});
+
+describe('ranLine', () => {
+  it('names the model and the effort chosen, as far as they are known', () => {
+    expect(ranLine({ model: 'claude-opus-5-5', effort: 'low' })).toBe('Ran with claude-opus-5-5, low effort');
+    expect(ranLine({ model: 'claude-opus-5-5' })).toBe('Ran with claude-opus-5-5');
+    expect(ranLine(undefined)).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import type { RunChoice } from '../../src/shared/runChoice.ts';
 import { CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
@@ -109,6 +110,8 @@ export interface RunSetup {
   sessionId?: string;
   /** The host of the deployed site its screens show, where the source it changes is here (`deployedNotes`). */
   deployedTo?: string;
+  /** The model and effort the person chose, each one of the canvas's own list (`parseRunChoice`). */
+  choice?: RunChoice;
 }
 
 /**
@@ -119,7 +122,7 @@ export interface RunSetup {
  * defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks in
  * the panel.
  */
-export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo }: RunSetup): string[] {
+export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice }: RunSetup): string[] {
   const mcp = { mcpServers: { canvas: { type: 'http', url: mcpUrl, headers: { [RUN_HEADER]: token } } } };
   return [
     '-p',
@@ -144,6 +147,8 @@ export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo }: RunSe
     ['AskUserQuestion', ...secretRules()].join(','),
     '--append-system-prompt',
     [CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
+    ...(choice?.model ? ['--model', choice.model] : []),
+    ...(choice?.effort ? ['--effort', choice.effort] : []),
     ...(sessionId ? ['--resume', sessionId] : []),
   ];
 }

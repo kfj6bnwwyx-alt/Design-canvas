@@ -32,6 +32,7 @@ import {
   isRunning,
   isWaiting,
   newTurn,
+  ranWith,
   type ToolsUnderway,
   withChange,
   withSaid,
@@ -277,8 +278,9 @@ export class ClaudeRuns {
     return null;
   }
 
-  /** Asked for again while it waits, it's still one request, called what it is by now. */
-  private askedAgain(id: string, { title }: AskRequest): null {
+  /** Asked for again while it waits, it's still one request, called what it is by now and run with what's chosen now. */
+  private askedAgain(id: string, { title, run }: AskRequest): null {
+    this.queue.change(id, (waiting) => ({ ...waiting, run }));
     if (title) this.update(id, (t) => ({ ...t, title }));
     this.broadcast.now();
     return null;
@@ -331,6 +333,8 @@ export class ClaudeRuns {
   private run(turn: Turn, start: Start, resume?: string) {
     this.say(turn.id, { text: 'Working on it', ...(turn.page && { page: turn.page }) });
     const token = this.o.newToken?.() ?? randomUUID();
+    const choice = this.choiceFor(turn.id);
+    if (choice?.effort) this.update(turn.id, ranWith({ effort: choice.effort }));
     const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
     const underway: ToolsUnderway = new Map();
@@ -343,6 +347,7 @@ export class ClaudeRuns {
         sessionId: resume,
         deployedTo: this.o.deployedTo,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
+        ...(choice && { choice }),
         approvals,
       },
       {
@@ -356,6 +361,11 @@ export class ClaudeRuns {
       },
     );
     this.running.add({ id: turn.id, ...start, run, token, approvals });
+  }
+
+  /** The model and effort chosen for it: Claude's names, so no other agent is given them. */
+  private choiceFor(id: string) {
+    return this.agent.id === 'claude' ? this.queue.requestFor(id)?.run : undefined;
   }
 
   /** Over before it began: the panel says why. */
@@ -380,6 +390,7 @@ export class ClaudeRuns {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
+      if (event.model) this.update(turn.id, ranWith({ model: event.model }));
       if (beside) return false;
       this.sessionId = event.id;
       this.save();

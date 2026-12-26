@@ -8,6 +8,7 @@ import {
   type Turn,
 } from '../shared/claude.ts';
 import { retryLoad } from './retryLoad.ts';
+import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -91,7 +92,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const ask = async (request: AskRequest): Promise<boolean> => {
     setError(null);
     try {
-      await post('/ask', request);
+      await post('/ask', { ...request, ...chosenRun() });
       return true;
     } catch (err) {
       setError((err as Error).message);

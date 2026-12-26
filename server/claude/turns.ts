@@ -1,4 +1,5 @@
 import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
+import type { RanWith } from '../../src/shared/runChoice.ts';
 import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
 import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
@@ -34,6 +35,11 @@ export function newTurn(id: string, request: AskRequest): Turn {
     parts: [],
   };
 }
+
+/** The turn with this known of what its run runs with. */
+export const ranWith =
+  (known: RanWith) =>
+  (t: Turn): Turn => ({ ...t, ran: { ...t.ran, ...known } });
 
 /** A running turn once its run has ended; any other has already been settled, by being stopped. */
 export function ended(t: Turn, status: TurnStatus, detail: string, cost?: RunCost): Turn {

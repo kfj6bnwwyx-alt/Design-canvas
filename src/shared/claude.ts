@@ -1,6 +1,7 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
 import { parseCost, type RunCost } from './runCost.ts';
 
 // Claude inside the canvas: what people ask for from the board, and how a run looks while it happens.
@@ -36,6 +37,8 @@ export interface AskRequest {
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
   edits?: true;
+  /** The model and effort to run it with, as the person chose. Read apart from the rest (`parseRunChoice`), which refuses what it doesn't know. */
+  run?: RunChoice;
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -83,6 +86,8 @@ export interface Turn {
   error?: string;
   /** What its run took, once that's over; missing for one that never ran. */
   cost?: RunCost;
+  /** What its run ran with, where that's known. */
+  ran?: RanWith;
 }
 
 /** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
@@ -207,6 +212,7 @@ function parseTurn(v: unknown): Turn | null {
   const status = STATUSES.find((s) => s === v.status);
   if (!status) return null;
   const cost = parseCost(v.cost);
+  const ran = parseRanWith(v.ran);
   return {
     id: v.id,
     prompt: v.prompt,
@@ -220,6 +226,7 @@ function parseTurn(v: unknown): Turn | null {
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),
     ...(cost && { cost }),
+    ...(ran && { ran }),
   };
 }
 

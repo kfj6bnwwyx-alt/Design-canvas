@@ -10,6 +10,12 @@ describe('readLine', () => {
     ]);
   });
 
+  it('takes the model a session runs with, and none that isn’t a name', () => {
+    const init = (model: unknown) => readLine(line({ type: 'system', subtype: 'init', session_id: 's1', model }));
+    expect(init('claude-opus-5-5')).toEqual([{ type: 'session', id: 's1', model: 'claude-opus-5-5' }]);
+    for (const model of [7, 'two words', '']) expect(init(model)).toEqual([{ type: 'session', id: 's1' }]);
+  });
+
   it('takes text from the deltas', () => {
     const raw = line({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'Hi' } } });
     expect(readLine(raw)).toEqual([{ type: 'text', text: 'Hi' }]);

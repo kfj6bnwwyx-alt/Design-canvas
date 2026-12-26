@@ -11,7 +11,8 @@ import {
 import { clip } from '../shared/text.ts';
 import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
-import { costLine, costTitle } from './costLine.ts';
+import { costLine, costTitle, ranLine } from './costLine.ts';
+import { RunChoicePicker } from './RunChoicePicker.tsx';
 import { RunsStrip } from './RunsStrip.tsx';
 import { runRows, waitingNote } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
@@ -53,6 +54,7 @@ function Marked({ text }: { text: string }) {
 
 function TurnView({ turn }: { turn: Turn }) {
   const note = turn.status === 'queued' ? waitingNote(turn) : STATUS_NOTE[turn.status];
+  const ran = ranLine(turn.ran);
   return (
     <li className="claude-turn" data-turn={turn.id}>
       <div className="claude-asked">
@@ -78,6 +80,7 @@ function TurnView({ turn }: { turn: Turn }) {
           {costLine(turn.cost)}
         </p>
       )}
+      {turn.cost && ran && <p className="claude-ran">{ran}</p>}
     </li>
   );
 }
@@ -243,6 +246,7 @@ export function ClaudePanel(props: Props) {
           onClear={props.onClear}
           onStop={() => props.onStop()}
           stopLabel={rows.length ? 'Stop all' : 'Stop'}
+          choosesRun={props.agent === 'claude'}
         />
       )}
     </div>
@@ -262,6 +266,8 @@ function ClaudeCompose(p: {
   onStop: () => void;
   /** With several going it says it stops them all. */
   stopLabel: string;
+  /** Whether the agent takes a model and an effort: only Claude does. */
+  choosesRun: boolean;
 }) {
   const { name, target, text, working } = p;
   return (
@@ -280,6 +286,7 @@ function ClaudeCompose(p: {
           }
         }}
       />
+      {p.choosesRun && <RunChoicePicker />}
       <div className="claude-compose-actions">
         <button
           type="button"

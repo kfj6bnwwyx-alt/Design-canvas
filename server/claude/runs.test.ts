@@ -147,6 +147,34 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
     expect(second.r.state().turns[1].parts[0].text).toContain(`--resume ${S1}`);
   });
 
+  it('runs with the model and effort asked for, and remembers what it ran with', async () => {
+    await fakeClaude(
+      `emit({ type: 'system', subtype: 'init', session_id: '${S1}', model: 'claude-haiku-5-5' }); say(args.join(' '));`,
+    );
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change', run: { model: 'haiku', effort: 'low' } });
+    r.ask({ prompt: 'two', mode: 'change' });
+    await settled(r);
+    const [one, two] = r.state().turns;
+    expect(one.parts[0].text).toContain('--model haiku --effort low');
+    expect(one.ran).toEqual({ model: 'claude-haiku-5-5', effort: 'low' });
+    expect(two.parts[0].text).not.toMatch(/--model|--effort/);
+    expect(two.ran).toEqual({ model: 'claude-haiku-5-5' });
+  });
+
+  it('runs a request asked again while it waits with what was chosen last', async () => {
+    await fakeClaude(`say(args.join(' '));`);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'first', mode: 'change' });
+    r.ask({ prompt: 'send', mode: 'change', run: { model: 'opus' } }, 'edits');
+    r.ask({ prompt: 'send', mode: 'change', run: { model: 'haiku' } }, 'edits');
+    await settled(r);
+    expect(r.state().turns).toHaveLength(2);
+    expect(r.state().turns[1].parts[0].text).toContain('--model haiku');
+  });
+
   it('starts afresh when the saved conversation is gone', async () => {
     await fakeClaude(`if (args.includes('--resume')) { console.error('No conversation found'); process.exit(1); }
 emit({ type: 'system', subtype: 'init', session_id: '${S2}' }); say('fresh');`);
@@ -524,13 +552,15 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
 
     it('is only for Claude: another agent’s requests go one at a time, and it can’t be chosen while any goes', async () => {
       const ends: (() => void)[] = [];
+      const given: unknown[] = [];
       const codex: Agent = {
         id: 'codex',
         name: 'Codex',
         whyUnavailable: async () => null,
         caveat: async () => null,
         isSessionGone: () => false,
-        start: (_setup, { onEnd }) => {
+        start: (setup, { onEnd }) => {
+          given.push(setup.choice);
           const end = () => onEnd({ ok: true, detail: '', stderr: '' });
           ends.push(end);
           return { stop: end, kill: () => {} };
@@ -542,7 +572,7 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       expect(await r.choose('codex')).toContain('Wait for this request');
       r.stop();
       expect(await r.choose('codex')).toBeNull();
-      ask(r, 'one', '/a');
+      r.ask({ prompt: 'one', mode: 'change', target: { page: '/a', device: '', name: 'a' }, run: { model: 'opus' } });
       ask(r, 'two', '/b');
       // Not beside Claude's, which are on their way out, nor beside each other.
       expect(ends).toHaveLength(0);
@@ -551,6 +581,8 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       expect(r.taker()).toEqual(runTaker(r.state().turns[2].id));
       ends[0]();
       expect(statuses(r).slice(2)).toEqual(['done', 'running']);
+      // A model chosen for Claude means nothing to it.
+      expect(given).toEqual([undefined, undefined]);
     });
   });
 

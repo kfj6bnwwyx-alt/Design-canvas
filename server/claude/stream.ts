@@ -1,10 +1,11 @@
 import { isObject } from '../../src/shared/guards.ts';
+import { isModelName } from '../../src/shared/runChoice.ts';
 import type { RunTokens } from '../../src/shared/runCost.ts';
 import { tokensOf } from './runCost.ts';
 
 /** What matters to the panel in one line of Claude Code's stream-json output. */
 export type StreamEvent =
-  | { type: 'session'; id: string }
+  | { type: 'session'; id: string; model?: string }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool-result'; id: string; failed: boolean }
@@ -51,7 +52,7 @@ export function readLine(raw: string): StreamEvent[] {
   }
   if (!isObject(line)) return [];
   if (line.type === 'system' && line.subtype === 'init' && typeof line.session_id === 'string') {
-    return [{ type: 'session', id: line.session_id }];
+    return [{ type: 'session', id: line.session_id, ...(isModelName(line.model) && { model: line.model }) }];
   }
   if (line.type === 'stream_event' && isObject(line.event) && isObject(line.event.delta)) {
     const { type, text } = line.event.delta;

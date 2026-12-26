@@ -23,6 +23,12 @@ export class RunQueue {
     this.requests.set(id, request);
   }
 
+  /** Change a request while it waits; one that's over is left as it is. */
+  change(id: string, how: (request: AskRequest) => AskRequest) {
+    const request = this.requests.get(id);
+    if (request) this.requests.set(id, how(request));
+  }
+
   requestFor(id: string): AskRequest | undefined {
     return this.requests.get(id);
   }

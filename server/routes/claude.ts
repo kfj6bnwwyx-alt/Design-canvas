@@ -1,5 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { parseAskRequest } from '../../src/shared/claude.ts';
+import { isObject } from '../../src/shared/guards.ts';
+import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
@@ -28,7 +30,9 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
       .then((body) => {
         const request = parseAskRequest(body);
         if (!request) return json(res, { error: 'need a prompt' }, 400);
-        const why = runs.ask(request);
+        const run = parseRunChoice(isObject(body) ? body.run : undefined);
+        if (!run) return json(res, { error: BAD_CHOICE }, 400);
+        const why = runs.ask({ ...request, run });
         json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
       })
       .catch((err: Error) => refuse(res, err));

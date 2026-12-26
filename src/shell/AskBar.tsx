@@ -3,6 +3,7 @@ import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTI
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
+import { RunChoicePicker } from './RunChoicePicker.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
@@ -24,6 +25,8 @@ interface Props {
   unavailable: string | null;
   /** Goes up to open the box with the cursor in it. */
   focusSignal: number;
+  /** Whether the agent takes a model and an effort: only Claude does. */
+  choosesRun: boolean;
   onAsk: (request: AskRequest) => Promise<boolean>;
 }
 
@@ -45,13 +48,14 @@ interface BoxProps {
   /** Held above, so what's typed survives closing it and clicking around the board. */
   text: string;
   setText: (text: string) => void;
+  choosesRun: boolean;
   onAsk: (request: AskRequest) => Promise<boolean>;
   /** `restoreFocus`: Esc, which puts the focus back on the icon that opened the box. */
   onClose: (restoreFocus?: boolean) => void;
 }
 
 /** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
-function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: BoxProps) {
+function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, onClose }: BoxProps) {
   const agent = useAgentName();
   const [exploring, setExploring] = useState(false);
   const [count, setCount] = useState(DEFAULT_OPTIONS);
@@ -128,6 +132,7 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
           {exploring ? `Draw ${count} options` : isDraft ? 'Build' : `Ask ${agent}`}
         </button>
       </div>
+      {choosesRun && <RunChoicePicker />}
     </div>
   );
 }
@@ -136,7 +141,8 @@ function AskBox({ target, left, top, measure, text, setText, onAsk, onClose }: B
  * Asking Claude about what's selected: a tiny icon at its top right while the pointer is on it, which opens the box.
  * Otherwise nothing here gets in the way of the page.
  */
-export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk }: Props) {
+export function AskBar(props: Props) {
+  const { target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk } = props;
   const agent = useAgentName();
   const [text, setText] = useState('');
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -181,6 +187,7 @@ export function AskBar({ target, box, iconBox, pointerOn, view, stage, unavailab
           measure={measure}
           text={text}
           setText={setText}
+          choosesRun={props.choosesRun}
           onAsk={onAsk}
           onClose={(restoreFocus) => {
             setOpenFor(null);

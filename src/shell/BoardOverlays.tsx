@@ -100,6 +100,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: A
       stage={view.viewport.current}
       unavailable={claude.runs.unavailable}
       focusSignal={claude.askFocus}
+      choosesRun={claude.runs.agent === 'claude'}
       onAsk={claude.ask}
     />
   );
