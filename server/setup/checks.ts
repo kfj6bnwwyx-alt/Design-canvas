@@ -27,6 +27,8 @@ export interface Probes {
   run: (bin: string, args: string[]) => Promise<CommandResult>;
   /** Whether a real Chrome starts for screenshots, or which piece is missing: the `playwright-core` package or Chrome. */
   screenshots: () => Promise<ScreenshotState>;
+  /** Whether the canvas runs from a clone, not an installed package (install.ts). */
+  fromClone: boolean;
   /** Why commands in a run wouldn't be sandboxed here, or null. */
   whyNoSandbox: () => Promise<string | null>;
   /** The ports among these that something's already listening on. */
@@ -109,8 +111,8 @@ export async function checkConnection({ run, claudeBin }: Probes, port: number, 
 
 const NO_LOOK = "Claude can't check how its work looks";
 
-/** Which piece is missing decides what to install: the package comes with `npm install`, Chrome is the person's. */
-export async function checkScreenshots({ screenshots }: Probes): Promise<Check> {
+/** Which piece is missing decides what to install: the package comes with the canvas's install, Chrome is the person's. */
+export async function checkScreenshots({ screenshots, fromClone }: Probes): Promise<Check> {
   const base = { name: 'Screenshots (Chrome)', optional: true };
   const state = await screenshots();
   if (state === 'works') return { ...base, ok: true };
@@ -119,7 +121,7 @@ export async function checkScreenshots({ screenshots }: Probes): Promise<Check> 
       ...base,
       ok: false,
       detail: `${NO_LOOK}: the playwright-core package is missing`,
-      fix: 'Run npm install in the canvas folder',
+      fix: fromClone ? 'Run npm install in the canvas folder' : 'Install the canvas again, the way you installed it',
     };
   }
   return { ...base, ok: false, detail: `${NO_LOOK}: Google Chrome didn't start`, fix: 'Install Google Chrome' };

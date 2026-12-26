@@ -27,6 +27,7 @@ function machine(answers: Record<string, CommandResult> = {}, more: Partial<Prob
     ghBin: 'gh',
     run,
     screenshots: async () => 'works',
+    fromClone: true,
     whyNoSandbox: async () => null,
     portsInUse: async () => [],
     otherAgents: async () => [],
@@ -112,6 +113,12 @@ describe('checkScreenshots', () => {
       fix: expect.stringContaining('npm install'),
     });
     expect(await checkScreenshots(missing('no-chrome'))).toMatchObject({ fix: 'Install Google Chrome' });
+  });
+
+  it('asks an installed canvas to be installed again, having no folder to run npm install in', async () => {
+    const { probes } = machine({}, { screenshots: async () => 'no-package', fromClone: false });
+    const check = await checkScreenshots(probes);
+    expect(check.fix).toBe('Install the canvas again, the way you installed it');
   });
 });
 

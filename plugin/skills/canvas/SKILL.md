@@ -37,7 +37,7 @@ When you're connected, the server's own instructions say how to work, and those 
 
 To show pages, the order is `list_screens`, `add_screens` with the real paths and the sizes they want, `remove_screen` for anything left over (by `name` from `list_screens` when two screens show one page), then `arrange_screens`, with `hide_controls` only if they're presenting. These need the canvas open in a browser, so if a tool says it isn't, ask them to open it. Check a page with `screenshot_page`: a single-page app answers every path, so a wrong one still gets added. `add_screens` answers with what it `added`, what it `skipped` because the board already showed it (that screen was reloaded) and what it `refused`, with why: a page the app doesn't serve is refused, usually with the right path, unless you pass `allow_missing` for a page you're about to build. Say what you're doing with `set_status` (give it the `page`, and the `selector` when you work on one element), and put a sentence beside a screen with `add_note`.
 
-If the tools don't include `add_screens`, the installed canvas is older than this plugin: ask whether to run `git pull && npm install` in its folder and restart it.
+If the tools don't include `add_screens`, the installed canvas is older than this plugin: ask whether to update it the way it was installed (for a clone, `git pull && npm install` in its folder) and restart it.
 
 Only one canvas uses port 4400. If it's taken by something else, this plugin can't reach another port: tell them to use `canvas setup --port <port>` and `canvas --port <port>`, which connects Claude separately.
 
