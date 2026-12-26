@@ -1,7 +1,7 @@
 {
   "name": "canvas",
   "description": "A visual board in front of your running web app: lay out screens, change what you see live, and have Claude apply it to source.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": {
     "name": "kfj6bnwwyx-alt"
   },
