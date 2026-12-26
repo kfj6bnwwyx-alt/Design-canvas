@@ -9,7 +9,7 @@ import { showsPage } from './addPages.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
-import { elementLabel } from './names.ts';
+import { elementLabel, shownText } from './names.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
 import type { View } from './viewport.ts';
@@ -318,7 +318,7 @@ export interface ElementMenuActions {
 
 /** A screen's menu opened on an element of its page: the element's name and its two rows, then the menu as it is. */
 export function withElement(element: ClickedElement, act: ElementMenuActions, entries: MenuEntry[]): MenuEntry[] {
-  const about = elementLabel(element.text, element.tag, element.classes);
+  const about = elementLabel(shownText(element), element.tag, element.classes);
   return [
     { kind: 'heading', label: `Element · ${about}` },
     SEPARATOR,

@@ -9,6 +9,7 @@ import { isPartList, isPartReport } from '../shared/partTokens.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import {
   isMediaList,
   isMediaValues,
@@ -225,9 +226,18 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   },
 };
 
+/** `shown` is only a name to show, so a bad one is dropped rather than the message refused. */
+function dropBadShown({ element, elements }: Record<string, unknown>): void {
+  for (const el of [element, ...(Array.isArray(elements) ? elements : [])]) {
+    if (!isObject(el) || !('shown' in el)) continue;
+    if (typeof el.shown !== 'string' || el.shown.length > ELEMENT_TEXT_LIMIT) delete el.shown;
+  }
+}
+
 /** A message as the inspector would send it, or null for anything else. */
 export function parseInspectorMessage(data: unknown): InspectorMessage | null {
   if (!isObject(data) || typeof data.type !== 'string' || !Object.hasOwn(MESSAGES, data.type)) return null;
   const fields = MESSAGES[data.type as InspectorMessage['type']];
+  dropBadShown(data);
   return shape(fields)(data) ? (data as unknown as InspectorMessage) : null;
 }

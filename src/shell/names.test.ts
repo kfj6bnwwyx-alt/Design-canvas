@@ -3,7 +3,16 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import { type EditPages, editPagesFor } from './editPages.ts';
 import { formatEditId, recordChange } from './edits.ts';
-import { elementLabel, elementName, nameIndex, screenName, setNumbers, tagOf, withHeights } from './names.ts';
+import {
+  elementLabel,
+  elementName,
+  nameIndex,
+  screenName,
+  setNumbers,
+  shownText,
+  tagOf,
+  withHeights,
+} from './names.ts';
 
 const frame = (id: string, path: string, device: string): FrameModel => ({ id, path, device, x: 0, y: 0 });
 const el = (id: string, text: string) =>
@@ -119,5 +128,12 @@ describe('set numbers', () => {
 
   it('never gives out the internal id', () => {
     expect(JSON.stringify(nameIndex(frames, {}, null, []))).not.toContain('"sizeSet"');
+  });
+});
+
+describe('shownText', () => {
+  it('is the text as laid out, else the text', () => {
+    expect(shownText({ text: 'Orders12 new', shown: 'Orders 12 new' })).toBe('Orders 12 new');
+    expect(shownText({ text: 'Orders' })).toBe('Orders');
   });
 });

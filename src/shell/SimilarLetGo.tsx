@@ -1,5 +1,5 @@
 import { CloseIcon } from './icons.tsx';
-import { elementLabel, tagOf } from './names.ts';
+import { elementLabel, shownText, tagOf } from './names.ts';
 import type { SimilarLetGoApi } from './useSimilarLetGo.ts';
 import './Similar.css';
 
@@ -26,7 +26,7 @@ export function SimilarLetGo({ api }: { api: SimilarLetGoApi }) {
           {looked.matches.map((el) => (
             <li key={el.id}>
               <button type="button" title={el.selector} onClick={() => api.pick(el)}>
-                {elementLabel(el.text, tagOf(el.html), el.classes)}
+                {elementLabel(shownText(el), tagOf(el.html), el.classes)}
               </button>
             </li>
           ))}

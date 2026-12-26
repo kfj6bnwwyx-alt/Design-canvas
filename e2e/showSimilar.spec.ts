@@ -71,7 +71,7 @@ test.describe('across two pages', () => {
         card.innerHTML = '<h2>Invoices</h2><p>7 unpaid</p><a href="/similar-more.html">See all</a>';
         el.replaceWith(card);
       });
-    await expect(line(page)).toContainText('Show similar is off: “Orders', { timeout: 15_000 });
+    await expect(line(page)).toContainText('Show similar is off: “Orders 12 new See all”', { timeout: 15_000 });
     await expect(toggle(page)).toHaveCount(0);
     for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
 
@@ -80,6 +80,7 @@ test.describe('across two pages', () => {
     await page.keyboard.press('Enter');
     const matches = line(page).getByRole('list', { name: 'Likely matches' }).getByRole('button');
     await expect(matches).toHaveCount(3);
+    await expect(matches.filter({ hasText: 'Refunds None See all' })).toHaveCount(1);
     await expect(page.locator('.sel-name')).toHaveCount(0);
     if (shots) await page.locator('.panel').screenshot({ path: path.join(shots, 'similar-let-go-matches.png') });
 

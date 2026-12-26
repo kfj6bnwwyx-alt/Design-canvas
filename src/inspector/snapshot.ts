@@ -1,7 +1,7 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
-import { clip } from '../shared/text.ts';
+import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
 import { inLayer } from './inLayer.ts';
 import { partsAround } from './partTokens.ts';
@@ -12,7 +12,6 @@ import { unreadableHosts } from './unreadableSheets.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';
 
-const TEXT_LIMIT = 120;
 const HTML_LIMIT = 600;
 
 /**
@@ -38,7 +37,7 @@ export function snapshot(
     tag: el.tagName.toLowerCase(),
     selector: selectorFor(el),
     classes: classesOf(el),
-    text: clip(normalize(el.textContent ?? ''), TEXT_LIMIT),
+    text: clip(normalize(el.textContent ?? ''), ELEMENT_TEXT_LIMIT),
     html: trimmedHtml(el),
     page: location.pathname + location.search + location.hash,
     styles,

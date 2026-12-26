@@ -4,7 +4,7 @@
 
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { elementLabel, tagOf } from './names.ts';
+import { elementLabel, shownText, tagOf } from './names.ts';
 import type { ElementSelection, Selection } from './selection.ts';
 import type { Subject } from './similarCounts.ts';
 
@@ -27,7 +27,8 @@ export function letGoOf(frameId: string, selected: Selection | null, subject: Su
   if (selected?.kind !== 'element' || selected.frameId !== frameId || subject?.elementId !== selected.el.id)
     return null;
   const { page, selector, text, html, classes } = selected.el;
-  return { frameId, el: { page, selector, text, html }, name: elementLabel(text, tagOf(html), classes) };
+  const name = elementLabel(shownText(selected.el), tagOf(html), classes);
+  return { frameId, el: { page, selector, text, html }, name };
 }
 
 /** Whether the screen is still on the page the element was on: elsewhere, nothing there is it. */

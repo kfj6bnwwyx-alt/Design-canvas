@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { parseInspectorMessage as parse } from './inspectorParse.ts';
 
 const element: ElementSnapshot = {
@@ -139,5 +140,25 @@ describe('tokens-read', () => {
     ['too many', Array.from({ length: 501 }, (_, i) => ({ name: `--t${i}`, value: '1' }))],
   ])('drops %s', (_why, tokens) => {
     expect(read(tokens)).toBeNull();
+  });
+});
+
+describe('an element’s shown text', () => {
+  const messages = (shown: unknown) => [
+    { type: 'selected', element: { ...element, shown } },
+    { type: 'candidates', requestId: 'r', elements: [{ ...element, shown }] },
+  ];
+
+  it('is kept', () => {
+    for (const msg of messages('Hel lo')) expect(parse(structuredClone(msg))).toEqual(msg);
+  });
+
+  it.each([
+    ['not a string', 7],
+    ['longer than a text', 'a'.repeat(ELEMENT_TEXT_LIMIT + 1)],
+  ])('is dropped, and the message taken, when it is %s', (_, shown) => {
+    const [selected, candidates] = messages(shown);
+    expect(parse(selected)).toEqual({ type: 'selected', element });
+    expect(parse(candidates)).toEqual({ type: 'candidates', requestId: 'r', elements: [element] });
   });
 });

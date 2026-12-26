@@ -81,7 +81,7 @@ export type ResolvedValue = { computed: string } | { unresolved: string };
 
 /** Everything the shell knows about the selected element. */
 /** An element as a right-click tells of it: what names it, and what finds it again. */
-export type ClickedElement = Pick<ElementSnapshot, 'id' | 'tag' | 'selector' | 'classes' | 'text' | 'html'>;
+export type ClickedElement = Pick<ElementSnapshot, 'id' | 'tag' | 'selector' | 'classes' | 'text' | 'shown' | 'html'>;
 
 export interface ElementSnapshot {
   /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
@@ -91,6 +91,11 @@ export interface ElementSnapshot {
   selector: string;
   classes: string;
   text: string;
+  /**
+   * `text` as a reader sees it, with a space where blocks break, where that differs: for showing a name, never for
+   * finding the element. Only on the selection, likely matches and a right-clicked element (`src/inspector/shownText.ts`).
+   */
+  shown?: string;
   /** outerHTML with long text and deep children trimmed. */
   html: string;
   /** The page it's on: path, query and hash. */
