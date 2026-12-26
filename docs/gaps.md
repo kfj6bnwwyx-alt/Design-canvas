@@ -4,6 +4,8 @@ What the canvas doesn't do yet, or does with a catch. [SPEC.md](../SPEC.md) stay
 
 Sizes are rough guesses unless they come from a plan. "Recommended" marks the default order.
 
+As of round 68 (25 December 2026) the rounds of gap work have stopped. What is listed below is by design, a known limit, waiting on hosting ([plan-hosting.md](plan-hosting.md)), or a question for the project's owner; a few entries still name a small way out, kept here in case one is met in use.
+
 ## Needs a running app
 
 The biggest limit of the approach, and the cost of showing the real thing rather than a copy.
@@ -398,6 +400,7 @@ An element's fields name the token a value comes from, a token can be chosen for
   - `e2e/snapshots.spec.ts:255`, `e2e/promoteSpa.spec.ts:60`, `e2e/resting.spec.ts:579`, `e2e/reviewScripts.spec.ts:220`, `e2e/frames.spec.ts:313`: each failed once in that same loaded run and passed on repeat (snapshots:255 failed 1 of 3 on repeat on both builds).
 
 - `src/shell/editor/sessionFuzz.test.ts` (seed 1) failed once in a whole unit run on 25 Dec while the machine was loaded (an editing session's file didn't read back as the editor showed it) and passed 7 of 7 alone; not reproduced, cause not found.
+- `e2e/docs.spec.ts:259` (a file renamed by hand takes its card along) failed once in a whole browser run on 25 Dec with the machine's load average over 60, and passed 5 of 5 alone.
 
 ## Small bugs
 
