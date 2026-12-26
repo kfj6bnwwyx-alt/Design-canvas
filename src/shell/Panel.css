@@ -1396,3 +1396,26 @@
   z-index: 1;
   background: var(--bg);
 }
+
+/* A border's width beside its colour, which needs the room. */
+.border-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.row.four {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.row.four.spaced {
+  margin-top: 4px;
+}
+
+.shadow-more {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: var(--small);
+}

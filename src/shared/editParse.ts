@@ -16,12 +16,15 @@ import {
 
 const ID = /^[\w~-]{1,64}$/;
 
+/** A shadow of several layers is longer than any other value. */
+const valueRoom = (prop: unknown) => (prop === 'box-shadow' ? 2000 : 500);
+
 function isChange(c: unknown): c is Change {
   return (
     isObject(c) &&
     str(c.prop, 128) &&
-    str(c.from, 500) &&
-    str(c.to, 500) &&
+    str(c.from, valueRoom(c.prop)) &&
+    str(c.to, valueRoom(c.prop)) &&
     (c.breakpoint === undefined || str(c.breakpoint, 64)) &&
     (c.media === undefined || str(c.media, 200)) &&
     (c.offScale === undefined || c.offScale === true) &&

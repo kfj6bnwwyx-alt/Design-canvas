@@ -1,6 +1,7 @@
 import type { CssFramework } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { Scope } from './edits.ts';
+import type { NamedShadow } from './shadows.ts';
 import { PROPS } from './styleProps.ts';
 
 /** What a change starts from: the class that set the property (null when none did) and the value the page really has. */
@@ -16,6 +17,8 @@ export interface Was {
  */
 export interface CssScale {
   css: CssFramework;
+  /** The framework's named shadows, which the panel offers; absent where there's no such scale. */
+  shadows?: readonly NamedShadow[];
   /**
    * The payload value for a CSS value: a class (`pt-4`, `md:max-xl:pt-4`) when
    * the framework can express it, an arbitrary-value class (`pt-[13px]`) or the

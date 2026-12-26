@@ -15,12 +15,14 @@ export type Kind =
   | 'line-height'
   | 'font-weight'
   | 'radius'
+  | 'border-width'
+  | 'shadow'
   | 'opacity'
   | 'color'
   | 'keyword';
 
 /** How two computed values are compared: see `sameValue` in verify.ts. */
-export type Compare = 'length' | 'number' | 'color' | 'keyword';
+export type Compare = 'length' | 'number' | 'color' | 'shadow' | 'keyword';
 
 /** A value with a name in CSS: its class per framework, and its name in the panel if the panel offers it. */
 interface ValueRow {
@@ -215,6 +217,19 @@ export const PROPS: Record<StyleProp, PropSpec> = {
     normal: normalOpacity,
   },
   'border-radius': length('radius', ['rounded'], [], { bsRaw: true, alsoSetBy: { tw: /^rounded$/ } }),
+  // All four sides at once: a shorthand, which a browser reports as up to four values where the sides differ.
+  'border-width': length('border-width', ['border'], []),
+  // Set only along with a width, where the page has no style to show it by. Bootstrap's `border` sets it.
+  'border-style': keyword({
+    none: { tw: 'border-none' },
+    solid: { tw: 'border-solid', bs: 'border' },
+    dashed: { tw: 'border-dashed' },
+    dotted: { tw: 'border-dotted' },
+    double: { tw: 'border-double' },
+    hidden: { tw: 'border-hidden' },
+  }),
+  'border-color': color('border'),
+  'box-shadow': { kind: 'shadow', unit: '', compare: 'shadow', rawStep: 0, tw: ['shadow'], bs: ['shadow'] },
   visibility: keyword({
     visible: { tw: 'visible', bs: 'visible' },
     hidden: { tw: 'invisible', bs: 'invisible' },

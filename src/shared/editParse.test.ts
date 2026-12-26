@@ -183,3 +183,13 @@ describe('isEdit for an element on a param route', () => {
       expect(isEdit(on({ route: '/orders/:id', alsoOn })), String(alsoOn)).toBe(false);
   });
 });
+
+describe('isEdit for a shadow', () => {
+  const layered = Array(16).fill('rgba(0, 0, 0, 0.07) 0px 1px 2px 0px').join(', ');
+  const changed = (prop: string) => ({ ...edit, changes: [{ prop, from: 'none', to: layered }] });
+
+  it('takes a shadow of many layers, which is longer than any other value', () => {
+    expect(isEdit(changed('box-shadow'))).toBe(true);
+    expect(isEdit(changed('padding-top'))).toBe(false);
+  });
+});

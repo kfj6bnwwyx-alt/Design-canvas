@@ -135,3 +135,11 @@ describe('what is safe to write', () => {
     expect(safeMedia('screen and (max-width: 10px) { x')).toBe(false);
   });
 });
+
+describe('border and shadow changes', () => {
+  it('writes a whole-border width and a shadow of two layers as rules', () => {
+    const shadow = '0px 1px 2px 0px rgba(0, 0, 0, 0.1), 0px 0px 0px 1px rgb(0 0 0 / 0.05)';
+    const { css } = unsentStyle([edit('.h', 'border-width', '2px'), edit('.h', 'box-shadow', shadow)], home);
+    expect(css).toBe(`.h { border-width: 2px !important; }\n.h { box-shadow: ${shadow} !important; }`);
+  });
+});

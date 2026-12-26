@@ -90,6 +90,8 @@ export interface TailwindTheme {
   spacingNames?: Record<string, number>;
   /** v4 `--spacing-*` names (`gutter`) the theme declares, whatever their values: `p-gutter` is a class for the token, unless the theme resets the name. */
   spacingTokens?: string[];
+  /** Shadows by name (`card`; '' is v3's bare `shadow`) from v4 `--shadow-*` or v3 `boxShadow`, as CSS written, merged over the defaults. */
+  shadows?: Record<string, string>;
   /** v4 `--leading-*` names (`tight`), whatever their values: `leading-tight` is a class for the token. */
   leadings?: string[];
   /** Font sizes by name (`sm`, `base`, `2xl`…) from v4 `--text-*`, merged over the defaults. */
@@ -118,7 +120,7 @@ export interface TailwindTheme {
   replaces?: ReplacedTable[];
 }
 
-export type ReplacedTable = 'spacing' | 'text' | 'radius' | 'breakpoints' | 'colors';
+export type ReplacedTable = 'spacing' | 'text' | 'radius' | 'breakpoints' | 'colors' | 'shadow';
 
 export const UNKNOWN_PROJECT: ProjectInfo = { root: null, framework: 'unknown', css: 'none', notes: [] };
 

@@ -569,3 +569,70 @@ test('cuts a very long class name short in its row, keeping all of it on hover a
       .first()
       .screenshot({ path: `${process.env.CANVAS_SHOTS}/long-class.png` });
 });
+
+const widthField = (page: Page) => page.locator('input[aria-label="Border width"]');
+const shadowSelect = (page: Page) => page.locator('.field.labelled', { hasText: 'Shadow' }).locator('select');
+
+test('sets a border and a shadow in Tailwind’s classes and verifies them once the source has them', async ({
+  page,
+}) => {
+  await selectHeader(page);
+  const header = screen(page).locator('.card-header');
+  await widthField(page).fill('2');
+  await widthField(page).press('Enter');
+  // This fixture has no preflight, so the page's border style is none: the width takes a style with it.
+  await expect(header).toHaveCSS('border-top-width', '2px');
+  await expect(header).toHaveCSS('border-left-style', 'solid');
+  await expect(change(page, 'border-width')).toHaveText(/0px\s*border-2$/);
+  await expect(change(page, 'border-style')).toHaveText(/none\s*border-solid$/);
+  await page.locator('input[type="color"][aria-label="Color"]').fill('#1f6feb');
+  await expect(header).toHaveCSS('border-bottom-color', 'rgb(31, 111, 235)');
+  await expect(change(page, 'border-color')).toHaveText(/border-\[#1f6feb\]$/);
+  await shadowSelect(page).selectOption({ label: 'md' });
+  await expect(header).toHaveCSS('box-shadow', /0px 4px 6px -1px/);
+  await expect(change(page, 'box-shadow')).toHaveText(/none\s*shadow-md$/);
+
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await header.evaluate((el) => el.classList.add('border-2', 'border-solid', 'border-[#1f6feb]', 'shadow-md'));
+  await claudeApplies(page);
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await expect(header).not.toHaveAttribute('style', /border|shadow/);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});
+
+test('says when a border’s sides differ, and a width set then covers all four and comes off whole', async ({
+  page,
+}) => {
+  await page.goto('/__canvas/');
+  const header = screen(page).locator('.card-header');
+  await expect(header).toBeVisible();
+  await header.evaluate((el) => (el as HTMLElement).setAttribute('style', 'border-bottom: 3px solid rgb(255, 0, 0)'));
+  await header.click();
+  await expect(widthField(page)).toHaveValue('');
+  await expect(widthField(page)).toHaveAttribute('placeholder', 'Mixed');
+  await widthField(page).fill('1');
+  await widthField(page).press('Enter');
+  await expect(header).toHaveCSS('border-top-width', '1px');
+  await expect(header).toHaveCSS('border-bottom-width', '1px');
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  // The page's own bottom border is back as it was.
+  await expect(header).toHaveCSS('border-bottom-width', '3px');
+  await expect(header).toHaveCSS('border-top-width', '0px');
+});
+
+test('edits the first layer of a shadow that has no name, keeping the rest', async ({ page }) => {
+  await page.goto('/__canvas/');
+  const header = screen(page).locator('.card-header');
+  await expect(header).toBeVisible();
+  await header.evaluate((el) => (el as HTMLElement).setAttribute('style', 'box-shadow: 0 1px 3px red, 0 0 0 1px blue'));
+  await header.click();
+  await expect(shadowSelect(page)).toHaveValue(/red|rgb/);
+  await expect(page.locator('.shadow-more')).toHaveText('1 more layer is kept');
+  const blur = page.locator('input[aria-label="Shadow blur"]');
+  await blur.fill('8');
+  await blur.press('Enter');
+  await expect(header).toHaveCSS('box-shadow', 'rgb(255, 0, 0) 0px 1px 8px 0px, rgb(0, 0, 255) 0px 0px 0px 1px');
+  await expect(change(page, 'box-shadow')).toHaveText(/shadow-\[0px_1px_8px_0px_#ff0000,0px_0px_0px_1px_#0000ff\]/);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});

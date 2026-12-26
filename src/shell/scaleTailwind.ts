@@ -18,7 +18,17 @@ import {
   type Was,
 } from './scaleCore.ts';
 import { keptName } from './scaleTailwindAlpha.ts';
+import {
+  BORDER_NOT_COLOR,
+  BORDER_STEPS,
+  borderColorClasses,
+  borderWidthClass,
+  borderWidthClasses,
+  shadowClass,
+  shadowClasses,
+} from './scaleTailwindBorder.ts';
 import { escapedName, negativeTokenClass, tokenClass } from './scaleTailwindTokens.ts';
+import { type NamedShadow, shadowList, TAILWIND_3_SHADOWS, TAILWIND_4_SHADOWS } from './shadows.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 import { isDefaultColor } from './tailwindColors.ts';
 import { appliesAt, isPassing, variantPrefix, widthRange } from './widthVariants.ts';
@@ -100,6 +110,10 @@ interface Tailwind {
   keys: Record<string, number>;
   /** v4 `--spacing-*` names the theme declares, whatever their values. */
   spacingTokens: Set<string>;
+  /** The named shadows: Tailwind's own with the project's over them. */
+  shadows: NamedShadow[];
+  /** v4 `--shadow-*` names the theme declares. */
+  shadowTokens: Set<string>;
   /** v4 `--leading-*` names. */
   leadings: Set<string>;
   /** Names in the project's palette, from its theme. */
@@ -127,13 +141,16 @@ function themed(theme: TailwindTheme, probed: ReadonlyMap<string, boolean> = NOT
   const replaced = new Set(theme.replaces);
   const v4 = theme.version === 4;
   const removed = (name: string) => (theme.removed ?? []).some((reset) => covers(reset, name));
-  const left = (table: Record<string, number>, namespace: string) =>
+  const left = <T>(table: Record<string, T>, namespace: string): Record<string, T> =>
     Object.fromEntries(Object.entries(table).filter(([name]) => !removed(`${namespace}-${name}`)));
   // `rounded-none` is a class of Tailwind 4's own, not a name of its theme.
   const defaultRadii = v4 ? { ...left(RADII_V4, 'radius'), none: 0 } : RADII_V3;
   const radii = tableOf(theme.radius, defaultRadii, replaced.has('radius'));
+  const defaultShadows = v4 ? left(TAILWIND_4_SHADOWS, 'shadow') : TAILWIND_3_SHADOWS;
   return {
     unit: theme.spacing ?? 4,
+    shadows: shadowList(theme.shadows, defaultShadows, replaced.has('shadow')),
+    shadowTokens: new Set(Object.keys(theme.shadows ?? {})),
     v4,
     sizes: tableOf(theme.text, left(TEXT_SIZES, 'text'), replaced.has('text')),
     breakpoints: tableOf(theme.breakpoints, left(BREAKPOINTS, 'breakpoint'), replaced.has('breakpoints')),
@@ -265,6 +282,8 @@ function classFor(tw: Tailwind, prop: StyleProp, value: string): ClassFor {
   if (spec.kind === 'opacity') return opacityClass(v);
   if (spec.kind === 'color') return colorClass(tw, spec.tw[0], v);
   if (spec.kind === 'radius') return radiusClass(tw, v);
+  if (spec.kind === 'border-width') return borderWidthClass(tw.v4, v);
+  if (spec.kind === 'shadow') return shadowClass(tw.shadows, v);
   if (spec.kind === 'font-weight') return arbitrary(`font-[${v}]`);
   return lengthClass(tw, prop, v);
 }
@@ -329,6 +348,8 @@ const isOwnColor = ({ v4, removed }: Tailwind, name: string) =>
 /** Whether what follows `bg-` or `text-` is a colour. */
 function isColor(tw: Tailwind, v: string, prefix: string): boolean {
   const { colors, sizes, paletteRead, colorsReplaced } = tw;
+  // `border-2`, `border-t` and `border-dashed` are widths and styles.
+  if (prefix === 'border' && BORDER_NOT_COLOR.test(v)) return false;
   if (v.startsWith('[')) return ARBITRARY_COLOR.test(v);
   // v4's shorthand for a variable: `bg-(--brand)`; a type hint says it's something else.
   if (v.startsWith('(')) return v.startsWith('(--') || v.startsWith('(color:');
@@ -389,6 +410,9 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
 function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: string): string | null {
   const here = tokens(classes).filter((t) => t.variant === want);
   const spec = PROPS[prop];
+  if (spec.kind === 'border-width') return borderWidthClasses(here);
+  if (spec.kind === 'shadow') return shadowClasses(here, tw.shadows);
+  if (prop === 'border-color') return borderColorClasses(here, (rest) => isValueOf(tw, prop, rest));
   const own = classesOf(prop, 'tw');
   const hit = here.find((t) => own.includes(t.base) || spec.alsoSetBy?.tw?.test(t.base));
   if (hit) return hit.variant + hit.base;
@@ -442,6 +466,8 @@ function stepsFor(tw: Tailwind, kind: Kind): number[] | null {
         : V3_LEADING.map((k) => k * 4);
     case 'opacity':
       return OPACITY_PERCENTS;
+    case 'border-width':
+      return BORDER_STEPS;
     default:
       return null;
   }
@@ -504,6 +530,7 @@ export function tailwindScale(theme: TailwindTheme, probed?: ReadonlyMap<string,
   const tw = themed(theme, probed);
   return {
     css: 'tailwind',
+    shadows: tw.shadows,
     describe: (prop, value, scope, was) => describeClass(tw, prop, value, scope, was),
     current: (prop, classes, scope) => currentClass(tw, prop, classes, variantFor(tw, scope)),
     inForce: (prop, classes, width) => inForceClass(tw, prop, classes, width),

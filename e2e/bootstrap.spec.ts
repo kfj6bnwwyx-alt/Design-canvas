@@ -142,3 +142,35 @@ test.describe('a customised build and no Sass', () => {
     await page.screenshot({ path: info.outputPath('build-spacers.png') });
   });
 });
+
+test('sets a border and a shadow in Bootstrap’s classes and verifies them once the source has them', async ({
+  page,
+}) => {
+  await page.goto('/__canvas/');
+  const note = screen(page).locator('p.note');
+  await expect(note).toBeVisible();
+  await note.click();
+  await expect(page.locator('.sel-name')).toHaveText('p.note');
+  const width = page.locator('input[aria-label="Border width"]');
+  await width.fill('2');
+  await width.press('Enter');
+  await expect(note).toHaveCSS('border-top-width', '2px');
+  await expect(change(page, 'border-width')).toHaveText(/0px\s*border border-2$/);
+  await expect(change(page, 'border-style')).toHaveText(/none\s*border$/);
+  await page.locator('input[type="color"][aria-label="Color"]').fill('#198754');
+  await expect(note).toHaveCSS('border-top-color', 'rgb(25, 135, 84)');
+  await expect(change(page, 'border-color')).toHaveText(/border-success$/);
+  const shadow = page.locator('.field.labelled', { hasText: 'Shadow' }).locator('select');
+  await shadow.selectOption({ label: 'lg' });
+  await expect(note).toHaveCSS('box-shadow', /16px 48px/);
+  await expect(change(page, 'box-shadow')).toHaveText(/shadow-lg$/);
+
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+  await note.evaluate((el) => el.classList.add('border', 'border-2', 'border-success', 'shadow-lg'));
+  const [held] = await page.request.get('/__canvas/api/edits').then((r) => r.json());
+  await page.request.post('/__canvas/api/edits/status', { data: { id: held.id, status: 'applied' } });
+  await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 15_000 });
+  await expect(note).not.toHaveAttribute('style', /border|shadow/);
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+});

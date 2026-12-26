@@ -301,3 +301,12 @@ describe('the names behind an element’s values', () => {
       expect(parseElementMap(map([{ ...base, tokens: v, setBy: v }]))?.[0].tokens).toBeUndefined();
   });
 });
+
+describe('a long shadow in a map', () => {
+  it('is left out by itself, so its element is still recorded', () => {
+    const one = el('e1', ['p'], [0, 0, 10, 10]);
+    const long = { ...one, styles: { ...one.styles, 'box-shadow': 'x'.repeat(1001) } };
+    const [kept] = parseElementMap(packMap([forMap(long)])) ?? [];
+    expect(kept?.styles['box-shadow']).toBe('');
+  });
+});

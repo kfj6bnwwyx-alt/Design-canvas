@@ -127,3 +127,16 @@ describe('a theme that takes spacing away', () => {
     expect(parseThemeCss('@theme { --spacing-*: initial; --spacing: calc(1rem / 8); }')).toEqual({});
   });
 });
+
+describe('shadows of a theme', () => {
+  it('keeps `--shadow-*` values as written, on one line, and `initial` takes them away', () => {
+    const theme = parseThemeCss(`@theme {
+      --shadow-card: 0 1px 2px rgb(0 0 0 / 0.1),
+        0 0 0 1px red;
+    }`);
+    expect(theme.shadows).toEqual({ card: '0 1px 2px rgb(0 0 0 / 0.1), 0 0 0 1px red' });
+    const reset = parseThemeCss('@theme { --shadow-a: 0 1px red; --shadow-*: initial; }');
+    expect(reset.shadows).toBeUndefined();
+    expect(reset.removed).toContain('shadow-*');
+  });
+});

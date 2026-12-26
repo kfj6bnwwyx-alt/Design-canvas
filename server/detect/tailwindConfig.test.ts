@@ -176,3 +176,15 @@ describe('parseTailwindConfig: whether the palette is whole', () => {
     expect(parseTailwindConfig(long).paletteRead).toBeUndefined();
   });
 });
+
+describe('boxShadow', () => {
+  it('reads written shadows, and notes a table that replaces Tailwind’s own', () => {
+    const own = parseTailwindConfig(
+      `export default { theme: { boxShadow: { DEFAULT: '0 1px 2px red', card: '0 0 0 1px blue' } } }`,
+    );
+    expect(own.shadows).toEqual({ '': '0 1px 2px red', card: '0 0 0 1px blue' });
+    expect(own.replaces).toContain('shadow');
+    const more = parseTailwindConfig(`export default { theme: { extend: { boxShadow: { card: '0 0 0 1px blue' } } } }`);
+    expect(more.replaces).toBeUndefined();
+  });
+});

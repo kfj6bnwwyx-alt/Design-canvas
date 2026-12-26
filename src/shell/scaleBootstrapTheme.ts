@@ -29,9 +29,10 @@ const OTHER_COLOR_CLASSES = {
     `^text-(body|body-emphasis|body-secondary|body-tertiary|muted|reset|white-50|black-50|${EMPHASIS}-emphasis)$`,
   ),
   'background-color': new RegExp(`^bg-(body|body-secondary|body-tertiary|transparent|gradient|${EMPHASIS}-subtle)$`),
+  'border-color': new RegExp(`^border-(${EMPHASIS}-subtle)$`),
 };
 
-const COLOR_PREFIX = { color: 'text', 'background-color': 'bg' } as const;
+const COLOR_PREFIX = { color: 'text', 'background-color': 'bg', 'border-color': 'border' } as const;
 export type ColorProp = keyof typeof COLOR_PREFIX;
 
 export const isColorProp = (prop: string): prop is ColorProp => Object.hasOwn(COLOR_PREFIX, prop);
@@ -40,6 +41,7 @@ export const isColorProp = (prop: string): prop is ColorProp => Object.hasOwn(CO
 const OPACITY_STEPS: Record<ColorProp, number[]> = {
   'background-color': [10, 25, 50, 75],
   color: [25, 50, 75],
+  'border-color': [10, 25, 50, 75],
 };
 
 const opacityClass = (prop: ColorProp, percent: number) => `${COLOR_PREFIX[prop]}-opacity-${percent}`;
