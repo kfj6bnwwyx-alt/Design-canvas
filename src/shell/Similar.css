@@ -70,3 +70,67 @@
   color: inherit;
   text-decoration: underline;
 }
+
+/* Why Show similar went off, in the panel with nothing selected (SimilarLetGo.tsx). */
+.similar-let-go {
+  flex: none;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--prose);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.similar-let-go p {
+  margin: 0 0 4px;
+}
+
+.similar-let-go-said {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.similar-let-go-said p {
+  flex: 1;
+  min-width: 0;
+}
+
+.similar-let-go-said .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.similar-let-go .link-btn {
+  display: inline-flex;
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.similar-let-go ul {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.similar-let-go li {
+  min-width: 0;
+}
+
+.similar-let-go li button {
+  max-width: 100%;
+  min-height: 24px;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

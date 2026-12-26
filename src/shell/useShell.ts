@@ -69,6 +69,7 @@ import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { behindDialog, useShortcuts } from './useShortcuts.ts';
 import { useSimilar } from './useSimilar.ts';
+import { useSimilarLetGo } from './useSimilarLetGo.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useSnapshotRequests } from './useSnapshotRequests.ts';
 import { useTrouble } from './useTrouble.ts';
@@ -164,7 +165,12 @@ export function useShell(): ShellView {
   useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
   const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
   useDeviceWindows(inspectors, board?.frames);
-  const similar = useSimilar(inspectors, frames, elementSel, names, selection.elementGone, editing.pages);
+  const similarLetGo = useSimilarLetGo(inspectors, frames, selection.selection);
+  const similarGaveUp = (frameId: string) => {
+    similarLetGo.gaveUp(frameId);
+    selection.elementGone(frameId);
+  };
+  const similar = useSimilar(inspectors, frames, elementSel, names, similarGaveUp, editing.pages);
   const sendSettings = (frameId: string) => {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
@@ -419,7 +425,10 @@ export function useShell(): ShellView {
       onTokensRead: editing.onTokensRead,
       onRootChanged: editing.tokens.rootChanged,
       onDescribed,
-      onCandidates: editing.reanchor.onCandidates,
+      onCandidates: (msg) => {
+        editing.reanchor.onCandidates(msg);
+        similarLetGo.onCandidates(msg);
+      },
       openMenu: menu.openMenu,
       say: trouble.say,
       mode,
@@ -502,7 +511,7 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo),
       outline: { ...outline, ...placing },
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
