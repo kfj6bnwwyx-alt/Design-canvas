@@ -72,6 +72,8 @@ export interface SnapshotInfo {
   elements?: number;
   /** Set when it was drawn sharper for a zoomed board: the hash of the plain copy it was drawn over (sharpSnapshot.ts). */
   plain?: string;
+  /** Its pictures are drawn for a zoomed board. */
+  sharp?: true;
 }
 
 /** What the shell sends the server for a screen. */
@@ -147,5 +149,6 @@ export function parseSnapshotInfo(v: unknown): SnapshotInfo | null {
   if (isCount(v.size)) info.size = v.size;
   if (isCount(v.elements)) info.elements = v.elements;
   if (typeof v.plain === 'string' && /^[0-9a-f]{64}$/.test(v.plain)) info.plain = v.plain;
+  if (v.sharp === true) info.sharp = true;
   return withLeftOut(info, v.leftOut);
 }

@@ -50,6 +50,20 @@ describe('SnapshotFiles', () => {
     expect(await restarted.read(soft.id)).toBe(picture('c2hhcnBlc3Q='));
   });
 
+  it('says which kept copy is drawn for a zoom, so the board can tell when a plain one replaces it', async () => {
+    const plain = await files.write(upload(picture('c29mdA==')));
+    expect(plain.sharp).toBeUndefined();
+    const sharper = await files.write({ ...upload(picture('c2hhcnA=')), sharp: true });
+    const kept = await files.write(upload(picture('c29mdA==')));
+    expect([sharper.sharp, kept.sharp, (await files.list())[0].sharp]).toEqual([true, true, true]);
+    const changed = await files.write(upload(picture('bmV3')));
+    expect([changed.sharp, (await files.list())[0].sharp]).toEqual([undefined, undefined]);
+    // A sharp one of a page that changed is still drawn for the zoom, and still says so after a restart.
+    await files.write({ ...upload(picture('c2hhcnA=').replace('Shop', 'Sale')), sharp: true });
+    const restarted = new SnapshotFiles(root, { on: true, now: () => clock++ });
+    expect((await restarted.list())[0].sharp).toBe(true);
+  });
+
   it('takes a plain copy of a page that changed, in its words or its pictures, over the sharp one', async () => {
     const soft = await files.write(upload(picture('c29mdA==')));
     for (const changed of [picture('bmV3'), picture('c29mdA==').replace('Shop', 'Sale')]) {
