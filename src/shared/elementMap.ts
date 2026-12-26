@@ -117,11 +117,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const fitting = (styles: ElementSnapshot['styles']) =>
   (styles['box-shadow']?.length ?? 0) > MAX_SHADOW_STYLE ? { ...styles, 'box-shadow': '' } : styles;
 
-/** An element as the map keeps it: its naming text cut short and its box to a hundredth of a px. */
+/** An element as the map keeps it: its naming text cut short, its box to a hundredth of a px, and no path of the source. */
 export function forMap(el: ElementSnapshot, shift: { x: number; y: number } = { x: 0, y: 0 }): ElementSnapshot {
+  const { source: _, sourceWithin: __, fromSource: ___, ...rest } = el;
   const { x, y, width, height } = el.rect;
   return {
-    ...el,
+    ...rest,
     text: clip(el.text, MAP_TEXT),
     html: clip(el.html, MAP_HTML),
     rect: { x: round(x + shift.x), y: round(y + shift.y), width: round(width), height: round(height) },

@@ -1,7 +1,7 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
-import type { Scope } from './edits.ts';
+import { placed, type Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { SimilarSection } from './SimilarSection.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
@@ -110,6 +110,22 @@ function SelectionHead({ el, canReset, onSelectParent, onReset }: HeadProps) {
   );
 }
 
+/** Where the page says the element is written, in a project whose dev build marks its elements (SPEC.md section 4). */
+function SourceLine({ el }: { el: ElementSnapshot }) {
+  const { source, sourceWithin } = placed(el);
+  const place = source ?? sourceWithin;
+  if (!place) return null;
+  const what = source
+    ? 'The page says this element is written here'
+    : 'The page says the element around it is written here';
+  return (
+    <p className="sel-source" title={`${what}: ${place}`}>
+      {source ? '' : 'in '}
+      <code>{place}</code>
+    </p>
+  );
+}
+
 interface ScopeProps {
   scoped: boolean;
   device: string;
@@ -186,6 +202,7 @@ export function SelectionPanel({
         onReset={onReset}
       />
       <CopyName key={name} name={name} signal={copySignal} />
+      <SourceLine el={el} />
       {readOnly ? (
         <p className="sel-readonly" role="note">
           {READ_ONLY}

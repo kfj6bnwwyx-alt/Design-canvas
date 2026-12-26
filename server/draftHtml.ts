@@ -1,4 +1,5 @@
 import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { withoutSourcePlaces } from './sourcePlaces.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -91,6 +92,8 @@ interface DisarmOptions {
    * which parses as text here but as markup in a frame where scripts don't run.
    */
   snapshot?: boolean;
+  /** For a page that is published: what says where its elements are written in the project (SPEC.md section 4) goes. */
+  publish?: boolean;
 }
 
 /** What has an address someone could click through to, and `<base>`, which would move every other. */
@@ -119,6 +122,7 @@ function walk(node: Node, o: DisarmOptions): void {
 function pass(html: string, o: DisarmOptions): string {
   const doc = parse(html);
   walk(doc, o);
+  if (o.publish) withoutSourcePlaces(doc);
   return serialize(doc);
 }
 

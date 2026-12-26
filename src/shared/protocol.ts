@@ -104,6 +104,15 @@ export interface ElementSnapshot {
   html: string;
   /** The page it's on: path, query and hash. */
   page: string;
+  /**
+   * Where the page says the element is written, `src/Card.tsx:12:5`, where the project's dev build marks its elements
+   * (`src/shared/sourcePlace.ts`). Page-supplied: a hint, checked for its shape alone.
+   */
+  source?: string;
+  /** How many elements of the document or shadow root `source` puts on the page, this one included. Beside `source` only. */
+  fromSource?: number;
+  /** For an element that doesn't say, where the nearest one around it that does is written. Never beside `source`. */
+  sourceWithin?: string;
   /** In a dialog, a menu, a popover or a fixed box: something a click opens, that closes as it's drawn again. */
   inLayer?: true;
   /** Current computed values (including any live overrides). */

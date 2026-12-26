@@ -182,3 +182,34 @@ describe('selectors through shadow roots', () => {
     expect(resolveSelector(selector)).toBe(target);
   });
 });
+
+describe('where the page says an element is written', () => {
+  const at = (place: string) => `data-canvas-source="${place}"`;
+
+  it('is its own place, or that of the nearest element around it that says', () => {
+    page(`<main ${at('src/App.tsx:1:1')}><p ${at('src/P.tsx:2:3')}>x<b><i>y</i></b></p></main>`);
+    expect(snapshot($('p'), 'e1', [])).toMatchObject({ source: 'src/P.tsx:2:3' });
+    expect(snapshot($('p'), 'e1', [])).not.toHaveProperty('sourceWithin');
+    expect(snapshot($('i'), 'e1', [])).toMatchObject({ sourceWithin: 'src/P.tsx:2:3' });
+    expect(snapshot($('i'), 'e1', [])).not.toHaveProperty('source');
+  });
+
+  it('says how many elements the same place puts on the page', () => {
+    page(`<p ${at('src/P.tsx:2:3')}>x</p><p ${at('src/P.tsx:2:3')}>y</p><p ${at('src/Q.tsx:2:3')}>z</p>`);
+    expect(snapshot($('p'), 'e1', [])).toMatchObject({ similar: 3, fromSource: 2 });
+  });
+
+  it('is nothing on a page that says nothing, and passes over what is no place', () => {
+    page('<main><p>x</p></main>');
+    expect(snapshot($('p'), 'e1', [])).not.toHaveProperty('sourceWithin');
+    page(`<main ${at('src/App.tsx:1:1')}><p ${at('../../etc/passwd:1:1')}>x</p></main>`);
+    expect(snapshot($('p'), 'e1', [])).toMatchObject({ sourceWithin: 'src/App.tsx:1:1' });
+    expect(snapshot($('p'), 'e1', [])).not.toHaveProperty('source');
+  });
+
+  it('is not in the markup the element is told by', () => {
+    page(`<p ${at('src/P.tsx:2:3')} class="a">x<b ${at('src/P.tsx:2:9')}>y</b></p>`);
+    expect(snapshot($('p'), 'e1', []).html).toBe('<p class="a">x<b>y</b></p>');
+    expect($('p').hasAttribute('data-canvas-source')).toBe(true);
+  });
+});

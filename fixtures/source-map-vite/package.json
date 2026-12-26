@@ -1,0 +1,12 @@
+{
+  "name": "canvas-fixture-source-map-vite",
+  "private": true,
+  "description": "A React app on Vite with the canvas's source plugin, whose elements say where they are written (e2e/sourceMapping.spec.ts). It looks like a Tailwind 4 project to detection; Tailwind isn't installed: src/style.css hand-writes the few utilities the page uses.",
+  "dependencies": {
+    "react": "*",
+    "react-dom": "*"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.1.0"
+  }
+}

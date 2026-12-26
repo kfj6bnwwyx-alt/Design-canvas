@@ -338,6 +338,30 @@ describe('an edit written in the source by the canvas itself', () => {
     expect(await fs.readdir(dir)).toEqual(before);
   });
 
+  it('writes nothing for a place alone, however it is given', async () => {
+    const own = await startDirect();
+    const away = { ...edit.element, classes: 'other p-4', html: '<div class="other p-4">', source: 'Card.tsx:1:1' };
+    const lying = { ...edit, element: away };
+    const refused = { refused: { reason: 'none', count: 0 } };
+    expect(await (await ask(own, { origin: own }, { edit: lying })).json()).toMatchObject(refused);
+    const extra = { source: 'Card.tsx:1:1', file: 'Card.tsx', line: 1 };
+    expect(await (await post(own, 'direct', { origin: own }, { edit: lying, ...extra })).json()).toMatchObject(refused);
+    for (const source of [
+      '../Card.tsx:1:1',
+      `${dir}/Card.tsx:1:1`,
+      'file:///Card.tsx:1:1',
+      'Card.tsx',
+      { file: 'x' },
+    ]) {
+      const e = { ...edit, element: { ...edit.element, source } };
+      expect((await post(own, 'direct', { origin: own }, { edit: e })).status).toBe(400);
+    }
+    const app = `http://localhost:${(direct!.app.address() as AddressInfo).port}`;
+    const placed = { ...edit, element: { ...edit.element, source: 'Card.tsx:1:1' } };
+    expect((await post(own, 'direct', { origin: app }, { edit: placed })).status).toBe(403);
+    expect(await card()).toBe(CARD);
+  });
+
   it('never hands Claude what it wrote, nor gives it a way to write', async () => {
     const own = await startDirect({ claudeBin: path.resolve('fixtures/fake-claude.mjs') });
     await post(own, 'direct', { origin: own }, { edit });

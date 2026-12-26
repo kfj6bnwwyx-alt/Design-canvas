@@ -289,7 +289,16 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
 
 - There's no detection from class patterns (phase 2), and a Tailwind 3 config's computed values (a spread, `require`, a function) aren't read.
 - The canvas chrome doesn't follow the app's theme (phase 3).
-- No `file:line` source mapping (phase 4).
+- `file:line` source mapping (phase 4, SPEC.md section 4) is there for JSX on Vite, turned on by the project. What it doesn't do:
+
+  | Limit | What happens | Way out |
+  |---|---|---|
+  | Vue, Svelte and Angular templates | Nothing marks their elements, so edits are found by their classes, text and markup as before | One more adapter each beside `adapters/jsx.ts` (Vue and Svelte in the same Vite plugin; Angular needs a template transform of its own build). The attribute is the same, so nothing in the canvas changes |
+  | JSX outside Vite (Next.js, webpack) | The same | A loader or a Babel or SWC plugin that calls `marked` in `adapters/mark.ts` |
+  | Vite 7 and older | The plugin warns once and marks nothing: it reads TSX with the parser Vite has had since 8, to add no dependency | Bundle a parser with the plugin (`@babel/parser`), if projects on older versions want it |
+  | A component's own tag | The place is the tag that puts the element on the page, in `Card.tsx`, not where `<Card>` is used, whose props may set the class. Claude is told so | Also say where a component was used |
+  | A page not yet updated | For the moment between a file changing and the page taking it, the places are the old lines. Claude confirms what it opens; a direct swap asks the page again before it writes, and one that still lands on a twin of the element is put back when the page doesn't show it | None planned |
+  | A renderer that isn't the DOM (react-three-fiber) | Its lowercase elements are given the attribute too, which it may refuse | `canvasSource({ exclude: /^src\/scene\// })` |
 - Direct class swaps without the LLM (phase 5, SPEC.md section 6b) leave these to Claude, or don't do them:
 
   | Limit | What happens |
@@ -308,7 +317,7 @@ An embedded local database isn't a gap: it would store what `.canvas/` already s
   | A file with two names | A write puts a new file in the old one's place, so a hard link becomes two files. Vite's watcher hears that (`e2e/directSwap.spec.ts`); one that watches a single open file might not |
 
   What the search is known to leave to Claude, or can get wrong:
-  - A list repeated in the source, which is most of them: in the canvas's own fixtures 78 of 172 lists written out are found with certainty by their classes and 12 more by the element's text, in a static HTML site 428 and 313 of 3,740, and in a large site that keeps many exported copies of its pages 220 and 817 of 201,711 (`scripts/directSwapSurvey.ts`).
+  - A list repeated in the source, which is most of them, unless the page says where its elements are written (above): in the canvas's own fixtures 78 of 172 lists written out are found with certainty by their classes and 12 more by the element's text, in a static HTML site 428 and 313 of 3,740, and in a large site that keeps many exported copies of its pages 220 and 817 of 201,711 (`scripts/directSwapSurvey.ts`).
   - Copies of pages kept under a name nothing gives away (`exports/`, `old-pages/`), or a build an inner folder's `.gitignore` covers and not the root's: each copy counts as another place, and all of them may be more than the 128 MB a search reads, which then finds nothing with certainty.
   - A source folder named `dist-…`, or one named `build-…` or `out-…` outside the folders the canvas knows to hold pages or packages (`isBuildFolder`), or that git ignores, is taken for a build: nothing is found in it, and a second place in it is missed.
   - Helpers are told by name (`cn`, `clsx`, `cx`, `classNames`, `classnames`, `twMerge`, `twJoin`, `cva`, `tv`). A project's own (`styles(…)`, `utils.cn(…)`) isn't one, so its strings are only ever a reason to refuse; and one of these names used for something else is taken for a helper. None of the surveyed projects gives a helper utility classes, so how often a helper's string is found is not known.
@@ -348,7 +357,7 @@ It goes by what the page shows, so it can be wrong both ways. The rule is in SPE
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| No component names | It finds elements with the same tag, classes and structure, not instances of a component. Claude is told so, and to check in source that they come from one place | An optional source-mapping plugin per framework, which could also name the component | Weeks, per framework |
+| No component names | It finds elements with the same tag, classes and structure, not instances of a component. Claude is told so, and to check in source that they come from one place | The source plugin (SPEC.md section 4) could also name the component; it gives only the tag's place now | Weeks, per framework |
 | It can take too many | Two components that happen to be built alike match: a bare `div` with one `span`, an `li` with no classes, two cards that differ only in their text or in an inline style. Siblings that share at least half their classes are taken as one kind. A variant counts on purpose (same tag and shape, one modifier class swapped, added or left out, by the name up to its last `-`, `--` or `:`), and the panel says how many are variants; that stem is all it goes by, so two utility classes of one family (`p-2`, `p-4`) read as a variant too. A wrong match can be taken out by the × on its outline, kept by page and selector for the tab (a page that changes shape so the selector points elsewhere would leave out another); not on a last-seen snapshot | Choose exact classes only | Days |
 | It can miss some | An optional child (a badge on some cards) or formatting in running text (a `b` in one paragraph) changes the shape; a class that only one on another page has (`is-open`, with none on the selected element's page) makes it unlike; so do hashed classes that differ between pages, and utility classes set per instance | Compare shapes and classes by likeness rather than exactly, at the cost of taking more that aren't | Days |
 | Only what shows, where it shows | An element with no size (in a closed menu, or hidden at a screen's width) isn't counted, nor one in a closed shadow root or a frame inside the page. | None planned | |

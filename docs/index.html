@@ -116,6 +116,12 @@
   <li>Undo doesn't change your source. It leaves a row with <em>Put back directly</em>.</li>
   <li>It isn't there with <code>--review</code>, <code>--no-app</code>, an app on another machine or a home folder as the project. Start the canvas with <code>--no-direct</code> to take it away.</li>
 </ul>
+<h3 id="source">Elements that say where they're written</h3>
+<p>The canvas finds an element in your source from its classes, text and markup, with any framework and no setup. A project on Vite 8 or newer that writes JSX (React, Preact, Solid) can also have each element say its file and line. In the project's folder run <code>npm link visual-canvas</code>, then add the plugin to the project's own Vite config, before the framework's:</p>
+<pre><code>import { canvasSource } from 'visual-canvas/vite';
+
+export default { plugins: [canvasSource(), react()] };</code></pre>
+<p>The Design panel then shows <code>src/Card.tsx:12:5</code> under a selected element's name, Claude opens that place first, and <em>Apply directly</em> can tell two identical class lists apart. It adds a <code>data-canvas-source</code> attribute in the dev server only, never in a build, and a published board leaves it out. Any other build that puts <code>data-canvas-source="path/from/project:line:column"</code> on its elements in development is read the same way.</p>
 <h3>Asking for something</h3>
 <p>You can also ask directly. Write <code>@Claude</code> in a comment, or point at a screen or element and press the small icon at its top right. <em>Explore options</em> draws several versions beside the screen to pick from.</p>
 
@@ -302,7 +308,7 @@
 <ol>
   <li><span class="step">Read <code>canvas://context</code> once per session: the project's breakpoints, design tokens, components and convention docs. Its <code>project.notes</code> name what looks generated (build folders such as <code>dist</code> or <code>.next</code>, folders <code>.gitignore</code> covers, a stylesheet with its Sass beside it), and each edit's context does the same for the files it names (and the edit's row tells the person): change the source, since a build overwrites the rest. A folder with no <code>package.json</code> still gets its stylesheets' <code>:root</code> tokens and <code>@media</code> widths, and <code>gaps</code> says what wasn't detected and where the canvas keeps its files.</span></li>
   <li><span class="step">Call <code>get_pending_edits</code>. It returns the edits and the comment threads waiting for you.</span></li>
-  <li><span class="step">Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. <code>from</code> and <code>to</code> are classes under Tailwind or Bootstrap, and CSS values otherwise.</span></li>
+  <li><span class="step">Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. <code>element.source</code>, when set, is where the page says it is written (<code>file:line:column</code>): a hint to open and confirm. <code>from</code> and <code>to</code> are classes under Tailwind or Bootstrap, and CSS values otherwise.</span></li>
   <li><span class="step">Leave alone any edit listed under <code>taken</code>: someone else is applying it.</span></li>
   <li><span class="step">Call <code>mark_applied</code> with the <code>file:line</code> you changed, or <code>mark_failed</code> with why. The canvas re-measures the element in the running app, so report honestly.</span></li>
 </ol>

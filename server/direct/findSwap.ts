@@ -11,9 +11,9 @@ import { planSwap, refusal, type SwapPlan } from './swapPlan.ts';
 export async function planFor(root: string, edit: Edit): Promise<{ plan: SwapPlan } | SwapRefusal> {
   const direct = swapsOf(edit);
   if ('refused' in direct) return refusal(direct.refused);
-  const { classes = '', html = '', text = '' } = edit.element ?? {};
+  const { classes = '', html = '', text = '', source = null } = edit.element ?? {};
   const wanted = wantedOf(
-    { classes, html, text },
+    { classes, html, text, source },
     direct.swaps.map((s) => s.from),
   );
   return planSwap(edit, await searchSource(root, wanted));

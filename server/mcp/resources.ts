@@ -2,6 +2,7 @@ import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/serv
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
+import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
@@ -133,6 +134,15 @@ const tokensNamedIn = (e: Edit): string[] => [
   ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
 ];
 
+const HINT = 'Said by the page, so a hint: open it, and confirm it by the element’s tag, classes and text.';
+
+/** Where the page says the element, or the nearest one around it that says, is written; null where it doesn't. */
+function sourceHint({ element }: Edit) {
+  const own = parseSourcePlace(element?.source);
+  const place = own ?? parseSourcePlace(element?.sourceWithin);
+  return place && { ...place, of: own ? 'the element' : 'the nearest element around it that says', note: HINT };
+}
+
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
@@ -162,9 +172,11 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     ...components.map((c) => c.file),
   ]);
   const folders = ctx.generated?.folders ?? {};
+  const hint = sourceHint(e);
   return {
     edit: e,
     ...(token && { token }),
+    ...(hint && { sourceHint: hint }),
     // A build overwrites these: change what they are made from. Folders are said too, for a search that finds them.
     ...(Object.keys(generated).length > 0 && { looksGenerated: generated }),
     ...(Object.keys(folders).length > 0 && { generatedFolders: folders }),

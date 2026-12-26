@@ -6,6 +6,7 @@
 import { type DefaultTreeAdapterMap, parse, parseFragment, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { SCROLL_MARK } from '../src/shared/snapshots.ts';
 import { type Element, findAll, parseSelector } from './selectorMatch.ts';
+import { withoutSourcePlaces } from './sourcePlaces.ts';
 
 type ChildNode = DefaultTreeAdapterMap['childNode'];
 type Document = DefaultTreeAdapterMap['document'];
@@ -77,6 +78,8 @@ export function swapElement(base: string, swap: Swap): { html: string } | { erro
   if ('error' in found) return found;
   replaceWith(found.el, swap.elementHtml);
   withoutScrollMark(doc);
+  // A draft's elements are written in the draft, not where the page's were.
+  withoutSourcePlaces(doc);
   if (swap.css) addStyles(doc, swap.css);
   return { html: serialize(doc) };
 }

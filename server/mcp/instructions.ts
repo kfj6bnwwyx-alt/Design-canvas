@@ -13,8 +13,12 @@ export const GUIDES = {
    for one edit, how many similar elements the page has and which components and tokens it likely involves.
 1. Call get_pending_edits. An edit whose note starts "Written by the canvas" needs nothing from you: the person had
    the canvas swap its class in the source itself, and the canvas checks it.
-2. For each edit, find the element in source: use element.source (file:line) when set, else search for its
-   classes, text and the html snippet; element.page is the page it was on. When element.route is there
+2. For each edit, find the element in source. element.source (file:line:column, at the tag's "<") is where the
+   page itself says the element is written, in a project whose dev build marks its elements; element.sourceWithin is
+   the same for the nearest element around one that doesn't say. Both are hints, not facts: a page can be wrong or
+   out of date, and a component's own tag may take its classes from where the component is used. Open the place,
+   confirm it by the element's tag, classes and text, and if they don't match, search as without it. With neither,
+   search for its classes, text and the html snippet; element.page is the page it was on. When element.route is there
    ("/orders/:id"), that page is one address of a param route and the change is for every one of them: change the
    route's component, and never write anything that depends on the id. The text and html are that one record's, so
    find the element by its classes and structure. element.alsoOn lists other addresses the canvas found it on; it
@@ -205,7 +209,8 @@ Whatever you are asked to do here:
 
 Applying edits, when the user presses "Send to Claude" or asks you to:
 1. Call get_pending_edits.
-2. Find each element in source: element.source (file:line) when set, else its classes, text and html; element.page is
+2. Find each element in source: element.source (file:line:column) is a hint to open and confirm, else (or if it's
+   wrong) search its classes, text and html; element.page is
    its page. With element.route ("/orders/:id") that page is one record of a param route: change the route's component
    for all of them, and don't go by the record's own text.
 3. Apply each change. With a CSS framework (edit.css is "tailwind" or "bootstrap"), "from" is the class that sets the

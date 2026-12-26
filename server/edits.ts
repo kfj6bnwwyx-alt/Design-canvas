@@ -20,7 +20,7 @@ import { warnIfFailed } from './warn.ts';
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
 const FILE_NOTE =
   'Visual edits from the canvas, waiting to be applied to source. For each edit with status "pending": ' +
-  'find the element (selector, classes, text, html; element.source when set), change "from" to "to" for each change ' +
+  'find the element (selector, classes, text, html; element.source, when set, is a hint of where it is: open it and confirm), change "from" to "to" for each change ' +
   '(with a CSS framework these are classes: "from" is the class that sets the property today, "to" the class to use), ' +
   'then report back through the canvas MCP tools mark_applied / mark_failed. An edit with a "token" instead of an "element" ' +
   "changes a design token's declaration (the @theme block in Tailwind 4, else the :root rule, in token.declaredIn when listed): " +

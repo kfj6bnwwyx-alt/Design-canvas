@@ -6,7 +6,16 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { findDirect, writeDirect } from './directApi.ts';
 import { loadDirect, saveDirect } from './directSetting.ts';
-import { asOnPage, type DirectRow, directRow, type Look, lookKey, mayBeDirect, whyBlocked } from './directSwaps.ts';
+import {
+  alikeOf,
+  asOnPage,
+  type DirectRow,
+  directRow,
+  type Look,
+  lookKey,
+  mayBeDirect,
+  whyBlocked,
+} from './directSwaps.ts';
 import { onPage, type TrackedEdit } from './edits.ts';
 import { pageLoads } from './pageLoads.ts';
 import { restingScreens } from './restingScreens.ts';
@@ -103,7 +112,7 @@ export function useDirectSwaps(o: Options): DirectSwapsApi & { onDescribed: (msg
   const fresh = async (t: TrackedEdit, frameId: string) => {
     if (!t.edit.element) return null;
     const el = await snapshotOf(frameId, t.edit.element);
-    return el && { edit: asOnPage(t.edit, el), alike: el.similar };
+    return el && { edit: asOnPage(t.edit, el), el };
   };
 
   const look = async ({ t, frameId, stamp }: (typeof wanted)[number]) => {
@@ -114,7 +123,7 @@ export function useDirectSwaps(o: Options): DirectSwapsApi & { onDescribed: (msg
       'refused' in swaps ? { refused: { reason: swaps.refused, why: '', count: 0 } } : await findDirect(now.edit);
     if (!answer) return;
     asked.current.set(t.edit.id, stamp);
-    answered(t, answer, now.alike);
+    answered(t, answer, alikeOf(now.el, answer));
   };
 
   /** One after another, and given up for a newer round. */
@@ -140,7 +149,7 @@ export function useDirectSwaps(o: Options): DirectSwapsApi & { onDescribed: (msg
     if (!now) return o.say("The element isn't on the page any more, so nothing was written.");
     const answer = await writeDirect(now.edit);
     if (!answer) o.say('The canvas server didn’t answer, so look at the file before trying again.');
-    else if ('refused' in answer) answered(t, answer, now.alike);
+    else if ('refused' in answer) answered(t, answer, alikeOf(now.el, answer));
   };
 
   const apply = (t: TrackedEdit) => {

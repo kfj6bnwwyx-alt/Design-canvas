@@ -3,6 +3,7 @@ import { isObject, str } from './guards.ts';
 import { isPath } from './paths.ts';
 import { isRoutePattern, MAX_ALSO_ON } from './routePatterns.ts';
 import { isSimilarReach } from './similar.ts';
+import { isSourcePlace } from './sourcePlace.ts';
 import {
   isMediaList,
   isProjectPath,
@@ -42,11 +43,16 @@ const isOnRoute = ({ route, alsoOn }: Record<string, unknown>): boolean =>
   (route === undefined || isRoutePattern(route)) &&
   (alsoOn === undefined || (Array.isArray(alsoOn) && alsoOn.length <= MAX_ALSO_ON && alsoOn.every(isPath)));
 
+/** The places a page gave for an element: absent, or well-formed (`src/shared/sourcePlace.ts`), so never out of the project. */
+const isPlaced = ({ source, sourceWithin }: Record<string, unknown>): boolean =>
+  (source === undefined || source === null || isSourcePlace(source)) &&
+  (sourceWithin === undefined || isSourcePlace(sourceWithin));
+
 function isElementEdit(e: Record<string, unknown>): boolean {
   if (!isObject(e.element) || e.token !== undefined) return false;
   if (e.similar !== undefined && !isSimilarReach(e.similar)) return false;
   const el = e.element;
-  if (!isOnRoute(el)) return false;
+  if (!isOnRoute(el) || !isPlaced(el)) return false;
   return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
 }
 

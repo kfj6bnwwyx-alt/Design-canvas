@@ -2,6 +2,7 @@
 // section 6b): the rules a search goes by before the plan looks at the one place. Pure.
 
 import { sameUtility } from '../../src/shared/directSwap.ts';
+import { parseSourcePlace, positionsIn, type SourcePlace } from '../../src/shared/sourcePlace.ts';
 import {
   type ClassLiteral,
   classLiterals,
@@ -24,15 +25,21 @@ export interface Wanted {
   tag: string | null;
   /** Its text, when that can tell one place from another. */
   phrase: string | null;
+  /** Where the page says it is written: only ever to tell lists apart that were found without it (`byPlace`). */
+  written: SourcePlace | null;
 }
 
-export function wantedOf(element: { classes: string; html: string; text: string }, from: string[]): Wanted {
+export function wantedOf(
+  element: { classes: string; html: string; text: string; source?: string | null },
+  from: string[],
+): Wanted {
   const text = element.text.replace(/\s+/g, ' ').trim();
   return {
     classes: element.classes.split(/\s+/).filter(Boolean),
     from,
     tag: ownTag(element.html),
     phrase: isPhrase(text) ? text : null,
+    written: parseSourcePlace(element.source),
   };
 }
 
@@ -249,6 +256,14 @@ export class SourceLists {
     return from ? startsWithText(this.text, from, phrase) : false;
   }
 
+  /** Whether a place is on the tag that opens at exactly this line and column. */
+  isOnTagAt({ start, tag }: Candidate, { line, column }: SourcePlace): boolean {
+    const open = tag ? tagRound(this.text, this.attributeAt(start)) : null;
+    if (!open) return false;
+    const at = positionsIn(this.text)(open.start);
+    return at.line === line && at.column === column;
+  }
+
   /** Where the attribute starts that a list, or the helper's call it is given to, is the value of. */
   private attributeAt(start: number): number {
     const literal = this.literalAt.get(start);
@@ -282,16 +297,40 @@ function byPhrase<File>(rivals: Found<File>[], phrase: string | null): Found<Fil
 }
 
 /**
+ * The one of several places on the tag the page says is the element's, if it is an attribute with exactly the element's
+ * classes. The page is not trusted, so it only picks among what was found without its word; and of a helper's string it
+ * says too little, since what else the helper is given may be what sets the class.
+ */
+function byPlace<File>(rivals: Found<File>[], written: SourcePlace | null, inFile: InFile<File>): Found<File> | null {
+  if (!written) return null;
+  const there = rivals.filter(
+    ({ file, lists, candidate }) => inFile(file, written.file) && lists.isOnTagAt(candidate, written),
+  );
+  return there.length === 1 && there[0].candidate.kind === 'list' ? there[0] : null;
+}
+
+/** Which of several: the one the text or the page's own word tells apart, and none when the two disagree. */
+function oneOf<File>(rivals: Found<File>[], wanted: Wanted, inFile: InFile<File>): Found<File> | null {
+  const said = byPhrase(rivals, wanted.phrase);
+  const placed = byPlace(rivals, wanted.written, inFile);
+  return said && placed && said !== placed ? null : (said ?? placed);
+}
+
+/** Whether a file is the one of the project with this path. */
+type InFile<File> = (file: File, path: string) => boolean;
+
+/**
  * Choose between the places found. An attribute with exactly the element's classes, or any string with them, is the one
  * when no other has them and no helper is given them: strings that hold only some don't count beside it. A helper's
- * string is the one only when no string at all may be instead. Where a condition gives the class, none is.
+ * string is the one only when no string at all may be instead. Where a condition gives the class, none is. Of several, the
+ * element's text may tell, or where the page says it is written.
  */
-export function choose<File>(found: Found<File>[], { phrase }: Wanted): Choice<File> {
+export function choose<File>(found: Found<File>[], wanted: Wanted, inFile: InFile<File> = () => false): Choice<File> {
   const kinds = (...of: PlaceKind[]) => found.filter((f) => of.includes(f.candidate.kind));
   const places = kinds('list', 'helper', 'string');
   if (kinds('conditional').length) return { count: places.length, conditional: true, sole: null };
   const rivals =
     places.length === 1 && places[0].candidate.kind !== 'helper' ? places : kinds('list', 'helper', 'string', 'part');
-  const sole = rivals.length === 1 ? rivals[0] : byPhrase(rivals, phrase);
+  const sole = rivals.length === 1 ? rivals[0] : oneOf(rivals, wanted, inFile);
   return { count: rivals.length, conditional: false, sole };
 }

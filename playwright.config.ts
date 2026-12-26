@@ -167,6 +167,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5211 --port 4540 --app-port 4541 --draft-port 4542 --project fixtures/direct-swap-off --no-direct',
       url: 'http://localhost:4540/__canvas/',
     },
+    // A Vite app whose elements say where they are written (adapters/vite.ts), for e2e/sourceMapping.spec.ts.
+    {
+      command: 'vite fixtures/source-map-vite --port 5224 --strictPort',
+      url: 'http://localhost:5224',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5224 --port 4640 --app-port 4641 --draft-port 4642 --project fixtures/source-map-vite',
+      url: 'http://localhost:4640/__canvas/',
+    },
     // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
     // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
     {

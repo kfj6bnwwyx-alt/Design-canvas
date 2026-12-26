@@ -204,6 +204,6 @@ export async function searchSource(
     const read = { ...file, bytes };
     found.push(...lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate })));
   });
-  const { sole, ...choice } = choose(found, wanted);
+  const { sole, ...choice } = choose(found, wanted, ({ base, rel }, file) => base === root && rel === file);
   return { ...choice, incomplete: walk.incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
 }
