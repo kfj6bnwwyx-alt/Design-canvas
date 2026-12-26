@@ -21,7 +21,9 @@ export interface AlsoStatus {
   output: string;
   /** The local port named for it (`--also api@4000`), which the app waits for. */
   port?: number;
-  /** The app was started without this having said where it is, or its port having answered, after waiting. */
+  /** The path on that port that must answer (`--also api@4000/health`). */
+  path?: string;
+  /** The app was started without this having said where it is, or its port (or path) having answered, after waiting. */
   unheard?: boolean;
 }
 

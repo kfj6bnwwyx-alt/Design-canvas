@@ -5,6 +5,7 @@
     "dev": "node dev.mjs",
     "api": "node api.mjs",
     "slow-api": "node api.mjs --slow",
-    "quiet-api": "node api.mjs --slow --quiet"
+    "quiet-api": "node api.mjs --slow --quiet",
+    "warming-api": "node api.mjs --warming"
   }
 }

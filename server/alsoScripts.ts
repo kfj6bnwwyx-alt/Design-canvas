@@ -7,6 +7,7 @@ import { withoutSecrets } from './claude/command.ts';
 import { firstExisting } from './detect/files.ts';
 import { AnnouncementReader } from './devAddress.ts';
 import { readProjectFile } from './ownFile.ts';
+import { pathOk } from './pathWait.ts';
 import { portAnswers } from './portWait.ts';
 import { runnerOf, scriptText } from './scriptText.ts';
 
@@ -69,13 +70,16 @@ class Also {
   readonly script: string;
   /** The port the person said to wait for, or null: then what it prints says when it's ready. */
   private readonly port: number | null;
+  /** A path on that port that must answer, or null: then a connection is enough. */
+  private readonly path: string | null;
 
   constructor(
     private readonly root: string,
-    { script, port }: AlsoValue,
+    { script, port, path }: AlsoValue,
   ) {
     this.script = script;
     this.port = port;
+    this.path = path;
   }
 
   /** Its runner and script, as the project has them, for the person to read. */
@@ -90,6 +94,7 @@ class Also {
       state: this.state,
       output: this.output,
       ...(this.port !== null && { port: this.port }),
+      ...(this.path !== null && { path: this.path }),
       ...(this.unheard && { unheard: true }),
     };
   }
@@ -122,9 +127,12 @@ class Also {
     this.asking?.abort();
     if (this.port === null) return;
     const after = `${Math.round(waited / 1000)} s`;
-    process.stderr.write(
-      `--also ${this.script}: nothing answered on port ${this.port} in ${after}; starting the app anyway.\n`,
-    );
+    process.stderr.write(`--also ${this.script}: ${this.silence()} in ${after}; starting the app anyway.\n`);
+  }
+
+  private silence(): string {
+    if (this.path === null) return `nothing answered on port ${this.port}`;
+    return `${this.path} on port ${this.port} did not answer with a status under 500`;
   }
 
   private listen(child: ChildProcess): void {
@@ -187,7 +195,9 @@ class Also {
   private async ask(port: number): Promise<void> {
     const asking = new AbortController();
     this.asking = asking;
-    if (await portAnswers(port, asking.signal)) this.settled();
+    const { path } = this;
+    const probe = path === null ? undefined : () => pathOk(port, path, asking.signal);
+    if (await portAnswers(port, asking.signal, probe)) this.settled();
   }
 
   stop(): void {
@@ -230,7 +240,7 @@ export class AlsoScripts {
   }
 
   /**
-   * Wait until each has said where it is (or the port named for it answers), or there is nothing to wait for, and no
+   * Wait until each has said where it is (or the port or path named for it answers), or there is nothing to wait for, and no
    * longer than `limit` ms: what's still silent then is marked, and the app starts anyway.
    */
   async ready(limit: number): Promise<void> {

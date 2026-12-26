@@ -266,6 +266,39 @@ describe('waiting for a port named for an --also script', () => {
     also.stop();
   });
 
+  it('with a path, waits past a connection for the path to answer', async () => {
+    const port = await freePort();
+    await project({
+      api:
+        `node -e "const from=Date.now();require('http').createServer((q,s)=>` +
+        `s.writeHead(Date.now()-from<1500?503:200).end()).listen(${port});setTimeout(()=>{},8000)"`,
+    });
+    const also = new AlsoScripts(dir, [`api@${port}/health`]);
+    const from = Date.now();
+    await also.start(process.env);
+    await also.ready(20_000);
+    expect(Date.now() - from).toBeGreaterThanOrEqual(1500);
+    const [status] = await also.describe();
+    expect(status).toMatchObject({ port, path: '/health', state: 'running' });
+    expect(status.unheard).toBeUndefined();
+    also.stop();
+  });
+
+  it('says the path did not answer when it gives up on one', async () => {
+    const port = await freePort();
+    await project({
+      api: `node -e "require('http').createServer((q,s)=>s.writeHead(503).end()).listen(${port});setTimeout(()=>{},8000)"`,
+    });
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const also = new AlsoScripts(dir, [`api@${port}/health`]);
+    await also.start(process.env);
+    await also.ready(1500);
+    expect(said.mock.calls.join()).toContain(`/health on port ${port} did not answer`);
+    expect((await also.describe())[0]).toMatchObject({ path: '/health', unheard: true });
+    said.mockRestore();
+    also.stop();
+  });
+
   it('goes on waiting for a script that ends well, having put its server in the background', async () => {
     const port = await freePort();
     const server = http.createServer();
