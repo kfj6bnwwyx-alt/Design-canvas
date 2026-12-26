@@ -28,7 +28,7 @@ export interface PageSources {
   readDraft: (slug: string) => Promise<string | null>;
 }
 
-export type Source = { html: string; from?: string } | { error: string };
+export type Source = { html: string; from?: string; note?: string } | { error: string };
 
 const NO_APP =
   "This canvas has no app (--no-app), so there's no page to swap an element into: send the whole page as html.";
@@ -56,6 +56,8 @@ function checked(i: DraftInput): { error: string } | null {
 interface Base {
   html: string;
   from: string;
+  /** What couldn't be read of its look. */
+  note?: string;
   /** How the page is named when the selector doesn't fit it. */
   where?: string;
 }
@@ -74,6 +76,7 @@ async function basePage(page: string, device: string | undefined, src: PageSourc
   if ('error' in read) return { error: NOT_READ(page, read.error) };
   return {
     html: read.html,
+    note: read.note,
     from: `${page} as the app serves it, with no scripts run`,
     where: `the HTML the app serves for ${page} (what its scripts draw isn't in it)`,
   };
@@ -96,5 +99,5 @@ export async function draftSource(i: DraftInput, src: PageSources): Promise<Sour
   if (Buffer.byteLength(swapped.html) > MAX_DRAFT_FILE) {
     return { error: 'The page with the swap is too large for a draft.' };
   }
-  return { html: swapped.html, from: base.from };
+  return { html: swapped.html, from: base.from, ...(base.note && { note: base.note }) };
 }

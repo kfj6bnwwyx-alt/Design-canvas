@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candidate } from './resting.ts';
-import { SHARPEN_AFTER, Sharpener, zoomStep } from './restingSharpen.ts';
+import { RESHARPEN_GAP, SHARPEN_AFTER, Sharpener, SOFT_AFTER, sharpKey, zoomStep } from './restingSharpen.ts';
 
 const screen = (id: string, over: Partial<Candidate> = {}): Candidate => ({
   id,
@@ -87,5 +87,59 @@ describe('Sharpener', () => {
     const loading = [screen('a', { waking: true }), screen('b', { waking: true }), screen('c')];
     expect(looking(s, loading, 2, SHARPEN_AFTER + 1, (id) => id)).toEqual([]);
     expect(looking(s, [screen('c')], 2, SHARPEN_AFTER + 2, (id) => id)).toEqual(['c']);
+  });
+});
+
+describe('Sharpener, when a soft copy takes a sharp one’s place', () => {
+  const soft = { sharp: false, wasSharp: true };
+  /** A screen already sharpened at 2, at this time. */
+  const sharpened = () => {
+    const s = new Sharpener();
+    looking(s, [screen('a')], 2, 0);
+    looking(s, [screen('a')], 2, SHARPEN_AFTER);
+    s.kept(samePage(), { sharp: true, wasSharp: false, now: SHARPEN_AFTER });
+    return s;
+  };
+  const at = (s: Sharpener, now: number, zoom = 2) => looking(s, [screen('a')], zoom, now);
+
+  it('asks again once it has stood a while', () => {
+    const s = sharpened();
+    s.kept(samePage(), { ...soft, now: 10_000 });
+    expect(at(s, 10_000 + SOFT_AFTER - 1)).toEqual([]);
+    expect(at(s, 10_000 + SOFT_AFTER)).toEqual(['a']);
+    expect(at(s, 10_000 + SOFT_AFTER * 9)).toEqual([]);
+  });
+
+  it('does not ask where a sharp one came back by itself, or none was ever sharp', () => {
+    const s = sharpened();
+    s.kept(samePage(), { ...soft, now: 10_000 });
+    s.kept(samePage(), { sharp: true, wasSharp: false, now: 12_000 });
+    expect(at(s, 10_000 + SOFT_AFTER)).toEqual([]);
+    s.kept(samePage(), { sharp: false, wasSharp: false, now: 50_000 });
+    expect(at(s, 50_000 + SOFT_AFTER)).toEqual([]);
+  });
+
+  it('keeps it in mind through more plain copies and while the board is at 100%', () => {
+    const s = sharpened();
+    s.kept(samePage(), { ...soft, now: 10_000 });
+    s.kept(samePage(), { sharp: false, wasSharp: false, now: 11_000 });
+    expect(at(s, 10_000 + SOFT_AFTER, 1)).toEqual([]);
+    expect(at(s, 60_000)).toEqual([]);
+    expect(at(s, 60_000 + SHARPEN_AFTER)).toEqual(['a']);
+  });
+
+  it('asks at most once in a while for a page that changes every time it loads', () => {
+    const s = sharpened();
+    const woken: number[] = [];
+    for (let now = 10_000; now <= 10_000 + RESHARPEN_GAP * 2; now += 1000) {
+      s.kept(samePage(), { ...soft, now: now - SOFT_AFTER });
+      if (at(s, now).length) woken.push(now);
+    }
+    expect(woken).toEqual([10_000, 10_000 + RESHARPEN_GAP, 10_000 + RESHARPEN_GAP * 2]);
+  });
+
+  it('matches screens by page and width, an anchor aside', () => {
+    expect(sharpKey('/a#top', 390)).toBe(sharpKey('/a', 390));
+    expect(sharpKey('/a', 390)).not.toBe(sharpKey('/a', 1440));
   });
 });

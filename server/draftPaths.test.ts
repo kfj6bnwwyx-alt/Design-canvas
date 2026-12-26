@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type CanvasServer, startCanvas } from './canvas.ts';
+import { MOST_SHEETS } from './sheetPaths.ts';
 
 const SHEET = '@font-face { font-family: f; src: url(/fonts/f.woff2?v=1) } p { background: url(/bg.png) }';
 const PRICING =
@@ -14,6 +15,7 @@ const PRICING =
 
 const SHEETS: Record<string, string> = { '/style.css': SHEET, '/themed.css': 'p { cursor: url(/c.cur), auto }' };
 
+const themed = SHEETS['/themed.css'];
 let root: string;
 let site: http.Server;
 let seen: { url: string; referer?: string }[];
@@ -30,6 +32,7 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
 });
 afterEach(async () => {
+  SHEETS['/themed.css'] = themed;
   canvas?.close();
   canvas = undefined;
   site.close();
@@ -92,6 +95,7 @@ async function draftFromPricing() {
   });
   await client.close();
   expect(answer.isError).toBeFalsy();
+  return JSON.parse((answer.content as { text: string }[])[0].text) as Record<string, unknown>;
 }
 
 it('gets what a page read to draw it over names, and nothing the draft’s writer added', async () => {
@@ -111,6 +115,13 @@ it('gets what that page’s stylesheets name too, read by the canvas before the 
   expect(seen.map((s) => s.url)).toEqual(expect.arrayContaining(['/style.css', '/themed.css']));
   for (const url of ['/fonts/f.woff2', '/bg.png', '/c.cur'])
     expect(await get(port, url, { ...draft, 'sec-fetch-dest': 'image' })).toBe(200);
+});
+
+it('says in its reply when the page’s stylesheets weren’t all read', async () => {
+  await open('0.0.0.0');
+  expect(await draftFromPricing()).not.toHaveProperty('notAllRead');
+  SHEETS['/themed.css'] = Array.from({ length: MOST_SHEETS }, (_, i) => `@import "/more-${i}.css";`).join('');
+  expect((await draftFromPricing()).notAllRead).toContain(`only the first ${MOST_SHEETS} were read`);
 });
 
 it('reads no stylesheet of an app on this machine', async () => {

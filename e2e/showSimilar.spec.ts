@@ -55,6 +55,89 @@ test.describe('across two pages', () => {
     await request.delete('/__canvas/api/board/saved');
   });
 
+  const line = (p: Page) => p.getByRole('region', { name: 'Show similar turned off' });
+  const again = (p: Page) => p.getByRole('button', { name: 'Pick it again' });
+
+  test('says Show similar went off when its element is replaced with other words, and picks it again', async ({
+    page,
+  }) => {
+    await toggle(page).click();
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await screen(page, 0)
+      .locator('.card')
+      .first()
+      .evaluate((el) => {
+        const card = el.cloneNode(true) as Element;
+        card.innerHTML = '<h2>Invoices</h2><p>7 unpaid</p><a href="/similar-more.html">See all</a>';
+        el.replaceWith(card);
+      });
+    await expect(line(page)).toContainText('Show similar is off: “Orders', { timeout: 15_000 });
+    await expect(toggle(page)).toHaveCount(0);
+    for (const i of [0, 1]) await expect(outlined(page, i)).not.toHaveAttribute('data-similar');
+
+    // Several cards could be it: nothing is picked until one is chosen.
+    await again(page).focus();
+    await page.keyboard.press('Enter');
+    const matches = line(page).getByRole('list', { name: 'Likely matches' }).getByRole('button');
+    await expect(matches).toHaveCount(3);
+    await expect(page.locator('.sel-name')).toHaveCount(0);
+    if (shots) await page.locator('.panel').screenshot({ path: path.join(shots, 'similar-let-go-matches.png') });
+
+    await matches.filter({ hasText: 'Invoices' }).click();
+    await expect(line(page)).toHaveCount(0);
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(total(page)).toHaveText('4 on 2 screens');
+    await expect(outlined(page, 0)).toHaveAttribute('data-similar', '2');
+  });
+
+  test('picks the one likely match at once, says when there is none, and lets the line go', async ({ page }) => {
+    const quote = screen(page, 0).locator('blockquote');
+    const rewrite = (text: string) =>
+      quote.evaluate((el, words) => {
+        const next = el.cloneNode() as Element;
+        next.textContent = words;
+        el.replaceWith(next);
+      }, text);
+    await quote.click();
+    await expect(page.locator('.sel-name')).toHaveText('blockquote');
+    await toggle(page).click();
+    await rewrite('Changed words');
+    await expect(line(page)).toContainText('“Odd one out”', { timeout: 15_000 });
+    if (shots) await page.locator('.panel').screenshot({ path: path.join(shots, 'similar-let-go-line.png') });
+    await again(page).click();
+    await expect(page.locator('.sel-name')).toHaveText('blockquote');
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(line(page)).toHaveCount(0);
+
+    await quote.evaluate((el) => el.remove());
+    await expect(line(page)).toContainText('“Changed words”', { timeout: 15_000 });
+    await again(page).click();
+    await expect(line(page)).toContainText('It isn’t on the page now.');
+    await line(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(line(page)).toHaveCount(0);
+    await expect(page.locator('.first-moves')).toBeVisible();
+  });
+
+  test('says nothing when the person lets the element go, and drops the line when something is selected', async ({
+    page,
+  }) => {
+    await toggle(page).click();
+    // From a checkbox Esc is the field's, not the board's.
+    await toggle(page).blur();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.first-moves')).toBeVisible();
+    await expect(line(page)).toHaveCount(0);
+
+    const card = screen(page, 0).locator('.card').nth(2);
+    await card.click({ position: { x: 6, y: 6 } });
+    await toggle(page).click();
+    await card.evaluate((el) => el.remove());
+    await expect(line(page)).toContainText('“Refunds', { timeout: 15_000 });
+    await screen(page, 0).locator('h2').first().click();
+    await expect(page.locator('.sel-name')).toBeVisible();
+    await expect(line(page)).toHaveCount(0);
+  });
+
   test('outlines what is like the selection in both screens, less the odd ones, and counts it', async ({ page }) => {
     await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
     await toggle(page).click();

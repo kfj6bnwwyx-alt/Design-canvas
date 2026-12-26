@@ -488,6 +488,11 @@ test('a draft drawn again with no size named updates the screen it has, whatever
 test('a draft drawn over a page that isn’t at the root has its relative styles and pictures', async ({ page }) => {
   await open(page);
   const claude = await connectClaude();
+  // Its media can't play in a draft (`draftCsp`), but is asked for where the page has it.
+  const media: string[] = [];
+  page.on('request', (request) => {
+    if (/\.(mp4|mp3)$/.test(request.url())) media.push(new URL(request.url()).pathname);
+  });
   const reply = await claude.callTool({
     name: 'draft_screen',
     arguments: {
@@ -515,5 +520,6 @@ test('a draft drawn over a page that isn’t at the root has its relative styles
   await expect.poll(tile).toBe(14);
   const fonts = () => draft.locator(':root').evaluate(() => [...document.fonts].map((f) => `${f.family} ${f.status}`));
   await expect.poll(fonts).toContain('Posted loaded');
+  await expect.poll(() => [...new Set(media)].sort()).toEqual(['/blog/media/clip.mp4', '/blog/media/tone.mp3']);
   await claude.close();
 });

@@ -128,6 +128,19 @@ test('a port named for a script that says nothing is waited for, and no longer',
   await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 12_000 });
 });
 
+test('an API that listens before it can answer is waited for at the path named for it', async ({ page, request }) => {
+  startCanvas('--also', 'warming-api@5196/health');
+  await ready(request);
+  await page.goto(`http://localhost:${PORT}/__canvas/`);
+  const notice = page.locator('.app-down').filter({ hasText: 'npm run dev' });
+  await expect(notice).toContainText('the app waits for port 5196 to answer /health');
+  await notice.getByRole('button', { name: /^Run npm run dev/ }).click();
+  const screen = page.locator('.device iframe').first().contentFrame();
+  await expect(screen.locator('#api')).toHaveText('from the API', { timeout: 15_000 });
+  // The app's script itself started only once the API could answer.
+  expect(await fs.readFile(path.join(project, '.pids', 'first'), 'utf8')).toBe('from the API');
+});
+
 test('what the script runs, with the scripts it calls, is shown whole rather than cut off', async ({
   page,
   request,

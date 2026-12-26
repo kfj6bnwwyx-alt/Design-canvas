@@ -67,10 +67,13 @@ export const namedPaths = (html: string, page: URL): string[] => readNamed(html,
 
 /**
  * Keeps what a page read from the site names, and what its stylesheets do. Given the site's own markup, never a
- * draft's. `headers` are sent for the stylesheets as they were for the page.
+ * draft's. `headers` are sent for the stylesheets as they were for the page. Resolves to what couldn't be read of
+ * them, to be said with the draft.
  */
 export const learnNamed = (asked: AskedPaths, headers?: Record<string, string>) => async (html: string, page: URL) => {
   const { paths, sheets } = readNamed(html, page);
   for (const path of paths) asked.add(path);
-  for (const path of await sheetPaths(page, sheets, { headers })) asked.add(path);
+  const named = await sheetPaths(page, sheets, { headers });
+  for (const path of named.paths) asked.add(path);
+  return named.note;
 };

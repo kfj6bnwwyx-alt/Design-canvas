@@ -9,7 +9,7 @@ import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { isSelectorHere } from '../shared/selectorHere.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
-import { sharpener } from './restingSharpen.ts';
+import { sharpener, sharpKey } from './restingSharpen.ts';
 import { SnapshotChanges } from './snapshotChanges.ts';
 import { snapshotDelay } from './snapshotDelay.ts';
 import { LIVE_GRACE, parseSnapshotList, SAVE_GAP, saveWait } from './snapshots.ts';
@@ -142,7 +142,10 @@ export class SnapshotStore {
   private keep(s: SnapshotInfo): void {
     const match = snapshotMatch(s.page, s.width);
     const kept = this.byPage.get(match);
-    if (!kept || kept.takenAt <= s.takenAt) this.byPage.set(match, s);
+    if (kept && kept.takenAt > s.takenAt) return;
+    this.byPage.set(match, s);
+    const copy = { sharp: s.sharp === true, wasSharp: kept?.sharp === true, now: this.now() };
+    sharpener.kept(sharpKey(s.page, s.width), copy);
   }
 
   /** What a screen showing `path` at `width` needs, the same object while nothing in it changes. */
