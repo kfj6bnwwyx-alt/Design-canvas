@@ -401,6 +401,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 
 - `src/shell/editor/sessionFuzz.test.ts` (seed 1) failed once in a whole unit run on 25 Dec while the machine was loaded (an editing session's file didn't read back as the editor showed it) and passed 7 of 7 alone; not reproduced, cause not found.
 - `e2e/docs.spec.ts:259` (a file renamed by hand takes its card along) failed once in a whole browser run on 25 Dec with the machine's load average over 60, and passed 5 of 5 alone.
+- `e2e/snapshotRequests.spec.ts:116` (a page whose requests failed from the start still gets a snapshot, noted as a failed one) and `e2e/tailwind.spec.ts:494` (a change under a `hover:` class stays applied with the pointer on the element) each failed once in a whole browser run on 25 Dec, late in a 41-minute shard, and each passed 5 of 5 alone.
 
 ## Small bugs
 
