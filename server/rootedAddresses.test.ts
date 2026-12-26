@@ -34,6 +34,28 @@ describe('a page’s relative addresses, as its draft takes them', () => {
     expect(out).toContain('style="background-image: url(&quot;/blog/z.png&quot;)"');
   });
 
+  it('are made so for media, what is embedded and scripts, which the draft would ask for beside itself', () => {
+    const out = rooted(`<video src="v/clip.mp4#t=2"><source src="v/clip.webm?q=1"><track src="v/en.vtt"></video>
+      <audio src="../a.mp3"></audio><object data="o.swf"></object><embed src="e.pdf"><script src="js/app.js?v=3"></script>
+      <video><source srcset="s.mp4, ../t.mp4 2x"></video><script src="https://cdn.example/x.js"></script>`);
+    for (const address of [
+      'src="/blog/v/clip.mp4#t=2"',
+      'src="/blog/v/clip.webm?q=1"',
+      'src="/blog/v/en.vtt"',
+      'src="/a.mp3"',
+      'data="/blog/o.swf"',
+      'src="/blog/e.pdf"',
+      'src="/blog/js/app.js?v=3"',
+      'srcset="/blog/s.mp4, /t.mp4 2x"',
+      'src="https://cdn.example/x.js"',
+    ])
+      expect(out).toContain(address);
+  });
+
+  it('go from the base address for media too', () => {
+    expect(rooted('<base href="/assets/"><audio src="a.mp3"></audio>')).toContain('src="/assets/a.mp3"');
+  });
+
   it('are quoted where the folder’s name would end an unquoted url()', () => {
     expect(rooted('<style>a{b:url(x.png)}</style>', new URL('http://site.example/(a)/p'))).toContain(
       'url("/(a)/x.png")',

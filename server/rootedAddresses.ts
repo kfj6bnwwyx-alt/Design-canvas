@@ -21,6 +21,17 @@ const WAYS_ON: Record<string, string[]> = {
   input: ['formaction'],
 };
 
+/** What a page asks for that isn't its look (`namedIn` has that), and would be asked for beside the draft too. */
+const ALSO_ASKED: Record<string, string[]> = {
+  video: ['src'],
+  audio: ['src'],
+  source: ['src'],
+  track: ['src'],
+  object: ['data'],
+  embed: ['src'],
+  script: ['src'],
+};
+
 /** Never moved: nothing, a full address or a place in this page. */
 const NEVER = /^(?:$|[a-z][a-z0-9+.-]*:|#)/i;
 /** Not beside the page either, unless the page's base is elsewhere. */
@@ -77,18 +88,24 @@ function changeStyle(style: Found['styles'][number], to: To): boolean {
   return after !== before;
 }
 
-/** The ways on from every element under `node`, and the base's address taken off. */
-function changeWays(node: Node, to: To): boolean {
-  let changed = false;
-  if ('attrs' in node) {
-    changed = changeAttributes(node, WAYS_ON[node.tagName] ?? [], to);
-    if (node.tagName === 'base' && node.attrs.some((a) => a.name === 'href')) {
-      node.attrs = node.attrs.filter((a) => a.name !== 'href');
-      changed = true;
-    }
+/** An element's ways on and the other files it asks for; a base's address is taken off. */
+function changeElement(el: Element, to: To): boolean {
+  if (el.tagName === 'base') {
+    const kept = el.attrs.filter((a) => a.name !== 'href');
+    const had = kept.length < el.attrs.length;
+    el.attrs = kept;
+    return had;
   }
+  const changed = changeAttributes(el, [...(WAYS_ON[el.tagName] ?? []), ...(ALSO_ASKED[el.tagName] ?? [])], to);
+  // A set in a `<picture>` is done already, and a path from the root is left as it is.
+  return el.tagName === 'source' ? changeSet(el, to) || changed : changed;
+}
+
+/** `changeElement` on every element under `node`. */
+function changeRest(node: Node, to: To): boolean {
+  let changed = 'attrs' in node && changeElement(node, to);
   const children = [...('childNodes' in node ? node.childNodes : []), ...('content' in node ? [node.content] : [])];
-  for (const child of children) changed = changeWays(child, to) || changed;
+  for (const child of children) changed = changeRest(child, to) || changed;
   return changed;
 }
 
@@ -102,7 +119,7 @@ export function rootedAddresses(html: string, page: URL): string {
       ...slots.map(({ element, attr }) => changeAttributes(element, [attr], to)),
       ...sets.map((el) => changeSet(el, to)),
       ...styles.map((style) => changeStyle(style, to)),
-      changeWays(doc, to),
+      changeRest(doc, to),
     ];
     return changed.some(Boolean) ? serialize(doc) : html;
   } catch {
