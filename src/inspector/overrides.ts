@@ -1,9 +1,39 @@
 import type { StyleProp } from '../shared/protocol.ts';
 
-interface Saved {
+interface Declared {
+  name: string;
   value: string;
   priority: string;
 }
+
+/** What the element's own inline style had for a prop: the declaration, and for a shorthand each longhand of it. */
+interface Saved extends Declared {
+  sides: Declared[];
+}
+
+const SIDES = ['top', 'right', 'bottom', 'left'];
+
+/**
+ * What a shorthand prop sets: each is saved on its own, since the page may have set one side itself
+ * (`border-left-width`), which removing the shorthand would take with it.
+ */
+const LONGHANDS: Partial<Record<StyleProp, string[]>> = {
+  gap: ['row-gap', 'column-gap'],
+  ...Object.fromEntries(
+    (['width', 'style', 'color'] as const).map((part) => [`border-${part}`, SIDES.map((s) => `border-${s}-${part}`)]),
+  ),
+};
+
+const declared = (el: HTMLElement | SVGElement, name: string): Declared => ({
+  name,
+  value: el.style.getPropertyValue(name),
+  priority: el.style.getPropertyPriority(name),
+});
+
+const savedOf = (el: HTMLElement | SVGElement, prop: StyleProp): Saved => ({
+  ...declared(el, prop),
+  sides: (LONGHANDS[prop] ?? []).map((name) => declared(el, name)),
+});
 
 /** Override values for one prop: '' is "all widths", other keys are media queries. */
 type Scoped = Map<string, string>;
@@ -31,7 +61,7 @@ export class Overrides {
     const key = media ?? '';
     const props = this.entries.get(el) ?? new Map<StyleProp, Entry>();
     const entry = props.get(prop) ?? {
-      original: { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) },
+      original: savedOf(el, prop),
       values: new Map(),
     };
     keepUp(el, prop, entry);
@@ -42,7 +72,7 @@ export class Overrides {
       props.set(prop, entry);
       resolve(el, prop, entry);
     } else if (props.delete(prop)) {
-      restore(el, prop, entry.original);
+      restore(el, entry.original);
     }
     if (props.size) this.entries.set(el, props);
     else this.entries.delete(el);
@@ -63,7 +93,7 @@ export class Overrides {
     copy.setAttribute('style', el.getAttribute('style') ?? '');
     for (const [prop, entry] of props) {
       keepUp(el as HTMLElement, prop, entry);
-      restore(copy, prop, entry.original);
+      restore(copy, entry.original);
     }
     return copy.getAttribute('style');
   }
@@ -83,7 +113,7 @@ export class Overrides {
     if (!props) return;
     for (const [prop, entry] of props) {
       keepUp(el as HTMLElement, prop, entry);
-      restore(el as HTMLElement, prop, entry.original);
+      restore(el as HTMLElement, entry.original);
     }
     this.entries.delete(el);
   }
@@ -99,7 +129,14 @@ export class Overrides {
  */
 function keepUp(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
   if (el.style.getPropertyPriority(prop) === 'important') return;
-  entry.original = { value: el.style.getPropertyValue(prop), priority: '' };
+  const { sides } = entry.original;
+  // A side the override still holds is as it was; one the page wrote over is the page's now.
+  const now = sides.map((side) =>
+    el.style.getPropertyPriority(side.name) === 'important' ? side : { ...declared(el, side.name), priority: '' },
+  );
+  const wholly = now.every((side, i) => side !== sides[i]);
+  const whole = wholly ? { ...declared(el, prop), priority: '' } : { name: prop, value: '', priority: '' };
+  entry.original = { ...whole, sides: now };
 }
 
 function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
@@ -108,12 +145,18 @@ function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): v
     if (media && matchMedia(media).matches) value = v;
   }
   value ??= entry.values.get('');
-  if (value === undefined) restore(el, prop, entry.original);
+  if (value === undefined) restore(el, entry.original);
   else el.style.setProperty(prop, value, 'important');
 }
 
-function restore(el: HTMLElement | SVGElement, prop: StyleProp, orig: Saved): void {
-  if (orig.value) el.style.setProperty(prop, orig.value, orig.priority);
-  else el.style.removeProperty(prop);
+function put(el: HTMLElement | SVGElement, { name, value, priority }: Declared): void {
+  if (value) el.style.setProperty(name, value, priority);
+  else el.style.removeProperty(name);
+}
+
+function restore(el: HTMLElement | SVGElement, original: Saved): void {
+  put(el, original);
+  // With no shorthand of its own, what the element had of one side goes back on its own.
+  if (!original.value) for (const side of original.sides) if (side.value) put(el, side);
   if (!el.getAttribute('style')) el.removeAttribute('style');
 }

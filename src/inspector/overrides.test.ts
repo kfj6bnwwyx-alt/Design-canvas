@@ -138,3 +138,19 @@ describe('Overrides', () => {
     expect(b.hasAttribute('style')).toBe(false);
   });
 });
+
+describe('shorthand previews', () => {
+  it('puts back a side the page set itself when a whole-border preview comes off', () => {
+    const el = document.createElement('div');
+    el.setAttribute('style', 'border-left-width: 3px; row-gap: 4px');
+    const overrides = new Overrides();
+    overrides.set(el, 'border-width', '2px');
+    overrides.set(el, 'gap', '8px');
+    expect(el.style.getPropertyValue('border-left-width')).toBe('2px');
+    expect(overrides.pageStyle(el)).toContain('border-left-width: 3px');
+    overrides.reset(el);
+    expect(el.style.getPropertyValue('border-left-width')).toBe('3px');
+    expect(el.style.getPropertyValue('border-top-width')).toBe('');
+    expect(el.style.getPropertyValue('row-gap')).toBe('4px');
+  });
+});

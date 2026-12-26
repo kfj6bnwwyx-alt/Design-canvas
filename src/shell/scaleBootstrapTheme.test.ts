@@ -10,10 +10,11 @@ import {
 } from './scaleBootstrapTheme.ts';
 
 describe('isColorProp', () => {
-  it('is the two properties Bootstrap names colours for', () => {
+  it('is the three properties Bootstrap names colours for', () => {
     expect(isColorProp('color')).toBe(true);
     expect(isColorProp('background-color')).toBe(true);
-    expect(isColorProp('border-color')).toBe(false);
+    expect(isColorProp('border-color')).toBe(true);
+    expect(isColorProp('border-width')).toBe(false);
     expect(isColorProp('')).toBe(false);
     // Names on every plain object are no property.
     expect(isColorProp('toString')).toBe(false);

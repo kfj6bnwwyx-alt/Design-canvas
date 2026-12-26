@@ -47,7 +47,19 @@ const PARTS =
 /** What a class sets, by its name: `pt` of `md:pt-4` and `-pt-4`, `gap-x` of `gap-x-2`, `rounded` of `rounded`. */
 function utilityOf(cls: string): string {
   const base = cls.slice(variantOf(cls).length).replace(/^!|!$/g, '').replace(/^-/, '');
-  return PARTS.exec(base)?.[0] ?? base.split('-')[0];
+  const part = PARTS.exec(base)?.[0];
+  if (part) return part;
+  const first = base.split('-')[0];
+  return first === 'border' || first === 'shadow' ? borderOrShadow(base) : first;
+}
+
+/**
+ * `border-` and `shadow-` begin classes of several jobs (width, side, colour, style; size, colour), so only a width of
+ * all sides and a named size are one utility each; any other class is its own, and never swapped for another.
+ */
+function borderOrShadow(base: string): string {
+  if (/^border(-\d+)?$/.test(base)) return 'border-width';
+  return /^shadow(-(2xs|xs|sm|md|lg|xl|2xl|inner|none))?$/.test(base) ? 'shadow-size' : base;
 }
 
 const isImportant = (cls: string): boolean => /(?:^|:)!|!$/.test(cls);

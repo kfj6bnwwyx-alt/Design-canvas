@@ -1,5 +1,6 @@
 import type { BootstrapTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { BORDER_STEPS, borderShadowClass, borderShadowCurrent } from './scaleBootstrapBorder.ts';
 import {
   type ColorProp,
   isColorProp,
@@ -13,6 +14,7 @@ import {
   themeRadiusClass,
 } from './scaleBootstrapTheme.ts';
 import { type CssScale, near, px, stepOnScale, stepRaw } from './scaleCore.ts';
+import { BOOTSTRAP_SHADOWS } from './shadows.ts';
 import { classesOf, type Kind, normalValue, PROPS } from './styleProps.ts';
 
 /** Bootstrap 5's default spacers, 0–5, in px. */
@@ -31,6 +33,7 @@ const stepsFor = ({ spacers, fontSizes, radii }: Resolved): Partial<Record<Kind,
   gap: spacers,
   opacity: OPACITY_PERCENTS,
   radius: radii.steps,
+  'border-width': BORDER_STEPS,
 });
 
 /** What a project's own Sass has changed of the values the scale names: Bootstrap's defaults where it hasn't. */
@@ -45,6 +48,8 @@ interface Resolved {
 function currentClass(prop: StyleProp, classes: string, colors: Record<string, string>): string | null {
   const list = classes.split(/\s+/);
   const spec = PROPS[prop];
+  const bordered = borderShadowCurrent(prop, list);
+  if (bordered !== undefined) return bordered;
   const own = classesOf(prop, 'bs');
   const hit = list.find((c) => own.includes(c) || spec.alsoSetBy?.bs?.test(c));
   if (hit) return hit;
@@ -78,6 +83,8 @@ function bsClass(prop: StyleProp, value: string, { spacers, colors, fontSizes, r
   const v = normalValue(prop, value);
   const row = spec.values?.[v]?.bs;
   if (row) return row;
+  const bordered = borderShadowClass(prop, v);
+  if (bordered !== undefined) return bordered;
   if (isColorProp(prop)) return themeColorClass(prop, v, colors);
   if (prop === 'border-radius') return themeRadiusClass(v, radii);
   const prefix = spec.bs[0];
@@ -111,6 +118,7 @@ export function bootstrapScaleFor(theme: BootstrapTheme = {}): CssScale {
   const steps = stepsFor(resolved);
   return {
     css: 'bootstrap',
+    shadows: BOOTSTRAP_SHADOWS,
     describe: (prop, value, scope) => (scope ? value : (bsClass(prop, value, resolved) ?? value)),
     current: (prop, classes, scope) => (scope ? null : currentClass(prop, classes, resolved.colors)),
     onScale: (prop, value) => !!PROPS[prop].bsRaw || bsClass(prop, value, resolved) !== null,

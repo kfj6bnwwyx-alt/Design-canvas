@@ -102,7 +102,21 @@ const REPLACEABLE: [ReplacedTable, string][] = [
   ['radius', 'borderRadius'],
   ['breakpoints', 'screens'],
   ['colors', 'colors'],
+  ['shadow', 'boxShadow'],
 ];
+
+const MAX_SHADOW = 300;
+
+/** The `boxShadow` values written out as strings, by name (`DEFAULT` is the bare `shadow`). */
+function shadowsOf(theme: Obj): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const table of both(theme, 'boxShadow')) {
+    if (!isObject(table)) continue;
+    for (const [key, value] of Object.entries(table))
+      if (typeof value === 'string' && value.length <= MAX_SHADOW) out[nameOf(key)] = value;
+  }
+  return out;
+}
 
 /** The tables `theme` sets itself, in full: a table with a spread in it may still hold Tailwind's own entries. */
 function replacedTables(theme: Obj): ReplacedTable[] {
@@ -126,6 +140,8 @@ export function parseTailwindConfig(source: string): Theme {
   }
   const colors = [...new Set(both(theme, 'colors').flatMap((table) => colorNames(table)))];
   if (colors.length) out.colors = colors.slice(0, MAX_COLORS);
+  const shadows = shadowsOf(theme);
+  if (Object.keys(shadows).length) out.shadows = shadows;
   const replaces = replacedTables(theme);
   if (replaces.length) out.replaces = replaces;
   return out;

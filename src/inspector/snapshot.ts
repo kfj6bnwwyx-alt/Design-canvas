@@ -1,5 +1,6 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
-import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { type ElementSnapshot, type NameProp, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { visibleShadow } from '../shared/shadow.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
@@ -27,7 +28,7 @@ export function snapshot(
 ): ElementSnapshot {
   const cs = getComputedStyle(el);
   const styles = {} as Record<StyleProp, string>;
-  for (const prop of STYLE_PROPS) styles[prop] = prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
+  for (const prop of STYLE_PROPS) styles[prop] = styleValue(cs, prop);
   const r = el.getBoundingClientRect();
   const used = tokens ? usedTokens(el) : {};
   const setBy = tokens ? classesSetting(el, NAME_PROPS, MAX_RULES) : {};
@@ -128,6 +129,13 @@ function ancestorsOf(el: Element): Element[] {
   const out: Element[] = [];
   for (let p = parentOf(el); p && p !== document.documentElement; p = parentOf(p)) out.push(p);
   return out;
+}
+
+/** A property as the panel and verification read it. A shadow drops the layers that draw nothing (Tailwind's rings). */
+export function styleValue(cs: CSSStyleDeclaration, prop: NameProp): string {
+  if (prop === 'gap') return gapOf(cs);
+  const value = cs.getPropertyValue(prop);
+  return prop === 'box-shadow' ? visibleShadow(value) : value;
 }
 
 export function gapOf(cs: CSSStyleDeclaration): string {

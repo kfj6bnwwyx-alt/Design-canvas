@@ -142,3 +142,19 @@ describe('an edit', () => {
     expect(swapsOf(token)).toEqual({ refused: 'token' });
   });
 });
+
+describe('border and shadow classes', () => {
+  it('swaps one width for another and one shadow size for another, and nothing that sets something else', () => {
+    expect(sameUtility('border', 'border-4')).toBe(true);
+    expect(sameUtility('md:shadow-sm', 'md:shadow-lg')).toBe(true);
+    expect(sameUtility('shadow', 'shadow-none')).toBe(true);
+    for (const [a, b] of [
+      ['border-2', 'border-red-500'],
+      ['border-t-2', 'border-4'],
+      ['border-red-500', 'border-blue-500'],
+      ['border-solid', 'border-2'],
+      ['shadow-md', 'shadow-red-500'],
+    ])
+      expect(sameUtility(a, b)).toBe(false);
+  });
+});

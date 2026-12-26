@@ -1,6 +1,6 @@
 import type { NameProp, ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import { resolveByHand } from './byHand.ts';
-import { gapOf } from './snapshot.ts';
+import { styleValue } from './snapshot.ts';
 
 // What a value comes to on an element depends on where it is: `1rem` on the root's
 // font size, `50%` on the parent, `1.5` line height on its own font size. So it's
@@ -14,7 +14,7 @@ const HOLD_MS = 1_000_000;
 /** The same reading as a snapshot, so values compare like for like. */
 export function readStyle(el: Element, prop: NameProp): string {
   const cs = getComputedStyle(el);
-  return prop === 'gap' ? gapOf(cs) : cs.getPropertyValue(prop);
+  return styleValue(cs, prop);
 }
 
 const camelCase = (prop: string) => prop.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
@@ -43,6 +43,7 @@ const TEST_VALUES = [
   'end',
   'column',
   'row',
+  '1px 2px rgb(1, 2, 3)',
 ];
 
 /**

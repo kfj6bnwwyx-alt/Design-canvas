@@ -38,6 +38,10 @@ export const STYLE_PROPS = [
   'background-color',
   'opacity',
   'border-radius',
+  'border-width',
+  'border-style',
+  'border-color',
+  'box-shadow',
   'visibility',
 ] as const;
 

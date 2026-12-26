@@ -46,6 +46,8 @@ interface Props {
   token?: string;
   /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
   choices?: readonly TokenChoice[];
+  /** What an unreadable value reads as, instead of the value itself (`Mixed` where sides differ). */
+  placeholder?: string;
 }
 
 /** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
@@ -83,6 +85,7 @@ export function NumberField({
   withUnit,
   token,
   choices = [],
+  placeholder,
 }: Props) {
   const names = choices.map((c) => c.name);
   const input = useRef<HTMLInputElement>(null);
@@ -168,7 +171,7 @@ export function NumberField({
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
         value={draft ?? shown}
-        placeholder={parsed ? undefined : value}
+        placeholder={parsed ? undefined : (placeholder ?? value)}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={onKeyDown}

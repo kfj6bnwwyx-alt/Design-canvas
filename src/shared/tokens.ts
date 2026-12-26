@@ -215,7 +215,7 @@ export function typedToken(text: string): string | null {
 }
 
 /** The theme namespaces a Tailwind 4 class is written from instead of the variable (`--color-brand` is `bg-brand`). */
-const THEMED = new Set(['color', 'radius', 'text', 'spacing', 'leading']);
+const THEMED = new Set(['color', 'radius', 'text', 'spacing', 'leading', 'shadow']);
 
 /**
  * Whether a change's `to` is how the token it names is written: `var(--x)` (with no framework, or Bootstrap), the

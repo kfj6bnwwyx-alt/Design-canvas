@@ -1,4 +1,5 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
 import type { Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
@@ -204,6 +205,8 @@ export function SelectionPanel({
         <TextGroup {...group} />
         <SpacingGroup {...group} />
         <AppearanceGroup {...group} />
+        <BorderGroup {...group} />
+        <ShadowGroup {...group} shadows={scale.shadows} />
       </fieldset>
     </section>
   );

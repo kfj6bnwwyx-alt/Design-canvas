@@ -145,4 +145,5 @@ function mergeTheme(into: Theme, from: Theme): void {
   for (const key of ['text', 'radius', 'breakpoints', 'spacingNames'] as const) {
     if (from[key]) into[key] = { ...into[key], ...from[key] };
   }
+  if (from.shadows) into.shadows = { ...into.shadows, ...from.shadows };
 }

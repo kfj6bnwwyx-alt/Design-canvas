@@ -9,6 +9,7 @@ import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { changeKey, onPage, type TrackedEdit } from './edits.ts';
 import { siblingFrames } from './routeSay.ts';
 import { px } from './scaleCore.ts';
+import { sameShadow } from './shadows.ts';
 import { type Compare, normalValue, PROPS } from './styleProps.ts';
 import { type Shadowed, shadowedEverywhere } from './variantOverride.ts';
 import { deviceByName } from './viewport.ts';
@@ -132,6 +133,7 @@ const COMPARE: Record<Compare, (a: string, b: string) => boolean> = {
   length: sameLength,
   number: sameNumber,
   color: (a, b) => sameColor(a, b) ?? false,
+  shadow: sameShadow,
   keyword: () => false,
 };
 

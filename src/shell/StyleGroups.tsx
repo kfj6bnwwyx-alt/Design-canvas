@@ -10,7 +10,7 @@ import { optionsOf, sizeApplies } from './styleProps.ts';
 import { fontTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
 
-interface GroupProps extends FieldProps {
+export interface GroupProps extends FieldProps {
   warn: (prop: StyleProp) => string | undefined;
   step: (prop: StyleProp) => (value: number, steps: number) => number;
   /** The page's colour tokens a colour field can be given. */
