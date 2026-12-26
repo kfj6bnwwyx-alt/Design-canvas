@@ -12,6 +12,7 @@ import type { Previews } from './previews.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import type { ScriptLoads } from './scriptLoads.ts';
+import { withShown } from './shownText.ts';
 import type { SimilarMarks } from './similarMarks.ts';
 import { resolveSelector, snapshot } from './snapshot.ts';
 import type { StyleChanges } from './styleChanges.ts';
@@ -71,7 +72,7 @@ function answerCandidates(
   { send, registry, previews }: InspectorParts,
   msg: Extract<ShellMessage, { type: 'find-candidates' }>,
 ): void {
-  const elements = candidatesFor(msg).map((el) => snapshot(el, registry.idOf(el), previews.props(el)));
+  const elements = candidatesFor(msg).map((el) => withShown(el, snapshot(el, registry.idOf(el), previews.props(el))));
   send({ type: 'candidates', requestId: msg.requestId, elements });
 }
 

@@ -6,6 +6,7 @@ import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
 import { HEARD_WINDOW, validPoint } from './pressPoint.ts';
 import type { ElementRegistry } from './registry.ts';
+import { withShown } from './shownText.ts';
 import { parentOf, snapshot } from './snapshot.ts';
 
 /** Where a click was in the page. */
@@ -65,7 +66,7 @@ export class Picker {
   private sendSelected(again: boolean, under?: InspectMode, at?: ClickAt): void {
     const el = this.selected;
     if (!el) return;
-    const element = snapshot(el, this.registry.idOf(el), this.previewedProps(el), true);
+    const element = withShown(el, snapshot(el, this.registry.idOf(el), this.previewedProps(el), true));
     this.send(
       again
         ? { type: 'selected', element, again }
@@ -220,8 +221,8 @@ export class Picker {
   /** The element a right-click was on, for the menu's rows about it; none for the page itself. */
   private clicked(el: Element | null): ClickedElement | null {
     if (!el || el === document.body) return null;
-    const { id, tag, selector, classes, text, html } = snapshot(el, this.registry.idOf(el), []);
-    return { id, tag, selector, classes, text, html };
+    const { id, tag, selector, classes, text, shown, html } = withShown(el, snapshot(el, this.registry.idOf(el), []));
+    return { id, tag, selector, classes, text, ...(shown && { shown }), html };
   }
 
   /** A comment pin dropped on `el`, or on the page itself when that's the body. */

@@ -38,6 +38,9 @@ export function elementLabel(text: string, tag: string, classes: string): string
   return short(text, tag + (first ? `.${first}` : ''));
 }
 
+/** The text to name an element by where a person reads it; `text` alone finds it again. */
+export const shownText = (el: { text: string; shown?: string }): string => el.shown ?? el.text;
+
 /** The tag an element's html starts with. */
 export const tagOf = (html: string): string => /^<(\w+)/.exec(html)?.[1] ?? 'element';
 

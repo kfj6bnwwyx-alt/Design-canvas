@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { TrackedEdit } from './edits.ts';
-import { elementLabel, tagOf } from './names.ts';
+import { elementLabel, shownText, tagOf } from './names.ts';
 import type { Match, ReanchorApi } from './useReanchor.ts';
 
 /** A row's words for an element that can't be found, and the likely matches to pick it from. */
@@ -20,7 +20,7 @@ export function DetachedNote({ tracked: t, reanchor }: { tracked: TrackedEdit; r
           {matches.map(({ frameId, el }) => (
             <li key={el.id}>
               <button type="button" title={el.selector} onClick={() => reanchor.pick(t, { frameId, el })}>
-                {elementLabel(el.text, tagOf(el.html), el.classes)}
+                {elementLabel(shownText(el), tagOf(el.html), el.classes)}
               </button>
             </li>
           ))}
