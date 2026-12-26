@@ -8,6 +8,7 @@ import {
   isOpenTurn,
   type Turn,
   type TurnStatus,
+  type WaitReason,
 } from '../../src/shared/claude.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
@@ -21,7 +22,7 @@ import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
 import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
-import { RunQueue } from './queue.ts';
+import { isOwnWords, RunQueue } from './queue.ts';
 import { type Lane, nextToStart, whyWaiting } from './runLanes.ts';
 import { type Running, RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
@@ -70,6 +71,9 @@ export interface RunAccess {
   /** Makes a file the canvas would write for it its own; false when the other run going has it (fileClaims.ts). */
   claim: (file: string) => boolean;
 }
+
+/** For a change to a request in the queue that isn't there any more. */
+const NOT_WAITING = 'That request isn’t waiting any more: it has started, or was removed.';
 
 /** How a run starts: what it's about, whether another was going, which leaves it out of the conversation, and when. */
 type Start = Pick<Running, 'scope' | 'beside' | 'at'>;
@@ -245,12 +249,20 @@ export class ClaudeRuns {
     };
   }
 
-  /** Each waiting turn says why where more than one may run; where only one may, there's only one reason. */
+  /**
+   * Each waiting turn says why where more than one may run (where only one may, there's only one reason), and whether
+   * its words can still be changed.
+   */
   private turnsShown(): Turn[] {
-    const queued = this.limit() > 1 ? this.queued() : [];
-    if (!queued.length) return this.turns;
-    const why = whyWaiting(queued, this.running.list(), this.limit());
-    return this.turns.map((t) => (why.has(t.id) ? { ...t, waits: why.get(t.id) } : t));
+    if (!this.turns.some(isWaiting)) return this.turns;
+    const why =
+      this.limit() > 1 ? whyWaiting(this.queued(), this.running.list(), this.limit()) : new Map<string, WaitReason>();
+    return this.turns.map((t) => {
+      if (!isWaiting(t)) return t;
+      const waits = why.get(t.id);
+      const editable = isOwnWords(this.queue.requestFor(t.id));
+      return { ...t, ...(waits && { waits }), ...(editable && { editable }) };
+    });
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
@@ -424,6 +436,31 @@ export class ClaudeRuns {
     // What's waiting goes first, so a thread asked again isn't given up while the run on it is going.
     for (const turn of open.reverse()) this.stopTurn(turn.id);
     this.broadcast.now();
+  }
+
+  private isWaiting(id: string): boolean {
+    return this.turns.some((t) => t.id === id && isWaiting(t));
+  }
+
+  /** Take a waiting request off the queue, as if never asked. Returns why not, or null: one that started isn't stopped. */
+  remove(id: string): string | null {
+    if (!this.isWaiting(id)) return NOT_WAITING;
+    this.stopTurn(id);
+    this.turns = this.turns.filter((t) => t.id !== id);
+    // What waited behind it may have nothing in its way now.
+    this.startNext();
+    this.broadcast.now();
+    return null;
+  }
+
+  /** Change what a waiting request asks, where that's the person's own words. Returns why not, or null. */
+  reword(id: string, prompt: string): string | null {
+    if (!this.isWaiting(id)) return NOT_WAITING;
+    if (!isOwnWords(this.queue.requestFor(id))) return "That request isn't in your own words, so it can't be changed.";
+    this.queue.change(id, (request) => ({ ...request, prompt }));
+    this.update(id, (t) => ({ ...t, prompt }));
+    this.broadcast.now();
+    return null;
   }
 
   private stopTurn(id: string) {

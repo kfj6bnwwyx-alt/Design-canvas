@@ -131,6 +131,8 @@ Start the canvas with `CANVAS_RUNS_AT_ONCE=1` in its environment to have one at 
 
 **What it took.** A finished request ends with a line such as *Took 1 min 12 s · 40.1K tokens in, 1.9K out*. The time includes waiting for your answers. Tokens in count the conversation each time Claude reads it again, mostly from the cache (hover the line for how many), and tokens a subagent used aren't counted. A stopped request, and Codex and Devin's, show only the time.
 
+**The queue.** Asking while a run is going adds to a queue, shown above the message box: each waiting request with its words and why it waits. *Remove* takes one off, and *Edit* changes what you typed until it starts. If it starts while you're editing, it runs with the words it had and what you typed is offered back. A comment, *Send to Claude* and a pick between options can be removed but not edited there.
+
 **Model and effort.** *Model* and *Effort*, under the ask box and under the panel's message box, choose what Claude runs with: Fable, Opus, Sonnet or Haiku, and an effort from low to max. *Default* passes nothing, so Claude Code goes by itself (a run reads none of your settings files, so not by a model you set there). The choice goes with everything you start from then on (an ask, a comment that asks, *Send to Claude*), is kept in your browser for each project, and is never written to the project or the board. A finished request says what it ran with. Codex and Devin have no such choice here.
 
 ### Using Codex or Devin instead

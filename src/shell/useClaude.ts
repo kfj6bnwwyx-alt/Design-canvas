@@ -45,6 +45,10 @@ export interface ClaudeRunsApi extends ClaudeState {
   approve: (id: string, allow: boolean, forRun?: boolean) => Promise<unknown>;
   /** One turn, or everything with no id. */
   stop: (id?: string) => Promise<unknown>;
+  /** Change what a waiting request says. Whether that was in time; if not, the panel says why. */
+  reword: (id: string, prompt: string) => Promise<boolean>;
+  /** Take a waiting request off the queue; one that has started goes on. */
+  unqueue: (id: string) => Promise<unknown>;
   clear: () => Promise<unknown>;
   /** Switch agents, for what's asked from here on. */
   choose: (id: string) => Promise<unknown>;
@@ -112,6 +116,20 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     approve: (id: string, allow: boolean, forRun?: boolean) =>
       post('/approve', { id, allow, ...(forRun && { forRun }) }).catch(report),
     stop: (id?: string) => post('/stop', id === undefined ? {} : { id }).catch(report),
+    reword: (id: string, prompt: string) => {
+      setError(null);
+      return post('/queue/edit', { id, prompt }).then(
+        () => true,
+        (err: Error) => {
+          report(err);
+          return false;
+        },
+      );
+    },
+    unqueue: (id: string) => {
+      setError(null);
+      return post('/queue/remove', { id }).catch(report);
+    },
     clear: () => post('/clear').catch(report),
     choose: (id: string) => {
       setError(null);

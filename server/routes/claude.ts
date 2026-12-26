@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http';
-import { parseAskRequest } from '../../src/shared/claude.ts';
+import { parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
@@ -51,6 +51,20 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
   // Only what's on the canvas's page can say yes for the person, not a command that found the port.
   const approve: Handler = (req, res) =>
     fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
+  /** A change to the queue, which is the person's to make: `use` says why not, or null. */
+  const queued =
+    (use: (id: string, body: Record<string, unknown>) => string | null): Handler =>
+    (req, res) => {
+      if (!fromOwnPage(req)) return json(res, { error: 'forbidden' }, 403);
+      return onBody((body, res) => {
+        const why = use(typeof body.id === 'string' ? body.id : '', body);
+        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
+      })(req, res);
+    };
+  const reword = queued((id, body) => {
+    const prompt = parsePrompt(body.prompt);
+    return prompt ? runs.reword(id, prompt) : 'A request needs some text.';
+  });
   const doing =
     (act: () => void): Handler =>
     (_req, res) => {
@@ -65,6 +79,12 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     at(
       api('claude/stop'),
       onBody((body, res) => stopFrom(runs, body, res)),
+      'POST',
+    ),
+    at(api('claude/queue/edit'), reword, 'POST'),
+    at(
+      api('claude/queue/remove'),
+      queued((id) => runs.remove(id)),
       'POST',
     ),
     at(

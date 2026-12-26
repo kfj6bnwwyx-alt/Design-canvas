@@ -100,3 +100,85 @@ test.describe('the model and effort', () => {
     await expect(panel(page).getByLabel('Model')).toBeVisible();
   });
 });
+
+test.describe('the queue', () => {
+  const queue = (page: Page) => page.getByRole('region', { name: 'Queue' });
+  const rows = (page: Page) => queue(page).getByRole('listitem');
+  const compose = (page: Page, name: string) => page.locator('.claude-compose').getByRole('button', { name });
+
+  /** One going for good, and one asked behind it with the button. */
+  async function withOneWaiting(page: Page) {
+    await openPanel(page);
+    await ask(page, 'wait forever');
+    await expect(turn(page, 'wait forever').locator('.claude-text')).toHaveText('Waiting.');
+    await box(page).fill('say hello, first');
+    await compose(page, 'Add to queue').click();
+    await expect(rows(page)).toHaveCount(1);
+  }
+
+  test('asking while a run goes adds to it; one taken off is gone and the next goes', async ({ page }) => {
+    await withOneWaiting(page);
+    await expect(box(page)).toHaveValue('');
+    await expect(rows(page).first()).toContainText('say hello, first');
+    await expect(rows(page).first()).toContainText('Waiting: it is about the whole project, so it runs by itself');
+    await ask(page, 'say hello, second');
+    await expect(queue(page)).toContainText('2 in the queue');
+
+    await rows(page).first().getByRole('button', { name: 'Remove: say hello, first' }).click();
+    await expect(rows(page)).toHaveText([/say hello, second/]);
+    await expect(turn(page, 'first')).toHaveCount(0);
+
+    // Stopping the one going lets the other start: the panel's Stop is for everything, so the run is named.
+    const id = await turn(page, 'wait forever').getAttribute('data-turn');
+    await page.request.post(`${API}/stop`, { data: { id } });
+    await expect(turn(page, 'second').locator('.claude-text')).toContainText('You said: say hello, second');
+    await expect(queue(page)).toHaveCount(0);
+    await expect(compose(page, 'Send')).toBeVisible();
+  });
+
+  test('one that waits can say something else before it starts, and that is what runs', async ({ page }) => {
+    await withOneWaiting(page);
+    await rows(page).first().getByRole('button', { name: 'Edit: say hello, first' }).click();
+    const edit = queue(page).getByLabel('Change this request');
+    await expect(edit).toBeFocused();
+    await expect(edit).toHaveValue('say hello, first');
+    await edit.fill('say goodbye instead');
+    await edit.press('Escape');
+    await expect(rows(page).first()).toContainText('say hello, first');
+
+    await rows(page).first().getByRole('button', { name: /^Edit/ }).click();
+    await edit.fill('say goodbye instead');
+    await edit.press('Enter');
+    await expect(rows(page).first()).toContainText('say goodbye instead');
+    const id = await turn(page, 'wait forever').getAttribute('data-turn');
+    await page.request.post(`${API}/stop`, { data: { id } });
+    await expect(turn(page, 'goodbye').locator('.claude-text')).toContainText('You said: say goodbye instead');
+  });
+
+  test('one that starts while it is being changed runs as it was, and what was typed is given back', async ({
+    page,
+  }) => {
+    await withOneWaiting(page);
+    await rows(page).first().getByRole('button', { name: /^Edit/ }).click();
+    await queue(page).getByLabel('Change this request').fill('say something longer');
+    const id = await turn(page, 'wait forever').getAttribute('data-turn');
+    await page.request.post(`${API}/stop`, { data: { id } });
+    await expect(turn(page, 'first').locator('.claude-text')).toContainText('You said: say hello, first');
+    await expect(queue(page).getByRole('alert')).toContainText('started before you saved');
+    await queue(page).getByRole('button', { name: 'Move it to the message box' }).click();
+    await expect(box(page)).toHaveValue('say something longer');
+    await expect(queue(page)).toHaveCount(0);
+  });
+
+  test('is the person’s to change: only the canvas’s own page can', async ({ page }) => {
+    await withOneWaiting(page);
+    const id = await rows(page).first().getAttribute('data-turn');
+    for (const [route, data] of [
+      ['queue/edit', { id, prompt: 'something else' }],
+      ['queue/remove', { id }],
+    ] as const) {
+      expect((await page.request.post(`${API}/${route}`, { data })).status()).toBe(403);
+    }
+    await expect(rows(page).first()).toContainText('say hello, first');
+  });
+});

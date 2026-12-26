@@ -68,6 +68,8 @@ function claudeProps({ runs, sayings, target, ask }: ClaudeDomain): ComponentPro
     onAsk: ask,
     onApprove: runs.approve,
     onStop: runs.stop,
+    onReword: runs.reword,
+    onUnqueue: runs.unqueue,
     onClear: runs.clear,
     onChoose: runs.choose,
   };

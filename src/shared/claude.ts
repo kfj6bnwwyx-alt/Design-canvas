@@ -81,6 +81,8 @@ export interface Turn {
   beside?: boolean;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
   waits?: WaitReason;
+  /** Its words are the person's own and it's still waiting, so they can change them. Worked out as it's told. Never saved. */
+  editable?: true;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
@@ -174,11 +176,14 @@ function parsePick(v: unknown): AskRequest['pick'] {
   return isObject(v) && isPath(v.page) ? { name: text(v.name, 200), page: v.page } : undefined;
 }
 
+/** What someone asks for, from untrusted JSON; empty when there's nothing in it. */
+export const parsePrompt = (v: unknown): string => text(v, MAX_PROMPT).trim();
+
 /** A request from untrusted JSON (the shell's POST), or null. */
 export function parseAskRequest(data: unknown): AskRequest | null {
   if (!isObject(data)) return null;
   const a = data;
-  const prompt = text(a.prompt, MAX_PROMPT).trim();
+  const prompt = parsePrompt(a.prompt);
   if (!prompt) return null;
   const target = parseTarget(a.target);
   if (a.mode !== 'explore') {
@@ -222,6 +227,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.selector) && { selector: v.selector }),
     ...(v.beside === true && { beside: true }),
     ...waitsOf(v.waits),
+    ...(v.editable === true && { editable: true as const }),
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),
