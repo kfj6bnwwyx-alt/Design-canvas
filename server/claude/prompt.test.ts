@@ -8,6 +8,7 @@ import {
   answerThread,
   buildPrompt,
   CANVAS_SYSTEM_PROMPT,
+  CLAUDE_SYSTEM_PROMPT,
   CLAUDE_TOOL_NOTES,
   deployedNotes,
 } from './prompt.ts';
@@ -23,8 +24,17 @@ describe('what a run is told about commands', () => {
     const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
     const sent = args[args.indexOf('--append-system-prompt') + 1];
     expect(sent).toContain(CLAUDE_TOOL_NOTES);
-    expect(sent).toContain(CANVAS_SYSTEM_PROMPT);
+    expect(sent).toContain(CLAUDE_SYSTEM_PROMPT);
     expect(CANVAS_SYSTEM_PROMPT).not.toContain('Read, Grep and Glob');
+  });
+
+  it('says Claude can ask, whose question tool is there to use, and that any other agent can’t', () => {
+    const args = claudeArgs({ root: '/p', mcpUrl: 'http://x', token: 't' });
+    expect(args[args.indexOf('--disallowedTools') + 1]).not.toContain('AskUserQuestion');
+    expect(CLAUDE_SYSTEM_PROMPT).toContain('ask them something with AskUserQuestion');
+    expect(CLAUDE_SYSTEM_PROMPT).not.toContain("can't answer questions");
+    expect(CANVAS_SYSTEM_PROMPT).toContain("They can't answer questions during a run.");
+    expect(CANVAS_SYSTEM_PROMPT).not.toContain('AskUserQuestion');
   });
 });
 

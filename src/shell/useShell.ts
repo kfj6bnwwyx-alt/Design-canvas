@@ -203,7 +203,7 @@ export function useShell(): ShellView {
     behindDialog,
   });
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
-  const claude = useAskClaude(setPanelView, actions.reloadPage);
+  const claude = useAskClaude(setPanelView, actions.reloadPage, config.projectKey ?? null);
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,

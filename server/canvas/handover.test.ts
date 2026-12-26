@@ -24,6 +24,15 @@ describe('handing work to Claude', () => {
     expect(claude.ask.mock.calls[0]).toEqual([expect.objectContaining({ mode: 'change' }), 'thread:t1']);
   });
 
+  it('goes with the model and effort chosen by whoever asked', () => {
+    const claude = { ask: vi.fn(() => null) };
+    const run = { model: 'haiku', effort: 'low' } as const;
+    handOverThread(claude, 'asked', thread, person, undefined, run);
+    handOverEdits(claude, person, [], run);
+    for (const call of claude.ask.mock.calls)
+      expect(call).toEqual([expect.objectContaining({ run }), expect.anything()]);
+  });
+
   it("doesn't for a mention in a thread that isn't marked as asking, as on a document hidden from it", () => {
     const claude = { ask: vi.fn(() => null) };
     handOverThread(claude, 'commented', { ...thread, askedClaude: undefined }, person, '@Claude fix this');

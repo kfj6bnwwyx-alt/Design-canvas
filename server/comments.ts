@@ -10,6 +10,7 @@ import {
   type Thread,
 } from '../src/shared/comment.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
+import type { RunChoice } from '../src/shared/runChoice.ts';
 import { AskedFile, type AskedMap, waitingAsks } from './comments/asked.ts';
 import { CommentsFile } from './comments/file.ts';
 import { warnIfFailed } from './warn.ts';
@@ -20,7 +21,7 @@ const newId = (prefix: string) =>
   `${prefix}_${Date.now().toString(36)}${(seq++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 
 /** What a change does: the thread after it, and the activity event to log (none for a no-op). */
-type Outcome = { thread: Thread; event: CommentActivity | null; body?: string } | string;
+type Outcome = { thread: Thread; event: CommentActivity | null; body?: string; run?: RunChoice } | string;
 
 const UNREADABLE =
   "`.canvas/comments.json` can't be read (a merge conflict, or written by a newer canvas), so changes are " +
@@ -51,7 +52,13 @@ export class CommentStore {
     root: string | null,
     /** Every change, with a revision number that only goes up (so a client can drop older lists). */
     private readonly onChange: (threads: Thread[], rev: number) => void,
-    private readonly onEvent: (event: CommentActivity, thread: Thread, who: Actor, body?: string) => void = () => {},
+    private readonly onEvent: (
+      event: CommentActivity,
+      thread: Thread,
+      who: Actor,
+      body?: string,
+      run?: RunChoice,
+    ) => void = () => {},
   ) {
     this.file = new CommentsFile(root);
     this.askedFile = new AskedFile(root);
@@ -101,7 +108,7 @@ export class CommentStore {
   create(
     input: { anchor: CommentAnchor; breakpoint?: string; body: unknown },
     who: Actor,
-    { hidden = false }: { hidden?: boolean } = {},
+    { hidden = false, run }: { hidden?: boolean; run?: RunChoice } = {},
   ): Promise<Thread | string> {
     return this.change(() => {
       const body = cleanBody(input.body);
@@ -118,12 +125,12 @@ export class CommentStore {
         messages: [message],
       };
       this.threads.set(thread.id, thread);
-      return { thread, event: 'commented', body };
+      return { thread, event: 'commented', body, run };
     }, who);
   }
 
-  /** Add a reply. Replying to a resolved thread reopens it, as in Figma. */
-  reply(id: string, text: unknown, who: Actor): Promise<Thread | string> {
+  /** Add a reply. Replying to a resolved thread reopens it, as in Figma. `run`: what Claude is to run with, if asked. */
+  reply(id: string, text: unknown, who: Actor, run?: RunChoice): Promise<Thread | string> {
     return this.change(() => {
       const t = this.threads.get(id);
       if (!t) return `No thread with id ${id}.`;
@@ -138,7 +145,7 @@ export class CommentStore {
         messages: [...t.messages, message],
       };
       this.threads.set(id, thread);
-      return { thread, event: 'replied', body };
+      return { thread, event: 'replied', body, run };
     }, who);
   }
 
@@ -157,7 +164,7 @@ export class CommentStore {
    * Hand a thread to Claude, or take it back. Asking again after Claude
    * answered puts it back in Claude's queue (a fresh time).
    */
-  ask(id: string, asking: boolean, who: Actor): Promise<Thread | string> {
+  ask(id: string, asking: boolean, who: Actor, run?: RunChoice): Promise<Thread | string> {
     return this.change(() => {
       const t = this.threads.get(id);
       if (!t) return `No thread with id ${id}.`;
@@ -171,7 +178,7 @@ export class CommentStore {
       if (awaitingClaude(t)) return { thread: t, event: null };
       const thread: Thread = { ...t, askedClaude: { at: new Date().toISOString(), by: who.name } };
       this.threads.set(id, thread);
-      return { thread, event: 'asked' };
+      return { thread, event: 'asked', run };
     }, who);
   }
 
@@ -228,7 +235,7 @@ export class CommentStore {
       await this.file.write(this.list());
       await this.keepAsks();
       this.emit();
-      this.onEvent(out.event, out.thread, who, out.body);
+      this.onEvent(out.event, out.thread, who, out.body, out.run);
       return out.thread;
     });
   }

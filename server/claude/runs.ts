@@ -8,6 +8,7 @@ import {
   isOpenTurn,
   type Turn,
   type TurnStatus,
+  type WaitReason,
 } from '../../src/shared/claude.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
@@ -21,7 +22,7 @@ import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
 import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
 import type { RunEnd } from './process.ts';
-import { RunQueue } from './queue.ts';
+import { isOwnWords, RunQueue } from './queue.ts';
 import { type Lane, nextToStart, whyWaiting } from './runLanes.ts';
 import { type Running, RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
@@ -32,8 +33,10 @@ import {
   isRunning,
   isWaiting,
   newTurn,
+  ranWith,
   type ToolsUnderway,
   withChange,
+  withLine,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -69,6 +72,9 @@ export interface RunAccess {
   /** Makes a file the canvas would write for it its own; false when the other run going has it (fileClaims.ts). */
   claim: (file: string) => boolean;
 }
+
+/** For a change to a request in the queue that isn't there any more. */
+const NOT_WAITING = 'That request isn’t waiting any more: it has started, or was removed.';
 
 /** How a run starts: what it's about, whether another was going, which leaves it out of the conversation, and when. */
 type Start = Pick<Running, 'scope' | 'beside' | 'at'>;
@@ -244,12 +250,20 @@ export class ClaudeRuns {
     };
   }
 
-  /** Each waiting turn says why where more than one may run; where only one may, there's only one reason. */
+  /**
+   * Each waiting turn says why where more than one may run (where only one may, there's only one reason), and whether
+   * its words can still be changed.
+   */
   private turnsShown(): Turn[] {
-    const queued = this.limit() > 1 ? this.queued() : [];
-    if (!queued.length) return this.turns;
-    const why = whyWaiting(queued, this.running.list(), this.limit());
-    return this.turns.map((t) => (why.has(t.id) ? { ...t, waits: why.get(t.id) } : t));
+    if (!this.turns.some(isWaiting)) return this.turns;
+    const why =
+      this.limit() > 1 ? whyWaiting(this.queued(), this.running.list(), this.limit()) : new Map<string, WaitReason>();
+    return this.turns.map((t) => {
+      if (!isWaiting(t)) return t;
+      const waits = why.get(t.id);
+      const editable = isOwnWords(this.queue.requestFor(t.id));
+      return { ...t, ...(waits && { waits }), ...(editable && { editable }) };
+    });
   }
 
   /** Nothing's lost if a save fails but the next one to work has all of it. */
@@ -277,8 +291,9 @@ export class ClaudeRuns {
     return null;
   }
 
-  /** Asked for again while it waits, it's still one request, called what it is by now. */
-  private askedAgain(id: string, { title }: AskRequest): null {
+  /** Asked for again while it waits, it's still one request, called what it is by now and run with what's chosen now. */
+  private askedAgain(id: string, { title, run }: AskRequest): null {
+    this.queue.change(id, (waiting) => ({ ...waiting, run }));
     if (title) this.update(id, (t) => ({ ...t, title }));
     this.broadcast.now();
     return null;
@@ -331,6 +346,8 @@ export class ClaudeRuns {
   private run(turn: Turn, start: Start, resume?: string) {
     this.say(turn.id, { text: 'Working on it', ...(turn.page && { page: turn.page }) });
     const token = this.o.newToken?.() ?? randomUUID();
+    const choice = this.choiceFor(turn.id);
+    if (choice?.effort) this.update(turn.id, ranWith({ effort: choice.effort }));
     const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
     const underway: ToolsUnderway = new Map();
@@ -343,6 +360,7 @@ export class ClaudeRuns {
         sessionId: resume,
         deployedTo: this.o.deployedTo,
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
+        ...(choice && { choice }),
         approvals,
       },
       {
@@ -356,6 +374,11 @@ export class ClaudeRuns {
       },
     );
     this.running.add({ id: turn.id, ...start, run, token, approvals });
+  }
+
+  /** The model and effort chosen for it: Claude's names, so no other agent is given them. */
+  private choiceFor(id: string) {
+    return this.agent.id === 'claude' ? this.queue.requestFor(id)?.run : undefined;
   }
 
   /** Over before it began: the panel says why. */
@@ -380,6 +403,7 @@ export class ClaudeRuns {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
+      if (event.model) this.update(turn.id, ranWith({ model: event.model }));
       if (beside) return false;
       this.sessionId = event.id;
       this.save();
@@ -413,6 +437,39 @@ export class ClaudeRuns {
     // What's waiting goes first, so a thread asked again isn't given up while the run on it is going.
     for (const turn of open.reverse()) this.stopTurn(turn.id);
     this.broadcast.now();
+  }
+
+  /** The person's answers to what a run asked. Whether they were taken; what was said is kept in its turn. */
+  answerQuestion(id: string, answers: unknown): boolean {
+    const taken = this.approvals.answerQuestion(id, answers);
+    for (const { question, answer } of taken?.answered ?? [])
+      this.update(taken?.turn ?? '', withLine(`Asked: ${question}\nYou answered: ${answer}`));
+    return taken !== null;
+  }
+
+  private isWaiting(id: string): boolean {
+    return this.turns.some((t) => t.id === id && isWaiting(t));
+  }
+
+  /** Take a waiting request off the queue, as if never asked. Returns why not, or null: one that started isn't stopped. */
+  remove(id: string): string | null {
+    if (!this.isWaiting(id)) return NOT_WAITING;
+    this.stopTurn(id);
+    this.turns = this.turns.filter((t) => t.id !== id);
+    // What waited behind it may have nothing in its way now.
+    this.startNext();
+    this.broadcast.now();
+    return null;
+  }
+
+  /** Change what a waiting request asks, where that's the person's own words. Returns why not, or null. */
+  reword(id: string, prompt: string): string | null {
+    if (!this.isWaiting(id)) return NOT_WAITING;
+    if (!isOwnWords(this.queue.requestFor(id))) return "That request isn't in your own words, so it can't be changed.";
+    this.queue.change(id, (request) => ({ ...request, prompt }));
+    this.update(id, (t) => ({ ...t, prompt }));
+    this.broadcast.now();
+    return null;
   }
 
   private stopTurn(id: string) {

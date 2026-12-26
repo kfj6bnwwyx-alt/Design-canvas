@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
+import { openRunChoice } from './runChoiceStore.ts';
 import { type ClaudeRunsApi, useClaude } from './useClaude.ts';
 import type { PanelView } from './useUiState.ts';
 
@@ -14,7 +16,10 @@ export interface AskClaudeApi {
 export function useAskClaude(
   setPanelView: (view: PanelView) => void,
   reloadPage: (page: string) => void,
+  /** Whose choice of model and effort it is; null until the project is known. */
+  project: string | null,
 ): AskClaudeApi {
+  useEffect(() => openRunChoice(project), [project]);
   const runs = useClaude({
     onApproval: () => setPanelView('claude'),
     // A draft Claude changed by hand rather than with draft_screen hasn't reloaded yet.

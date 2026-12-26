@@ -52,10 +52,10 @@ function runs(more: Partial<ConstructorParameters<typeof ClaudeRuns>[0]> = {}) {
 }
 
 /** Ask as the run with this token does, over MCP: the first a canvas starts has `t1`, the next `t2`. */
-const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>) => {
+const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>, offerRun = false) => {
   const approvals = r.byToken(token)?.approvals;
   if (!approvals) throw new Error(`${token} may ask nothing`);
-  return approvals.request(tool, input);
+  return approvals.request(tool, input, undefined, offerRun);
 };
 
 const settled = (r: ClaudeRuns) =>
@@ -145,6 +145,116 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
     second.r.ask({ prompt: 'two', mode: 'change' });
     await settled(second.r);
     expect(second.r.state().turns[1].parts[0].text).toContain(`--resume ${S1}`);
+  });
+
+  it('keeps what was asked and answered in the turn it was for, and refuses a question once the run is over', async () => {
+    await fakeClaude(`await new Promise(() => setInterval(() => {}, 1000));`);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    const input = { questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }] };
+    const asked = asks(r, 't1', 'AskUserQuestion', input, true);
+    await vi.waitFor(() => expect(r.state().approvals).toHaveLength(1));
+    const [{ id, turn }] = r.state().approvals;
+    expect(turn).toBe(r.state().turns[0].id);
+    expect(r.answerQuestion(id, [{ picks: [7], text: '' }])).toBe(false);
+    expect(r.answerQuestion(id, [{ picks: [1], text: '' }])).toBe(true);
+    expect(await asked).toEqual({ behavior: 'allow', updatedInput: { ...input, answers: { 'Which?': 'B' } } });
+    expect(r.state().turns[0].parts).toEqual([{ kind: 'tool', text: 'Asked: Which?\nYou answered: B' }]);
+
+    const left = asks(r, 't1', 'AskUserQuestion', input, true);
+    await vi.waitFor(() => expect(r.state().approvals).toHaveLength(1));
+    r.stop();
+    expect(await left).toMatchObject({ behavior: 'deny' });
+    expect(r.state().approvals).toEqual([]);
+  });
+
+  describe('the queue', () => {
+    /** One going until it's stopped, and these behind it. */
+    async function waiting(...prompts: string[]) {
+      await fakeClaude(
+        `say(prompt); if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000));`,
+      );
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'wait', mode: 'change' });
+      for (const prompt of prompts) r.ask({ prompt, mode: 'change' });
+      return r;
+    }
+    const idOf = (r: ClaudeRuns, prompt: string) => r.state().turns.find((t) => t.prompt === prompt)?.id ?? '';
+
+    it('lets go of one that waits as if never asked, and never of one that started', async () => {
+      const r = await waiting('one', 'two');
+      const ended = vi.fn();
+      r.onRequestEnded(ended);
+      r.ask({ prompt: 'a thread', mode: 'change', thread: { id: 't', earlier: [] } }, 'thread:t');
+      expect(r.remove(idOf(r, 'one'))).toBeNull();
+      expect(r.remove(idOf(r, 'a thread'))).toBeNull();
+      expect(ended).toHaveBeenCalledExactlyOnceWith('thread:t', expect.anything());
+      expect(r.state().turns.map((t) => [t.prompt, t.status])).toEqual([
+        ['wait', 'running'],
+        ['two', 'queued'],
+      ]);
+      expect(r.remove(idOf(r, 'wait'))).toContain('waiting any more');
+      expect(r.remove('nope')).toContain('waiting any more');
+      expect(r.state().turns[0].status).toBe('running');
+      r.stop();
+    });
+
+    it('asks what a request was changed to, and changes none that started', async () => {
+      const r = await waiting('one');
+      expect(r.state().turns.map((t) => t.editable)).toEqual([undefined, true]);
+      const id = idOf(r, 'one');
+      expect(r.reword(id, 'uno')).toBeNull();
+      expect(r.state().turns[1]).toMatchObject({ prompt: 'uno', status: 'queued' });
+      expect(r.reword(idOf(r, 'wait'), 'no')).toContain('waiting any more');
+      r.stop(idOf(r, 'wait'));
+      await settled(r);
+      expect(r.state().turns[0].prompt).toBe('wait');
+      expect(r.state().turns[1].parts[0].text).toContain('uno');
+      expect(r.state().turns[1].editable).toBeUndefined();
+      expect(r.reword(id, 'late')).toContain('waiting any more');
+    });
+
+    it('changes only the person’s own words: not a thread’s, a send’s or a pick’s', async () => {
+      const r = await waiting();
+      r.ask({ prompt: 'thread', mode: 'change', thread: { id: 't', earlier: [] } });
+      r.ask({ prompt: 'send', mode: 'change', edits: true, title: '1 edit on /' });
+      r.ask({ prompt: 'pick', mode: 'change', pick: { name: 'a', page: '/' } });
+      for (const prompt of ['thread', 'send', 'pick']) {
+        expect(r.reword(idOf(r, prompt), 'mine')).toContain("isn't in your own words");
+        expect(r.state().turns.find((t) => t.prompt === prompt)?.editable).toBeUndefined();
+      }
+      r.stop();
+    });
+  });
+
+  it('runs with the model and effort asked for, and remembers what it ran with', async () => {
+    await fakeClaude(
+      `emit({ type: 'system', subtype: 'init', session_id: '${S1}', model: 'claude-haiku-5-5' }); say(args.join(' '));`,
+    );
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change', run: { model: 'haiku', effort: 'low' } });
+    r.ask({ prompt: 'two', mode: 'change' });
+    await settled(r);
+    const [one, two] = r.state().turns;
+    expect(one.parts[0].text).toContain('--model haiku --effort low');
+    expect(one.ran).toEqual({ model: 'claude-haiku-5-5', effort: 'low' });
+    expect(two.parts[0].text).not.toMatch(/--model|--effort/);
+    expect(two.ran).toEqual({ model: 'claude-haiku-5-5' });
+  });
+
+  it('runs a request asked again while it waits with what was chosen last', async () => {
+    await fakeClaude(`say(args.join(' '));`);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'first', mode: 'change' });
+    r.ask({ prompt: 'send', mode: 'change', run: { model: 'opus' } }, 'edits');
+    r.ask({ prompt: 'send', mode: 'change', run: { model: 'haiku' } }, 'edits');
+    await settled(r);
+    expect(r.state().turns).toHaveLength(2);
+    expect(r.state().turns[1].parts[0].text).toContain('--model haiku');
   });
 
   it('starts afresh when the saved conversation is gone', async () => {
@@ -500,6 +610,17 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       r.stop();
     });
 
+    it('starts what waited behind a request that is taken off the queue', async () => {
+      const { r } = await two();
+      ask(r, 'wait', '/a');
+      ask(r, 'whole');
+      ask(r, 'wait too', '/b');
+      expect(statuses(r)).toEqual(['running', 'queued', 'queued']);
+      expect(r.remove(r.state().turns[1].id)).toBeNull();
+      expect(statuses(r)).toEqual(['running', 'running']);
+      r.stop();
+    });
+
     it('waits for a stopped run to go rather than start beside it without the conversation', async () => {
       const { r } = await two();
       ask(r, 'first', '/a');
@@ -524,13 +645,15 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
 
     it('is only for Claude: another agent’s requests go one at a time, and it can’t be chosen while any goes', async () => {
       const ends: (() => void)[] = [];
+      const given: unknown[] = [];
       const codex: Agent = {
         id: 'codex',
         name: 'Codex',
         whyUnavailable: async () => null,
         caveat: async () => null,
         isSessionGone: () => false,
-        start: (_setup, { onEnd }) => {
+        start: (setup, { onEnd }) => {
+          given.push(setup.choice);
           const end = () => onEnd({ ok: true, detail: '', stderr: '' });
           ends.push(end);
           return { stop: end, kill: () => {} };
@@ -542,7 +665,7 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       expect(await r.choose('codex')).toContain('Wait for this request');
       r.stop();
       expect(await r.choose('codex')).toBeNull();
-      ask(r, 'one', '/a');
+      r.ask({ prompt: 'one', mode: 'change', target: { page: '/a', device: '', name: 'a' }, run: { model: 'opus' } });
       ask(r, 'two', '/b');
       // Not beside Claude's, which are on their way out, nor beside each other.
       expect(ends).toHaveLength(0);
@@ -551,6 +674,8 @@ if (prompt.includes('wait')) await new Promise(() => setInterval(() => {}, 1000)
       expect(r.taker()).toEqual(runTaker(r.state().turns[2].id));
       ends[0]();
       expect(statuses(r).slice(2)).toEqual(['done', 'running']);
+      // A model chosen for Claude means nothing to it.
+      expect(given).toEqual([undefined, undefined]);
     });
   });
 

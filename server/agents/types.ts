@@ -1,4 +1,5 @@
 import type { AgentId } from '../../src/shared/claude.ts';
+import type { RunChoice } from '../../src/shared/runChoice.ts';
 import type { RunApprovals } from '../claude/approvals.ts';
 import type { RunEnd } from '../claude/process.ts';
 import type { StreamEvent } from '../claude/stream.ts';
@@ -29,6 +30,8 @@ export interface RunSetup {
   /** The conversation to carry on, if there is one. */
   sessionId?: string;
   prompt: string;
+  /** The model and effort the person chose. Only ever given to Claude. */
+  choice?: RunChoice;
   /** Where something needing a yes goes, for this run alone. */
   approvals: RunApprovals;
 }

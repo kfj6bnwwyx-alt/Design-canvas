@@ -57,7 +57,10 @@ describe('the panel', () => {
         target: null,
         onAsk: vi.fn(),
         onApprove: vi.fn(),
+        onAnswer: vi.fn(),
         onStop: vi.fn(),
+        onReword: vi.fn(),
+        onUnqueue: vi.fn(),
         onClear: vi.fn(),
         onChoose: vi.fn(),
       }),
@@ -69,6 +72,19 @@ describe('the panel', () => {
     expect(html).toContain('Waiting for the last request to finish');
     expect(html).toContain('>Stop</button>');
     expect(html).not.toContain('Stop all');
+  });
+
+  it('shows what waits by itself, between the conversation and the message box, whose button says it adds to it', () => {
+    const html = panel([turn('a'), turn('b', { status: 'queued', editable: true }), turn('c', { status: 'queued' })]);
+    const [log, queue, box] = ['claude-log', 'claude-queue', 'claude-compose'].map((c) => html.indexOf(`class="${c}"`));
+    expect(log).toBeLessThan(queue);
+    expect(queue).toBeLessThan(box);
+    for (const text of ['2 in the queue', 'Edit: Ask b', 'Remove: Ask b', 'Remove: Ask c', 'Add to queue'])
+      expect(html).toContain(text);
+    expect(html).not.toContain('Edit: Ask c');
+    // With nothing going the box sends, and there is no queue.
+    expect(panel([])).not.toContain('claude-queue');
+    expect(panel([])).toContain('>Send</button>');
   });
 
   it('lists two going above the conversation, each with its own Stop, and the button below stops them all', () => {

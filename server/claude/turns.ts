@@ -1,4 +1,5 @@
 import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
+import type { RanWith } from '../../src/shared/runChoice.ts';
 import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
 import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
@@ -35,6 +36,11 @@ export function newTurn(id: string, request: AskRequest): Turn {
   };
 }
 
+/** The turn with this known of what its run runs with. */
+export const ranWith =
+  (known: RanWith) =>
+  (t: Turn): Turn => ({ ...t, ran: { ...t.ran, ...known } });
+
 /** A running turn once its run has ended; any other has already been settled, by being stopped. */
 export function ended(t: Turn, status: TurnStatus, detail: string, cost?: RunCost): Turn {
   if (t.status !== 'running') return t;
@@ -60,7 +66,8 @@ export const withSaid =
 /** Tools a run has called and not heard back from, with the line each will get: until then nothing has happened. */
 export type ToolsUnderway = Map<string, string>;
 
-const withLine =
+/** The turn with a line of its own in it. */
+export const withLine =
   (text: string) =>
   (t: Turn): Turn => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] });
 

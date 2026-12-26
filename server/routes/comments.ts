@@ -1,5 +1,6 @@
 import type http from 'node:http';
 import { type CommentAnchor, parseAnchor, type Thread } from '../../src/shared/comment.ts';
+import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
 import { json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
@@ -68,17 +69,23 @@ export function commentRoutes({ comments, person, hiddenDocs }: RouteOptions): R
     at(api('comments'), (_req, res) => answer(res), 'GET'),
     at(
       api('comments'),
-      withAnchor((anchor, body) =>
-        comments.create({ anchor, breakpoint: breakpointIn(body), body: body.body }, person, {
+      withAnchor(async (anchor, body) => {
+        const run = parseRunChoice(body.run);
+        if (!run) return BAD_CHOICE;
+        return comments.create({ anchor, breakpoint: breakpointIn(body), body: body.body }, person, {
           // The tab knows its card was just hidden before its save of the board says so.
           hidden: body.hidden === true || onHidden(anchor),
-        }),
-      ),
+          run,
+        });
+      }),
       'POST',
     ),
     at(
       api('comments/reply'),
-      changing((id, body) => comments.reply(id, body.body, person)),
+      changing(async (id, body) => {
+        const run = parseRunChoice(body.run);
+        return run ? comments.reply(id, body.body, person, run) : BAD_CHOICE;
+      }),
       'POST',
     ),
     at(
@@ -98,10 +105,12 @@ export function commentRoutes({ comments, person, hiddenDocs }: RouteOptions): R
     ),
     at(
       api('comments/ask'),
-      changing((id, body) => {
+      changing(async (id, body) => {
+        const run = parseRunChoice(body.run);
+        if (!run) return BAD_CHOICE;
         const thread = comments.get(id);
-        if (thread && onHidden(thread.anchor) && body.asking !== false) return Promise.resolve(HIDDEN_FROM_CLAUDE);
-        return comments.ask(id, body.asking !== false, person);
+        if (thread && onHidden(thread.anchor) && body.asking !== false) return HIDDEN_FROM_CLAUDE;
+        return comments.ask(id, body.asking !== false, person, run);
       }),
       'POST',
     ),
