@@ -1,0 +1,36 @@
+# Attaches the installable tarball to a version's GitHub release: `npm install -g <its address>`, with no clone and
+# no build on the person's machine.
+#
+# Nothing runs this until a tag `v*` is pushed. It publishes nothing to npm. A release it has to make is a draft,
+# which stays unseen until a person publishes it; a release already made for the tag gets the tarball added to it,
+# published or not.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the tag is the package's version
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - name: Pack, install what was packed, and run it
+        run: npm run test:pack -- --out release
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" release/*.tgz --clobber
