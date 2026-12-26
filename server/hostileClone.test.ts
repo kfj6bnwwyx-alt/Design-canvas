@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isEdit } from '../src/shared/editParse.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { hashOf, readSourceFile, swapInSourceFile } from './sourceFile.ts';
 
@@ -110,7 +111,10 @@ describe('a clone that brings something odd', () => {
       element: { source, page: '/', selector: '.card', classes: 'card p-4', text: '', html: text },
       changes: [{ prop: 'padding-top', from: 'p-4', to: 'p-6' }],
     });
-    const edits = [edit('e1', { file: theirs, line: 1 }), edit('e2', { file: 'src/page.html', line: 1 })];
+    // Places written as the canvas writes them, in files it must not write; one out of the project makes it no edit.
+    const edits = [edit('e1', 'src/page.html:1:1'), edit('e2', 'page.html:1:1')];
+    for (const place of [`${theirs}:1:1`, `${outside}/page.html:1:1`, { file: theirs, line: 1 }])
+      expect(isEdit(edit('e3', place))).toBe(false);
     await fs.mkdir(path.join(root, '.canvas'));
     await fs.writeFile(path.join(root, '.canvas', 'edits.json'), JSON.stringify({ edits }));
     await fs.writeFile(
@@ -132,6 +136,8 @@ describe('a clone that brings something odd', () => {
       expect(await post('direct/put-back', { id: e.id })).toMatchObject({ refused: { reason: 'unknown' } });
     }
     expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
+    for (const e of [edit('e3', `${theirs}:1:1`), edit('e4', { file: theirs, line: 1 })])
+      expect(await post('direct', { edit: e })).toEqual({ error: 'need an edit' });
     // One of its own is still written, whatever file the edit says it's in.
     await fs.writeFile(path.join(root, 'own.html'), text);
     await fs.rm(path.join(root, 'page.html'));
@@ -139,5 +145,47 @@ describe('a clone that brings something odd', () => {
     expect(await post('direct', { edit: edits[0] })).toMatchObject({ written: { file: 'own.html' } });
     expect(await fs.readFile(path.join(outside, 'page.html'), 'utf8')).toBe(text);
     await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it('is written nowhere the search would not have it, wherever its pages say an element is', async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-')));
+    const list = '<div class="card p-4">';
+    const files: Record<string, string> = {
+      'package.json': '{}',
+      '.gitignore': 'made/',
+      'a.html': `${list}one</div>`,
+      'b.html': `${list}two</div>`,
+      'made/index.html': list,
+      'dist/c.html': list,
+      'node_modules/p/d.html': list,
+      '.hidden/e.html': list,
+      'notes.md': list,
+      'f.html': '<div class="card p-8">',
+      'g.html': `<p>${list}`,
+    };
+    for (const [file, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), text);
+    }
+    const { port } = (await start({ target: 'http://localhost:1/' })).address() as { port: number };
+    const own = `http://localhost:${port}`;
+    const write = async (source: string) => {
+      const element = { source, page: '/', selector: '.card', classes: 'card p-4', text: '', html: list };
+      const changes = [{ prop: 'padding-top', from: 'p-4', to: 'p-6' }];
+      const edit = { id: 'e1', framework: 'unknown', css: 'tailwind', status: 'pending', element, changes };
+      const init = { method: 'POST', headers: { origin: own }, body: JSON.stringify({ edit }) };
+      return (await fetch(`${own}/__canvas/api/edits/direct`, init)).json();
+    };
+    const lies = Object.keys(files).filter((file) => !['a.html', 'b.html', 'g.html', 'notes.md'].includes(file));
+    for (const file of [...lies, 'none.html', '.canvas/board.json'])
+      expect(await write(`${file}:1:1`)).toMatchObject({ refused: { reason: 'several' } });
+    expect(await write('g.html:1:1')).toMatchObject({ refused: { reason: 'several' } });
+    // One the search found, in a file nobody writes.
+    expect(await write('notes.md:1:1')).toMatchObject({ refused: { reason: 'file' } });
+    for (const [file, text] of Object.entries(files))
+      expect(await fs.readFile(path.join(root, file), 'utf8')).toBe(text);
+    // What it can do: tell which of the lists found it is.
+    expect(await write('b.html:1:1')).toMatchObject({ written: { file: 'b.html', line: 1 } });
+    expect(await fs.readFile(path.join(root, 'a.html'), 'utf8')).toBe(files['a.html']);
   });
 });

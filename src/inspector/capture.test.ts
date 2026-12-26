@@ -69,3 +69,11 @@ it('records the shapes inside an svg after it, at least 4 px each way, a g only 
   expect(elements.find((e) => e.tag === 'svg')?.paint).toBeUndefined();
   expect(parseElementMap({ version: 1, elements })).toEqual(elements);
 });
+
+it('says nothing of where an element is written in the project, which is not for who reads a published board', () => {
+  document.querySelector('main')?.setAttribute('data-canvas-source', 'src/App.tsx:3:5');
+  document.querySelector('button')?.setAttribute('data-canvas-source', 'src/Buy.tsx:7:5');
+  const { elements } = collect(400, 1000);
+  expect(elements.map((e) => e.tag)).toContain('button');
+  expect(JSON.stringify(elements)).not.toMatch(/App\.tsx|Buy\.tsx|canvas-source|sourceWithin|fromSource/);
+});

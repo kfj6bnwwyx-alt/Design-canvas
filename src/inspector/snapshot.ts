@@ -1,5 +1,6 @@
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
@@ -40,6 +41,7 @@ export function snapshot(
     text: clip(normalize(el.textContent ?? ''), ELEMENT_TEXT_LIMIT),
     html: trimmedHtml(el),
     page: location.pathname + location.search + location.hash,
+    ...writtenAt(el),
     styles,
     display: cs.display,
     rect: { x: r.x, y: r.y, width: r.width, height: r.height },
@@ -55,6 +57,29 @@ export function snapshot(
     ...paintOf(el, cs),
     ...(tokens && sheetFacts(el)),
   };
+}
+
+/** The place an element says it is written at, if it says one the canvas would take. */
+function placeOn(el: Element): string | null {
+  const place = el.getAttribute(SOURCE_ATTRIBUTE);
+  return isSourcePlace(place) ? place : null;
+}
+
+/** How many elements of its document or shadow root one place in the source puts on the page. */
+function countFrom(el: Element, source: string): number {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  return Math.max(root.querySelectorAll(`[${SOURCE_ATTRIBUTE}="${CSS.escape(source)}"]`).length, 1);
+}
+
+/** Where an element is written, where the project's dev build says so: its own place, else that of what it's in. */
+function writtenAt(el: Element): Pick<ElementSnapshot, 'source' | 'sourceWithin' | 'fromSource'> {
+  const source = placeOn(el);
+  if (source) return { source, fromSource: countFrom(el, source) };
+  for (let p = parentOf(el); p; p = parentOf(p)) {
+    const sourceWithin = placeOn(p);
+    if (sourceWithin) return { sourceWithin };
+  }
+  return {};
 }
 
 /** The token the whole `font` comes from, the stylesheets that couldn't be read for token names, and the tokens of the part of the page it's in. */
@@ -162,13 +187,14 @@ export function resolveSelector(selector: string): Element | null {
   return el;
 }
 
-/** outerHTML with text clipped and children beyond the second level elided. */
+/** outerHTML with text clipped and children beyond the second level elided, and without the places `source` gives. */
 function trimmedHtml(el: Element): string {
   const clone = el.cloneNode(true) as Element;
   clone.querySelectorAll('*').forEach((c) => {
     if (depthWithin(c, clone) >= 2 && c.children.length) c.innerHTML = '…';
   });
   for (const c of clone.querySelectorAll('svg *')) c.remove();
+  for (const c of [clone, ...clone.querySelectorAll(`[${SOURCE_ATTRIBUTE}]`)]) c.removeAttribute(SOURCE_ATTRIBUTE);
   const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
   for (let t = walker.nextNode(); t; t = walker.nextNode()) {
     t.textContent = clip(normalize(t.textContent ?? ''), 80);

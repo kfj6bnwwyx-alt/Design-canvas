@@ -83,6 +83,32 @@ The other commands are `canvas setup`, `canvas publish` and `canvas issues`, bel
 2. Point the canvas at it, passing the repo's folder: `canvas --target http://localhost:5173 --project /path/to/repo`. A path on the target (`http://localhost:4321/en/`) is the page the first screen opens on. The board, comments, sent edits and the activity log go in `.canvas/` at the nearest `package.json`, or in that folder if there isn't one (a static site, say). With no `package.json`, the folder's own files still show its CSS: a Tailwind config, or a stylesheet that imports `tailwindcss` or has `@tailwind` directives or an `@theme` block, reads as Tailwind, and an index page or stylesheet that links Bootstrap's CSS reads as Bootstrap, so edits snap to that scale.
 3. To work from your own Claude Code session as well, `canvas setup` has already connected it, in every folder. Claude on the board needs none of this.
 
+#### Have elements say where they're written (optional)
+
+The canvas finds an element in your source from its classes, text and markup, which works with any framework and no setup. A project on Vite that writes JSX (React, Preact, Solid) can go one better and have each element say its file and line. Link the canvas into the project (`npm link visual-canvas`, in the project's folder, once the canvas is installed as above; again if a later `npm install` removes the link), and add its plugin to the project's own Vite config, before the framework's:
+
+```js
+// vite.config.js
+import react from '@vitejs/plugin-react';
+import { canvasSource } from 'visual-canvas/vite';
+
+export default { plugins: [canvasSource(), react()] };
+```
+
+Then the Design panel shows `src/Card.tsx:12:5` under a selected element's name, Claude opens that place first, and *Apply directly* can tell two identical class lists apart. The canvas never edits your config, and works as before without this.
+
+- It adds a `data-canvas-source` attribute in the dev server only: never in a build, nor in Vitest. `canvas publish` leaves it out of a board.
+- It needs Vite 8 or newer; an older one gets a warning and nothing else changes.
+- Paths are relative to the nearest `package.json` above Vite's root. If you start the canvas on another folder, pass it: `canvasSource({ root: '../..' })`. `exclude` takes a pattern of files to leave alone, such as a react-three-fiber scene, whose elements aren't the page's.
+- Others who work on the project may not have the canvas. This works with it and without:
+
+  ```js
+  const canvas = await import('visual-canvas/vite').then((m) => [m.canvasSource()], () => []);
+  export default { plugins: [...canvas, react()] };
+  ```
+
+Vue, Svelte and other builds have no plugin yet, but anything that puts `data-canvas-source="path/from/project:line:column"` on an element in development is read the same way.
+
 From there screens get built either way round:
 
 - **You:** press `F` for a new screen, then set its name, size and page in the panel. For several at once, *Several pages* in the toolbar's Add menu (the `+`, which opens *Add pages*) lists the pages your screens link to, the pages the app's `/sitemap.xml` lists (when the app is running on this machine) and those its routes make (Astro, Next.js, SvelteKit and Nuxt route files; a React Router or Vue Router app's routes, read from its `src` or `app` folder as text and never run, a hash router's as `/#/orders`; a route with a dynamic part such as `[id]` or `:id` has no one address and is left out), each marked with where it came from, at the sizes you tick, and *Add other sizes* in the panel adds a screen's page at the sizes it's missing. Tweak what's on it, and send the edits to Claude.
@@ -369,7 +395,7 @@ These shortcuts work whether focus is in the canvas UI or in the page.
   ```
 
   `.canvas/edits.json` in your project has the same edits, for anything without MCP.
-- **Apply directly.** Some edits need no judgement: `pt-4 → pt-6` is one class for another. Turn on *Write simple class swaps directly*, under the Send button, and an unsent Tailwind or Bootstrap edit that is nothing but such swaps gets an *Apply directly · Card.tsx:12* button, once the canvas has found the one place in your source that gives the element its classes. *changes 3 like it* beside it means the page has three elements with those classes, which may all come from that place. Press it and the canvas swaps the class there, reloads or waits for the page, and checks the edit as it does Claude's: *Verified*, or, where the page doesn't show it, the file is put back as it was and the row says *Put back*. Where no one place is certain (the same list written twice, a class set by a condition, too much source to search) the row says why. *Send to Claude* is there either way.
+- **Apply directly.** Some edits need no judgement: `pt-4 → pt-6` is one class for another. Turn on *Write simple class swaps directly*, under the Send button, and an unsent Tailwind or Bootstrap edit that is nothing but such swaps gets an *Apply directly · Card.tsx:12* button, once the canvas has found the one place in your source that gives the element its classes. *changes 3 like it* beside it means the page has three elements with those classes, which may all come from that place. Press it and the canvas swaps the class there, reloads or waits for the page, and checks the edit as it does Claude's: *Verified*, or, where the page doesn't show it, the file is put back as it was and the row says *Put back*. Where no one place is certain (the same list written twice, a class set by a condition, too much source to search) the row says why. In a project whose elements [say where they're written](#have-elements-say-where-theyre-written-optional), that tells two identical lists apart. *Send to Claude* is there either way.
 
   It is off until you turn it on, for each project and browser. It writes only when you press the button, one edit at a time, and only ever puts one class where another was: it never adds or removes a class, never writes an arbitrary value or a token, and never touches `.git`, `node_modules`, a file that looks generated, or anything outside the project. It waits while an agent works from the board. Undo doesn't change your source; it leaves a row with *Put back directly*. It isn't there with `--review`, `--no-app`, an app on another machine or a home folder as the project, and `--no-direct` takes it away.
 - **Variants.** Select a screen and press *Duplicate as variant* to try another version beside it: it starts with the same edits, and from then on edits made in it stay in it (and the original's stay out of it). Rename it in the panel. When a page has more than one version, select the screen you prefer and press *Send this version to Claude*; the others are marked *Not chosen*, and go along with the one sent as `rejected` context (what they changed, never to be applied), so Claude can see what you passed over. Claude can make variants too: ask it to "show me two options" for something and it adds them to the canvas without touching the source. *Discard variant* removes it and its edits, and withdraws any already sent to Claude; undo brings the variant and its edits back on the canvas, but anything withdrawn has to be sent again.
@@ -395,7 +421,7 @@ The server sends its full instructions when you connect, and those are what to f
 
 1. Read `canvas://context` once per session: the project's breakpoints, design tokens, components and convention docs. Its `project.notes` name what looks generated (build folders such as `dist` or `.next`, folders `.gitignore` covers, a stylesheet with its Sass beside it), and each edit's context does the same for the files it names (and the edit's row tells the person): change the source, since a build overwrites the rest. A folder with no `package.json` still gets its stylesheets' `:root` tokens and `@media` widths, and `gaps` says what wasn't detected and where the canvas keeps its files.
 2. Call `get_pending_edits`. It returns the edits and the comment threads waiting for you.
-3. Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. `from` and `to` are classes under Tailwind or Bootstrap, and CSS values otherwise.
+3. Find each element in source from what the edit says about it (selector, classes, text, html, page), and make the change. `element.source` (`file:line:column`), or `element.sourceWithin` for the element around it, is there when the project's dev build marks its elements: a hint from the page, to open and confirm. `from` and `to` are classes under Tailwind or Bootstrap, and CSS values otherwise.
 4. Call `mark_applied` with the `file:line` you changed, or `mark_failed` with why. The canvas re-measures the element in the running app and marks the edit verified or failed, so report honestly.
 
 | Tool | Use it to |
@@ -448,6 +474,7 @@ The canvas, the proxied app and the drafts are separate origins (three ports), s
 |---|---|
 | `server/` | The CLI and proxy: routing, HTML injection as a page streams through, websocket tunnelling. |
 | `src/shared/` | Types and rules both sides use: the message protocol, the edit payload, shortcuts and wheel handling. |
+| `adapters/`, `src/shared/sourcePlace.ts` | Elements that say where they are written: the attribute and its checks, the JSX adapter, and the Vite plugin a project adds (`visual-canvas/vite`). |
 | `src/inspector/` | The script injected into each page. `index.ts` wires `registry` (element ids, mirrors), `previews` (live overrides), `picker` (hover, select, overlay) and `gestures` (forwarding canvas input to the shell). |
 | `src/shell/` | The React UI. `App.tsx` draws `BoardArea` and `Panel` from `useShell`, which wires the hooks together (`useBoard`, `useCamera`, `useEditing`, `useShortcuts`). Pure logic lives in plain modules (`board`, `edits`, `viewport`, `camera`) with unit tests. |
 | `src/shell/styles/` | Global tokens and shared controls, loaded first. Each component imports its own CSS next to it. |
@@ -469,7 +496,7 @@ The canvas, the proxied app and the drafts are separate origins (three ports), s
 | `e2e/` | Playwright flows against the fixture through a built canvas, and `publish.spec.ts` and `publish-security.spec.ts` against published boards. `docs.spec.ts` and `outline.spec.ts` cover documents and the outline. |
 | `fixtures/` | Sample targets: a Vite React app and a plain HTML site. |
 
-One seam for later: `EditElement.source`, for a `file:line` mapping (phase 4). Until then Claude finds an element from what the edit says about it.
+`EditElement.source` is filled only in a project whose dev build marks its elements (see [above](#have-elements-say-where-theyre-written-optional)). Without it Claude finds an element from what the edit says about it.
 
 ## Developing the canvas
 

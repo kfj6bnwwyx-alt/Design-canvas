@@ -87,3 +87,8 @@ import { parse } from 'parse5';
 function swapDoc(body: string) {
   return parse(`<!doctype html><html><body>${body}</body></html>`);
 }
+
+it('leaves out where the page’s elements were written, since the draft’s are written in the draft', () => {
+  const marked = page.replace('<main', '<main data-canvas-source="src/List.tsx:4:7"');
+  expect(html(swapElement(marked, { selector: 'h1.title', elementHtml: '<h1>x</h1>' }))).not.toContain('List.tsx');
+});

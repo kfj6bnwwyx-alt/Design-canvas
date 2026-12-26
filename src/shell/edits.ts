@@ -2,6 +2,7 @@ import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { kindOf, sameKind } from '../shared/elementKind.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
+import { isSourcePlace } from '../shared/sourcePlace.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
 import { sameCssValueIn, unitsFor } from './unitSizes.ts';
@@ -290,7 +291,7 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
     id: ctx.idFor(el.id),
     framework: ctx.framework,
     css: ctx.css,
-    element: { source: null, ...described(el) },
+    element: described(el),
     changes,
     ...counted(el, ctx),
     status: 'pending',
@@ -304,8 +305,15 @@ function counted(el: ElementSnapshot, ctx: EditContext): { similar?: SimilarReac
   return similar ? { similar } : {};
 }
 
+/** Where the page says an element is written, where it says it in words the canvas takes; nothing is left of an older say. */
+export const placed = (el: Pick<ElementSnapshot, 'source' | 'sourceWithin'>) => ({
+  source: isSourcePlace(el.source) ? el.source : null,
+  sourceWithin: isSourcePlace(el.sourceWithin) ? el.sourceWithin : undefined,
+});
+
 /** How the payload tells Claude which element it is, from the selection as it is now. */
 export const described = (el: ElementSnapshot) => ({
+  ...placed(el),
   page: el.page,
   selector: el.selector,
   classes: el.classes,

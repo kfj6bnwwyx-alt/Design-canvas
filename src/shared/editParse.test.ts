@@ -14,9 +14,19 @@ describe('isEdit', () => {
     expect(isEdit({ ...edit, id: 'e1~f2' })).toBe(true);
   });
 
+  it('takes the places a page gives, and an element with none', () => {
+    const placed = (more: object) => isEdit({ ...edit, element: { ...edit.element, ...more } });
+    expect(placed({ source: 'src/Card.tsx:12:5' })).toBe(true);
+    expect(placed({ sourceWithin: 'src/Card.tsx:12:5' })).toBe(true);
+    expect(placed({ source: undefined })).toBe(true);
+  });
+
   it.each([
     ['no classes, which Claude’s context reads', { ...edit, element: { ...edit.element, classes: undefined } }],
     ['no element', { ...edit, element: null }],
+    ['a place out of the project', { ...edit, element: { ...edit.element, source: '../x.ts:1:1' } }],
+    ['a place that is none', { ...edit, element: { ...edit.element, source: 'src/x.ts' } }],
+    ['a place around it that is none', { ...edit, element: { ...edit.element, sourceWithin: '/etc/x:1:1' } }],
     ['an odd id', { ...edit, id: '../x' }],
     ['no changes', { ...edit, changes: [] }],
     ['a change without values', { ...edit, changes: [{ prop: 'x' }] }],

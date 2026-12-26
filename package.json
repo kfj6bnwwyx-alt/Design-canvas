@@ -8,6 +8,13 @@
   "bin": {
     "canvas": "bin/canvas.js"
   },
+  "exports": {
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "bin",
     "dist"
@@ -61,6 +68,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
+    "magic-string": "1.4.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.15",

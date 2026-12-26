@@ -140,6 +140,18 @@
   text-wrap: pretty;
 }
 
+/* Where the page says the element is written; the whole path is in its title. */
+.sel-source {
+  overflow: hidden;
+  margin: 0;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The groups of an element's values, in a fieldset so one attribute can turn them all off. */
 .sel-fields {
   min-width: 0;

@@ -12,8 +12,13 @@ export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
 export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
 export interface EditElement {
-  /** `file:line` once source-mapping plugins exist (phase 4); null until then. */
+  /**
+   * Where the page says the element is written (`src/Card.tsx:12:5`, at the tag's `<`), in a project whose dev build
+   * marks its elements (SPEC.md section 4); null in any other. A hint to open and confirm: the page is not trusted.
+   */
   source: string | null;
+  /** The same for the nearest element around it that says, for one that doesn't itself. */
+  sourceWithin?: string;
   /** The app page (route) the element was on, e.g. `/settings`. */
   page: string;
   selector: string;
