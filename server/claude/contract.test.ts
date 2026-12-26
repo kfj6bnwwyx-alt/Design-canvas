@@ -304,4 +304,39 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
     },
     LONG,
   );
+
+  it(
+    'asks the person with its question tool, takes the answer, and runs with the model and effort chosen',
+    async () => {
+      await post('ask', {
+        prompt:
+          'Use AskUserQuestion to ask me one question, "Which fruit?", with the options Kumquat and Medlar. Then reply with only my answer.',
+        mode: 'change',
+        run: { model: 'haiku', effort: 'low' },
+      });
+      const asked = await vi.waitFor(
+        async () => {
+          const [first] = (await state()).approvals;
+          expect(first?.questions).toBeDefined();
+          return first;
+        },
+        { timeout: LONG, interval: 500 },
+      );
+      expect(asked.questions?.[0].choices.map((c) => c.label)).toEqual(['Kumquat', 'Medlar']);
+      // Typed, so it can't be anything the model already knew.
+      const answers = [{ picks: [], text: 'Loquat, please' }];
+      expect(await (await post('answer', { id: asked.id, answers })).json()).toEqual({ answered: true });
+      await finished();
+      const turn = await lastTurn();
+      expect(turn.status).toBe('done');
+      expect(
+        turn.parts
+          .filter((p) => p.kind === 'text')
+          .map((p) => p.text)
+          .join(''),
+      ).toContain('Loquat');
+      expect(turn.ran).toEqual({ model: expect.stringContaining('haiku'), effort: 'low' });
+    },
+    LONG,
+  );
 });

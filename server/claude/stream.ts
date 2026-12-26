@@ -90,6 +90,8 @@ const TOOLS: Record<string, Describe> = {
   MultiEdit: changed,
   Write: changed,
   ToolSearch: nothing,
+  // The answer has a line of its own (`ClaudeRuns.answerQuestion`).
+  AskUserQuestion: nothing,
   Grep: searched,
   Glob: searched,
 };

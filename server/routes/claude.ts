@@ -51,6 +51,13 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
   // Only what's on the canvas's page can say yes for the person, not a command that found the port.
   const approve: Handler = (req, res) =>
     fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
+  const answerQuestion: Handler = (req, res) =>
+    fromOwnPage(req)
+      ? onBody((body, res) => {
+          const answered = typeof body.id === 'string' && runs.answerQuestion(body.id, body.answers);
+          json(res, { answered });
+        })(req, res)
+      : json(res, { error: 'forbidden' }, 403);
   /** A change to the queue, which is the person's to make: `use` says why not, or null. */
   const queued =
     (use: (id: string, body: Record<string, unknown>) => string | null): Handler =>
@@ -75,6 +82,7 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
     at(api('claude/ask'), ask, 'POST'),
     at(api('claude/approve'), approve, 'POST'),
+    at(api('claude/answer'), answerQuestion, 'POST'),
     at(api('claude/agent'), choose, 'POST'),
     at(
       api('claude/stop'),

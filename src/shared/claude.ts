@@ -1,6 +1,7 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
 import { parseCost, type RunCost } from './runCost.ts';
 
@@ -110,6 +111,8 @@ export interface Approval {
    * Missing means this yes is for this one.
    */
   forRun?: string;
+  /** What Claude asks the person, when it's a question rather than something it wants to do: answered, not allowed. */
+  questions?: Question[];
 }
 
 /** The agents the canvas knows how to start. Claude's the one it's built around, and the default. */
@@ -244,7 +247,17 @@ export function parseTurns(data: unknown): Turn[] {
 function parseApproval(v: unknown): Approval | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
   const turn = isText(v.turn) ? v.turn : '';
-  return { id: v.id, turn, tool: v.tool, detail: v.detail, ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }) };
+  const questions = v.questions === undefined ? undefined : parseQuestions(v.questions);
+  // One that can't be read whole is left out: shown as something to allow, a yes would mean nothing.
+  if (questions === null) return null;
+  return {
+    id: v.id,
+    turn,
+    tool: v.tool,
+    detail: v.detail,
+    ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }),
+    ...(questions && { questions }),
+  };
 }
 
 function parseChoice(v: unknown): AgentChoice | null {

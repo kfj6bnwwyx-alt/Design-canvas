@@ -341,6 +341,11 @@
   margin-top: 2px;
 }
 
+/* A question and its answer are two lines */
+.claude-tool {
+  white-space: pre-line;
+}
+
 .claude-error {
   margin: 8px 0 0;
   color: var(--warn);
@@ -389,6 +394,71 @@
   justify-content: flex-end;
   gap: 6px;
   margin-top: 10px;
+}
+
+/* What Claude asks mid-run */
+.claude-question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.claude-question legend {
+  padding: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.claude-question .claude-choice {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.claude-question .claude-choice:hover {
+  background: var(--bg-hover);
+}
+
+.claude-question .claude-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.claude-choice span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.claude-question textarea {
+  max-height: 120px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.claude-question textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* At the right when the narrow panel puts it on a line of its own */
+.claude-compose-actions .claude-allow {
+  margin-left: auto;
 }
 
 /* What waits its turn: always in sight, however long the conversation */

@@ -36,6 +36,7 @@ import {
   ranWith,
   type ToolsUnderway,
   withChange,
+  withLine,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -436,6 +437,14 @@ export class ClaudeRuns {
     // What's waiting goes first, so a thread asked again isn't given up while the run on it is going.
     for (const turn of open.reverse()) this.stopTurn(turn.id);
     this.broadcast.now();
+  }
+
+  /** The person's answers to what a run asked. Whether they were taken; what was said is kept in its turn. */
+  answerQuestion(id: string, answers: unknown): boolean {
+    const taken = this.approvals.answerQuestion(id, answers);
+    for (const { question, answer } of taken?.answered ?? [])
+      this.update(taken?.turn ?? '', withLine(`Asked: ${question}\nYou answered: ${answer}`));
+    return taken !== null;
   }
 
   private isWaiting(id: string): boolean {

@@ -57,6 +57,7 @@ describe('the panel', () => {
         target: null,
         onAsk: vi.fn(),
         onApprove: vi.fn(),
+        onAnswer: vi.fn(),
         onStop: vi.fn(),
         onReword: vi.fn(),
         onUnqueue: vi.fn(),

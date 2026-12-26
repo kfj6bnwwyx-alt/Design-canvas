@@ -66,7 +66,8 @@ export const withSaid =
 /** Tools a run has called and not heard back from, with the line each will get: until then nothing has happened. */
 export type ToolsUnderway = Map<string, string>;
 
-const withLine =
+/** The turn with a line of its own in it. */
+export const withLine =
   (text: string) =>
   (t: Turn): Turn => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] });
 

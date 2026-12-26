@@ -52,10 +52,10 @@ function runs(more: Partial<ConstructorParameters<typeof ClaudeRuns>[0]> = {}) {
 }
 
 /** Ask as the run with this token does, over MCP: the first a canvas starts has `t1`, the next `t2`. */
-const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>) => {
+const asks = (r: ClaudeRuns, token: string, tool: string, input: Record<string, unknown>, offerRun = false) => {
   const approvals = r.byToken(token)?.approvals;
   if (!approvals) throw new Error(`${token} may ask nothing`);
-  return approvals.request(tool, input);
+  return approvals.request(tool, input, undefined, offerRun);
 };
 
 const settled = (r: ClaudeRuns) =>
@@ -145,6 +145,28 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
     second.r.ask({ prompt: 'two', mode: 'change' });
     await settled(second.r);
     expect(second.r.state().turns[1].parts[0].text).toContain(`--resume ${S1}`);
+  });
+
+  it('keeps what was asked and answered in the turn it was for, and refuses a question once the run is over', async () => {
+    await fakeClaude(`await new Promise(() => setInterval(() => {}, 1000));`);
+    const { r } = runs();
+    await r.load();
+    r.ask({ prompt: 'one', mode: 'change' });
+    const input = { questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }] };
+    const asked = asks(r, 't1', 'AskUserQuestion', input, true);
+    await vi.waitFor(() => expect(r.state().approvals).toHaveLength(1));
+    const [{ id, turn }] = r.state().approvals;
+    expect(turn).toBe(r.state().turns[0].id);
+    expect(r.answerQuestion(id, [{ picks: [7], text: '' }])).toBe(false);
+    expect(r.answerQuestion(id, [{ picks: [1], text: '' }])).toBe(true);
+    expect(await asked).toEqual({ behavior: 'allow', updatedInput: { ...input, answers: { 'Which?': 'B' } } });
+    expect(r.state().turns[0].parts).toEqual([{ kind: 'tool', text: 'Asked: Which?\nYou answered: B' }]);
+
+    const left = asks(r, 't1', 'AskUserQuestion', input, true);
+    await vi.waitFor(() => expect(r.state().approvals).toHaveLength(1));
+    r.stop();
+    expect(await left).toMatchObject({ behavior: 'deny' });
+    expect(r.state().approvals).toEqual([]);
   });
 
   describe('the queue', () => {

@@ -182,3 +182,67 @@ test.describe('the queue', () => {
     await expect(rows(page).first()).toContainText('say hello, first');
   });
 });
+
+test.describe('a question', () => {
+  const card = (page: Page) => page.getByRole('region', { name: 'Claude asks' });
+
+  test('is asked in the panel, answered with a choice, and the run goes on with it', async ({ page }) => {
+    await open(page);
+    // It comes from a run started with the panel on something else, and opens it.
+    await page.request.post(`${API}/ask`, { data: { prompt: 'ask me about it', mode: 'change' } });
+    await expect(card(page)).toContainText('For: ask me about it');
+    await expect(card(page)).toContainText('Which layout should the list have?');
+    await expect(card(page).getByRole('button', { name: 'Answer' })).toBeDisabled();
+    await card(page).getByRole('button', { name: 'Grid' }).click();
+    await card(page).getByRole('button', { name: 'Table' }).click();
+    await expect(card(page).getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'false');
+    await card(page).getByRole('button', { name: 'Answer' }).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(turn(page, 'ask me').locator('.claude-text')).toHaveText('So: Table');
+    await expect(turn(page, 'ask me').locator('.claude-tool')).toContainText('You answered: Table');
+  });
+
+  test('takes several, and words of your own', async ({ page }) => {
+    await openPanel(page);
+    await ask(page, 'ask me two things');
+    await card(page)
+      .getByLabel(/^Your own answer: Which layout/)
+      .fill('A map');
+    await card(page).getByRole('button', { name: 'Rating' }).click();
+    await card(page).getByRole('button', { name: 'Price' }).click();
+    await card(page)
+      .getByLabel(/^Your own answer: What should/)
+      .fill('and the seller');
+    await page.keyboard.press('Enter');
+    await expect(turn(page, 'ask me').locator('.claude-text')).toHaveText('So: A map / Price, Rating, and the seller');
+  });
+
+  test('can be skipped, and goes when its run is stopped', async ({ page }) => {
+    await openPanel(page);
+    await ask(page, 'ask me, skipped');
+    await card(page).getByRole('button', { name: 'Skip' }).click();
+    await expect(turn(page, 'skipped').locator('.claude-text')).toContainText('The person chose not to answer');
+    await ask(page, 'ask me, stopped');
+    await expect(card(page)).toBeVisible();
+    await page.locator('.claude-compose').getByRole('button', { name: 'Stop' }).click();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test('is the person’s to answer: not a script’s click, nor anyone who found the port', async ({ page }) => {
+    await openPanel(page);
+    await ask(page, 'ask me yourself');
+    const choice = card(page).getByRole('button', { name: 'Grid' });
+    await choice.evaluate((el: HTMLElement) => el.click());
+    await expect(choice).toHaveAttribute('aria-pressed', 'false');
+    await choice.click();
+    await card(page)
+      .getByRole('button', { name: 'Answer' })
+      .evaluate((el: HTMLElement) => el.click());
+    const { approvals } = await (await page.request.get(API)).json();
+    const data = { id: approvals[0].id, answers: [{ picks: [0], text: '' }] };
+    expect((await page.request.post(`${API}/answer`, { data })).status()).toBe(403);
+    await expect(card(page)).toBeVisible();
+    await card(page).getByRole('button', { name: 'Answer' }).click();
+    await expect(turn(page, 'yourself').locator('.claude-text')).toHaveText('So: Grid');
+  });
+});

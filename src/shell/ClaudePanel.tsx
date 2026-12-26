@@ -8,10 +8,12 @@ import {
   type ClaudeState,
   type Turn,
 } from '../shared/claude.ts';
+import type { QuestionAnswer } from '../shared/question.ts';
 import { clip } from '../shared/text.ts';
 import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
 import { costLine, costTitle, ranLine } from './costLine.ts';
+import { QuestionCard } from './QuestionCard.tsx';
 import { QueueSection } from './QueueSection.tsx';
 import { hasStarted } from './queueView.ts';
 import { RunChoicePicker } from './RunChoicePicker.tsx';
@@ -32,6 +34,7 @@ interface Props extends ClaudeState {
   onApprove: (id: string, allow: boolean, forRun?: boolean) => void;
   /** One turn, or everything with no id. */
   onStop: (id?: string) => void;
+  onAnswer: (id: string, answers: QuestionAnswer[]) => void;
   onReword: (id: string, prompt: string) => Promise<boolean>;
   onUnqueue: (id: string) => void;
   onClear: () => void;
@@ -221,16 +224,28 @@ export function ClaudePanel(props: Props) {
             <TurnView key={t.id} turn={t} />
           ))}
         </ul>
-        {approvals.map((a) => (
-          <ApprovalCard
-            key={a.id}
-            approval={a}
-            asked={approvalFor(a, turns)}
-            beside={besideNote(a, turns)}
-            name={name}
-            onApprove={props.onApprove}
-          />
-        ))}
+        {approvals.map((a) =>
+          a.questions ? (
+            <QuestionCard
+              key={a.id}
+              approval={a}
+              questions={a.questions}
+              asked={approvalFor(a, turns)}
+              name={name}
+              onAnswer={props.onAnswer}
+              onSkip={(id) => props.onApprove(id, false)}
+            />
+          ) : (
+            <ApprovalCard
+              key={a.id}
+              approval={a}
+              asked={approvalFor(a, turns)}
+              beside={besideNote(a, turns)}
+              name={name}
+              onApprove={props.onApprove}
+            />
+          ),
+        )}
         {/* With a conversation shown, this is what says why there's no box to write in. */}
         {!!turns.length && unavailable && <p className="claude-note">{unbroken(unavailable)}</p>}
         {props.notice && <p className="claude-note">{props.notice}</p>}

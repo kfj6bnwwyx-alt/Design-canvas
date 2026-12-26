@@ -528,3 +528,88 @@ describe('links', () => {
     expect(approvalDetail({ file_path: 'src/a.ts', content: 'y' }, root).split('\n')[0]).toBe(path.join('src', 'a.ts'));
   });
 });
+
+describe('a question for the person', () => {
+  const input = {
+    questions: [
+      { question: 'Which\u202e?', options: [{ label: 'A' }, { label: 'B' }], multiSelect: false },
+      { question: 'What else?', options: [{ label: 'C' }, { label: 'D' }], multiSelect: true },
+    ],
+    metadata: { source: 'x' },
+  };
+  const answers = [
+    { picks: [], text: 'Neither' },
+    { picks: [0, 1], text: '' },
+  ];
+  const ask = (run: ReturnType<typeof oneRun>['run'], asked: object = input, offerRun = true) =>
+    run.request('AskUserQuestion', asked as Record<string, unknown>, undefined, offerRun);
+
+  it('goes back to the run with the answers under its own words, and shows what they hide', async () => {
+    const { approvals, run } = oneRun();
+    const decision = ask(run);
+    await Promise.resolve();
+    const [asked] = approvals.list();
+    expect(asked.questions?.map((q) => q.question)).toEqual(['Which\\u{202e}?', 'What else?']);
+    expect(asked.forRun).toBeUndefined();
+    expect(approvals.answerQuestion(asked.id, answers)).toEqual({
+      turn: 'r1',
+      answered: [
+        { question: 'Which\u202e?', answer: 'Neither' },
+        { question: 'What else?', answer: 'C, D' },
+      ],
+    });
+    expect(await decision).toEqual({
+      behavior: 'allow',
+      updatedInput: { ...input, answers: { 'Which\u202e?': 'Neither', 'What else?': 'C, D' } },
+    });
+    expect(approvals.answerQuestion(asked.id, answers)).toBeNull();
+  });
+
+  it('is never answered by a yes, and goes on waiting for an answer to all of it', async () => {
+    const { approvals, run } = oneRun();
+    const decision = ask(run);
+    await Promise.resolve();
+    const [{ id }] = approvals.list();
+    expect(approvals.answer(id, true)).toBe(false);
+    expect(approvals.answer(id, true, true)).toBe(false);
+    expect(approvals.answerQuestion(id, answers.slice(0, 1))).toBeNull();
+    expect(approvals.list()).toHaveLength(1);
+    expect(approvals.answer(id, false)).toBe(true);
+    expect(await decision).toEqual({ behavior: 'deny', message: expect.stringContaining('sensible choice') });
+  });
+
+  it('takes no answer for something that asks for a yes', async () => {
+    const { approvals, run } = oneRun();
+    run.request('Bash', { command: 'ls' });
+    await Promise.resolve();
+    const [{ id }] = approvals.list();
+    expect(approvals.answerQuestion(id, answers)).toBeNull();
+    expect(approvals.list()).toHaveLength(1);
+  });
+
+  it('is refused unasked when it can’t be shown, when the run is over, or by a rule of the person’s own', async () => {
+    const { approvals, run } = oneRun();
+    expect(await ask(run, { questions: [] })).toMatchObject({ behavior: 'deny' });
+    const ruled = approvals.of('r2', { count: 1, refuses: (tool) => tool === 'AskUserQuestion' });
+    expect(await ask(ruled)).toMatchObject({ behavior: 'deny' });
+    approvals.endRun('r1', 'Stopped.');
+    expect(await ask(run)).toMatchObject({ behavior: 'deny' });
+    expect(approvals.list()).toEqual([]);
+  });
+
+  it('tells the run to go on by itself when nobody answers in time', async () => {
+    vi.useFakeTimers();
+    const { run } = oneRun(() => {}, 1000);
+    const decision = ask(run);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await decision).toEqual({ behavior: 'deny', message: expect.stringContaining('say what you assumed') });
+    vi.useRealTimers();
+  });
+
+  it('is a tool like any other from an agent whose tool it isn’t', async () => {
+    const { approvals, run } = oneRun();
+    ask(run, input, false);
+    await Promise.resolve();
+    expect(approvals.list()[0].questions).toBeUndefined();
+  });
+});

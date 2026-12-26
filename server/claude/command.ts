@@ -1,5 +1,5 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
-import { CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
+import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
 export const APPROVAL_TOOL = 'approve_tool';
@@ -144,9 +144,9 @@ export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice 
     '--settings',
     JSON.stringify(runSettings(root)),
     '--disallowedTools',
-    ['AskUserQuestion', ...secretRules()].join(','),
+    secretRules().join(','),
     '--append-system-prompt',
-    [CANVAS_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
+    [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
     ...(choice?.model ? ['--model', choice.model] : []),
     ...(choice?.effort ? ['--effort', choice.effort] : []),
     ...(sessionId ? ['--resume', sessionId] : []),
