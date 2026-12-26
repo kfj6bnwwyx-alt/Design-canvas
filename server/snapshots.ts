@@ -157,6 +157,8 @@ export class SnapshotFiles {
     };
     const copy = keptCopy(upload.html, upload.sharp === true, await this.copyFor(upload, index.get(id)));
     if (copy.plain) info.plain = copy.plain;
+    // A kept copy with a plain one behind it is the sharp one, whatever was just sent.
+    if (upload.sharp || copy.plain) info.sharp = true;
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), copy.html);
     await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);

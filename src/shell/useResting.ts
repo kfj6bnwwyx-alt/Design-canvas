@@ -1,5 +1,4 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import { pageKey } from '../shared/paths.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
 import { codeChanges } from './codeChanges.ts';
@@ -13,7 +12,7 @@ import { restTimes } from './restingFacts.ts';
 import { editShows, screensNeedingPage } from './restingNeeds.ts';
 import { screensToRefresh } from './restingRefresh.ts';
 import { restingScreens } from './restingScreens.ts';
-import { sharpener } from './restingSharpen.ts';
+import { sharpener, sharpKey } from './restingSharpen.ts';
 import { screenHover } from './screenHover.ts';
 import { screenUse } from './screenUse.ts';
 import { frameOfSelection, type Selection } from './selection.ts';
@@ -156,7 +155,7 @@ function wakeToTell(cands: Candidate[], now: number, o: Options): void {
 function toSharpen(cands: Candidate[], now: number, o: Options): string[] {
   const key = (id: string) => {
     const f = o.frames.find((x) => x.id === id);
-    return f ? `${deviceOf(f).width}\n${pageKey(f.path)}` : id;
+    return f ? sharpKey(f.path, deviceOf(f).width) : id;
   };
   const zoom = o.getView().z;
   return sharpener.plan(cands, { zoom, density: window.devicePixelRatio || 1, now, calm, keyOf: (c) => key(c.id) });

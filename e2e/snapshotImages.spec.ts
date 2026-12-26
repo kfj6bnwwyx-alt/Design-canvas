@@ -68,6 +68,8 @@ const tags = pictures
 const FEW = `<!doctype html><html><head><title>Few</title></head><body><h1>Two large pictures</h1>
 <img src="/p0.png" width="120" height="120"><img src="/p3.png" width="120" height="120">
 <div style="height:1000px"></div></body></html>`;
+/** What `/few` serves: a flow changes it, and puts it back. */
+let few = FEW;
 
 const PAGE = `<!doctype html><html><head><title>Pictures</title><style>img { margin: 4px; }</style></head>
 <body><h1>Many large pictures</h1><div>${tags}</div></body></html>`;
@@ -81,7 +83,7 @@ function startSite(): Promise<void> {
     const pathname = new URL(req.url ?? '/', 'http://x').pathname;
     const n = /^\/p(\d+)\.png$/.exec(pathname)?.[1];
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
-    if (pathname === '/few') return res.writeHead(200, { 'content-type': 'text/html' }).end(FEW);
+    if (pathname === '/few') return res.writeHead(200, { 'content-type': 'text/html' }).end(few);
     if (n && pictures[Number(n)]) return res.writeHead(200, { 'content-type': 'image/png' }).end(pictures[Number(n)]);
     res.writeHead(404).end();
   });
@@ -262,4 +264,63 @@ test('a resting screen looked at above 100% takes its pictures again, sharp enou
   await page.goto('/__canvas/?rest-after=2000');
   await expect.poll(async () => (await kept()).takenAt, { timeout: 60_000 }).toBeGreaterThan(sharp.takenAt);
   expect((await kept()).widths).toEqual([360, 360]);
+});
+
+test('a zoomed, resting screen is sharpened again each time another screen saves its changed page soft', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(300_000);
+  if (!site) await startSite();
+  await fs.rm(path.join(project, '.canvas/snapshots'), { recursive: true, force: true });
+  const at = [-2000, -1500, -1000, 1000, 1500, 2000, -250, 250];
+  const frames = at.map((x, i) => ({ id: `z${i}`, path: '/few', device: 'Mobile', x, y: 0 }));
+  const save = (list: typeof frames) =>
+    request.post('/__canvas/api/board/saved', { data: { version: 2, frames: list, notes: [], connectors: [] } });
+  await save(frames);
+  await page.goto('/__canvas/?rest-after=2000');
+  await page.mouse.move(5, 450);
+  await expect(page.locator('[data-canvas-item="frame:z6"] .device-snapshot')).toBeVisible({ timeout: 60_000 });
+
+  /** The kept page's heading and the natural widths of its pictures. */
+  const kept = async () => {
+    const taken = await listed(request, '/few');
+    const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${taken?.id}.html`), 'utf8');
+    const widths = await page.evaluate(
+      (sources) =>
+        Promise.all(sources.map(async (src) => (await createImageBitmap(await (await fetch(src)).blob())).width)),
+      [...html.matchAll(/<img [^>]*src="(data:image\/[^"]+)"/g)].map((m) => m[1]),
+    );
+    return { heading: /<h1[^>]*>([^<]*)</.exec(html)?.[1], widths };
+  };
+  await page.mouse.move(1200, 450);
+  await page.keyboard.press('Shift+0');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Meta+Equal');
+  await expect.poll(async () => (await kept()).widths, { timeout: 60_000 }).toEqual([360, 360]);
+
+  /** The headings of the pages sent at 100%: by a screen the board never asked for a sharper one. */
+  const soft: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() !== 'PUT' || !r.url().endsWith('/__canvas/api/snapshots')) return;
+    const body = r.postDataJSON() as { html: string; sharp?: boolean };
+    if (!body.sharp) soft.push(/<h1[^>]*>([^<]*)</.exec(body.html)?.[1] ?? '');
+  });
+  /** The page changes, and a screen added from outside saves it at 100% over the sharp copy. */
+  const changedAndSavedSoft = async (heading: string, list: typeof frames) => {
+    few = FEW.replace('Two large pictures', heading);
+    await save(list);
+    await expect.poll(() => soft, { timeout: 60_000 }).toContain(heading);
+    await expect.poll(kept, { timeout: 90_000 }).toEqual({ heading, widths: [360, 360] });
+  };
+  // Six new screens each time, far off: with them the most recently seen, those in view rest again (six stay live).
+  const six = (name: string, x: number) =>
+    Array.from({ length: 6 }, (_, i) => ({ id: `${name}${i}`, path: '/few', device: 'Mobile', x: x + i * 500, y: 0 }));
+  try {
+    const first = [...frames, ...six('late', 6000)];
+    // The first is put right by the refresh a changed page gets, which a page gets once in 5 minutes.
+    await changedAndSavedSoft('Changed once', first);
+    await changedAndSavedSoft('Changed twice', [...first, ...six('later', 9000)]);
+  } finally {
+    few = FEW;
+  }
 });
