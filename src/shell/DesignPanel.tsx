@@ -3,13 +3,14 @@ import { clipboardSink } from './delivery.ts';
 import type { BoardDomain, CommentsDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { EditsList } from './EditsList.tsx';
 import { SelectedItem, type SelectedItemProps } from './SelectedItem.tsx';
+import { SimilarLetGo } from './SimilarLetGo.tsx';
 
 const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
 
 interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   view: SelectedItemProps['view'] & Pick<ViewDomain, 'setPanelView'>;
   board: SelectedItemProps['board'] & Pick<BoardDomain, 'activityView' | 'activityFailed'>;
-  selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage'>;
+  selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage' | 'similarLetGo'>;
   edits: SelectedItemProps['edits'] &
     Pick<
       EditsDomain,
@@ -83,6 +84,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
   return (
     <>
       <div className={selected ? 'panel-flow' : 'panel-body'}>
+        <SimilarLetGo api={selection.similarLetGo} />
         {item}
         {list}
       </div>
