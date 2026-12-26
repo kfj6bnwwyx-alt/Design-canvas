@@ -10,7 +10,11 @@ const PORT = 5196;
 fs.mkdirSync('.pids', { recursive: true });
 fs.writeFileSync('.pids/api', String(process.pid));
 
+// `--warming` listens at once and answers 503 for a few seconds, /health included (`--also warming-api@<port>/health`).
+const warmAt = Date.now() + (process.argv.includes('--warming') ? 4000 : 0);
+
 const server = http.createServer((_req, res) => {
+  if (Date.now() < warmAt) return res.writeHead(503).end('not ready yet');
   res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }).end('from the API');
 });
 // `--slow` takes a few seconds to come up, as a real API that connects to its database first does, and `--quiet`

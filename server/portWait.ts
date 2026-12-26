@@ -5,7 +5,7 @@ const PAUSE = 200;
 
 /**
  * Ask this machine's port for a connection until it takes one (true), or `signal` calls it off (false). Nothing is
- * sent on the connection.
+ * sent on the connection. Another `probe` asks for more than a connection (`pathOk`).
  */
 export async function portAnswers(port: number, signal: AbortSignal, probe = answers, pause = PAUSE): Promise<boolean> {
   const url = new URL(`http://localhost:${port}/`);

@@ -14,6 +14,12 @@ describe('alsoState', () => {
       expect(alsoState({ state, output: '', port: 4000, unheard: true })).toContain(
         'nothing had answered on port 4000',
       );
+    expect(alsoState({ state: 'idle', output: '', port: 4000, path: '/health' })).toBe(
+      'will start first, and the app waits for port 4000 to answer /health',
+    );
+    expect(alsoState({ state: 'running', output: '', port: 4000, path: '/health', unheard: true })).toBe(
+      'running, though /health on port 4000 had not answered when the app started',
+    );
     expect(alsoState({ state: 'failed', output: 'no database' })).toBe('stopped with an error: no database');
     expect(alsoState({ state: 'failed', output: '' })).toBe('stopped with an error');
   });
