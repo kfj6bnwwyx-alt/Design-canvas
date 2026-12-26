@@ -404,6 +404,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 - `e2e/docs.spec.ts:259` (a file renamed by hand takes its card along) failed once in a whole browser run on 25 Dec with the machine's load average over 60, and passed 5 of 5 alone.
 - `e2e/snapshotRequests.spec.ts:116` (a page whose requests failed from the start still gets a snapshot, noted as a failed one) and `e2e/tailwind.spec.ts:494` (a change under a `hover:` class stays applied with the pointer on the element) each failed once in a whole browser run on 25 Dec, late in a 41-minute shard, and each passed 5 of 5 alone.
 - One `e2e/reanchor.spec.ts` flow failed once on 26 Dec in a run of four spec files (a padding read as 12px where 10px was expected, between its two ArrowUp presses) and passed 10 of 10 alone.
+- `e2e/snapshotImages.spec.ts:214` (a resting screen looked at above 100% takes its pictures again, and only once) failed once in a whole browser run on 26 Dec, waiting a minute for a newer copy after the board was opened again, and passed 5 of 5 alone.
 
 ## Small bugs
 
