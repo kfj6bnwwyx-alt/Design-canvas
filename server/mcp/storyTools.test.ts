@@ -48,6 +48,13 @@ describe('the stories as Claude lists them', () => {
       components: [],
       note: expect.stringMatching(/may not be a Storybook, or it hasn't finished starting/),
     });
+    expect(JSON.stringify(listedStories([]))).toContain('only read from a Storybook running on this machine');
+  });
+
+  it('keep what else there is to say when a run is told it can’t add them', () => {
+    expect(listedStories([], '', true)).toMatchObject({
+      note: expect.stringMatching(/No stories were found.*run on the board/s),
+    });
   });
 
   it('stop at a number of states, saying how many more there are', () => {
@@ -154,11 +161,25 @@ describe('stories over MCP', () => {
     await client.close();
   });
 
-  it('aren’t read for a page a run may not have', async () => {
-    const o = opts();
-    const client = await connect({ ...o, run: true, whyNotKnown: async () => 'Not that page.' });
-    expect((await call(client, 'add_screen', { page: '/iframe.html' })).text).toBe('Not that page.');
-    expect(o.stories).not.toHaveBeenCalled();
+  const listTool = async (client: Client) =>
+    (await client.listTools()).tools.find((t) => t.name === 'list_stories')?.description ?? '';
+
+  it('come to a run with a note that it can’t add or picture them, and who can', async () => {
+    const client = await connect({ ...opts(), run: true });
+    const reply = JSON.parse((await call(client, 'list_stories')).text);
+    expect(reply.components).toHaveLength(2);
+    for (const said of [reply.note, await listTool(client)]) {
+      expect(said).toMatch(/run on the board can't add or picture/);
+      expect(said).toContain('Component states…');
+      expect(said).toContain('query');
+    }
+    await client.close();
+  });
+
+  it('say nothing of runs to a connected session', async () => {
+    const client = await connect(opts());
+    expect(Array.isArray(JSON.parse((await call(client, 'list_stories')).text))).toBe(true);
+    expect(await listTool(client)).not.toContain('run on the board');
     await client.close();
   });
 });

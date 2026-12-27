@@ -12,7 +12,12 @@ const MAX_NAMED = 20;
 
 const NONE =
   "No stories were found: the app the canvas shows may not be a Storybook, or it hasn't finished starting. In a " +
-  'Storybook that has just started, call again.';
+  'Storybook that has just started, call again. Stories are only read from a Storybook running on this machine.';
+
+/** A run may not load a page with a query (pagePath.ts), which every story's page has. */
+const FOR_RUN =
+  "A run on the board can't add or picture a story's page, since it has a ?. Don't strip the query: /iframe.html " +
+  'alone shows an empty frame. The user can add stories with "Component states…" in the Add menu.';
 
 interface ListedComponent {
   component: string;
@@ -39,15 +44,22 @@ const hasWords = (query: string) => {
   return ({ title, name }: Story) => words.every((w) => `${title} ${name}`.toLowerCase().includes(w));
 };
 
-/** The reply of `list_stories`: the components, or with a note when that isn't all there is to say. */
-export function listedStories(stories: Story[], query = '') {
+/** The states asked for, grouped, and what there is to say about the list. */
+function stateList(stories: Story[], query: string): { components: ListedComponent[]; note?: string } {
   if (!stories.length) return { components: [], note: NONE };
   const found = stories.filter(hasWords(query));
   if (!found.length) return { components: [], note: 'No story has those words in its component or state name.' };
   const components = byComponent(found.slice(0, MAX_LISTED));
   const more = found.length - MAX_LISTED;
-  if (more <= 0) return components;
+  if (more <= 0) return { components };
   return { components, note: `There are ${plural(more, 'more state')}: give query to find them.` };
+}
+
+/** The reply of `list_stories`: the components, or with a note when that isn't all there is to say. */
+export function listedStories(stories: Story[], query = '', run = false) {
+  const { components, note } = stateList(stories, query);
+  const said = [note, run && FOR_RUN].filter(Boolean).join(' ');
+  return said ? { components, note: said } : components;
 }
 
 /**
@@ -99,15 +111,18 @@ export async function storiesSoon(read: () => Promise<Story[]>, patience: number
   }
 }
 
-export function registerStoryTools(server: McpServer, read: () => Promise<Story[]>) {
+/** What a listed page is for, which a run can't do with it. */
+const listUse = (run: boolean) => (run ? FOR_RUN : 'Give a page to add_screen or add_screens.');
+
+export function registerStoryTools(server: McpServer, read: () => Promise<Story[]>, run: boolean) {
   server.registerTool(
     'list_stories',
     {
       title: "List a Storybook's stories",
       description:
         'When the app the canvas shows is a Storybook: its components and their states, each with the page that shows ' +
-        'it (give that to add_screen or add_screens) and the stories file it is in. A story hidden from the sidebar ' +
-        `isn't listed. At most ${MAX_LISTED} states: narrow with query.`,
+        "it and the stories file it is in. A story hidden from the sidebar isn't listed. At most " +
+        `${MAX_LISTED} states: narrow with query. ${listUse(run)}`,
       inputSchema: {
         query: z
           .string()
@@ -117,6 +132,6 @@ export function registerStoryTools(server: McpServer, read: () => Promise<Story[
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ query }) => text(listedStories(await oncePerCall(read)(), query)),
+    async ({ query }) => text(listedStories(await oncePerCall(read)(), query, run)),
   );
 }

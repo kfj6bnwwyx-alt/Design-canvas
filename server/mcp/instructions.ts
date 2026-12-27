@@ -23,7 +23,7 @@ export const GUIDES = {
    route's component, and never write anything that depends on the id. The text and html are that one record's, so
    find the element by its classes and structure. element.alsoOn lists other addresses the canvas found it on; it
    checks those the board shows too, and an edit fails only on the address it was made on. On a Storybook story,
-   canvas://edits/{id}/context has "story". The change belongs in the
+   canvas://edits/{id}/context may have "story". The change belongs in the
    component's file, not its story, unless the story itself sets the value (story.component is the component's file,
    story.file the stories file, where Storybook says). Never change a build's output, which
    the next build overwrites: canvas://edits/{id}/context lists "looksGenerated" (files it names that look made by a
@@ -102,7 +102,8 @@ When the user pastes a name like "Recent orders · /orders · Tablet", call reso
   screens: `Showing screens: when the user wants pages on the board or wants to present them:
 1. Call list_screens, so you don't repeat what's there.
 2. Find the app's real paths in its router or files; in a Storybook, call list_stories for its components and states,
-   each with its page. Call add_screens with the pages and the sizes they care about;
+   each with its page (a run on the board can't add or picture a story: its page has a ?, so don't strip it; the user
+   adds them with "Component states…" in the Add menu). Call add_screens with the pages and the sizes they care about;
    it says which it couldn't add and why. add_screen does one, and shows it again if it's already there; it takes a
    height (200 to 20000 px) for a screen that isn't as tall as its page. A page that
    doesn't exist is refused, usually with the right path. If you've only just built it, check the dev server's up.

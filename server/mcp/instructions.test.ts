@@ -59,6 +59,11 @@ describe('the instructions', () => {
     }
   });
 
+  it('say a run on the board can’t add a story, and that an edit’s story may be missing', () => {
+    expect(GUIDES.screens).toMatch(/run on the board can't add or picture a story/);
+    expect(GUIDES.edits).toContain('may have "story"');
+  });
+
   it('say which comment threads are answered with suggest_edits and which by changing source', () => {
     expect(GUIDES.comments).toMatch(/preview|try|show/i);
     expect(GUIDES.comments).toMatch(/suggest_edits[^.]*(when|if)|(when|if)[^.]*suggest_edits/i);

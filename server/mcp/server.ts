@@ -172,7 +172,7 @@ export function createMcpServer(
     seen,
     run,
   });
-  registerStoryTools(server, stories);
+  registerStoryTools(server, stories, run);
   if (drafts)
     registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
   if (docs) registerDocTools(server, { ...docs, setStatus });
