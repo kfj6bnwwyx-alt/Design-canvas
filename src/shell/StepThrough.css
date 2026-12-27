@@ -35,6 +35,11 @@
   }
 }
 
+/* It has its own list of the screens, and the board's would be behind the dimming. */
+.stage-wrap:has(> .step-through) .outline {
+  visibility: hidden;
+}
+
 /* The screen's selection ring and edge handle don't show while it's stepped through. */
 .stage-wrap:has(> .step-through) .device.is-selected {
   --device-line: #2e3137;

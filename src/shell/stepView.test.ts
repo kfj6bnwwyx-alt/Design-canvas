@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasOutlineRoom, hasRoom, heldView, holeOf, stepArea, viewOfStep } from './stepView.ts';
+import { hasOutlineRoom, hasRoom, heldView, holeOf, OwnMoves, stepArea, viewOfStep } from './stepView.ts';
 import { MIN_ZOOM } from './viewport.ts';
 
 const wide = { left: 264, top: 24, width: 912, height: 796 }; // stepArea({ width: 1200, height: 900 })
@@ -92,6 +92,50 @@ describe('heldView', () => {
     const box = { x: 0, y: 0, width: 300, height: 200 };
     const step = viewOfStep(box, 800, wide);
     expect(heldView({ ...step, y: step.y - 40 }, step, step, box, wide)).toEqual(step);
+  });
+
+  // The camera's spring keeps a zoom as its logarithm, which doesn't always give the same number back.
+  it('takes a zoom that has been through the camera’s spring for the step’s own', () => {
+    const area = stepArea({ width: 900, height: 1000 });
+    const box = { x: 0, y: 0, width: 1440, height: 4000 };
+    const step = viewOfStep(box, 900, area);
+    const sprung = Math.exp(Math.log(step.z));
+    expect(step.z).toBe(0.425);
+    expect(sprung).not.toBe(step.z);
+    const down = { ...step, y: step.y - 700, z: sprung };
+    const asked = { ...down, y: down.y - 100 };
+    expect(heldView(asked, down, step, box, area)).toEqual({ ...step, y: asked.y });
+    expect(heldView({ x: 5, y: 5, z: 0.2 }, down, step, box, area)).toEqual({ ...step, y: down.y });
+  });
+});
+
+describe('OwnMoves', () => {
+  const box = { x: 0, y: 0, width: 375, height: 4000 };
+  const step = viewOfStep(box, 796, wide);
+  const down = { ...step, y: step.y - 1500 };
+  // The board bringing something elsewhere into view: the step's zoom, panned far off.
+  const elsewhere = { ...step, x: step.x - 5000, y: -156 };
+
+  it('leaves a tall page where it is for a move that isn’t the step’s, at the step’s zoom too', () => {
+    const moves = new OwnMoves();
+    expect(heldView(moves.asked(elsewhere, down), down, step, box, wide)).toEqual(down);
+  });
+
+  it('takes the step’s own moves, and only while one is being made', () => {
+    const moves = new OwnMoves();
+    const scrolled = { ...down, y: down.y - 80 };
+    moves.run(() => expect(moves.asked(scrolled, down)).toBe(scrolled));
+    expect(moves.asked(scrolled, down)).toBe(down);
+  });
+
+  it('is nobody’s move again after one that threw', () => {
+    const moves = new OwnMoves();
+    expect(() =>
+      moves.run(() => {
+        throw new Error('no viewport');
+      }),
+    ).toThrow();
+    expect(moves.asked(elsewhere, down)).toBe(down);
   });
 });
 

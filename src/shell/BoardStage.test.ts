@@ -69,6 +69,7 @@ const props = (): BoardStageProps => ({
   },
   selection: { canvasSel: null, selected: null, clearSelection: () => {}, selectItem: () => {} },
   comments: { closeFloating: () => {}, pinRects, threads: [], placeComment: () => {} },
+  inert: false,
   claude: {
     status: null,
     sayings: [],

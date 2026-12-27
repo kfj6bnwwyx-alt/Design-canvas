@@ -73,6 +73,22 @@ describe('a held camera', () => {
     expect(cam.getView()).toMatchObject({ x: 0, z: 1 });
   });
 
+  it('tells what holds it where the camera is heading, for a jump and for an animation', () => {
+    const cam = camera();
+    cam.animateTo({ x: 100, y: 50, z: 2 });
+    cam.hold(upAndDown);
+    cam.jumpTo({ x: 9, y: 60, z: 3 });
+    expect(cam.getView()).toEqual({ x: 100, y: 60, z: 2 });
+
+    cam.hold(null);
+    cam.animateTo({ x: 300, y: 70, z: 4 });
+    cam.hold(upAndDown);
+    cam.animateTo({ x: 9, y: 80, z: 3 });
+    // Where that second animation is heading, as a move made on the way reads it.
+    cam.setView((v) => v);
+    expect(cam.getView()).toEqual({ x: 300, y: 80, z: 4 });
+  });
+
   it('applies a move to the view itself when not held', () => {
     const cam = camera();
     cam.animateTo({ x: 100, y: 50, z: 2 });

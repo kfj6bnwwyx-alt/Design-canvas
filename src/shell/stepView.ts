@@ -52,13 +52,38 @@ function within(view: View, step: View, box: Box, area: Area): View {
   return { ...step, y: Math.min(atTop, Math.max(atBottom, view.y)) };
 }
 
+/** The camera's spring keeps a zoom as its logarithm, so one that comes back from it may be out in its last digit. */
+const sameZoom = (a: number, b: number): boolean => Math.abs(a - b) <= b * 1e-9;
+
 /**
  * The view to take when something asks to move to `want`: a step only moves up and down, and only as far as a page
  * taller than the area goes. A move to another zoom is ignored, keeping `now`, or `step` if `now` is at another too.
  */
 export function heldView(want: View, now: View, step: View, box: Box, area: Area): View {
-  if (want.z === step.z) return within(want, step, box, area);
-  return now.z === step.z ? within(now, step, box, area) : step;
+  if (sameZoom(want.z, step.z)) return within(want, step, box, area);
+  return sameZoom(now.z, step.z) ? within(now, step, box, area) : step;
+}
+
+/**
+ * Which moves of a held camera are the step's own (scrolling, and going to a step). The board's others can be at the
+ * step's zoom too, bringing something into view for one, and mustn't move the page.
+ */
+export class OwnMoves {
+  private own = false;
+
+  run(move: () => void): void {
+    this.own = true;
+    try {
+      move();
+    } finally {
+      this.own = false;
+    }
+  }
+
+  /** What was asked for, if it's the step asking; else where the camera already is. */
+  asked(want: View, now: View): View {
+    return this.own ? want : now;
+  }
 }
 
 /** The box as it lies on the stage in this view. */

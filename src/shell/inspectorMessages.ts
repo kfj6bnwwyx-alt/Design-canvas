@@ -95,6 +95,9 @@ export interface MessageContext {
   held?: Pick<HeldScreens, 'set'>;
 }
 
+/** What has the focus in the shell. */
+const focusedIn = (ctx: MessageContext): Element | null => (ctx.focused ? ctx.focused() : document.activeElement);
+
 /**
  * The screen's menu, asked for by a right-click in its page (at `point`, in page px) or the menu key pressed there (at
  * the screen's corner). A page's script could post either. A right-click counts while the shell's own pointer events
@@ -114,8 +117,7 @@ function screenMenu(
     ? (ctx.pointer ?? screenPointer).isOver(iframe)
     : (ctx.gate ?? screenGate).mayRun('context-menu');
   if (!allowed) return;
-  const focused = ctx.focused ? ctx.focused() : document.activeElement;
-  if (!(ctx.menuGate ?? screenMenus).mayOpen(focused)) return;
+  if (!(ctx.menuGate ?? screenMenus).mayOpen(focusedIn(ctx))) return;
   const box = iframe.getBoundingClientRect();
   const item = { kind: 'frame' as const, id: frameId };
   if (point)
@@ -257,6 +259,9 @@ function acted(frameId: string, ctx: MessageContext): void {
 
 const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => {
   if (action === 'context-menu') return screenMenu(frameId, null, ctx);
+  // Stepping takes the keyboard from wherever it is, so only for a key pressed in a page, which leaves the focus there,
+  // and never while pages are being used, when a plain key is theirs and isn't sent on.
+  if (action === 'step-through' && (ctx.interacting || focusedIn(ctx)?.tagName !== 'IFRAME')) return;
   if (!(ctx.gate ?? screenGate).mayRun(action)) return;
   // Esc pressed in a page lets go of the screen a comment chose, as Esc on the board does.
   if (action === 'deselect') screenComments.forget();

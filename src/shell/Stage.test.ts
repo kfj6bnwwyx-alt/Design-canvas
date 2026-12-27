@@ -36,6 +36,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   setView: () => {},
   tool: 'inspect',
   spaceHeld: false,
+  inert: false,
   activeFrameId: 'a',
   selected: null,
   editingNote: null,

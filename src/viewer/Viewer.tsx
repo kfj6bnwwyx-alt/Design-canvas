@@ -7,12 +7,12 @@ import { useCamera, useView } from '../shell/useCamera.ts';
 import { quotedLink } from './commentDraft.ts';
 import { DocReader } from './DocReader.tsx';
 import { panelFor, pictureNote } from './elementPanel.ts';
+import { screenOfThread } from './followedPins.ts';
 import { viewerKeyActions } from './keyActions.ts';
-import type { ViewerKey } from './keys.ts';
+import { boardKeyRuns, type ViewerKey } from './keys.ts';
 import { noticeText } from './noticeText.ts';
 import { numberThreads } from './pinSpots.ts';
 import { screenRegistry } from './registry.ts';
-import { boardKeyGoesTo } from './stepKeys.ts';
 import { ToolSwitch } from './ToolSwitch.tsx';
 import { TopBar } from './TopBar.tsx';
 import { openCount, orderThreads } from './threadOrder.ts';
@@ -78,6 +78,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     step,
     canStep,
     toggle: toggleSteps,
+    showScreen,
   } = useViewerSteps({
     published,
     entries: outline.entries,
@@ -89,6 +90,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
       state.setDraft(null);
       setOpenScreen(null);
     },
+    mark: outline.mark,
   });
 
   // Keys come from the board and, forwarded, from screens; the hook below answers both through this.
@@ -140,15 +142,15 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     if (!docs.openDoc) keyActions[key]();
     else if (key === 'leave') docs.close();
   };
-  // While stepping, nothing from a screen's page does anything, and the board's own keys can only end it.
+  // While stepping, nothing from a screen's page does anything, and the board's own keys do nothing.
   runKey.current = (key) => {
     if (!step.open) run(key);
   };
-  const boardKey = useRef<(key: ViewerKey) => void>(() => {});
+  const boardKey = useRef<(key: ViewerKey) => boolean>(() => true);
   boardKey.current = (key) => {
-    const to = boardKeyGoesTo(key, step.open, docs.openDoc !== null);
-    if (to === 'board') run(key);
-    else if (to === 'close-step') step.close();
+    const what = boardKeyRuns(key, step.open, docs.openDoc !== null);
+    if (what === 'run') run(key);
+    return what !== 'step';
   };
   useBoardKeys(boardKey);
 
@@ -273,7 +275,10 @@ export function Viewer({ published }: { published: PublishedBoard }) {
           numbers={numbers}
           placed={placed}
           selectedThread={state.thread}
-          onSelectThread={state.selectThread}
+          onSelectThread={(thread) => {
+            state.selectThread(thread);
+            if (thread) showScreen(screenOfThread(published, numbers, pages, pinRects.get(), thread));
+          }}
         />
       </div>
     </div>

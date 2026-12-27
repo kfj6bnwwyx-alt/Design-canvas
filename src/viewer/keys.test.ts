@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyOfAction, keyOfScreenAction, viewerKey } from './keys.ts';
+import { boardKeyRuns, keyOfAction, keyOfScreenAction, viewerKey } from './keys.ts';
 
 const key = (k: string, over: object = {}) => ({
   key: k,
@@ -84,5 +84,22 @@ describe('keyOfScreenAction', () => {
 
   it('never starts stepping for a screen', () => {
     expect(keyOfScreenAction('step-through')).toBeNull();
+  });
+});
+
+describe('boardKeyRuns', () => {
+  it('runs every key as usual when nothing is being stepped through', () => {
+    expect(boardKeyRuns('zoom-in', false, false)).toBe('run');
+    expect(boardKeyRuns('leave', false, true)).toBe('run');
+  });
+
+  it('leaves Esc and P to the step, and takes the others without doing anything', () => {
+    expect(boardKeyRuns('leave', true, false)).toBe('step');
+    expect(boardKeyRuns('step-through', true, false)).toBe('step');
+    expect(boardKeyRuns('zoom-in', true, false)).toBe('nothing');
+  });
+
+  it('keeps an open document’s keys, so Esc closes it and not the step', () => {
+    expect(boardKeyRuns('leave', true, true)).toBe('run');
   });
 });

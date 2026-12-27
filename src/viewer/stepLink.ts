@@ -27,3 +27,12 @@ export function withStep(href: string, id: string | null): string {
   if (id !== null) parts.push(STEP + encodeURIComponent(id));
   return parts.length ? `${base}#${parts.join('&')}` : base;
 }
+
+/** Puts the step in the address in place, so Back leaves the board as it did before. */
+export function putInAddress(history: Pick<History, 'state' | 'replaceState'>, href: string, id: string | null): void {
+  try {
+    history.replaceState(history.state, '', withStep(href, id));
+  } catch {
+    // Safari refuses more than about 100 in 30 seconds: the address stays behind, and the board goes on.
+  }
+}

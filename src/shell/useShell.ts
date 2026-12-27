@@ -391,8 +391,10 @@ export function useShell(): ShellView {
     camera,
     onStep: (id) => id && selection.selectItem({ kind: 'frame', id }),
   });
-  // What's open over the board is put away first: the screen is shown on its own.
+  // What's open over the board is put away first: the screen is shown on its own. A document stays, and nothing is
+  // stepped through under it.
   const startStepping = () => {
+    if (ui.openDoc) return;
     commentFlow.closeFloating();
     commentFlow.cancelDraft();
     ui.setEditingNote(null);

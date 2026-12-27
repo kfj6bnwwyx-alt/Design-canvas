@@ -8,7 +8,7 @@ import type { PinRef, Rect } from '../shared/protocol.ts';
 import { type PublishedBoard, screenSize } from '../shared/published.ts';
 import type { FrameModel } from '../shell/board.ts';
 import type { PinRects } from '../shell/pins.ts';
-import { type PinSpot, pinSpots } from './pinSpots.ts';
+import { type PinSpot, pinSpots, spotFor } from './pinSpots.ts';
 
 /** The pins a linked screen's inspector should follow: element threads on the page it shows. Resolved ones too, as the
  * board shows those, dimmed. */
@@ -74,4 +74,20 @@ export function followedPins(
     for (const id of mine.found) placed.add(id);
   }
   return { spots, placed };
+}
+
+/**
+ * The screen a thread is on: where its pin is, else where its element was found though scrolled out of sight. Null for
+ * one on the canvas, on a document, or not placed.
+ */
+export function screenOfThread(
+  board: PublishedBoard,
+  numbers: Map<string, number>,
+  pages: Record<string, string>,
+  rects: PinRects,
+  thread: string,
+): string | null {
+  const spot = spotFor(followedPins(board, numbers, pages, rects).spots, thread);
+  if (spot) return spot.screen;
+  return Object.keys(pages).find((screen) => rects[screen]?.[thread]) ?? null;
 }

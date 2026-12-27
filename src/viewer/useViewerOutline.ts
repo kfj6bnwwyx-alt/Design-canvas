@@ -27,5 +27,5 @@ export function useViewerOutline(
     if (card && docs[card.slug]) openDoc(card);
   };
 
-  return { open, setOpen, entries, pickedId, pick };
+  return { open, setOpen, entries, pickedId, pick, mark: setPickedId };
 }

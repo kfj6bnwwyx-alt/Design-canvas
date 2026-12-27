@@ -960,7 +960,6 @@ async function arrived(page: Page): Promise<string> {
 
 test('step through shows one screen at a time, with its place in the address', async ({ page }) => {
   await openBoard(page, 'board');
-  await openDocCard(page);
   await stepButton(page).click();
   const dialog = stepping(page);
   await expect(dialog).toBeVisible();
@@ -981,12 +980,70 @@ test('step through shows one screen at a time, with its place in the address', a
   await expect(stepButton(page)).toBeFocused();
 });
 
-/** A document opened and closed again, so the board has had one over it. */
-async function openDocCard(page: Page) {
-  await page.locator('[data-doc-id=d_brief]').click();
+test('starting step through lets go of an open screen and of a comment being started', async ({ page }) => {
+  await openBoard(page, 'board');
+  const draft = page.locator('[data-screen-id=f_draft]');
+  await draft.locator('.shield').click();
+  await expect(draft).toHaveClass(/is-open/);
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-}
+  await expect(draft).not.toHaveClass(/is-open/);
+  await expect(draft.locator('.shield')).toHaveCount(1);
+
+  await useTool(page, 'Comment');
+  await waitForInspector(page, 'f_draft');
+  await waitForMode(page, 'f_draft', 'comment');
+  await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
+  await expect(page.getByRole('link', { name: 'Comment on GitHub' })).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+});
+
+test('stepping again starts where it was closed, and P on the bar above ends it', async ({ page }) => {
+  await openBoard(page, 'board');
+  // By the button: the board's keys are listened for a moment after it's first drawn.
+  await stepButton(page).click();
+  const count = stepping(page).locator('.step-count');
+  await expect(count).toHaveText('1 of 11');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await expect(count).toHaveText('7 of 11');
+  await page.getByRole('button', { name: /^Comments/ }).click();
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toHaveCount(0);
+  await page.keyboard.press('p');
+  await expect(count).toHaveText('7 of 11');
+});
+
+test('a link to a screen pasted into an open board steps there', async ({ page }) => {
+  await openBoard(page, 'board');
+  const home = page.url();
+  const label = stepping(page).locator('.step-label');
+  // No reload: only the hash changes.
+  await page.goto(`${home}#step=f_cascade`);
+  await expect(label).toHaveText('What set it');
+  await page.goto(`${home}#step=f_tagged`);
+  await expect(label).toHaveText('Tagged');
+  await page.goto(`${home}#step=f_nothing`);
+  await page.waitForTimeout(500);
+  await expect(label).toHaveText('Tagged');
+});
+
+test('picking a comment while stepping goes to the screen it’s on', async ({ page }) => {
+  await openBoard(page, 'board');
+  await stepButton(page).click();
+  const label = stepping(page).locator('.step-label');
+  await expect(label).toHaveText('Home draft');
+  const comments = page.getByRole('button', { name: /^Comments/ });
+  if ((await comments.getAttribute('aria-pressed')) !== 'true') await comments.click();
+  await page.locator('.viewer-thread[data-thread=t_spot] .thread-item').click();
+  await expect(label).toHaveText('Tagged');
+  await expect(page).toHaveURL(/#step=f_tagged$/);
+});
 
 test('Escape ends step through with the focus on the bar above it', async ({ page }) => {
   await openBoard(page, 'board');

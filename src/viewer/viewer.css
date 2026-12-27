@@ -190,11 +190,6 @@ body {
   cursor: grabbing;
 }
 
-/* The step through has its own list of the screens. */
-.viewer .stage-wrap:has(> .step-through) .outline {
-  visibility: hidden;
-}
-
 /* Screens */
 
 /* The ring is the board's outline, as wide on screen at any zoom (shell/zoomStyle.ts). */

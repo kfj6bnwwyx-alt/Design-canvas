@@ -7,8 +7,7 @@ import type { OutlineEntry } from '../shell/outline.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
 import { useLatest } from '../shell/useLatest.ts';
 import { type StepApi, useStepThrough } from '../shell/useStepThrough.ts';
-import { arrowStep } from './stepKeys.ts';
-import { stepInHash, withStep } from './stepLink.ts';
+import { putInAddress, stepInHash } from './stepLink.ts';
 
 /** A published screen's size is its own: none is measured here. */
 const NO_SIZES = {};
@@ -22,52 +21,54 @@ interface Options {
   selected: string | null;
   /** Closes what would be behind the step: an open document, a comment being written, an open screen. */
   closeOthers: () => void;
+  /** Told each screen as it's shown: the outline's picked entry, so that stepping again starts there. */
+  mark: (id: string) => void;
 }
 
-/** In place, so Back leaves the board as it did before. */
-function showInAddress(id: string | null): void {
-  history.replaceState(history.state, '', withStep(location.href, id));
-}
-
-export function useViewerSteps({ published, entries, stage, camera, selected, closeOthers }: Options) {
+export function useViewerSteps({ published, entries, stage, camera, selected, closeOthers, mark }: Options) {
   const step = useStepThrough({
     entries,
     board: published.board,
     sizes: NO_SIZES,
     stage,
     camera,
-    onStep: showInAddress,
+    onStep: (id) => {
+      putInAddress(history, location.href, id);
+      if (id) mark(id);
+    },
   });
   const startAt = (id: string | null) => {
     closeOthers();
     step.start(id);
   };
   useLinkedStep(step, startAt);
-  useStepArrows(step);
-  return { step, canStep: step.steps.length > 0, toggle: () => (step.open ? step.close() : startAt(selected)) };
+  return {
+    step,
+    canStep: step.steps.length > 0,
+    toggle: () => (step.open ? step.close() : startAt(selected)),
+    /** While stepping, goes to a screen if it's one of the steps. */
+    showScreen: (id: string | null) => {
+      if (step.open && step.steps.some((s) => s.id === id)) step.go(id as string);
+    },
+  };
 }
 
-/** A board opened at a link to one of its screens starts there; any other id is nothing. */
+/**
+ * A board opened at a link to one of its screens, or given one while open, steps to it; an address with any other id,
+ * or none, leaves things as they are.
+ */
 function useLinkedStep(step: StepApi, startAt: (id: string) => void): void {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the board opens
+  const latest = useLatest({ step, startAt });
   useEffect(() => {
-    const id = stepInHash(location.hash);
-    if (id !== null && step.steps.some((s) => s.id === id)) startAt(id);
-  }, []);
-}
-
-/** The arrows go on stepping once a control outside the dialog has the focus; the dialog's own never reach here. */
-function useStepArrows(step: StepApi): void {
-  const latest = useLatest(step);
-  useEffect(() => {
-    if (!step.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      const by = e.defaultPrevented ? null : arrowStep(e);
-      if (by === null) return;
-      e.preventDefault();
-      latest.current.by(by);
+    const follow = () => {
+      const { step, startAt } = latest.current;
+      const id = stepInHash(location.hash);
+      if (id === null || !step.steps.some((s) => s.id === id)) return;
+      if (step.open) step.go(id);
+      else startAt(id);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [step.open, latest]);
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [latest]);
 }

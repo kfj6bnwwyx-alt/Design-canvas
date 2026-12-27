@@ -135,6 +135,28 @@ describe('shortcut', () => {
     handle({ type: 'shortcut', action: 'zoom-in' }, origins.app);
     expect(ctx.run).toHaveBeenCalledExactlyOnceWith('zoom-in');
   });
+
+  // A key really pressed in a page leaves the focus in its frame.
+  it('starts stepping only while a screen has the focus, never for a page that only says so', () => {
+    const c = ctx as unknown as MessageContext;
+    c.focused = () => ({ tagName: 'TEXTAREA' }) as Element;
+    handle({ type: 'shortcut', action: 'step-through' }, origins.app);
+    c.focused = () => null;
+    handle({ type: 'shortcut', action: 'step-through' }, origins.app);
+    expect(ctx.run).not.toHaveBeenCalled();
+    c.focused = () => ({ tagName: 'IFRAME' }) as Element;
+    handle({ type: 'shortcut', action: 'step-through' }, origins.app);
+    expect(ctx.run).toHaveBeenCalledExactlyOnceWith('step-through');
+  });
+
+  // In Interact a plain key is the page's and is never sent on, however much the focus is in its frame.
+  it('never starts stepping for a page being used', () => {
+    const c = ctx as unknown as MessageContext;
+    c.focused = () => ({ tagName: 'IFRAME' }) as Element;
+    c.interacting = true;
+    handle({ type: 'shortcut', action: 'step-through' }, origins.app);
+    expect(ctx.run).not.toHaveBeenCalled();
+  });
 });
 
 describe('navigated', () => {

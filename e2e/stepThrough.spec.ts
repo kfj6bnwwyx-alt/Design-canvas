@@ -221,6 +221,31 @@ test('stays on the screen when something else moves the board', async ({ page })
   await claude.close();
 });
 
+test('a tall page keeps its place when a screen is added far off', async ({ page }) => {
+  // Too far apart for the whole board to be fitted and read, so an added screen is brought into view by panning, at
+  // the zoom the step already has: a window tall enough for a phone at 100%.
+  await page.setViewportSize({ width: 1400, height: 1100 });
+  await openWith(page, [frame('f_tall', '/tall.html', 0, 'Long'), frame('f_far', '/', 9000, 'Home')]);
+  const height = () => device(page, 'f_tall').evaluate((el) => Number.parseFloat((el as HTMLElement).style.height));
+  await expect.poll(height).toBeGreaterThan(2000);
+  const claude = await connectClaude();
+  await page.keyboard.press('p');
+  await expect(said(page)).toHaveText('Long, 1 of 2');
+  const top = await settledBox(page, 'f_tall');
+  const stage = await boxOf(page, '.stage');
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.wheel(0, 1200);
+  const before = await settledBox(page, 'f_tall');
+  expect(top.y - before.y).toBeGreaterThan(600);
+  await claude.callTool({ name: 'add_screen', arguments: { page: '/a', device: 'Mobile' } });
+  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(bar(page)).toContainText('of 3');
+  const after = await settledBox(page, 'f_tall');
+  for (const side of ['x', 'y', 'width', 'height'] as const)
+    expect(Math.abs(after[side] - before[side])).toBeLessThan(1);
+  await claude.close();
+});
+
 test('keeps the arrow keys when a page takes the focus', async ({ page }) => {
   await openWith(page);
   await page.keyboard.press('p');
@@ -319,6 +344,108 @@ test('leaves the panel usable while Claude is waiting for a yes', async ({ page 
   await expect(dialog(page)).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(said(page)).toHaveText('Cart, 2 of 3');
+});
+
+/** Whether the focus is on the board or its list, behind the step. */
+const onTheBoard = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('main.stage, .outline'));
+
+test('with Claude waiting, the board is out of reach and the step’s keys work from the panel', async ({ page }) => {
+  await openWith(page);
+  await device(page, 'f_one').locator('.device-label').click();
+  await page.locator('.device iframe').first().hover();
+  await page.getByRole('button', { name: 'Ask Claude about this' }).click();
+  await page.locator('.ask-bar').getByLabel('Ask Claude').fill('change the source');
+  await page.locator('.ask-bar').getByRole('button', { name: 'Ask Claude' }).click();
+  const card = page.locator('.claude-approval');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('o');
+  await expect(page.locator('.outline')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Step through', exact: true }).click();
+  await expect(dialog(page)).toBeFocused();
+  await expect(page.locator('main.stage')).toHaveAttribute('inert');
+  await expect(page.locator('.outline')).toBeHidden();
+  for (const key of ['Shift+Tab', 'Tab']) {
+    await dialog(page).focus();
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press(key);
+      expect(await onTheBoard(page), `${key} ${i + 1}`).toBe(false);
+    }
+  }
+
+  // From the card, which is beside the dialog: the arrows step, and Esc and P end it, the question still unanswered.
+  const refuse = card.getByRole('button', { name: "Don't allow" });
+  await dialog(page).focus();
+  await tabTo(page, refuse);
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText('Cart, 2 of 3');
+  await page.keyboard.press('ArrowLeft');
+  await expect(said(page)).toHaveText('Home, 1 of 3');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await expect(page.locator('main.stage')).not.toHaveAttribute('inert');
+
+  await page.getByRole('button', { name: 'Step through', exact: true }).click();
+  await refuse.focus();
+  await page.keyboard.press('p');
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Typing there is typing.
+  await page.getByRole('button', { name: 'Step through', exact: true }).click();
+  const field = page.locator('.claude-panel textarea').first();
+  await field.focus();
+  await page.keyboard.press('p');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  await expect(said(page)).toHaveText('Home, 1 of 3');
+});
+
+/** What a page's own script can post to the board, with no key behind it. */
+const forged = (page: Page, i: number) =>
+  screen(page, i)
+    .locator('body')
+    .evaluate(() => parent.postMessage({ channel: 'canvas', type: 'shortcut', action: 'step-through' }, '*'));
+
+test('a page can’t start it by saying so, nor over an open document', async ({ page }) => {
+  await openWith(page);
+  await inspectorStarted(page, 1);
+  await device(page, 'f_one').locator('.device-label').click();
+  await forged(page, 1);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+
+  // With a screen focused, the same message is heard, but not with a document open over the board.
+  await page.keyboard.press('Shift+N');
+  const reader = page.locator('.doc-reader');
+  await expect(reader).toBeVisible();
+  await page.locator('.device iframe').nth(1).focus();
+  await forged(page, 1);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+  await reader.getByRole('button', { name: 'Close' }).click();
+  await expect(reader).toHaveCount(0);
+  await page.locator('.device iframe').nth(1).focus();
+  await forged(page, 1);
+  await expect(dialog(page)).toBeVisible();
+});
+
+test('in a screen being used P is the page’s, and on the board it opens it', async ({ page }) => {
+  await openWith(page);
+  await inspectorStarted(page, 1);
+  await page.keyboard.press('i');
+  await screen(page, 1).locator('.card-header').click();
+  await screen(page, 1).locator('.card-header').press('p');
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+  // Nor can the page ask for it in words while it has the focus.
+  await forged(page, 1);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zoom' }).first().focus();
+  await page.keyboard.press('p');
+  await expect(dialog(page)).toBeFocused();
 });
 
 test('a held P opens it or closes it once, while a held arrow goes on stepping', async ({ page }) => {

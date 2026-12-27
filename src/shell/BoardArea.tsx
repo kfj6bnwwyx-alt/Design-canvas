@@ -36,7 +36,15 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 export function BoardArea({ ready, config, view, board, selection, outline, step, comments, claude }: BoardAreaProps) {
   return (
     <div className="stage-wrap">
-      <BoardStage ready={ready} view={view} board={board} selection={selection} comments={comments} claude={claude}>
+      <BoardStage
+        ready={ready}
+        view={view}
+        board={board}
+        selection={selection}
+        comments={comments}
+        claude={claude}
+        inert={step.open}
+      >
         <BoardOverlays
           ready={ready}
           config={config}

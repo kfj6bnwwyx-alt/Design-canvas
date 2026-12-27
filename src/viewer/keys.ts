@@ -46,6 +46,18 @@ export const keyOfAction = (action: Action): ViewerKey | null => ACTIONS[action]
  */
 const BOARD_KEYS: ReadonlySet<ViewerKey> = new Set<ViewerKey>(['look', 'inspect', 'comment', 'step-through']);
 
+/** The step's own listener has these two while stepping (shell/stepKeys.ts). */
+const STEP_KEYS: ReadonlySet<ViewerKey> = new Set<ViewerKey>(['leave', 'step-through']);
+
+/**
+ * What becomes of a key pressed on the board: run as usual, left for the step, or nothing. An open document keeps its
+ * keys, so Esc closes it and not the step.
+ */
+export function boardKeyRuns(key: ViewerKey, stepping: boolean, docOpen: boolean): 'run' | 'step' | 'nothing' {
+  if (!stepping || docOpen) return 'run';
+  return STEP_KEYS.has(key) ? 'step' : 'nothing';
+}
+
 /** What a shortcut forwarded from a screen does on the board, if anything: never a change of tool or of mode. */
 export function keyOfScreenAction(action: Action): ViewerKey | null {
   const key = keyOfAction(action);

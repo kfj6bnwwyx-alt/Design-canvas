@@ -5,8 +5,9 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { type Board, deviceOf, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import type { OutlineEntry } from './outline.ts';
+import { arrowStep, closesStep } from './stepKeys.ts';
 import { type Step, settleStep, startAt, stepBy, stepsOf, stillAt } from './steps.ts';
-import { hasOutlineRoom, hasRoom, heldView, stepArea, viewOfStep } from './stepView.ts';
+import { hasOutlineRoom, hasRoom, heldView, OwnMoves, stepArea, viewOfStep } from './stepView.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
 import type { Box } from './viewport.ts';
@@ -64,6 +65,7 @@ function useStepCamera(
   box: Box | null,
   deviceHeight: number,
   size: Size | null,
+  moves: OwnMoves,
 ): void {
   const latest = useLatest({ camera, box });
   /** How far down the shown page has been moved, in world px, and which screen that is of. */
@@ -81,12 +83,33 @@ function useStepCamera(
     const by = down.current.id === id ? down.current.by : 0;
     down.current = { id, by };
     cam.hold((want, now) => {
-      const view = heldView(want, now, step, shown, area);
+      const view = heldView(moves.asked(want, now), now, step, shown, area);
       down.current.by = (step.y - view.y) / step.z;
       return view;
     });
-    cam.animateTo({ ...step, y: step.y - by * step.z });
+    moves.run(() => cam.animateTo({ ...step, y: step.y - by * step.z }));
   }, [id, x, y, width, height, deviceHeight, size, latest]);
+}
+
+/**
+ * The step's keys pressed outside its dialog, on whatever stays usable beside it: the dialog stops its own, and a
+ * screen's page never gets here.
+ */
+function useOutsideKeys(step: Pick<StepApi, 'open' | 'by' | 'close'>): void {
+  const latest = useLatest(step);
+  useEffect(() => {
+    if (!step.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const by = arrowStep(e);
+      if (by === null && !closesStep(e)) return;
+      e.preventDefault();
+      if (by === null) latest.current.close();
+      else latest.current.by(by);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step.open, latest]);
 }
 
 /** Gives the focus back to what had it when stepping began, once that can be focused again. */
@@ -100,6 +123,7 @@ export function useStepThrough({ entries, board, sizes, stage, camera, onStep }:
   const [chosen, setChosen] = useState<string | null>(null);
   const lastIndex = useRef(0);
   const opener = useRef<Element | null>(null);
+  const [moves] = useState(() => new OwnMoves());
   const steps = useMemo(() => stepsOf(entries), [entries]);
   // Worked out as it's drawn, so a screen leaving the board never closes the mode for a frame.
   const id = chosen === null ? null : stillAt(steps, chosen, lastIndex.current);
@@ -115,7 +139,7 @@ export function useStepThrough({ entries, board, sizes, stage, camera, onStep }:
   const frame = board?.frames.find((f) => f.id === id);
   const box = frame ? { x: frame.x, y: frame.y, ...sizeOf(frame, sizes) } : null;
   const size = useStageSize(stage, open);
-  useStepCamera(camera, current?.id ?? null, box, frame ? deviceOf(frame).height : 0, size);
+  useStepCamera(camera, current?.id ?? null, box, frame ? deviceOf(frame).height : 0, size, moves);
 
   const latest = useLatest({ camera, onStep });
   const shownId = current?.id;
@@ -136,6 +160,11 @@ export function useStepThrough({ entries, board, sizes, stage, camera, onStep }:
     lastIndex.current = steps.findIndex((s) => s.id === next);
     setChosen(next);
   };
+  const by = (by: 1 | -1) => {
+    if (id !== null) show(stepBy(steps, id, by));
+  };
+  const close = () => setChosen(null);
+  useOutsideKeys({ open, by, close });
   return {
     open,
     steps,
@@ -147,10 +176,8 @@ export function useStepThrough({ entries, board, sizes, stage, camera, onStep }:
       show(startAt(steps, selectedId));
     },
     go: show,
-    by: (by) => {
-      if (id !== null) show(stepBy(steps, id, by));
-    },
-    scroll: (dy) => latest.current.camera.setView((v) => ({ ...v, y: v.y - dy })),
-    close: () => setChosen(null),
+    by,
+    scroll: (dy) => moves.run(() => latest.current.camera.setView((v) => ({ ...v, y: v.y - dy }))),
+    close,
   };
 }
