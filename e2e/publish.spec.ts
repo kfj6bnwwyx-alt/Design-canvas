@@ -1097,6 +1097,20 @@ test('the board behind the step is out of the keyboard’s reach, and the arrows
   await expect(page.locator('main.stage')).not.toHaveAttribute('inert');
 });
 
+test('an element picked before stepping can still be walked to its parent', async ({ page }) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_tagged');
+  await inspectIn(page, 'f_tagged', '#cta', 'button.cta');
+  await stepButton(page).click();
+  await expect(stepping(page).locator('.step-label')).toHaveText('Tagged');
+  await page.getByRole('button', { name: 'Parent' }).click();
+  await expect(page.locator('.ep-label')).toHaveText('main.page');
+  // The second walk is the one that shows it: after the first, the inspector also measures again what was picked.
+  await page.getByRole('button', { name: 'First child' }).click();
+  await expect(page.locator('.ep-label')).toHaveText('h1.title');
+});
+
 test('stepping on a narrow screen: a finger moves a tall page, and nothing zooms it', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 420 });
   await openBoard(page, 'board');

@@ -42,13 +42,16 @@ export function useInspecting(o: Options) {
   const { published, state, registry } = o;
   const pinRects = useMemo(() => new PinRectStore(), []);
   const handlers = useRef<ScreenHandlers | null>(null);
-  const stepping = useLatest(o.stepping);
+  const held = useLatest({
+    stepping: o.stepping,
+    pickedIn: state.element?.from === 'inspector' ? state.element.screen : null,
+  });
   const onMessage = useCallback(
     (screen: string, msg: InspectorMessage) => {
-      if (stepping.current && heldWhileStepping(msg)) return;
+      if (held.current.stepping && heldWhileStepping(msg, screen, held.current.pickedIn)) return;
       if (handlers.current) handleScreenMessage(screen, msg, handlers.current);
     },
-    [stepping],
+    [held],
   );
   const bridge = useScreenBridge(registry, published.sources, onMessage);
   const { send } = bridge;

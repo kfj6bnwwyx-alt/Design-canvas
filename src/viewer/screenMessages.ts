@@ -27,14 +27,17 @@ export interface ScreenHandlers {
   key: (key: ViewerKey) => void;
 }
 
-const OPENS_OR_MOVES: ReadonlySet<InspectorMessage['type']> = new Set(['selected', 'comment-at', 'wheel', 'pan-by']);
+const OPENS_OR_MOVES: ReadonlySet<InspectorMessage['type']> = new Set(['comment-at', 'wheel', 'pan-by']);
 
 /**
  * While a screen is stepped through, a page opens nothing and moves nothing: it's covered, so whatever it says of the
- * pointer is made up or late. A picked element measured again is only that.
+ * pointer is made up or late. Still heard: the screen with the picked element (`pickedIn`) saying which is selected
+ * now, as the panel's Parent and Child have it do, and that element measured again.
  */
-export const heldWhileStepping = (msg: InspectorMessage): boolean =>
-  OPENS_OR_MOVES.has(msg.type) && !(msg.type === 'selected' && msg.again);
+export function heldWhileStepping(msg: InspectorMessage, screen: string, pickedIn: string | null): boolean {
+  if (msg.type === 'selected') return !msg.again && screen !== pickedIn;
+  return OPENS_OR_MOVES.has(msg.type);
+}
 
 export function handleScreenMessage(screen: string, msg: InspectorMessage, on: ScreenHandlers): void {
   switch (msg.type) {
