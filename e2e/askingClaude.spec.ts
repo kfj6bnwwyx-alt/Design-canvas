@@ -1,5 +1,14 @@
-import { expect, type Page, test } from '@playwright/test';
-import { chooseAgent, chooseRun, clearBoardBeforeEach, clearComments, open, runButton, screen } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import {
+  chooseAgent,
+  chooseRun,
+  clearBoardBeforeEach,
+  clearComments,
+  open,
+  runButton,
+  screen,
+  screenSettled,
+} from './helpers.ts';
 
 // What goes with asking Claude from the board: the model and effort, the queue, and the questions it asks back.
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.
@@ -89,7 +98,7 @@ test.describe('the model and effort', () => {
 
   test('doesn’t show for another agent', async ({ page, baseURL }) => {
     await openPanel(page);
-    await expect(runButton(panel(page))).toHaveAccessibleName('Model and effort: Default');
+    await expect(runButton(panel(page))).toHaveAccessibleName('Model and effort: Default model');
     await chooseAgent(page, 'Codex');
     await expect(page.getByLabel('Message Codex')).toBeVisible();
     await expect(runButton(panel(page))).toHaveAccessibleName('Agent: Codex');
@@ -102,11 +111,19 @@ test.describe('the model and effort', () => {
       headers: { origin: baseURL ?? '' },
     });
     expect(back.ok()).toBe(true);
-    await expect(runButton(panel(page))).toHaveAccessibleName('Model and effort: Default');
+    await expect(runButton(panel(page))).toHaveAccessibleName('Model and effort: Default model');
   });
 });
 
 test.describe('the model and effort menu', () => {
+  // The agent is saved with the conversation: a flow that changed it and failed must not leave it for the next.
+  const backToClaude = async ({ request, baseURL }: { request: APIRequestContext; baseURL?: string }) => {
+    await request.post(`${API}/clear`, { data: {} });
+    await request.post(`${API}/agent`, { data: { id: 'claude' }, headers: { origin: baseURL ?? '' } });
+  };
+  test.beforeEach(backToClaude);
+  test.afterEach(backToClaude);
+
   const menu = (page: Page) => page.getByRole('menu', { name: 'Model and effort' });
   const item = (page: Page, name: string) => menu(page).getByRole('menuitemradio', { name, exact: true });
   const effortFor = (page: Page, model: string) =>
@@ -149,7 +166,8 @@ test.describe('the model and effort menu', () => {
   test('by the keyboard alone, and its keys never reach the board', async ({ page }) => {
     await openPanel(page);
     const button = runButton(panel(page));
-    const tool = await page.locator('.toolbar [aria-pressed="true"]').allInnerTexts();
+    const inspect = page.getByRole('radio', { name: /^Inspect/ });
+    await expect(inspect).toBeChecked();
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(item(page, 'Default')).toBeFocused();
@@ -177,6 +195,7 @@ test.describe('the model and effort menu', () => {
     await page.keyboard.press(' ');
     await expect(item(page, 'Default')).toBeFocused();
     await page.keyboard.press('h');
+    await expect(inspect).toBeChecked();
     await page.keyboard.press('Tab');
     await expect(menu(page).getByRole('menuitemradio', { name: 'Claude' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
@@ -198,7 +217,7 @@ test.describe('the model and effort menu', () => {
     await page.keyboard.press(' ');
     await expect(button).toHaveText('Opus · Max');
     await expect(menu(page)).toHaveCount(0);
-    expect(await page.locator('.toolbar [aria-pressed="true"]').allInnerTexts()).toEqual(tool);
+    await expect(inspect).toBeChecked();
     await chooseRun(panel(page), { model: 'Default', effort: 'Default' });
   });
 
@@ -216,6 +235,77 @@ test.describe('the model and effort menu', () => {
     await expect(bar).toBeVisible();
     await expect(runButton(bar)).toBeFocused();
     await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  });
+
+  test('keeps the focus when what had it goes, and Tab leaves where there’s nowhere across', async ({
+    page,
+    baseURL,
+  }) => {
+    await openPanel(page);
+    const post = (route: string, data: unknown) =>
+      page.request.post(`${API}/${route}`, { data, headers: { origin: baseURL ?? '' } });
+    const choose = async (id: string) => expect((await post('agent', { id })).ok()).toBe(true);
+    const button = runButton(panel(page));
+    const anyMenu = panel(page).getByRole('menu');
+
+    // The agent changed from elsewhere while a row has the focus.
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(item(page, 'Default')).toBeFocused();
+    await choose('codex');
+    const codexMark = anyMenu.getByRole('menuitemradio', { name: 'Codex' });
+    await expect(codexMark).toBeFocused();
+    // With no rows there's nothing across from the rail: Tab goes on out of the menu.
+    await page.keyboard.press('Shift+Tab');
+    await expect(anyMenu).toHaveCount(0);
+    await expect(page.getByLabel('Message Codex')).toBeFocused();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(anyMenu).toHaveCount(0);
+    await choose('claude');
+
+    // A run starting while a mark has the focus disables it.
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    const claudeMark = menu(page).getByRole('menuitemradio', { name: 'Claude' });
+    await expect(claudeMark).toBeFocused();
+    expect((await post('ask', { prompt: 'wait forever', mode: 'change' })).ok()).toBe(true);
+    await expect(claudeMark).toBeDisabled();
+    await expect(item(page, 'Default')).toBeFocused();
+    // And the rail can't be Tabbed to from the rows while it runs.
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(box(page)).toBeFocused();
+    await post('stop', {});
+  });
+
+  test('a wheel over it in the box on the board never moves the board, and scrolls it when clipped', async ({
+    page,
+  }) => {
+    await open(page);
+    await screen(page, 0).locator('.card-header').click();
+    await page.getByRole('button', { name: 'Ask Claude about this' }).click();
+    const bar = page.locator('.ask-bar');
+    await runButton(bar).click();
+    await screenSettled(page, 0);
+    const before = await page.locator('.device').first().boundingBox();
+    await item(page, 'Opus').hover();
+    await page.mouse.wheel(40, 120);
+    // Two frames: a pan would have been drawn by then.
+    const drawn = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await drawn();
+    expect(await page.locator('.device').first().boundingBox()).toEqual(before);
+
+    await menu(page).evaluate((el) => {
+      el.style.maxHeight = '80px';
+    });
+    await item(page, 'Fable').hover();
+    await page.mouse.wheel(0, 60);
+    await expect.poll(() => menu(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await drawn();
+    expect(await page.locator('.device').first().boundingBox()).toEqual(before);
   });
 
   test('is inside the window with the panel at its narrowest', async ({ page }) => {

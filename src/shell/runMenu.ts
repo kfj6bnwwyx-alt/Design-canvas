@@ -37,7 +37,8 @@ interface Choice {
 /** What the button reads: Claude's model and effort, or the name of the agent that has no such choice here. */
 export function pickerLabel(agent: Agent, { model, effort }: Choice): string {
   if (agent.id !== 'claude') return agent.name;
-  const name = nameOf(MODEL_ROWS, model);
+  // "Default" alone wouldn't say default what. The rows are all models, and stay "Default".
+  const name = model === DEFAULT ? 'Default model' : nameOf(MODEL_ROWS, model);
   return effort === DEFAULT ? name : `${name} · ${nameOf(EFFORT_ROWS, effort)}`;
 }
 
@@ -52,16 +53,16 @@ export interface Where {
   /** The focused item's place among the `count` in its zone; -1 for none of them. */
   index: number;
   count: number;
-  /** Whether there's a rail of agents to Tab to. */
-  rail: boolean;
+  /** Whether Tab has somewhere else in the menu to go: rows from the rail, or a rail that takes the focus. */
+  across: boolean;
 }
 
 /** `across` is between the rail and the list; `leave` closes the menu and lets Tab go on. */
 export type KeyAct = { to: number } | 'efforts' | 'back' | 'across' | 'leave';
 
 /** What a key does in the menu; null to leave it to the focused button (Enter and Space press it). */
-export function menuKey(key: string, { zone, index, count, rail }: Where): KeyAct | null {
-  if (key === 'Tab') return rail ? 'across' : 'leave';
+export function menuKey(key: string, { zone, index, count, across }: Where): KeyAct | null {
+  if (key === 'Tab') return across ? 'across' : 'leave';
   if (key === 'ArrowRight') return zone === 'rows' ? 'efforts' : null;
   if (key === 'ArrowLeft') return zone === 'efforts' ? 'back' : null;
   const to = nextRow(count, index, key);

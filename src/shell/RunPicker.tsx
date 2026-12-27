@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { DEFAULT } from '../shared/runChoice.ts';
 import { AskIcon, ChevronIcon, CodexIcon, DevinIcon } from './icons.tsx';
 import { type MenuSpot, menuSpot } from './menuSpot.ts';
@@ -169,6 +177,29 @@ function Efforts(p: { model: string; effort: string; onBack: () => void; onEffor
   );
 }
 
+/** Whether the focus fell to nothing. Somewhere the person put it is theirs. */
+function focusLost(menu: HTMLElement): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || (menu.contains(active) && active.matches(':disabled'));
+}
+
+/**
+ * A wheel over the menu is the menu's: in the box on the board it would otherwise reach the stage and pan. The browser
+ * still scrolls a clipped menu; a pinch or ⌘ + wheel would zoom the whole page, so that does nothing.
+ */
+function useOwnWheel(menu: RefObject<HTMLDivElement | null>, open: boolean) {
+  useEffect(() => {
+    const el = menu.current;
+    if (!open || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.stopPropagation();
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [menu, open]);
+}
+
 /** The menu's state: where it is, which model's efforts it shows, and where the focus goes next. */
 function useRunMenu(rail: boolean, claude: boolean) {
   const [spot, setSpot] = useState<MenuSpot | null>(null);
@@ -214,23 +245,31 @@ function useRunMenu(rail: boolean, claude: boolean) {
     if (!sameSpot(spot, next)) setSpot(next);
   });
   useLayoutEffect(() => {
-    if (!menu.current || !want.current) return;
-    focusWanted(menu.current, want.current);
+    if (!menu.current) return;
+    if (want.current) focusWanted(menu.current, want.current);
+    // What had the focus went: its button was disabled as a run started, or unmounted as the agent changed. With the
+    // focus on nothing the board's keys (⌫) would act behind the menu.
+    else if (focusLost(menu.current)) focusWanted(menu.current, { zone: 'chosen' });
     want.current = null;
   });
+  useOwnWheel(menu, open);
   return { spot, effortsFor, wrapper, button, menu, show, close, done, openEfforts, forgetEfforts, back };
 }
 
 type Menu = ReturnType<typeof useRunMenu>;
 
+/** Whether Tab has somewhere to go: from the rail to any rows, from the rows to a rail a run hasn't disabled. */
+const hasAcross = (menu: HTMLElement, from: Zone) =>
+  from === 'rail' ? items(menu, 'rows').length + items(menu, 'efforts').length > 0 : items(menu, 'rail').length > 0;
+
 /** The keys in the open menu. True when the key was used. */
-function actOn(key: string, m: Menu, rail: boolean): boolean {
+function actOn(key: string, m: Menu): boolean {
   const menu = m.menu.current;
   if (!menu) return false;
   const active = document.activeElement as HTMLButtonElement;
   const zone = zoneOf(active) ?? (m.effortsFor ? 'efforts' : 'rows');
   const list = items(menu, zone);
-  const act = menuKey(key, { zone, index: list.indexOf(active), count: list.length, rail });
+  const act = menuKey(key, { zone, index: list.indexOf(active), count: list.length, across: hasAcross(menu, zone) });
   if (act === null) return false;
   if (act === 'leave') {
     // Not used up: Tab goes on from the button.
@@ -247,7 +286,6 @@ function actOn(key: string, m: Menu, rail: boolean): boolean {
 /** Tab, between the rail and the list. */
 function across(menu: HTMLElement, from: Zone) {
   if (from === 'rail') focusWanted(menu, { zone: 'chosen' });
-  // While the agent can't change the rail takes no focus, and it stays where it is.
   else
     items(menu, 'rail')
       .find((el) => el.getAttribute('aria-checked') === 'true')
@@ -279,7 +317,7 @@ export function RunPicker({ agent, agents = [], working = false, onChoose = () =
     } else if (onButton && e.key === 'ArrowDown' && m.menu.current) {
       e.preventDefault();
       focusWanted(m.menu.current, { zone: 'chosen' });
-    } else if (!onButton && actOn(e.key, m, rail)) e.preventDefault();
+    } else if (!onButton && actOn(e.key, m)) e.preventDefault();
   };
 
   return (

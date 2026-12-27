@@ -5,11 +5,11 @@ const claude = { id: 'claude', name: 'Claude' };
 const at = (model = 'default', effort = 'default') => ({ model, effort });
 
 describe('what the button says', () => {
-  test('the model and the effort, each left out at Default', () => {
+  test('the model and the effort, the effort left out at Default', () => {
     expect(pickerLabel(claude, at('opus', 'high'))).toBe('Opus · High');
     expect(pickerLabel(claude, at('opus'))).toBe('Opus');
-    expect(pickerLabel(claude, at())).toBe('Default');
-    expect(pickerLabel(claude, at('default', 'high'))).toBe('Default · High');
+    expect(pickerLabel(claude, at())).toBe('Default model');
+    expect(pickerLabel(claude, at('default', 'high'))).toBe('Default model · High');
     expect(pickerLabel(claude, at('haiku', 'xhigh'))).toBe('Haiku · Extra high');
   });
 
@@ -33,7 +33,7 @@ describe('the rows', () => {
 });
 
 describe('the keys', () => {
-  const where = (zone: 'rail' | 'rows' | 'efforts', index = 0, rail = true) => ({ zone, index, count: 5, rail });
+  const where = (zone: 'rail' | 'rows' | 'efforts', index = 0, across = true) => ({ zone, index, count: 5, across });
 
   test('up and down go round, Home and End to the ends', () => {
     expect(menuKey('ArrowDown', where('rows', 4))).toEqual({ to: 0 });
@@ -53,7 +53,13 @@ describe('the keys', () => {
   test('Tab moves between the rail and the rows, and leaves a menu with no rail', () => {
     expect(menuKey('Tab', where('rail'))).toBe('across');
     expect(menuKey('Tab', where('rows'))).toBe('across');
-    expect(menuKey('Tab', where('rows', 0, false))).toBe('leave');
+  });
+
+  test('with nowhere across to go, Tab leaves', () => {
+    // No rail or one that a run has disabled, from the rows; another agent with no rows, from the rail.
+    for (const zone of ['rail', 'rows', 'efforts'] as const) {
+      expect(menuKey('Tab', where(zone, 0, false))).toBe('leave');
+    }
   });
 
   test('anything else is left to the button that has the focus', () => {
