@@ -35,7 +35,9 @@ const KEYS: Record<string, (step: StepApi) => void> = {
 /** The focus is the dialog's: taken as it opens, and back from a screen's page or a control that can't keep it. */
 function useStepFocus(dialog: React.RefObject<HTMLDivElement | null>, id: string | undefined, modal: boolean) {
   useKeepFocus(dialog);
-  // Not modal (something beside it wants an answer), the focus may be out there, and stays there.
+  // As it opens, modal or not: what had the focus is going away with the interface, or is inside a screen.
+  useEffect(() => dialog.current?.focus(), [dialog]);
+  // Later, not modal (something beside it wants an answer), the focus may be out there, and stays there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each step too, since it can disable the focused button
   useEffect(() => {
     const active = document.activeElement;
@@ -89,10 +91,13 @@ export function StepThrough({ step, hole, modal = true }: Props) {
   const onKeyDown = (e: KeyboardEvent) => {
     // Nothing pressed in here reaches the board's shortcuts.
     e.stopPropagation();
-    if (dialog.current && keepTabIn(dialog.current, e)) return e.preventDefault();
+    // Not modal, Tab goes on out to what else can be used.
+    if (modal && dialog.current && keepTabIn(dialog.current, e)) return e.preventDefault();
     const act = !(e.metaKey || e.ctrlKey || e.altKey) && Object.hasOwn(KEYS, e.key) && KEYS[e.key];
     if (!act) return;
     e.preventDefault();
+    // A held P closes it once, as it opens it once; held arrows go on stepping.
+    if (e.repeat && e.key.toLowerCase() === 'p') return;
     act(step);
   };
 

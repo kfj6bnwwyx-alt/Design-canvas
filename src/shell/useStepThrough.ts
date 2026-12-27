@@ -72,6 +72,8 @@ function useStepCamera(
   // biome-ignore lint/correctness/useExhaustiveDependencies: the box's four numbers stand for it
   useLayoutEffect(() => {
     const { camera: cam, box: shown } = latest.current;
+    // Closed, so that a tall page starts at its top the next time.
+    if (!id) down.current = { id: '', by: 0 };
     if (!id || !shown || !size) return;
     const area = stepArea(size);
     if (!hasRoom(area)) return;

@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, inspectorStarted, screen } from './helpers.ts';
 
 // Stepping through a board: one screen at a time, the rest dimmed, in the order the outline lists them.
@@ -190,6 +190,15 @@ test('scrolls a tall page to its end and no further', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 700 });
   await expect.poll(async () => (await down()).width).toBeLessThan(before.width - 20);
   expect(Math.abs((await down()).by - before.by)).toBeLessThan(2);
+
+  // Closed and opened again, a tall page starts at its top.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await page.keyboard.press('p');
+  await expect(said(page)).toHaveText('Long, 1 of 1');
+  const room = await boxOf(page, '.stage');
+  expect(Math.abs((await settledBox(page, 'f_tall')).y - room.y - 24)).toBeLessThan(1);
 });
 
 test('stays on the screen when something else moves the board', async ({ page }) => {
@@ -261,6 +270,15 @@ test('changes nothing that is saved', async ({ page }) => {
   expect(await state()).toEqual(before);
 });
 
+/** Tab on from where the focus is until `target` has it. */
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+  }
+  await expect(target).toBeFocused();
+}
+
 test('leaves the panel usable while Claude is waiting for a yes', async ({ page }) => {
   await openWith(page);
   await device(page, 'f_one').locator('.device-label').click();
@@ -271,17 +289,57 @@ test('leaves the panel usable while Claude is waiting for a yes', async ({ page 
   const card = page.locator('.claude-approval');
   await expect(card).toBeVisible();
 
+  // Opened by the button, the dialog takes the focus and the keys, though it isn't modal.
   await page.getByRole('button', { name: 'Step through', exact: true }).click();
   await expect(said(page)).toHaveText('Home, 1 of 3');
   await expect(dialog(page)).toHaveAttribute('aria-modal', 'false');
+  await expect(dialog(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText('Cart, 2 of 3');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+
+  // And from a key pressed in a screen's page.
+  await inspectorStarted(page, 1);
+  await screen(page, 1).locator('.card-header').click();
+  await expect(device(page, 'f_two')).toHaveClass(/is-active/);
+  await screen(page, 1).locator('.card-header').press('p');
+  await expect(said(page)).toHaveText('Cart, 2 of 3');
+  await expect(dialog(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(said(page)).toHaveText('Pay, 3 of 3');
+
+  // Not modal, so Tab goes on out to what is waiting for an answer.
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: "Don't allow" }).click();
+  await tabTo(page, card.getByRole('button', { name: "Don't allow" }));
+  await page.keyboard.press('Enter');
   await expect(card).toHaveCount(0);
   // With nothing left to answer, the interface goes, and the keys are the dialog's again.
   await expect(dialog(page)).toHaveAttribute('aria-modal', 'true');
   await expect(dialog(page)).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(said(page)).toHaveText('Cart, 2 of 3');
+});
+
+test('a held P opens it or closes it once, while a held arrow goes on stepping', async ({ page }) => {
+  await openWith(page);
+  // A second `down` with no `up` between is a repeat, as a held key sends. One each: two would undo each other.
+  await page.keyboard.down('p');
+  await expect(dialog(page)).toBeFocused();
+  await page.keyboard.down('p');
+  await page.keyboard.up('p');
+  await expect(said(page)).toHaveText('Home, 1 of 3');
+
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  await expect(said(page)).toHaveText('Pay, 3 of 3');
+
+  await page.keyboard.down('p');
+  await expect(dialog(page)).toHaveCount(0);
+  await page.keyboard.down('p');
+  await page.keyboard.up('p');
+  await expect(dialog(page)).toHaveCount(0);
 });
 
 test('P pressed in a screen opens it, at that screen', async ({ page }) => {

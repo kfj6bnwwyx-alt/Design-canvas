@@ -35,8 +35,8 @@ export type Action =
   | 'context-menu'
   | 'help';
 
-/** What a held key does once: each repeat would add another copy, or open the menu again. */
-const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'paste', 'context-menu']);
+/** What a held key does once: each repeat would add another copy, open the menu again, or open and close a mode. */
+const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'paste', 'context-menu', 'step-through']);
 export const runsOnRepeat = (action: Action): boolean => !ONCE_PER_PRESS.has(action);
 
 /**

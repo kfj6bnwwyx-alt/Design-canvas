@@ -67,6 +67,8 @@ describe('matchShortcut', () => {
   it('duplicates once for a held ⌘D, while held zoom keys keep zooming', () => {
     expect(runsOnRepeat('duplicate')).toBe(false);
     expect(runsOnRepeat('context-menu')).toBe(false);
+    // A held P would open and close the step-through over and over.
+    expect(runsOnRepeat('step-through')).toBe(false);
     expect(runsOnRepeat('zoom-in')).toBe(true);
   });
   it('leaves ⌘D to a field being typed in', () => {
