@@ -1,0 +1,122 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { componentKey, type Story, storyId, storyPath } from '../../src/shared/stories.ts';
+import { plural } from '../../src/shared/text.ts';
+import { text } from './replies.ts';
+
+/** The most states one list gives: a Storybook may have two thousand, more than a reply should be. */
+export const MAX_LISTED = 200;
+
+/** The most states of a component a refusal names. */
+const MAX_NAMED = 20;
+
+const NONE =
+  "No stories were found: the app the canvas shows may not be a Storybook, or it hasn't finished starting. In a " +
+  'Storybook that has just started, call again.';
+
+interface ListedComponent {
+  component: string;
+  /** The stories file, from the project's folder. */
+  file?: string;
+  states: { name: string; page: string }[];
+}
+
+const componentOf = (id: string) => componentKey(storyPath(id));
+
+function byComponent(stories: Story[]): ListedComponent[] {
+  const groups = new Map<string | null, ListedComponent>();
+  for (const { id, title, name, file } of stories) {
+    const key = componentOf(id);
+    const group = groups.get(key) ?? { component: title, ...(file && { file }), states: [] };
+    groups.set(key, group);
+    group.states.push({ name, page: storyPath(id) });
+  }
+  return [...groups.values()];
+}
+
+const hasWords = (query: string) => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return ({ title, name }: Story) => words.every((w) => `${title} ${name}`.toLowerCase().includes(w));
+};
+
+/** The reply of `list_stories`: the components, or with a note when that isn't all there is to say. */
+export function listedStories(stories: Story[], query = '') {
+  if (!stories.length) return { components: [], note: NONE };
+  const found = stories.filter(hasWords(query));
+  if (!found.length) return { components: [], note: 'No story has those words in its component or state name.' };
+  const components = byComponent(found.slice(0, MAX_LISTED));
+  const more = found.length - MAX_LISTED;
+  if (more <= 0) return components;
+  return { components, note: `There are ${plural(more, 'more state')}: give query to find them.` };
+}
+
+/**
+ * Why a story's page can't be added, or null when it can: it's listed, the page isn't a story's, or nothing is listed,
+ * which proves nothing.
+ */
+export function whyStoryMissing(page: string, stories: Story[]): string | null {
+  const id = storyId(page);
+  if (id === null || !stories.length || stories.some((s) => s.id === id)) return null;
+  const others = stories.filter((s) => componentOf(s.id) === componentOf(id)).slice(0, MAX_NAMED);
+  const named = others.map((s) => `${s.name} (${storyPath(s.id)})`).join(', ');
+  return [
+    `${page} isn't among the stories Storybook lists: it may be hidden from its sidebar, or not exist.`,
+    named && `Other states of its component: ${named}.`,
+    'Pass allow_missing: true to add it anyway.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** What an edit's context says of the story its page shows: what it's called and which files it's in. Null for none. */
+export function storyOn(page: string | undefined, stories: Story[]) {
+  const id = page === undefined ? null : storyId(page);
+  const story = id === null ? undefined : stories.find((s) => s.id === id);
+  if (!story) return null;
+  const { title, name, file, component } = story;
+  return { story: { title, name, ...(file && { file }), ...(component && { component }) } };
+}
+
+/** The stories for one tool call: read when first asked for, and only once. */
+export function oncePerCall(read: () => Promise<Story[]>): () => Promise<Story[]> {
+  let got: Promise<Story[]> | undefined;
+  return () => {
+    got ??= read().catch(() => []);
+    return got;
+  };
+}
+
+/** The stories if they can be had within `patience` ms, else none: for what mustn't wait on the app. */
+export async function storiesSoon(read: () => Promise<Story[]>, patience: number): Promise<Story[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<Story[]>((done) => {
+    timer = setTimeout(done, patience, []);
+  });
+  try {
+    return await Promise.race([read().catch(() => []), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function registerStoryTools(server: McpServer, read: () => Promise<Story[]>) {
+  server.registerTool(
+    'list_stories',
+    {
+      title: "List a Storybook's stories",
+      description:
+        'When the app the canvas shows is a Storybook: its components and their states, each with the page that shows ' +
+        'it (give that to add_screen or add_screens) and the stories file it is in. A story hidden from the sidebar ' +
+        `isn't listed. At most ${MAX_LISTED} states: narrow with query.`,
+      inputSchema: {
+        query: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('Words the component or state name must have, e.g. "button" or "input error".'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query }) => text(listedStories(await oncePerCall(read)(), query)),
+  );
+}

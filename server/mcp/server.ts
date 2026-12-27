@@ -9,6 +9,7 @@ import type { NamedThing } from '../../src/shared/names.ts';
 import type { AddNoteRequest } from '../../src/shared/noteCommands.ts';
 import type { Proposal, ScreenRequest } from '../../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../../src/shared/screenCommands.ts';
+import type { Story } from '../../src/shared/stories.ts';
 import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
 import { CLAUDE } from '../activity.ts';
@@ -26,6 +27,7 @@ import { type DraftOptions, registerDraftTools } from './draftTools.ts';
 import { OUTSIDE, registerEditTools } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
+import { registerStoryTools } from './storyTools.ts';
 
 export interface McpOptions {
   /** Who writes on the board through these tools; Claude unless a run of another agent is underway. */
@@ -52,6 +54,8 @@ export interface McpOptions {
   addNote?: (r: AddNoteRequest) => Promise<Refusable>;
   /** Put a heading on the open canvas's board; says the heading's id, or why it couldn't. */
   addHeading?: (r: AddHeadingRequest) => Promise<Refusable>;
+  /** The stories a Storybook target lists; none when the app isn't one (stories.ts). */
+  stories?: () => Promise<Story[]>;
   /** Whether the app answers for a page. */
   pageExists?: (page: string) => Promise<boolean>;
   /** Whether the app answers every path with a success (a single-page app), so `pageExists` can't tell a missing page. */
@@ -121,6 +125,7 @@ export function createMcpServer(
     addHeading = async () => 'Adding headings is not available.',
     pageExists = async () => true,
     catchAll = async () => false,
+    stories = async () => [],
     routes,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
@@ -159,6 +164,7 @@ export function createMcpServer(
     addHeading,
     pageExists,
     catchAll,
+    stories,
     routes,
     whyNotKnown,
     setStatus,
@@ -166,6 +172,7 @@ export function createMcpServer(
     seen,
     run,
   });
+  registerStoryTools(server, stories);
   if (drafts)
     registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
   if (docs) registerDocTools(server, { ...docs, setStatus });
@@ -174,6 +181,6 @@ export function createMcpServer(
   const shown = activity && {
     recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
   };
-  registerResources(server, store, context, shown, pictures);
+  registerResources(server, store, context, shown, pictures, stories);
   return server;
 }

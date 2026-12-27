@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { ElementEdit } from '../../src/shared/edit.ts';
+import { storyPath } from '../../src/shared/stories.ts';
+import { EditStore } from '../edits.ts';
 import { GUIDES, INSTRUCTIONS } from './instructions.ts';
 import { editContext } from './resources.ts';
+import { createMcpServer } from './server.ts';
 
 const ctx = { components: [], tokens: {}, tokenFiles: {}, breakpoints: {}, docs: [] } as unknown as ProjectContext;
 const edit = (more: object = {}): ElementEdit => ({
@@ -35,4 +40,61 @@ describe('where the page says an element is written, as Claude is told of it', (
     expect(GUIDES.edits).toContain('Both are hints, not facts');
     expect(GUIDES.edits).toContain('element.sourceWithin');
   });
+});
+
+describe('the story an edit is on, as Claude is told of it', () => {
+  const stories = [
+    {
+      id: 'forms-button--default',
+      title: 'Forms/Button',
+      name: 'Default',
+      file: 'src/Button.stories.js',
+      component: 'src/Button.js',
+    },
+  ];
+
+  it('names its component’s files, from the project’s folder', () => {
+    expect(editContext(edit({ page: storyPath('forms-button--default') }), ctx, stories).story).toEqual({
+      title: 'Forms/Button',
+      name: 'Default',
+      file: 'src/Button.stories.js',
+      component: 'src/Button.js',
+    });
+  });
+
+  it('is left out on any other page, and for a story that isn’t listed', () => {
+    expect(editContext(edit(), ctx, stories)).not.toHaveProperty('story');
+    expect(editContext(edit({ page: storyPath('forms-button--other') }), ctx, stories)).not.toHaveProperty('story');
+    expect(editContext(edit({ page: storyPath('forms-button--default') }), ctx)).not.toHaveProperty('story');
+  });
+
+  it('says in the guide to edits that the change belongs in the component’s file', () => {
+    expect(GUIDES.edits).toMatch(/component's file, not its story, unless the story itself sets the value/);
+  });
+
+  const served = async (page: string, read: () => Promise<typeof stories>) => {
+    const store = new EditStore(null, () => {});
+    store.send([edit({ page })]);
+    const server = createMcpServer(store, async () => ctx, { stories: read });
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    await server.connect(ours);
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(theirs);
+    const got = await client.readResource({ uri: 'canvas://edits/e_01/context' });
+    await client.close();
+    return JSON.parse((got.contents[0] as { text: string }).text);
+  };
+
+  it('is read from the index only for a story’s page', async () => {
+    const read = vi.fn(async () => stories);
+    expect(await served('/', read)).not.toHaveProperty('story');
+    expect(read).not.toHaveBeenCalled();
+    expect((await served(storyPath('forms-button--default'), read)).story.component).toBe('src/Button.js');
+  });
+
+  it('is left out when the stories can’t be read, or take too long', async () => {
+    const page = storyPath('forms-button--default');
+    expect(await served(page, () => Promise.reject(new Error('no')))).not.toHaveProperty('story');
+    expect(await served(page, () => new Promise<typeof stories>(() => {}))).not.toHaveProperty('story');
+  }, 10_000);
 });

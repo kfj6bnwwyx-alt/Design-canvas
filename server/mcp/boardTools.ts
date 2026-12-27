@@ -8,6 +8,7 @@ import { resolveName } from '../../src/shared/names.ts';
 import type { ScreenRequest } from '../../src/shared/proposal.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { ARRANGE_BY } from '../../src/shared/screenCommands.ts';
+import { type Story, storyId } from '../../src/shared/stories.ts';
 import { plural } from '../../src/shared/text.ts';
 import type { EditStore } from '../edits.ts';
 import { type AddReport, addedScreen, addVerdict, record } from './addVerdict.ts';
@@ -22,6 +23,7 @@ import { screenHeight } from './screenHeight.ts';
 import type { McpOptions } from './server.ts';
 import { redirectNote, seenNote } from './shotNotes.ts';
 import { splitSetsNote } from './splitSets.ts';
+import { oncePerCall, whyStoryMissing } from './storyTools.ts';
 
 /** Said where the board is read and no canvas tab has reported it. */
 const NO_TAB =
@@ -83,17 +85,27 @@ const checked = (page: string, allowMissing = false) => !allowMissing && !draftS
 /** Adding screens: one, or several pages at several sizes. */
 function registerAddTools(server: McpServer, options: BoardOptions) {
   const { addScreen, pageExists, whyNotKnown } = options;
-  const add = async (r: ScreenRequest, allowMissing = false) => {
+  /** An app that answers every story's page can't say which exist: its index can. */
+  const whyMissing = async (page: string, stories: Stories) =>
+    (await whyPageMissing(page, pageExists)) ??
+    (storyId(page) === null ? null : whyStoryMissing(page, await stories()));
+  const add: AddChecked = async (r, allowMissing = false, stories = oncePerCall(options.stories)) => {
     const unknown = await whyNotKnown(r.page);
     if (unknown) return unknown;
-    const missing = checked(r.page, allowMissing) ? await whyPageMissing(r.page, pageExists) : null;
+    const missing = checked(r.page, allowMissing) ? await whyMissing(r.page, stories) : null;
     return missing ?? (await addScreen(r));
   };
   registerAddScreen(server, options, add);
   registerAddScreens(server, options, add);
 }
 
-type AddChecked = (r: ScreenRequest, allowMissing?: boolean) => ReturnType<BoardOptions['addScreen']>;
+type Stories = () => Promise<Story[]>;
+
+type AddChecked = (
+  r: ScreenRequest,
+  allowMissing?: boolean,
+  stories?: Stories,
+) => ReturnType<BoardOptions['addScreen']>;
 
 /** The pages whose existing was asked of the app, so that what it says can be doubted. */
 const checkedPages = (pages: string[], allowMissing?: boolean) => pages.filter((p) => checked(p, allowMissing));
@@ -145,7 +157,8 @@ function registerAddScreen(server: McpServer, { setStatus, run, catchAll, routes
   );
 }
 
-function registerAddScreens(server: McpServer, { setStatus, run, catchAll, routes }: BoardOptions, add: AddChecked) {
+function registerAddScreens(server: McpServer, options: BoardOptions, add: AddChecked) {
+  const { setStatus, run, catchAll, routes } = options;
   server.registerTool(
     'add_screens',
     {
@@ -172,9 +185,10 @@ function registerAddScreens(server: McpServer, { setStatus, run, catchAll, route
     },
     async ({ pages, devices = ['Laptop'], allow_missing }) => {
       const report: AddReport = { added: [], skipped: [], refused: [] };
+      const stories = oncePerCall(options.stories);
       for (const { page, name } of pages) {
         for (const device of devices) {
-          const verdict = addVerdict(await add({ page, device, ...(name && { name }) }, allow_missing));
+          const verdict = addVerdict(await add({ page, device, ...(name && { name }) }, allow_missing, stories));
           record(report, page, device, verdict);
         }
       }

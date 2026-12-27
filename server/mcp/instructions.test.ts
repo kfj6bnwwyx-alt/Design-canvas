@@ -40,6 +40,7 @@ describe('the instructions', () => {
   it('keep, in the guides, the tools each job uses', () => {
     const all = Object.values(GUIDES).join('\n');
     for (const tool of [
+      'list_stories',
       'add_screens',
       'arrange_screens',
       'remove_screen',

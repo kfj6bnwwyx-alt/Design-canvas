@@ -22,7 +22,10 @@ export const GUIDES = {
    ("/orders/:id"), that page is one address of a param route and the change is for every one of them: change the
    route's component, and never write anything that depends on the id. The text and html are that one record's, so
    find the element by its classes and structure. element.alsoOn lists other addresses the canvas found it on; it
-   checks those the board shows too, and an edit fails only on the address it was made on. Never change a build's output, which
+   checks those the board shows too, and an edit fails only on the address it was made on. On a Storybook story,
+   canvas://edits/{id}/context has "story". The change belongs in the
+   component's file, not its story, unless the story itself sets the value (story.component is the component's file,
+   story.file the stories file, where Storybook says). Never change a build's output, which
    the next build overwrites: canvas://edits/{id}/context lists "looksGenerated" (files it names that look made by a
    build) and "generatedFolders", and canvas://context says the same in project.notes. Find the source and change
    that; if there is none, say so with mark_failed. A folder is only said to look generated: if the project's own
@@ -98,7 +101,8 @@ When the user pastes a name like "Recent orders · /orders · Tablet", call reso
 
   screens: `Showing screens: when the user wants pages on the board or wants to present them:
 1. Call list_screens, so you don't repeat what's there.
-2. Find the app's real paths in its router or files. Call add_screens with the pages and the sizes they care about;
+2. Find the app's real paths in its router or files; in a Storybook, call list_stories for its components and states,
+   each with its page. Call add_screens with the pages and the sizes they care about;
    it says which it couldn't add and why. add_screen does one, and shows it again if it's already there; it takes a
    height (200 to 20000 px) for a screen that isn't as tall as its page. A page that
    doesn't exist is refused, usually with the right path. If you've only just built it, check the dev server's up.
@@ -183,7 +187,7 @@ export const GUIDE_TOPICS: Record<GuideTopic, { title: string; about: string }> 
   },
   screens: {
     title: 'Showing screens',
-    about: 'add_screens, arrange_screens, remove_screen, screenshot_page, screens marked ready',
+    about: 'list_stories, add_screens, arrange_screens, remove_screen, screenshot_page, screens marked ready',
   },
   drafts: { title: 'Drafts', about: 'draft_screen for a page or for one element, promote_draft' },
   board: {
@@ -230,7 +234,7 @@ to be applied.
 Read the guide for a job, as a resource of this server (named "canvas"; Claude Code's ReadMcpResourceTool takes that and
 the address), before you start it:
 - canvas://guide/edits: every field of an edit, propose_variant for "show me options", resolve_name.
-- canvas://guide/screens: putting pages on the board: add_screens, arrange_screens, remove_screen.
+- canvas://guide/screens: putting pages on the board: list_stories (Storybook), add_screens, arrange_screens, remove_screen.
 - canvas://guide/drafts: draft_screen, for an idea that isn't built yet; promote_draft.
 - canvas://guide/board: notes, headings and lines on the board: get_board_notes, add_note, add_heading, draw_line.
 - canvas://guide/documents: a brief or spec beside the screens: write_doc, read_doc.
