@@ -72,7 +72,7 @@ export function TopBar(props: Props) {
           type="button"
           className="viewer-btn"
           {...{ [OUTLINE_TOGGLE]: '' }}
-          aria-pressed={props.outlineOpen}
+          aria-pressed={props.outlineOpen && !props.stepping}
           aria-controls="outline"
           title="A list of the screens, drafts, documents and notes on the board"
           onClick={props.onToggleOutline}

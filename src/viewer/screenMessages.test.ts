@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
+import { handleScreenMessage, heldWhileStepping, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
 import { snapshot } from './testSnapshot.ts';
 
 const handlers = (): ScreenHandlers => ({
@@ -69,5 +69,21 @@ describe('pagePointOnStage', () => {
       x: 350,
       y: 181,
     });
+  });
+});
+
+describe('heldWhileStepping', () => {
+  it('holds back what would open something or move the board', () => {
+    const element = snapshot();
+    expect(heldWhileStepping({ type: 'selected', element })).toBe(true);
+    expect(heldWhileStepping({ type: 'comment-at', x: 1, y: 2, element: null })).toBe(true);
+    expect(heldWhileStepping({ type: 'wheel', wheel: { dx: 0, dy: 1, zoom: false }, x: 1, y: 2 })).toBe(true);
+    expect(heldWhileStepping({ type: 'pan-by', dx: 0, dy: 1 })).toBe(true);
+  });
+
+  it('hears the rest, a picked element measured again included', () => {
+    expect(heldWhileStepping({ type: 'selected', element: snapshot(), again: true })).toBe(false);
+    expect(heldWhileStepping({ type: 'ready', url: 'https://x.test/', title: 'X' })).toBe(false);
+    expect(heldWhileStepping({ type: 'deselected' })).toBe(false);
   });
 });

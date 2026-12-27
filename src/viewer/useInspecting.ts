@@ -11,7 +11,7 @@ import { HoverWatch } from './hoverLeave.ts';
 import type { ViewerKey } from './keys.ts';
 import { endsToFollow } from './lineBoxes.ts';
 import type { ScreenRegistry } from './registry.ts';
-import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
+import { handleScreenMessage, heldWhileStepping, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
 import { linkedPages } from './screenPage.ts';
 import { modeFor } from './tools.ts';
 import { useHoverLeave } from './useHoverLeave.ts';
@@ -28,6 +28,8 @@ interface Options {
   setView: (update: (v: View) => View) => void;
   runKey: (key: ViewerKey) => void;
   setSpaceHeld: (down: boolean) => void;
+  /** A screen is being stepped through. */
+  stepping?: boolean;
   /** An element was picked: show its panel. */
   onInspected: () => void;
 }
@@ -40,9 +42,14 @@ export function useInspecting(o: Options) {
   const { published, state, registry } = o;
   const pinRects = useMemo(() => new PinRectStore(), []);
   const handlers = useRef<ScreenHandlers | null>(null);
-  const onMessage = useCallback((screen: string, msg: InspectorMessage) => {
-    if (handlers.current) handleScreenMessage(screen, msg, handlers.current);
-  }, []);
+  const stepping = useLatest(o.stepping);
+  const onMessage = useCallback(
+    (screen: string, msg: InspectorMessage) => {
+      if (stepping.current && heldWhileStepping(msg)) return;
+      if (handlers.current) handleScreenMessage(screen, msg, handlers.current);
+    },
+    [stepping],
+  );
   const bridge = useScreenBridge(registry, published.sources, onMessage);
   const { send } = bridge;
   const frames = published.board.frames;

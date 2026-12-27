@@ -1032,14 +1032,69 @@ test('a page in a screen can neither start step through, nor move it or end it',
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await stepButton(page).click();
-  await expect(stepping(page)).toBeVisible();
+  // A page taller than the stage, which the board could be panned down if it heard.
+  await stepping(page).getByRole('button', { name: 'Next' }).click();
+  await expect(stepping(page).locator('.step-label')).toHaveText('Tagged');
   const view = await arrived(page);
   await say({ type: 'shortcut', action: 'deselect' });
   await say({ type: 'shortcut', action: 'step-through' });
-  await say({ type: 'wheel', wheel: { dx: 0, dy: 100, zoom: false }, x: 5, y: 5 });
+  await say({ type: 'pan-by', dx: 0, dy: -60 });
   await page.waitForTimeout(500);
   await expect(stepping(page)).toBeVisible();
   expect(await boardView(page)).toBe(view);
+});
+
+test('while stepping, a page opens no element panel and starts no comment', async ({ page }) => {
+  await openBoard(page, 'board');
+  const forged = await frameOf(page, 'f_forged');
+  const sent = () => forged.evaluate(() => (window as { __forgedSent?: boolean }).__forgedSent);
+  await expect.poll(sent).toBe(true);
+  await useTool(page, 'Inspect');
+  await stepButton(page).click();
+  await expect(stepping(page)).toBeVisible();
+  // Loaded again, the page says it all again, an element it claims is picked included.
+  await forged.evaluate(() => location.reload());
+  await page.waitForTimeout(1000);
+  await expect.poll(sent).toBe(true);
+  await expect(page.locator('.viewer-element')).toHaveCount(0);
+
+  await useTool(page, 'Comment');
+  await forged.evaluate(() =>
+    parent.postMessage({ channel: 'canvas', type: 'comment-at', x: 5, y: 5, element: null }, '*'),
+  );
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+});
+
+test('the board behind the step is out of the keyboard’s reach, and the arrows still step', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await stepButton(page).click();
+  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(stepping(page)).toHaveAttribute('aria-modal', 'false');
+
+  const comments = page.getByRole('button', { name: /^Comments/ });
+  await comments.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(stepping(page).locator('.step-count')).toHaveText('2 of 11');
+  await page.keyboard.press('ArrowLeft');
+  await expect(stepping(page).locator('.step-count')).toHaveText('1 of 11');
+  // The tools use the arrows themselves.
+  await page.getByRole('radio', { name: 'Look' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(stepping(page).locator('.step-count')).toHaveText('1 of 11');
+
+  await comments.focus();
+  const inBoard = () => page.evaluate(() => !!document.activeElement?.closest('main.stage'));
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    expect(await inBoard()).toBe(false);
+  }
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('main.stage')).not.toHaveAttribute('inert');
 });
 
 test('stepping on a narrow screen: a finger moves a tall page, and nothing zooms it', async ({ page }) => {

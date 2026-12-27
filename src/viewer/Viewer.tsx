@@ -12,6 +12,7 @@ import type { ViewerKey } from './keys.ts';
 import { noticeText } from './noticeText.ts';
 import { numberThreads } from './pinSpots.ts';
 import { screenRegistry } from './registry.ts';
+import { boardKeyGoesTo } from './stepKeys.ts';
 import { ToolSwitch } from './ToolSwitch.tsx';
 import { TopBar } from './TopBar.tsx';
 import { openCount, orderThreads } from './threadOrder.ts';
@@ -97,8 +98,8 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     state,
     registry: screenRegistry,
     viewport,
-    // While stepping, no screen moves the board: what a page says about the wheel could be made up.
-    setView: step.open ? () => {} : camera.setView,
+    setView: camera.setView,
+    stepping: step.open,
     runKey: (key) => runKey.current(key),
     setSpaceHeld,
     onInspected: () => notice.clear(),
@@ -134,18 +135,20 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     copyName: () => state.element && setCopySignal((n) => n + 1),
     stepThrough: toggleSteps,
   });
-  // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it. While
-  // stepping they do nothing either, and nothing from a screen's page ends it.
-  runKey.current = (key) => {
-    if (step.open) return;
+  // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it.
+  const run = (key: ViewerKey) => {
     if (!docs.openDoc) keyActions[key]();
     else if (key === 'leave') docs.close();
   };
-  // The board's own keys can end it, with the focus on the bar or the side panel rather than in it.
+  // While stepping, nothing from a screen's page does anything, and the board's own keys can only end it.
+  runKey.current = (key) => {
+    if (!step.open) run(key);
+  };
   const boardKey = useRef<(key: ViewerKey) => void>(() => {});
   boardKey.current = (key) => {
-    if (!step.open) runKey.current(key);
-    else if (key === 'leave' || key === 'step-through') step.close();
+    const to = boardKeyGoesTo(key, step.open, docs.openDoc !== null);
+    if (to === 'board') run(key);
+    else if (to === 'close-step') step.close();
   };
   useBoardKeys(boardKey);
 
@@ -204,6 +207,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
       <div className="viewer-main">
         <div className="stage-wrap">
           <ViewerStage
+            inert={step.open}
             published={published}
             viewport={viewport}
             view={view}
@@ -246,7 +250,8 @@ export function Viewer({ published }: { published: PublishedBoard }) {
               }}
             />
           )}
-          {step.open && <StepThroughAt step={step} store={camera.store} />}
+          {/* Not modal: the bar above and the panel beside stay usable, and the board behind is inert. */}
+          {step.open && <StepThroughAt step={step} store={camera.store} modal={false} />}
         </div>
         {docs.openDoc && published.docs[docs.openDoc.slug] && (
           <DocReader

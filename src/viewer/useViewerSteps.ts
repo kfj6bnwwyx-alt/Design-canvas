@@ -5,7 +5,9 @@ import { type RefObject, useEffect } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
 import type { OutlineEntry } from '../shell/outline.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
+import { useLatest } from '../shell/useLatest.ts';
 import { type StepApi, useStepThrough } from '../shell/useStepThrough.ts';
+import { arrowStep } from './stepKeys.ts';
 import { stepInHash, withStep } from './stepLink.ts';
 
 /** A published screen's size is its own: none is measured here. */
@@ -41,6 +43,7 @@ export function useViewerSteps({ published, entries, stage, camera, selected, cl
     step.start(id);
   };
   useLinkedStep(step, startAt);
+  useStepArrows(step);
   return { step, canStep: step.steps.length > 0, toggle: () => (step.open ? step.close() : startAt(selected)) };
 }
 
@@ -51,4 +54,20 @@ function useLinkedStep(step: StepApi, startAt: (id: string) => void): void {
     const id = stepInHash(location.hash);
     if (id !== null && step.steps.some((s) => s.id === id)) startAt(id);
   }, []);
+}
+
+/** The arrows go on stepping once a control outside the dialog has the focus; the dialog's own never reach here. */
+function useStepArrows(step: StepApi): void {
+  const latest = useLatest(step);
+  useEffect(() => {
+    if (!step.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      const by = e.defaultPrevented ? null : arrowStep(e);
+      if (by === null) return;
+      e.preventDefault();
+      latest.current.by(by);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step.open, latest]);
 }

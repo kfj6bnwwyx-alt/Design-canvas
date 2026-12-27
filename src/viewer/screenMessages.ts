@@ -27,6 +27,15 @@ export interface ScreenHandlers {
   key: (key: ViewerKey) => void;
 }
 
+const OPENS_OR_MOVES: ReadonlySet<InspectorMessage['type']> = new Set(['selected', 'comment-at', 'wheel', 'pan-by']);
+
+/**
+ * While a screen is stepped through, a page opens nothing and moves nothing: it's covered, so whatever it says of the
+ * pointer is made up or late. A picked element measured again is only that.
+ */
+export const heldWhileStepping = (msg: InspectorMessage): boolean =>
+  OPENS_OR_MOVES.has(msg.type) && !(msg.type === 'selected' && msg.again);
+
 export function handleScreenMessage(screen: string, msg: InspectorMessage, on: ScreenHandlers): void {
   switch (msg.type) {
     case 'ready':
