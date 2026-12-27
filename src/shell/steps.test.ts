@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutlineEntry } from './outline.ts';
-import { startAt, stepBy, stepsOf, stillAt } from './steps.ts';
+import { settleStep, startAt, stepBy, stepsOf, stillAt } from './steps.ts';
 
 const entries: OutlineEntry[] = [
   { kind: 'screen', id: 'a', label: 'Home', detail: 'Laptop · /' },
@@ -53,5 +53,18 @@ describe('stillAt', () => {
     expect(stillAt(steps, 'gone', 1)).toBe('b');
     expect(stillAt(steps, 'gone', 9)).toBe('c');
     expect(stillAt([], 'gone', 0)).toBeNull();
+  });
+});
+
+describe('settleStep', () => {
+  const steps = stepsOf(entries);
+
+  it('remembers where the shown screen is', () => {
+    expect(settleStep(steps, 'c', 0)).toEqual({ id: 'c', index: 2 });
+    expect(settleStep(steps, 'gone', 1)).toEqual({ id: 'b', index: 1 });
+  });
+
+  it('keeps the last index found when there is nothing to show', () => {
+    expect(settleStep([], 'gone', 1)).toEqual({ id: null, index: 1 });
   });
 });

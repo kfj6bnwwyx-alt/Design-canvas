@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { heldView, holeOf, stepArea, viewOfStep } from './stepView.ts';
+import { hasOutlineRoom, hasRoom, heldView, holeOf, stepArea, viewOfStep } from './stepView.ts';
+import { MIN_ZOOM } from './viewport.ts';
 
 const wide = { left: 264, top: 24, width: 912, height: 796 }; // stepArea({ width: 1200, height: 900 })
 
@@ -7,6 +8,18 @@ describe('stepArea', () => {
   it('leaves room for the outline on a wide stage only', () => {
     expect(stepArea({ width: 1200, height: 900 })).toEqual(wide);
     expect(stepArea({ width: 600, height: 900 })).toEqual({ left: 24, top: 24, width: 552, height: 796 });
+  });
+
+  it('has no room on a stage not yet measured, or too small', () => {
+    expect(hasRoom(stepArea({ width: 0, height: 0 }))).toBe(false);
+    expect(hasRoom(stepArea({ width: 40, height: 900 }))).toBe(false);
+    expect(hasRoom(stepArea({ width: 600, height: 100 }))).toBe(false);
+    expect(hasRoom(stepArea({ width: 600, height: 900 }))).toBe(true);
+  });
+
+  it('says whether the outline has room', () => {
+    expect(hasOutlineRoom({ width: 900 })).toBe(true);
+    expect(hasOutlineRoom({ width: 899 })).toBe(false);
   });
 
   it('counts a stage of 900 px as wide', () => {
@@ -26,6 +39,16 @@ describe('viewOfStep', () => {
     const v = viewOfStep(box, 796, wide);
     expect(v.z).toBe(1);
     expect(box.y * v.z + v.y).toBe(24);
+  });
+
+  it('zooms out for a screen whose device is taller than the room', () => {
+    const area = { left: 24, top: 24, width: 600, height: 406 };
+    expect(viewOfStep({ x: 0, y: 0, width: 375, height: 812 }, 812, area).z).toBe(0.5);
+  });
+
+  it('never zooms out past the board’s floor', () => {
+    const area = { left: 24, top: 24, width: 1, height: 1 };
+    expect(viewOfStep({ x: 0, y: 0, width: 4000, height: 900 }, 900, area).z).toBe(MIN_ZOOM);
   });
 
   it('never fits a screen wider than its room', () => {
@@ -50,6 +73,13 @@ describe('heldView', () => {
     const step = viewOfStep(box, 796, wide);
     const now = { ...step, y: step.y - 300 };
     expect(heldView({ x: 5, y: 5, z: 0.2 }, now, step, box, wide)).toEqual(now);
+  });
+
+  it('keeps a page at the step’s zoom within its ends when the move is to another zoom', () => {
+    const box = { x: 0, y: 0, width: 375, height: 4000 };
+    const step = viewOfStep(box, 796, wide);
+    const stale = { x: step.x + 70, y: -9999, z: step.z };
+    expect(heldView({ x: 5, y: 5, z: 0.2 }, stale, step, box, wide)).toEqual({ ...step, y: 24 + 796 - 4000 });
   });
 
   it('goes to the step where neither move is at its zoom', () => {

@@ -18,6 +18,7 @@ import {
   OutlineIcon,
   PlayIcon,
   RedoIcon,
+  StepIcon,
   TidyIcon,
   UndoIcon,
 } from './icons.tsx';
@@ -124,6 +125,7 @@ export function Toolbar(props: Props) {
       >
         <OutlineIcon />
       </button>
+      <ActionButton action="step-through" run={run} Icon={StepIcon} label="Step through" title="Step through  P" />
       {theme && theme.kind !== 'media' && (
         <>
           <span className="tool-sep" />

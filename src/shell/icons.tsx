@@ -192,3 +192,11 @@ export const HelpIcon = () => (
     <circle cx="8" cy="8" r="6" />
   </Icon>
 );
+
+/** A screen with a way on either side of it. */
+export const StepIcon = () => (
+  <Icon>
+    <rect x="5" y="3.5" width="6" height="9" rx="1" />
+    <path d="M2.8 6 1.2 8l1.6 2M13.2 6l1.6 2-1.6 2" />
+  </Icon>
+);

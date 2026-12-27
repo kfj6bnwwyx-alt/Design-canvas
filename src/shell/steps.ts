@@ -42,3 +42,14 @@ export function stillAt(steps: readonly Step[], id: string, lastIndex: number): 
   if (indexOf(steps, id) >= 0) return id;
   return steps[Math.min(lastIndex, steps.length - 1)]?.id ?? null;
 }
+
+/** `stillAt`, with where that screen is now: the last place found stays when there is nothing to show. */
+export function settleStep(
+  steps: readonly Step[],
+  id: string,
+  lastIndex: number,
+): { id: string | null; index: number } {
+  const next = stillAt(steps, id, lastIndex);
+  const at = indexOf(steps, next);
+  return { id: next, index: at < 0 ? lastIndex : at };
+}

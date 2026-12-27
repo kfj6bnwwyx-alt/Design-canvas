@@ -38,6 +38,7 @@ import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { SimilarApi } from './useSimilar.ts';
 import type { SimilarLetGoApi } from './useSimilarLetGo.ts';
+import type { StepApi } from './useStepThrough.ts';
 import type { TokensApi } from './useTokens.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
@@ -262,6 +263,7 @@ export interface ShellDomains {
   view: ViewDomain;
   board: BoardDomain;
   outline: OutlineDomain;
+  step: StepApi;
   selection: SelectionDomain;
   edits: EditsDomain;
   comments: CommentsDomain;

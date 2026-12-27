@@ -23,7 +23,7 @@ import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
-import { stillDrawn } from './selection.ts';
+import { frameOfSelection, stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
 import { useActivityView } from './useActivityView.ts';
@@ -72,6 +72,7 @@ import { useSimilar } from './useSimilar.ts';
 import { useSimilarLetGo } from './useSimilarLetGo.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useSnapshotRequests } from './useSnapshotRequests.ts';
+import { useStepThrough } from './useStepThrough.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
@@ -382,6 +383,26 @@ export function useShell(): ShellView {
     claudeCheckpoint: history.claudeCheckpoint,
   });
 
+  const step = useStepThrough({
+    entries: outline.entries,
+    board,
+    sizes,
+    stage: viewport,
+    camera,
+    onStep: (id) => id && selection.selectItem({ kind: 'frame', id }),
+  });
+  // What's open over the board is put away first: the screen is shown on its own.
+  const startStepping = () => {
+    commentFlow.closeFloating();
+    commentFlow.cancelDraft();
+    ui.setEditingNote(null);
+    menu.closeMenu();
+    ui.setHelp(() => false);
+    step.start(frameOfSelection(selection.selection));
+  };
+  // Stepping hides the interface as ⌘\ does, leaving what the person had as it was.
+  const hidden = ui.uiHidden || step.open;
+
   // Something hidden lets go of the selection and any open comment.
   const toggleLayer = (layer: keyof Layers) => {
     const next = toggle(layer);
@@ -457,6 +478,8 @@ export function useShell(): ShellView {
       show,
       toggleUi: ui.toggleUi,
       toggleOutline: outline.toggle,
+      stepping: step.open,
+      stepThrough: startStepping,
       // The panel's name control does the copying, with its own feedback.
       copyName: () => {
         const kind = selection.selection?.kind;
@@ -473,7 +496,7 @@ export function useShell(): ShellView {
   return {
     ready: readyOf(board, drawn, active, origins),
     // Hiding the interface doesn't hide that Claude is waiting for a yes.
-    uiHidden: ui.uiHidden && !claude.runs.approvals.length,
+    uiHidden: hidden && !claude.runs.approvals.length,
     tidying: boards.tidying,
     seenPages,
     help: ui.help,
@@ -482,7 +505,7 @@ export function useShell(): ShellView {
       config: configDomain(config, blocked, editing.probeNotes),
       view: viewDomain({
         frame: { viewport, toolbar, camera },
-        ui,
+        ui: { ...ui, uiHidden: hidden },
         history,
         menu,
         theme,
@@ -513,6 +536,7 @@ export function useShell(): ShellView {
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo),
       outline: { ...outline, ...placing },
+      step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
       claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption }),

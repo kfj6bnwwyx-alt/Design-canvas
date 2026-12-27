@@ -213,6 +213,31 @@ test('hovering a resting screen brings its live page back, with no change to its
   await expect(device(page, 6).locator('.device-resting')).toHaveCount(0);
 });
 
+test('stepping onto a resting screen shows its snapshot, and its live page takes over', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  const target = device(page, EDIT);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  await expect(snapshot(page, EDIT)).toHaveCount(1);
+  await page.keyboard.press('p');
+  const list = page.getByRole('dialog', { name: 'Step through' }).getByRole('navigation', { name: 'Screens' });
+  // What the screen holds the moment the step picks it: the snapshot, before any live page has arrived.
+  await target.evaluate((el) => {
+    new MutationObserver((_, watch) => {
+      if (!el.querySelector(':scope > iframe')) return;
+      Object.assign(window, { __covered: !!el.querySelector('.device-snapshot') });
+      watch.disconnect();
+    }).observe(el, { childList: true, subtree: true });
+  });
+  await list.getByRole('button').nth(EDIT).click();
+  await expect(target).not.toHaveClass(/is-resting/);
+  await expect(live(page, EDIT)).toHaveCount(1);
+  expect(await page.evaluate(() => (window as { __covered?: boolean }).__covered)).toBe(true);
+  await expect(snapshot(page, EDIT)).toHaveCount(0, { timeout: 20_000 });
+  await expect(live(page, EDIT).contentFrame().locator('h1')).toHaveText('Edit target');
+  await page.keyboard.press('Escape');
+});
+
 test('an element picked on a resting screen stays selected once its live page is back', async ({ page }) => {
   test.setTimeout(90_000);
   await openBoard(page);
