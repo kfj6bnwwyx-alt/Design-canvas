@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../shared/comment.ts';
 import type { PublishedBoard } from '../shared/published.ts';
-import { followedPins, pinsToFollow } from './followedPins.ts';
+import { followedPins, pinsToFollow, screenOfThread } from './followedPins.ts';
 import { numberThreads } from './pinSpots.ts';
 
 const msg = {
@@ -87,5 +87,27 @@ describe('followedPins', () => {
     expect(away.placed.has('t_el')).toBe(true);
     const lost = followedPins(board, numbers, pages, { f_a: { t_el: null } });
     expect(lost.placed.has('t_el')).toBe(false);
+  });
+});
+
+describe('screenOfThread', () => {
+  const numbers = numberThreads(board.threads);
+  const pages = { f_a: '/__canvas-draft/home' };
+  const box = { rect: { x: 10, y: 20, width: 30, height: 40 }, moved: false };
+
+  it('is the screen the pin is followed to, which was never published with one', () => {
+    expect(screenOfThread(board, numbers, pages, { f_a: { t_el: box } }, 't_el')).toBe('f_a');
+  });
+
+  it('is that screen still with the element scrolled out of it, where there is no pin', () => {
+    const below = { rect: { ...box.rect, y: 5000 }, moved: false };
+    expect(screenOfThread(board, numbers, pages, { f_a: { t_el: below } }, 't_el')).toBe('f_a');
+  });
+
+  it('is where it was published for a screen that isn’t followed, and nowhere for a thread with no place', () => {
+    const published = { ...board, pins: [{ thread: 't_other', screen: 'f_b', x: 1, y: 2 }] };
+    expect(screenOfThread(published, numbers, {}, {}, 't_other')).toBe('f_b');
+    expect(screenOfThread(board, numbers, {}, {}, 't_el')).toBeNull();
+    expect(screenOfThread(board, numbers, {}, {}, 't_nothing')).toBeNull();
   });
 });

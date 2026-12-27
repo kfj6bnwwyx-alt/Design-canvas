@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { handleScreenMessage, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
+import { handleScreenMessage, heldWhileStepping, pagePointOnStage, type ScreenHandlers } from './screenMessages.ts';
 import { snapshot } from './testSnapshot.ts';
 
 const handlers = (): ScreenHandlers => ({
@@ -69,5 +69,33 @@ describe('pagePointOnStage', () => {
       x: 350,
       y: 181,
     });
+  });
+});
+
+describe('heldWhileStepping', () => {
+  const held = (msg: InspectorMessage) => heldWhileStepping(msg, 'f_a', null);
+
+  it('holds back what would open something or move the board', () => {
+    const element = snapshot();
+    expect(held({ type: 'selected', element })).toBe(true);
+    expect(held({ type: 'comment-at', x: 1, y: 2, element: null })).toBe(true);
+    expect(held({ type: 'wheel', wheel: { dx: 0, dy: 1, zoom: false }, x: 1, y: 2 })).toBe(true);
+    expect(held({ type: 'pan-by', dx: 0, dy: 1 })).toBe(true);
+  });
+
+  it('hears a pick in the screen that has the picked element, which walking it sends, and in no other', () => {
+    const msg: InspectorMessage = { type: 'selected', element: snapshot() };
+    expect(heldWhileStepping(msg, 'f_a', 'f_a')).toBe(false);
+    expect(heldWhileStepping(msg, 'f_b', 'f_a')).toBe(true);
+    expect(heldWhileStepping(msg, 'f_a', null)).toBe(true);
+    // Nothing else of that screen's is let through with it.
+    expect(heldWhileStepping({ type: 'pan-by', dx: 0, dy: 1 }, 'f_a', 'f_a')).toBe(true);
+    expect(heldWhileStepping({ type: 'comment-at', x: 1, y: 2, element: null }, 'f_a', 'f_a')).toBe(true);
+  });
+
+  it('hears the rest, a picked element measured again included', () => {
+    expect(held({ type: 'selected', element: snapshot(), again: true })).toBe(false);
+    expect(held({ type: 'ready', url: 'https://x.test/', title: 'X' })).toBe(false);
+    expect(held({ type: 'deselected' })).toBe(false);
   });
 });

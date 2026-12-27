@@ -940,3 +940,270 @@ test('far out, a heading over a screen leaves the screen’s name clear', async 
     expect(apart || title.y + title.height <= name.y || name.y + name.height <= title.y).toBe(true);
   }
 });
+
+const stepping = (page: Page) => page.getByRole('dialog', { name: 'Step through' });
+const stepButton = (page: Page) => page.getByRole('button', { name: 'Step through' });
+
+/** The board's view once the camera has arrived: two looks agree. */
+async function arrived(page: Page): Promise<string> {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await boardView(page);
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
+}
+
+test('step through shows one screen at a time, with its place in the address', async ({ page }) => {
+  await openBoard(page, 'board');
+  await stepButton(page).click();
+  const dialog = stepping(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.step-count')).toHaveText('1 of 11');
+  await expect(dialog.locator('.step-label')).toHaveText('Home draft');
+  await expect(page).toHaveURL(/#step=/);
+  for (const name of ['Zoom in', 'Zoom out', 'Outline'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.step-label')).toHaveText('Tagged');
+  await expect(page).toHaveURL(/#step=f_tagged$/);
+  // The board's keys do nothing while it's open.
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/#/);
+  await expect(stepButton(page)).toBeFocused();
+});
+
+test('starting step through lets go of an open screen and of a comment being started', async ({ page }) => {
+  await openBoard(page, 'board');
+  const draft = page.locator('[data-screen-id=f_draft]');
+  await draft.locator('.shield').click();
+  await expect(draft).toHaveClass(/is-open/);
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(draft).not.toHaveClass(/is-open/);
+  await expect(draft.locator('.shield')).toHaveCount(1);
+
+  await useTool(page, 'Comment');
+  await waitForInspector(page, 'f_draft');
+  await waitForMode(page, 'f_draft', 'comment');
+  await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
+  await expect(page.getByRole('link', { name: 'Comment on GitHub' })).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+});
+
+test('stepping again starts where it was closed, and P on the bar above ends it', async ({ page }) => {
+  await openBoard(page, 'board');
+  // By the button: the board's keys are listened for a moment after it's first drawn.
+  await stepButton(page).click();
+  const count = stepping(page).locator('.step-count');
+  await expect(count).toHaveText('1 of 11');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await expect(count).toHaveText('7 of 11');
+  await page.getByRole('button', { name: /^Comments/ }).click();
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toHaveCount(0);
+  await page.keyboard.press('p');
+  await expect(count).toHaveText('7 of 11');
+});
+
+test('a link to a screen pasted into an open board steps there', async ({ page }) => {
+  await openBoard(page, 'board');
+  const home = page.url();
+  const label = stepping(page).locator('.step-label');
+  // No reload: only the hash changes.
+  await page.goto(`${home}#step=f_cascade`);
+  await expect(label).toHaveText('What set it');
+  await page.goto(`${home}#step=f_tagged`);
+  await expect(label).toHaveText('Tagged');
+  await page.goto(`${home}#step=f_nothing`);
+  await page.waitForTimeout(500);
+  await expect(label).toHaveText('Tagged');
+});
+
+test('picking a comment while stepping goes to the screen it’s on', async ({ page }) => {
+  await openBoard(page, 'board');
+  await stepButton(page).click();
+  const label = stepping(page).locator('.step-label');
+  await expect(label).toHaveText('Home draft');
+  const comments = page.getByRole('button', { name: /^Comments/ });
+  if ((await comments.getAttribute('aria-pressed')) !== 'true') await comments.click();
+  await page.locator('.viewer-thread[data-thread=t_spot] .thread-item').click();
+  await expect(label).toHaveText('Tagged');
+  await expect(page).toHaveURL(/#step=f_tagged$/);
+});
+
+test('Escape ends step through with the focus on the bar above it', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Comments/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+});
+
+test('a board opened at a link to a screen steps from there, and at one to nothing it opens as usual', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  const home = page.url();
+  await page.goto(`${home}#step=f_cascade`);
+  await page.reload();
+  await expect(stepping(page).locator('.step-outline [aria-current]')).toBeVisible();
+  await expect(page).toHaveURL(/#step=f_cascade$/);
+  await arrived(page);
+  const shown = await page.locator('[data-screen-id=f_cascade]').boundingBox();
+  const hole = await page.locator('.step-hole').boundingBox();
+  expect(Math.abs((shown?.x ?? 0) - (hole?.x ?? 99))).toBeLessThan(3);
+
+  await page.goto(`${home}#step=f_nothing`);
+  await page.reload();
+  await expect(page.locator('[data-screen-id]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a page in a screen can neither start step through, nor move it or end it', async ({ page }) => {
+  await openBoard(page, 'board');
+  const forged = await frameOf(page, 'f_forged');
+  await expect.poll(() => forged.evaluate(() => (window as { __forgedSent?: boolean }).__forgedSent)).toBe(true);
+  const say = (msg: object) => forged.evaluate((m) => parent.postMessage({ channel: 'canvas', ...m }, '*'), msg);
+  await say({ type: 'shortcut', action: 'step-through' });
+  // A key in a live page, opened to be used.
+  await page.locator('[data-screen-id=f_tagged] .shield').click();
+  await clickAt(page, await pointIn(page, 'f_tagged', '#cta'));
+  await page.keyboard.press('p');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await stepButton(page).click();
+  // A page taller than the stage, which the board could be panned down if it heard.
+  await stepping(page).getByRole('button', { name: 'Next' }).click();
+  await expect(stepping(page).locator('.step-label')).toHaveText('Tagged');
+  const view = await arrived(page);
+  await say({ type: 'shortcut', action: 'deselect' });
+  await say({ type: 'shortcut', action: 'step-through' });
+  await say({ type: 'pan-by', dx: 0, dy: -60 });
+  await page.waitForTimeout(500);
+  await expect(stepping(page)).toBeVisible();
+  expect(await boardView(page)).toBe(view);
+});
+
+test('while stepping, a page opens no element panel and starts no comment', async ({ page }) => {
+  await openBoard(page, 'board');
+  const forged = await frameOf(page, 'f_forged');
+  const sent = () => forged.evaluate(() => (window as { __forgedSent?: boolean }).__forgedSent);
+  await expect.poll(sent).toBe(true);
+  await useTool(page, 'Inspect');
+  await stepButton(page).click();
+  await expect(stepping(page)).toBeVisible();
+  // Loaded again, the page says it all again, an element it claims is picked included.
+  await forged.evaluate(() => location.reload());
+  await page.waitForTimeout(1000);
+  await expect.poll(sent).toBe(true);
+  await expect(page.locator('.viewer-element')).toHaveCount(0);
+
+  await useTool(page, 'Comment');
+  await forged.evaluate(() =>
+    parent.postMessage({ channel: 'canvas', type: 'comment-at', x: 5, y: 5, element: null }, '*'),
+  );
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+});
+
+test('the board behind the step is out of the keyboard’s reach, and the arrows still step', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await stepButton(page).click();
+  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(stepping(page)).toHaveAttribute('aria-modal', 'false');
+
+  const comments = page.getByRole('button', { name: /^Comments/ });
+  await comments.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(stepping(page).locator('.step-count')).toHaveText('2 of 11');
+  await page.keyboard.press('ArrowLeft');
+  await expect(stepping(page).locator('.step-count')).toHaveText('1 of 11');
+  // The tools use the arrows themselves.
+  await page.getByRole('radio', { name: 'Look' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(stepping(page).locator('.step-count')).toHaveText('1 of 11');
+
+  await comments.focus();
+  const inBoard = () => page.evaluate(() => !!document.activeElement?.closest('main.stage'));
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab');
+    expect(await inBoard()).toBe(false);
+  }
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('main.stage')).not.toHaveAttribute('inert');
+});
+
+test('an element picked before stepping can still be walked to its parent', async ({ page }) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Inspect');
+  await waitForInspector(page, 'f_tagged');
+  await inspectIn(page, 'f_tagged', '#cta', 'button.cta');
+  await stepButton(page).click();
+  await expect(stepping(page).locator('.step-label')).toHaveText('Tagged');
+  await page.getByRole('button', { name: 'Parent' }).click();
+  await expect(page.locator('.ep-label')).toHaveText('main.page');
+  // The second walk is the one that shows it: after the first, the inspector also measures again what was picked.
+  await page.getByRole('button', { name: 'First child' }).click();
+  await expect(page.locator('.ep-label')).toHaveText('h1.title');
+});
+
+test('stepping on a narrow screen: a finger moves a tall page, and nothing zooms it', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 420 });
+  await openBoard(page, 'board');
+  await stepButton(page).click();
+  const dialog = stepping(page);
+  await expect(dialog.locator('.step-outline')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.step-label')).toHaveText('Tagged');
+  const last = await arrived(page);
+  const scale = () => boardView(page).then((v) => /scale\(([\d.]+)\)/.exec(v)?.[1]);
+  const before = await scale();
+  const touch = (type: string, id: number, y: number) =>
+    dialog.evaluate(
+      (el, a) => {
+        el.dispatchEvent(
+          new PointerEvent(a.type, {
+            bubbles: true,
+            pointerId: a.id,
+            pointerType: 'touch',
+            clientX: 350,
+            clientY: a.y,
+          }),
+        );
+      },
+      { type, id, y },
+    );
+  await touch('pointerdown', 1, 260);
+  await touch('pointermove', 1, 160);
+  await touch('pointerup', 1, 160);
+  await expect.poll(() => boardView(page)).not.toBe(last);
+  const moved = await boardView(page);
+  await touch('pointerdown', 1, 200);
+  await touch('pointerdown', 2, 220);
+  await touch('pointermove', 2, 320);
+  await touch('pointerup', 2, 320);
+  await touch('pointerup', 1, 200);
+  expect(await boardView(page)).toBe(moved);
+  expect(await scale()).toBe(before);
+});

@@ -52,6 +52,8 @@ interface Props {
   onCommentDoc: (card: Doc) => void;
   /** Drawn over the board in screen px, after the pins: the comment being started. */
   overlay?: ReactNode;
+  /** A screen is being stepped through over the board: nothing on it can be reached. */
+  inert?: boolean;
 }
 
 /** Anything on the board that isn't the board itself, for a click. */
@@ -81,6 +83,7 @@ export function ViewerStage(props: Props) {
       ref={viewport}
       className={classes.filter(Boolean).join(' ')}
       aria-label="Board"
+      inert={props.inert}
       {...handlers}
       onClick={onClick}
     >

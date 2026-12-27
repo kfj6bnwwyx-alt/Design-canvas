@@ -48,6 +48,9 @@ export interface ActionContext {
   show: (layer: keyof Layers) => void;
   toggleUi: () => void;
   toggleOutline: () => void;
+  /** One screen at a time is shown (StepThrough.tsx): the board's keys and buttons do nothing. */
+  stepping: boolean;
+  stepThrough: () => void;
   copyName: () => void;
   undo: () => void;
   redo: () => void;
@@ -94,6 +97,8 @@ const CANCELS_DRAG: ReadonlySet<Action> = new Set(['undo', 'redo', 'deselect']);
 
 /** What each toolbar button and keyboard shortcut does. */
 export function runCanvasAction(action: Action, ctx: ActionContext) {
+  // A screen can forward a shortcut without the step-through dialog hearing it.
+  if (ctx.stepping) return;
   if (CANCELS_DRAG.has(action) && (itemDrag.cancel() || screenDraw.cancel())) return;
   const { actions, camera, selection, inspectors, drawn, sizes } = ctx;
   const { elementSel } = selection;
@@ -145,6 +150,8 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return ctx.toggleUi();
     case 'toggle-outline':
       return ctx.toggleOutline();
+    case 'step-through':
+      return ctx.stepThrough();
     case 'undo':
       return ctx.undo();
     case 'redo':

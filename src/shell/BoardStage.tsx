@@ -41,15 +41,18 @@ export interface BoardStageProps {
   selection: Pick<SelectionDomain, 'canvasSel' | 'selected' | 'clearSelection' | 'selectItem'>;
   comments: Pick<CommentsDomain, 'closeFloating' | 'pinRects' | 'placeComment' | 'threads'>;
   claude: Pick<ClaudeDomain, 'status' | 'sayings' | 'pickOption' | 'report' | 'runs'>;
+  /** A screen is being stepped through: the board behind takes no click and no focus. */
+  inert: boolean;
   /** Drawn over the board in screen px. */
   children?: ReactNode;
 }
 
 /** The infinite canvas, following the camera. Only this and what's drawn over it redraw on a pan. */
-export function BoardStage({ ready, view, board, selection, comments, claude, children }: BoardStageProps) {
+export function BoardStage({ ready, view, board, selection, comments, claude, inert, children }: BoardStageProps) {
   const camera = useView(view.store);
   return (
     <Stage
+      inert={inert}
       viewport={view.viewport}
       board={ready.drawn}
       sizes={board.sizes}

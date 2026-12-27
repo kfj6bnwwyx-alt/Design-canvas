@@ -1,0 +1,177 @@
+/* Stepping through the screens: the dialog over the stage, shared by the canvas and the published viewer. */
+
+.step-through {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: clip;
+  outline: none;
+  touch-action: none;
+}
+
+/* Everything but the shown screen, dimmed by one huge shadow round the hole it's seen through. */
+.step-hole {
+  position: absolute;
+  box-shadow: 0 0 0 100000px rgba(10, 11, 13, 0.72);
+  pointer-events: none;
+  animation: step-dim 200ms ease;
+}
+
+.step-hole.is-none {
+  inset: 0;
+  background: rgba(10, 11, 13, 0.72);
+  box-shadow: none;
+}
+
+@keyframes step-dim {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-hole {
+    animation: none;
+  }
+}
+
+/* It has its own list of the screens, and the board's would be behind the dimming. */
+.stage-wrap:has(> .step-through) .outline {
+  visibility: hidden;
+}
+
+/* The screen's selection ring and edge handle don't show while it's stepped through. */
+.stage-wrap:has(> .step-through) .device.is-selected {
+  --device-line: #2e3137;
+}
+
+.stage-wrap:has(> .step-through) .device-edge {
+  visibility: hidden;
+}
+
+/* Within the room stepView.ts keeps at the left on a wide stage (264px). */
+.step-outline {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--float-solid);
+  backdrop-filter: blur(12px);
+}
+
+.step-outline h2 {
+  margin: 8px 6px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.step-outline button {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step-outline button:hover {
+  background: var(--bg-hover);
+}
+
+.step-outline button[aria-current="step"] {
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.step-name,
+.step-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-detail {
+  color: var(--muted);
+}
+
+.step-outline button[aria-current="step"] .step-detail {
+  color: #fff;
+}
+
+.step-bar {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--float-solid);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.step-bar button {
+  flex: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.step-bar button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.step-bar button:disabled {
+  color: var(--faint);
+  background: none;
+  cursor: default;
+}
+
+.step-place {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.step-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.step-count {
+  flex: none;
+  color: var(--muted);
+}
+
+/* Read out as the step changes; the label and count are the sighted person's. */
+.step-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -59,6 +59,8 @@ interface Props {
   tool: Tool;
   /** Space is held (in the shell or, forwarded, in the page). */
   spaceHeld: boolean;
+  /** Behind a screen being stepped through (StepThrough.tsx): no click or focus gets in. */
+  inert: boolean;
   activeFrameId: string;
   selected: CanvasItem | null;
   /** The screen whose page Tab goes into, if any (screenTabStop.ts). */
@@ -321,6 +323,7 @@ export function Stage(props: Props) {
   return (
     <main
       ref={viewport}
+      inert={props.inert}
       className={stageClass(canPan, panning, tool)}
       onPointerDownCapture={(e) => {
         // A field outside the board that has the focus lets go of it (fieldFocus.ts).

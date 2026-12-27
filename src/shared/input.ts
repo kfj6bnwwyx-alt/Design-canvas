@@ -18,6 +18,7 @@ export type Action =
   | 'select-child'
   | 'toggle-ui'
   | 'toggle-outline'
+  | 'step-through'
   | 'add-frame'
   | 'add-draft'
   | 'add-note'
@@ -34,8 +35,8 @@ export type Action =
   | 'context-menu'
   | 'help';
 
-/** What a held key does once: each repeat would add another copy, or open the menu again. */
-const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'paste', 'context-menu']);
+/** What a held key does once: each repeat would add another copy, open the menu again, or open and close a mode. */
+const ONCE_PER_PRESS: ReadonlySet<Action> = new Set<Action>(['duplicate', 'paste', 'context-menu', 'step-through']);
 export const runsOnRepeat = (action: Action): boolean => !ONCE_PER_PRESS.has(action);
 
 /**
@@ -48,6 +49,7 @@ export const BOARD_ONLY_ACTIONS: ReadonlySet<Action> = new Set<Action>([
   'paste',
   'context-menu',
   'toggle-outline',
+  'step-through',
   'tool-draw',
 ]);
 
@@ -131,6 +133,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: '⇧2', label: 'Zoom to selection' },
       { keys: '⌘ \\', label: 'Show / hide UI' },
       { keys: 'O', label: 'Open / close the outline' },
+      { keys: 'P', label: 'Step through the screens, one at a time' },
       { keys: '?', label: 'Keyboard shortcuts' },
     ],
   },
@@ -176,6 +179,7 @@ const PLAIN_KEYS: Record<string, Action> = {
   d: 'add-draft',
   n: 'add-note',
   o: 'toggle-outline',
+  p: 'step-through',
   backspace: 'delete',
   delete: 'delete',
   '=': 'zoom-in',

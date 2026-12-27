@@ -77,3 +77,28 @@ describe('runCanvasAction with a screen being drawn', () => {
     expect(full.say).toHaveBeenCalledExactlyOnceWith(FULL_BOARD);
   });
 });
+
+describe('runCanvasAction stepping through', () => {
+  it.each(['delete', 'undo', 'zoom-fit', 'deselect'] as const)('%s does nothing', (action) => {
+    const ctx = {
+      ...context(),
+      stepping: true,
+      actions: { deleteSelected: vi.fn() },
+      camera: { animateTo: vi.fn(), fitting: vi.fn() },
+      drawn: { frames: [] },
+    } as unknown as ActionContext;
+    runCanvasAction(action, ctx);
+    expect(ctx.actions.deleteSelected).not.toHaveBeenCalled();
+    expect(ctx.undo).not.toHaveBeenCalled();
+    expect(ctx.camera.fitting).not.toHaveBeenCalled();
+    expect(ctx.camera.animateTo).not.toHaveBeenCalled();
+    expect(ctx.commentFlow.dismiss).not.toHaveBeenCalled();
+    expect(ctx.selection.clearSelection).not.toHaveBeenCalled();
+  });
+
+  it('is started by its action', () => {
+    const ctx = { ...context(), stepThrough: vi.fn() };
+    runCanvasAction('step-through', ctx);
+    expect(ctx.stepThrough).toHaveBeenCalledOnce();
+  });
+});

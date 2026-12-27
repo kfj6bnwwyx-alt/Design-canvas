@@ -127,6 +127,7 @@ const ACTIONS: Record<Action, true> = {
   'select-child': true,
   'toggle-ui': true,
   'toggle-outline': true,
+  'step-through': true,
   'add-frame': true,
   'add-draft': true,
   'add-note': true,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyOfAction, keyOfScreenAction, viewerKey } from './keys.ts';
+import { boardKeyRuns, keyOfAction, keyOfScreenAction, viewerKey } from './keys.ts';
 
 const key = (k: string, over: object = {}) => ({
   key: k,
@@ -42,6 +42,10 @@ describe('viewerKey', () => {
     expect(viewerKey(key('C', { code: 'KeyC', shiftKey: true }))).toBe('copy-name');
   });
 
+  it('steps through the board with P', () => {
+    expect(viewerKey(key('p'))).toBe('step-through');
+  });
+
   it('ignores the editing keys the shell has', () => {
     expect(viewerKey(key('h'))).toBeNull();
     expect(viewerKey(key('n'))).toBeNull();
@@ -76,5 +80,26 @@ describe('keyOfScreenAction', () => {
     expect(keyOfScreenAction('tool-interact')).toBeNull();
     expect(keyOfScreenAction('tool-comment')).toBeNull();
     expect(keyOfScreenAction('undo')).toBeNull();
+  });
+
+  it('never starts stepping for a screen', () => {
+    expect(keyOfScreenAction('step-through')).toBeNull();
+  });
+});
+
+describe('boardKeyRuns', () => {
+  it('runs every key as usual when nothing is being stepped through', () => {
+    expect(boardKeyRuns('zoom-in', false, false)).toBe('run');
+    expect(boardKeyRuns('leave', false, true)).toBe('run');
+  });
+
+  it('leaves Esc and P to the step, and takes the others without doing anything', () => {
+    expect(boardKeyRuns('leave', true, false)).toBe('step');
+    expect(boardKeyRuns('step-through', true, false)).toBe('step');
+    expect(boardKeyRuns('zoom-in', true, false)).toBe('nothing');
+  });
+
+  it('keeps an open document’s keys, so Esc closes it and not the step', () => {
+    expect(boardKeyRuns('leave', true, true)).toBe('run');
   });
 });

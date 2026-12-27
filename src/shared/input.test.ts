@@ -36,6 +36,9 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('?', 'Slash', { shiftKey: true }))).toBe('help');
     expect(matchShortcut(key('f', 'KeyF'))).toBe('add-frame');
     expect(matchShortcut(key('n', 'KeyN'))).toBe('add-note');
+    expect(matchShortcut(key('p', 'KeyP'))).toBe('step-through');
+    // ⌘P stays the browser's print.
+    expect(matchShortcut(key('p', 'KeyP', { metaKey: true }))).toBeNull();
     expect(matchShortcut(key('N', 'KeyN', { shiftKey: true }))).toBe('add-doc');
     expect(matchShortcut(key('H', 'KeyH', { shiftKey: true }))).toBe('add-heading');
     expect(matchShortcut(key('l', 'KeyL'))).toBe('tool-connect');
@@ -64,6 +67,8 @@ describe('matchShortcut', () => {
   it('duplicates once for a held ⌘D, while held zoom keys keep zooming', () => {
     expect(runsOnRepeat('duplicate')).toBe(false);
     expect(runsOnRepeat('context-menu')).toBe(false);
+    // A held P would open and close the step-through over and over.
+    expect(runsOnRepeat('step-through')).toBe(false);
     expect(runsOnRepeat('zoom-in')).toBe(true);
   });
   it('leaves ⌘D to a field being typed in', () => {
@@ -124,5 +129,11 @@ describe('enterAfterClick', () => {
     const b = button('<button>Undo</button>');
     expect(enterAfterClick(b, { key: ' ', code: 'Space' } as KeyLike, true)).toBe(false);
     expect(enterAfterClick(document.body, enter, true)).toBe(false);
+  });
+});
+
+describe('step through', () => {
+  it('is the board’s own key, so a published page keeps its P', () => {
+    expect(BOARD_ONLY_ACTIONS.has('step-through')).toBe(true);
   });
 });

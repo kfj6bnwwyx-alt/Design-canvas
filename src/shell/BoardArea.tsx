@@ -9,6 +9,7 @@ import type { ShellDomains } from './domains.ts';
 import { OutlinePanel } from './OutlinePanel.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
+import { StepThroughAt } from './StepThrough.tsx';
 
 interface BoardAreaProps extends Omit<ShellDomains, 'edits'> {
   ready: Ready;
@@ -32,10 +33,18 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 }
 
 /** The canvas fills the whole column; the controls float over it. */
-export function BoardArea({ ready, config, view, board, selection, outline, comments, claude }: BoardAreaProps) {
+export function BoardArea({ ready, config, view, board, selection, outline, step, comments, claude }: BoardAreaProps) {
   return (
     <div className="stage-wrap">
-      <BoardStage ready={ready} view={view} board={board} selection={selection} comments={comments} claude={claude}>
+      <BoardStage
+        ready={ready}
+        view={view}
+        board={board}
+        selection={selection}
+        comments={comments}
+        claude={claude}
+        inert={step.open}
+      >
         <BoardOverlays
           ready={ready}
           config={config}
@@ -46,6 +55,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
           claude={claude}
         />
       </BoardStage>
+      {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
       <BoardTitle config={config} />
       {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
       <BoardToolbar

@@ -34,6 +34,7 @@ const VIEW: Action[] = [
   'select-child',
   'toggle-ui',
   'toggle-outline',
+  'step-through',
   'help',
 ];
 
