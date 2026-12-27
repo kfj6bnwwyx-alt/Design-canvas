@@ -3,6 +3,7 @@ import { awaitingClaude, type Thread } from '../../src/shared/comment.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import { type Edit, isTokenEdit } from '../../src/shared/edit.ts';
 import { mentionsClaude } from '../../src/shared/mentions.ts';
+import type { RunChoice } from '../../src/shared/runChoice.ts';
 import { plural } from '../../src/shared/text.ts';
 import { CANVAS } from '../activity.ts';
 import { APPLY_EDITS, answerThread } from '../claude/prompt.ts';
@@ -24,9 +25,16 @@ const asksClaude = (event: CommentActivity, who: Actor, body?: string): boolean 
  * Start Claude on a thread that asks it. Only one request per thread waits at a time. A thread on a hidden document is
  * never marked as asking, whatever its message mentions.
  */
-export function handOverThread(claude: HandOver, event: CommentActivity, thread: Thread, who: Actor, body?: string) {
+export function handOverThread(
+  claude: HandOver,
+  event: CommentActivity,
+  thread: Thread,
+  who: Actor,
+  body?: string,
+  run?: RunChoice,
+) {
   if (awaitingClaude(thread) && asksClaude(event, who, body))
-    claude.ask(answerThread(thread), `${THREAD_KEY}${thread.id}`);
+    claude.ask({ ...answerThread(thread), ...(run && { run }) }, `${THREAD_KEY}${thread.id}`);
 }
 
 /**
@@ -62,8 +70,8 @@ export function sendTitle(edits: Edit[]): string {
 }
 
 /** Start Claude on what a person sent, once for the send however many edits it held. `free`: those nobody has taken. */
-export function handOverEdits(claude: HandOver, who: Actor, free: Edit[]) {
-  if (who.kind === 'person') claude.ask({ ...APPLY_EDITS, title: sendTitle(free) }, 'edits');
+export function handOverEdits(claude: HandOver, who: Actor, free: Edit[], run?: RunChoice) {
+  if (who.kind === 'person') claude.ask({ ...APPLY_EDITS, title: sendTitle(free), ...(run && { run }) }, 'edits');
 }
 
 /** A thread's request is done once every edit it became is verified: the canvas resolves it. */

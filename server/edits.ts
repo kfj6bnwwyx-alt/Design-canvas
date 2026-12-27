@@ -4,6 +4,7 @@ import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
 import { isObject } from '../src/shared/guards.ts';
 import { isId } from '../src/shared/ids.ts';
+import type { RunChoice } from '../src/shared/runChoice.ts';
 import { CANVAS } from './activity.ts';
 import { EditTakes, isRunTaker } from './editTakes.ts';
 import {
@@ -19,7 +20,7 @@ import { warnIfFailed } from './warn.ts';
 /** The note at the top of `.canvas/edits.json`, for an LLM (or person) reading the file without MCP. */
 const FILE_NOTE =
   'Visual edits from the canvas, waiting to be applied to source. For each edit with status "pending": ' +
-  'find the element (selector, classes, text, html; element.source when set), change "from" to "to" for each change ' +
+  'find the element (selector, classes, text, html; element.source, when set, is a hint of where it is: open it and confirm), change "from" to "to" for each change ' +
   '(with a CSS framework these are classes: "from" is the class that sets the property today, "to" the class to use), ' +
   'then report back through the canvas MCP tools mark_applied / mark_failed. An edit with a "token" instead of an "element" ' +
   "changes a design token's declaration (the @theme block in Tailwind 4, else the :root rule, in token.declaredIn when listed): " +
@@ -41,7 +42,7 @@ export class EditStore {
     /** Each change of an edit's state, with who made it: the activity log's only source. */
     private readonly onEvent: (event: EditActivity, edit: Edit, who: Actor, detail?: string) => void = () => {},
     /** Someone sent edits: once for the send, however many it held. */
-    private readonly onSent: (who: Actor) => void = () => {},
+    private readonly onSent: (who: Actor, run?: RunChoice) => void = () => {},
     /** Who is applying which of them (editTakes.ts), and which asked threads are being answered. */
     readonly takes = new EditTakes(),
   ) {}
@@ -84,8 +85,11 @@ export class EditStore {
     return this.pending().filter((e) => !taken[e.id]);
   }
 
-  /** Send (or resend) edits: each becomes `pending`, replacing whatever was stored under its id. */
-  send(edits: Edit[], who: Actor = ANYONE): void {
+  /**
+   * Send (or resend) edits: each becomes `pending`, replacing whatever was stored under its id. `run`: what Claude is to
+   * run with, for the run that starts on them.
+   */
+  send(edits: Edit[], who: Actor = ANYONE, run?: RunChoice): void {
     for (const e of edits) {
       const { reason: _r, note: _n, ...rest } = e;
       const sent: Edit = { ...rest, status: 'pending', sentAt: Date.now() };
@@ -95,7 +99,7 @@ export class EditStore {
       this.onEvent('sent', sent, who);
     }
     this.changed();
-    if (edits.length) this.onSent(who);
+    if (edits.length) this.onSent(who, run);
   }
 
   /**

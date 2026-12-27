@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DirectAnswer } from '../shared/directSwap.ts';
 import type { Edit, ElementEdit } from '../shared/edit.ts';
 import {
+  alikeOf,
   asOnPage,
   directRow,
   isWritten,
@@ -115,6 +116,24 @@ it('is blocked while nothing could check it, or an agent works', () => {
 it('looks for the classes the page has now, by the same selector', () => {
   const now = asOnPage(edit(), { classes: 'card p-6', text: 'Hey', html: '<div class="card p-6">', similar: 2 });
   expect(now.element).toMatchObject({ classes: 'card p-6', text: 'Hey', similar: 2, selector: '.card' });
+});
+
+it('counts what the tag it writes to puts on the page, and what reads alike where the page says no such tag', () => {
+  const el = { similar: 5, source: 'src/ui/Card.tsx:12:3', fromSource: 2 };
+  expect(alikeOf(el, found)).toBe(2);
+  expect(alikeOf({ ...el, source: 'src/ui/Card.tsx:40:3' }, found)).toBe(5);
+  expect(alikeOf({ similar: 5 }, found)).toBe(5);
+  expect(alikeOf(el, refused('several'))).toBe(5);
+});
+
+it('asks the source with where the page says the element is written now, and nothing it said before', () => {
+  const el = { classes: 'card p-4', text: '', html: '<div>', similar: 1 };
+  const before = edit();
+  before.element.source = 'src/Old.tsx:1:1';
+  before.element.sourceWithin = 'src/Old.tsx:1:1';
+  expect(asOnPage(before, { ...el, source: 'src/New.tsx:2:3' }).element).toMatchObject({ source: 'src/New.tsx:2:3' });
+  const none = asOnPage(before, { ...el, source: '../x.tsx:2:3' }).element;
+  expect([none?.source, none?.sourceWithin]).toEqual([null, undefined]);
 });
 
 it('tells what the canvas wrote from what Claude did', () => {

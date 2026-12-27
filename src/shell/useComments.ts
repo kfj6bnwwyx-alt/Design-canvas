@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
 import type { CommentsLoad } from './commentsList.ts';
 import { retryLoad } from './retryLoad.ts';
+import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const API = '/__canvas/api/comments';
@@ -102,10 +103,10 @@ export function useComments(): CommentsApi {
   );
 
   const create = useCallback(
-    (anchor: CommentAnchor, body: string, more: NewComment = {}) => run('', { anchor, body, ...more }),
+    (anchor: CommentAnchor, body: string, more: NewComment = {}) => run('', { anchor, body, ...more, ...chosenRun() }),
     [run],
   );
-  const reply = useCallback((id: string, body: string) => run('/reply', { id, body }), [run]);
+  const reply = useCallback((id: string, body: string) => run('/reply', { id, body, ...chosenRun() }), [run]);
   const resolve = useCallback((id: string, resolved: boolean) => run('/resolve', { id, resolved }), [run]);
   const move = useCallback(
     (id: string, anchor: CommentAnchor, breakpoint?: string) => run('/move', { id, anchor, breakpoint }),
@@ -113,7 +114,7 @@ export function useComments(): CommentsApi {
   );
   const remove = useCallback((id: string) => run('/delete', { id }), [run]);
   /** Hand a thread to Claude, or take it back. */
-  const ask = useCallback((id: string, asking: boolean) => run('/ask', { id, asking }), [run]);
+  const ask = useCallback((id: string, asking: boolean) => run('/ask', { id, asking, ...chosenRun() }), [run]);
 
   return { threads, load, reload, create, reply, resolve, move, remove, ask };
 }

@@ -16,6 +16,8 @@ interface Theme {
   /** v4's named `--spacing-*` steps. */
   keys: Record<string, number>;
   sizes: Record<string, number>;
+  /** v4's `--shadow-*` names. */
+  shadowTokens: Set<string>;
 }
 
 /** The part of a token's name after a theme namespace (`--color-brand` → `brand`), or null for any other token. */
@@ -45,6 +47,8 @@ function themed(tw: Theme, prop: StyleProp, name: string): string | null {
   if (SPACING_KINDS.has(kind) && spacing && isSpacingName(tw, spacing)) return `${prefix}-${spacing}`;
   const leading = inNamespace(name, 'leading');
   if (kind === 'line-height' && leading && tw.leadings.has(leading)) return `${prefix}-${leading}`;
+  const shadow = inNamespace(name, 'shadow');
+  if (kind === 'shadow' && shadow && tw.shadowTokens.has(shadow)) return `${prefix}-${shadow}`;
   if (kind === 'font-size' && text && Object.hasOwn(tw.sizes, text)) return `${prefix}-${text}`;
   return null;
 }
@@ -52,9 +56,9 @@ function themed(tw: Theme, prop: StyleProp, name: string): string | null {
 /** Where a prefix has two uses (`text-` for colour and size, `font-` for weight and family), the type that says which. */
 function hint(prop: StyleProp, v4: boolean): string {
   const { kind } = PROPS[prop];
-  if (kind === 'font-size') return 'length:';
+  if (kind === 'font-size' || kind === 'border-width') return 'length:';
   if (kind === 'font-weight') return v4 ? 'weight:' : 'number:';
-  return kind === 'color' && prop === 'color' && !v4 ? 'color:' : '';
+  return kind === 'color' && (prop === 'color' || prop === 'border-color') && !v4 ? 'color:' : '';
 }
 
 /** A token's name inside an arbitrary value: Tailwind reads an underscore there as a space unless it is escaped. */

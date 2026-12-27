@@ -113,15 +113,21 @@ export function boundedNames(tokens: unknown, setBy: unknown): { tokens?: Names;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** An element as the map keeps it: its naming text cut short and its box to a hundredth of a px. */
+/** The styles as a map takes them: a shadow too long for it is left out, not the element. */
+const fitting = (styles: ElementSnapshot['styles']) =>
+  (styles['box-shadow']?.length ?? 0) > MAX_SHADOW_STYLE ? { ...styles, 'box-shadow': '' } : styles;
+
+/** An element as the map keeps it: its naming text cut short, its box to a hundredth of a px, and no path of the source. */
 export function forMap(el: ElementSnapshot, shift: { x: number; y: number } = { x: 0, y: 0 }): ElementSnapshot {
+  const { source: _, sourceWithin: __, fromSource: ___, ...rest } = el;
   const { x, y, width, height } = el.rect;
   return {
-    ...el,
+    ...rest,
     text: clip(el.text, MAP_TEXT),
     html: clip(el.html, MAP_HTML),
     rect: { x: round(x + shift.x), y: round(y + shift.y), width: round(width), height: round(height) },
     overridden: [],
+    styles: fitting(el.styles),
   };
 }
 
@@ -173,8 +179,16 @@ function isRect(v: unknown): v is Rect {
   return isObject(v) && coord(v.x) && coord(v.y) && side(v.width) && side(v.height);
 }
 
+/** Props a map written before the panel had them may not hold: read as ''. */
+const LATER_PROPS = new Set<StyleProp>(['border-width', 'border-style', 'border-color', 'box-shadow']);
+/** A shadow of several layers is longer than any other value. */
+const MAX_SHADOW_STYLE = 1000;
+
+const isStyle = (v: Fields, p: StyleProp) =>
+  (v[p] === undefined && LATER_PROPS.has(p)) || text(v[p], p === 'box-shadow' ? MAX_SHADOW_STYLE : MAX_STYLE);
+
 function isStyles(v: unknown): v is ElementSnapshot['styles'] {
-  return isObject(v) && STYLE_PROPS.every((p) => text(v[p], MAX_STYLE));
+  return isObject(v) && STYLE_PROPS.every((p) => isStyle(v, p));
 }
 
 const isAncestors = (v: unknown): v is string[] =>
@@ -210,7 +224,7 @@ function parsePaint(v: unknown): ElementSnapshot['paint'] | null {
 /** One element from untrusted JSON, with only the fields a snapshot has; null when any is wrong. */
 function parseElement(v: unknown): ElementSnapshot | null {
   if (!isObject(v) || !namesOk(v) || !layoutOk(v)) return null;
-  const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, (v.styles as Fields)[p]]));
+  const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, (v.styles as Fields)[p] ?? '']));
   const r = v.rect as Rect;
   const paint = parsePaint(v.paint);
   return forMap({

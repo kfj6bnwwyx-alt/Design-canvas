@@ -7,7 +7,9 @@ import {
   parseClaudeState,
   type Turn,
 } from '../shared/claude.ts';
+import type { QuestionAnswer } from '../shared/question.ts';
 import { retryLoad } from './retryLoad.ts';
+import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
 
@@ -42,8 +44,14 @@ export interface ClaudeRunsApi extends ClaudeState {
   report: (err: Error) => void;
   /** `forRun`: also for what the request offered (the same kind of change in the same folder, or every command), until this run ends. */
   approve: (id: string, allow: boolean, forRun?: boolean) => Promise<unknown>;
+  /** The person's answers to what a run asked, one for each question. */
+  answer: (id: string, answers: QuestionAnswer[]) => Promise<unknown>;
   /** One turn, or everything with no id. */
   stop: (id?: string) => Promise<unknown>;
+  /** Change what a waiting request says. Whether that was in time; if not, the panel says why. */
+  reword: (id: string, prompt: string) => Promise<boolean>;
+  /** Take a waiting request off the queue; one that has started goes on. */
+  unqueue: (id: string) => Promise<unknown>;
   clear: () => Promise<unknown>;
   /** Switch agents, for what's asked from here on. */
   choose: (id: string) => Promise<unknown>;
@@ -91,7 +99,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const ask = async (request: AskRequest): Promise<boolean> => {
     setError(null);
     try {
-      await post('/ask', request);
+      await post('/ask', { ...request, ...chosenRun() });
       return true;
     } catch (err) {
       setError((err as Error).message);
@@ -108,9 +116,24 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     working: state.turns.some(isOpenTurn),
     ask,
     report,
+    answer: (id: string, answers: QuestionAnswer[]) => post('/answer', { id, answers }).catch(report),
     approve: (id: string, allow: boolean, forRun?: boolean) =>
       post('/approve', { id, allow, ...(forRun && { forRun }) }).catch(report),
     stop: (id?: string) => post('/stop', id === undefined ? {} : { id }).catch(report),
+    reword: (id: string, prompt: string) => {
+      setError(null);
+      return post('/queue/edit', { id, prompt }).then(
+        () => true,
+        (err: Error) => {
+          report(err);
+          return false;
+        },
+      );
+    },
+    unqueue: (id: string) => {
+      setError(null);
+      return post('/queue/remove', { id }).catch(report);
+    },
     clear: () => post('/clear').catch(report),
     choose: (id: string) => {
       setError(null);

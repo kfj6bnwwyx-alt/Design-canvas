@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
 import { FileClaims, fileOf } from './fileClaims.ts';
 import { realPath } from './realPath.ts';
@@ -15,6 +16,14 @@ const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 
 const DENIED = 'The person said no on the canvas. Do not try again; say what you would have done.';
 const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say what you would have done.";
+
+/** The tool Claude Code gives Claude to ask the person something; its permission request is where the answer goes. */
+export const QUESTION_TOOL = 'AskUserQuestion';
+
+const GO_ON = 'Make the sensible choice yourself, do the work, and say what you assumed.';
+const SKIPPED = `The person chose not to answer. Don't ask again. ${GO_ON}`;
+const NOT_ANSWERED = `Nobody answered on the canvas in time. Don't ask again. ${GO_ON}`;
+const NOT_SHOWN = `The canvas can't show that question: it takes one to four, each with its own words and a few different choices. ${GO_ON}`;
 
 const OVER = 'This run is over on the canvas, so nothing more is allowed for it.';
 
@@ -77,6 +86,17 @@ function rawDetail(input: Input, root: string): string {
   return typeof input.url === 'string' ? input.url : JSON.stringify(input);
 }
 
+/** A question as the person reads it, with nothing hidden in its words. */
+const asShown = ({ question, header, choices, several }: Question): Question => ({
+  question: withHiddenShown(question),
+  ...(header && { header: withHiddenShown(header) }),
+  choices: choices.map(({ label, description }) => ({
+    label: withHiddenShown(label),
+    ...(description && { description: withHiddenShown(description) }),
+  })),
+  several,
+});
+
 /** What one run asks through: its requests are held to its own rules, and to what the person allowed for it alone. */
 export interface RunApprovals {
   /**
@@ -109,6 +129,8 @@ interface Waiting {
   resolve: (d: Decision) => void;
   /** What a yes for the rest of the run would cover, when one was offered. */
   grant: Grant | null;
+  /** The questions, when it's one to answer. */
+  questions?: Question[];
   /** Lets go of what's watching for the request to end some other way. */
   release: () => void;
 }
@@ -157,8 +179,14 @@ export class Approvals {
     this.runs.set(runId, run);
     return {
       request: async (tool, input, gone, offerRun = false) => {
+        // `offerRun` is Claude's alone, whose tool this is: another agent's by that name is a tool like any other.
+        const isQuestion = offerRun && tool === QUESTION_TOOL;
         const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
-        return this.decided(run, tool, input, grant) ?? this.ask(run, tool, input, grant, gone);
+        const decided = this.decided(run, tool, input, grant);
+        if (decided) return decided;
+        if (!isQuestion) return this.ask(run, tool, input, { grant }, gone);
+        const questions = askedQuestions(input);
+        return questions ? this.ask(run, tool, input, { grant: null, questions }, gone) : deny(NOT_SHOWN);
       },
     };
   }
@@ -194,11 +222,17 @@ export class Approvals {
     return true;
   }
 
-  private ask(run: Run, tool: string, input: Input, grant: Grant | null, gone?: AbortSignal): Promise<Decision> {
+  private ask(
+    run: Run,
+    tool: string,
+    input: Input,
+    { grant, questions }: Pick<Waiting, 'grant' | 'questions'>,
+    gone?: AbortSignal,
+  ): Promise<Decision> {
     return new Promise((resolve) => {
       const id = `a${++this.seq}`;
       const refuse = (message: string) => () => this.settle(id, () => deny(message));
-      const timer = setTimeout(refuse(NO_ANSWER), this.timeout);
+      const timer = setTimeout(refuse(questions ? NOT_ANSWERED : NO_ANSWER), this.timeout);
       timer.unref();
       const left = refuse('The request was dropped.');
       gone?.addEventListener('abort', left, { once: true });
@@ -207,7 +241,8 @@ export class Approvals {
         gone?.removeEventListener('abort', left);
       };
       const detail = approvalDetail(input, this.root);
-      this.waiting.set(id, { approval: { id, turn: run.id, tool, detail }, run, input, resolve, release, grant });
+      const approval = { id, turn: run.id, tool, detail, ...(questions && { questions: questions.map(asShown) }) };
+      this.waiting.set(id, { approval, run, input, resolve, release, grant, questions });
       this.onChange();
     });
   }
@@ -228,12 +263,32 @@ export class Approvals {
    * does nothing for a request that offers none, so a forged answer can't widen what was asked about.
    */
   answer(id: string, allowed: boolean, forRun = false): boolean {
+    // A question takes an answer, not a yes; a no is choosing not to answer.
+    if (allowed && this.waiting.get(id)?.questions) return false;
     return this.settle(id, (w) => {
-      if (!allowed) return deny(DENIED);
+      if (!allowed) return deny(w.questions ? SKIPPED : DENIED);
       const grant = this.usable(w.grant);
       if (forRun && grant) w.run.grants.keep(grant);
       return this.allowed(w.run, w.approval.tool, w.input);
     });
+  }
+
+  /**
+   * The person's answers to a question, from untrusted JSON. The run gets its own input back with them in it, which is
+   * how Claude Code takes them. Returns what was asked and answered and the turn it was for, or null when that isn't
+   * waiting or isn't an answer to each of its questions, which leaves it waiting.
+   */
+  answerQuestion(
+    id: string,
+    answers: unknown,
+  ): { turn: string; answered: { question: string; answer: string }[] } | null {
+    const w = this.waiting.get(id);
+    const said = w?.questions && answersInWords(w.questions, answers);
+    if (!w?.questions || !said) return null;
+    const answered = w.questions.map(({ question }, i) => ({ question, answer: said[i] }));
+    const byQuestion = Object.fromEntries(answered.map((a) => [a.question, a.answer]));
+    this.settle(id, () => allow({ ...w.input, answers: byQuestion }));
+    return { turn: w.run.id, answered };
   }
 
   /**

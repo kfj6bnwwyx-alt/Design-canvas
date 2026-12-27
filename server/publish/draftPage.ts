@@ -96,6 +96,6 @@ export function asChecked(text: string): boolean {
  * tag put in the same tree, and checked again as written.
  */
 export function publishedDraft(html: string): string {
-  const out = disarmedDraft(html, { scripts: true, head: headNodes });
+  const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
   return asChecked(out) ? out : DRAFT_NOT_SHOWN;
 }

@@ -1,4 +1,5 @@
 import { type NameProp, PAINT_PROPS, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { splitParts } from '../shared/valueParts.ts';
 import { fontParts } from './fontShorthand.ts';
 
 /** The sides, for the shorthands that hold them. */
@@ -22,6 +23,9 @@ const SHORTHANDS: Partial<Record<StyleProp, string[]>> = {
   ...Object.fromEntries(sides('margin')),
   gap: ['row-gap', 'column-gap'],
   'background-color': ['background'],
+  'border-width': ['border'],
+  'border-style': ['border'],
+  'border-color': ['border'],
   'font-size': ['font'],
   'line-height': ['font'],
   'font-weight': ['font'],
@@ -38,59 +42,7 @@ const SOURCES = new Map<NameProp, readonly string[]>(
 
 export const sourcesOf = (prop: NameProp): readonly string[] => SOURCES.get(prop) ?? [prop];
 
-const CLOSER: Record<string, string> = { '(': ')', '[': ']' };
-
-/** One character on: the quote or closers still owed, innermost last. */
-function owe(owed: string[], ch: string): void {
-  const top = owed[owed.length - 1];
-  if (top === '"' || top === "'") {
-    if (ch === top) owed.pop();
-  } else if (ch === '"' || ch === "'") {
-    owed.push(ch);
-  } else if (CLOSER[ch]) {
-    owed.push(CLOSER[ch]);
-  } else if (ch === top) {
-    owed.pop();
-  }
-}
-
-/** The index just past the bracket or quote opening at `open`, with what is inside it passed over; -1 when it never closes. */
-function skipOver(text: string, open: number): number {
-  const owed: string[] = [];
-  for (let i = open; i < text.length; i++) {
-    owe(owed, text[i]);
-    if (owed.length === 0) return i + 1;
-  }
-  return -1;
-}
-
-/** The end of the part that starts at `at`: the next space outside any bracket or quote; -1 for a `/` or an open bracket. */
-function partEnd(value: string, at: number): number {
-  let end = at;
-  while (end < value.length && !/\s/.test(value[end])) {
-    const ch = value[end];
-    if (ch === '/') return -1;
-    end = CLOSER[ch] || ch === '"' || ch === "'" ? skipOver(value, end) : end + 1;
-    if (end < 0) return -1;
-  }
-  return end;
-}
-
-/** A value's parts apart at the spaces outside any bracket or quote; none when a `/` is among them (`10px / 20px`) or a bracket is open. */
-export function splitParts(value: string): string[] {
-  const parts: string[] = [];
-  for (let at = 0; at < value.length; ) {
-    if (/\s/.test(value[at])) {
-      at++;
-      continue;
-    }
-    const end = partEnd(value, at);
-    if (end < 0) return [];
-    parts.push(value.slice(at, end));
-    at = end;
-  }
-  return parts;
-}
+export { splitParts };
 
 /** Which of the four values of a box shorthand (`top right bottom left`) a side takes, for 1 to 4 values; -1 for more. */
 function boxIndex(count: number, side: number): number {
@@ -130,7 +82,7 @@ export function partsFor(prop: NameProp, source: string, value: string): string[
   if ((prop === 'gap' || prop === 'border-radius') && source === prop) {
     return parts.every((p) => p === parts[0]) ? [parts[0]] : [];
   }
-  return source === 'background' ? parts : [];
+  return source === 'background' || source === 'border' ? parts : [];
 }
 
 /** The `var()` of a `font` shorthand that lands in this prop, if it stands there as a whole part. */

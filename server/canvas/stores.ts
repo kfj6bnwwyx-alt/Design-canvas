@@ -43,12 +43,12 @@ async function openComments(
   const comments = new CommentStore(
     root,
     (threads, rev) => events.send('comments', { threads, rev }),
-    (event, thread, who, body) => {
+    (event, thread, who, body, run) => {
       activity.recordThread(event, thread, who, body, claude.agentName());
       freeThread(takes, event, thread);
       // A thread on a document hidden from Claude is never handed to it, so it doesn't stay waiting either.
       if (isHiddenThread(thread, hidden())) releaseThread(`thread:${thread.id}`, comments);
-      else handOverThread(claude, event, thread, who, body);
+      else handOverThread(claude, event, thread, who, body, run);
     },
   );
   claude.onRequestStarting((key, run) => claimThread(key, run, takes, (id) => comments.get(id)));
@@ -76,7 +76,7 @@ async function openEdits(
       if (event === 'withdrawn') pictures.drop(edit.id);
       if (event === 'verified' && edit.thread) resolveIfVerified(edit.thread, edits, comments);
     },
-    (who) => handOverEdits(claude, who, edits.free()),
+    (who, run) => handOverEdits(claude, who, edits.free(), run),
     takes,
   );
   await edits.load();

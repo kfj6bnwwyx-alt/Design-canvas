@@ -1,6 +1,7 @@
 import type http from 'node:http';
 import { EDIT_STATUSES, type EditStatus } from '../../src/shared/edit.ts';
 import { isObject } from '../../src/shared/guards.ts';
+import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import { TRACKED_REVISION } from '../../src/shared/trackedEdits.ts';
 import { CANVAS } from '../activity.ts';
 import { parseEdits } from '../edits.ts';
@@ -82,7 +83,9 @@ export function editRoutes({ edits, person, trackedEdits, events }: RouteOptions
     at(
       api('edits'),
       onBody((body, res) => {
-        edits.send(parseEdits(body), person);
+        const run = parseRunChoice(body.run);
+        if (!run) return json(res, { error: BAD_CHOICE }, 400);
+        edits.send(parseEdits(body), person, run);
         list(res);
       }),
       'POST',

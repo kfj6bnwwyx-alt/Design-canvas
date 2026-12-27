@@ -127,6 +127,36 @@
   cursor: default;
 }
 
+/* What Claude runs with, in the box and under the conversation */
+.run-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.run-choice label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.run-choice select {
+  height: 22px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.claude-compose .run-choice {
+  margin-top: 4px;
+}
+
 /* Choosing between options, on a screen's label */
 .device-option {
   padding: 0 4px;
@@ -299,11 +329,21 @@
 
 .claude-tool,
 .claude-note,
+.claude-ran,
 .claude-cost {
   margin: 6px 0 0;
   color: var(--faint);
   font-size: var(--small);
   overflow-wrap: anywhere;
+}
+
+.claude-ran {
+  margin-top: 2px;
+}
+
+/* A question and its answer are two lines */
+.claude-tool {
+  white-space: pre-line;
 }
 
 .claude-error {
@@ -356,6 +396,161 @@
   margin-top: 10px;
 }
 
+/* What Claude asks mid-run */
+.claude-question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.claude-question legend {
+  padding: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.claude-question .claude-choice {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.claude-question .claude-choice:hover {
+  background: var(--bg-hover);
+}
+
+.claude-question .claude-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.claude-choice span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.claude-question textarea {
+  max-height: 120px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.claude-question textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* At the right when the narrow panel puts it on a line of its own */
+.claude-compose-actions .claude-allow {
+  margin-left: auto;
+}
+
+/* What waits its turn: always in sight, however long the conversation */
+.claude-queue {
+  max-height: 40%;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.claude-queue-count {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.claude-queue ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claude-queue .claude-note {
+  margin-top: 4px;
+}
+
+.claude-queue-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.claude-queue textarea {
+  width: 100%;
+  max-height: 120px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.claude-queue textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.claude-queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.claude-queue-actions button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--small);
+  cursor: pointer;
+}
+
+.claude-queue-actions button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.claude-queue-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.claude-queue-late {
+  margin-bottom: 8px;
+  color: var(--warn);
+  line-height: 1.45;
+}
+
+.claude-queue-late p {
+  margin: 0;
+}
+
 .claude-compose {
   padding: 8px 12px 12px;
   border-top: 1px solid var(--line);
@@ -379,6 +574,8 @@
 
 .claude-compose-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   margin-top: 6px;

@@ -1,5 +1,6 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
+import { sidesDiffer } from './borderShadow.ts';
 import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { tokenTitle } from './tokenField.ts';
@@ -84,14 +85,45 @@ interface ColorProps extends FieldProps {
  * token's name is what is shown, the colour is in the tooltip, and a button beside it lists the page's colour tokens.
  */
 export function ColorField({ prop, label, el, changed, onChange, warn, colors = [] }: ColorProps) {
-  const value = el.styles[prop];
-  const token = el.tokens?.[prop];
   const warning = warn?.(prop);
-  const shown = token ?? (isTransparent(value) ? 'None' : (compactRgb(value) ?? value));
+  return (
+    <ColorControl
+      prop={prop}
+      label={label}
+      value={el.styles[prop]}
+      token={el.tokens?.[prop]}
+      changed={changed.has(prop)}
+      warning={warning}
+      colors={colors}
+      onValue={(css) => onChange(prop, css)}
+    />
+  );
+}
+
+interface ControlProps {
+  /** What names it, for the tooltip and the alpha field. */
+  prop: string;
+  label: string;
+  value: string;
+  token?: string;
+  changed: boolean;
+  warning?: string;
+  colors?: readonly TokenChoice[];
+  onValue: (css: string) => void;
+}
+
+/** What the field reads: a token's name, `Mixed` where a border's sides differ, else the colour compactly. */
+function shownColor(value: string, token: string | undefined): string {
+  if (token) return token;
+  if (sidesDiffer(value)) return 'Mixed';
+  return isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
+}
+
+export function ColorControl({ prop, label, value, token, changed, warning, colors = [], onValue }: ControlProps) {
   const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
   return (
     <label
-      className={`${fieldClass(changed, prop, kind)}${warning ? ' is-off-scale' : ''}`}
+      className={`field${kind}${changed ? ' is-changed' : ''}${warning ? ' is-off-scale' : ''}`}
       title={[tokenTitle(prop, value, token), warning].filter(Boolean).join('\n')}
     >
       <span className="color-label">{label}</span>
@@ -99,20 +131,20 @@ export function ColorField({ prop, label, el, changed, onChange, warn, colors = 
         type="color"
         aria-label={label}
         value={wellHex(value) ?? '#000000'}
-        onChange={(e) => onChange(prop, pickedColor(e.target.value, value))}
+        onChange={(e) => onValue(pickedColor(e.target.value, value))}
       />
       <TokenMenu
         label={label}
-        shown={shown}
+        shown={shownColor(value, token)}
         options={colors}
         current={token}
-        onPick={(name) => onChange(prop, `var(${name})`)}
+        onPick={(name) => onValue(`var(${name})`)}
       />
       <AlphaInput
         prop={prop}
         percent={alphaPercent(value)}
         disabled={!parseColor(value) || isTransparent(value)}
-        onChange={(percent) => onChange(prop, withAlpha(value, percent / 100) ?? value)}
+        onChange={(percent) => onValue(withAlpha(value, percent / 100) ?? value)}
       />
     </label>
   );

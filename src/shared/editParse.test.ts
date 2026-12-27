@@ -14,9 +14,19 @@ describe('isEdit', () => {
     expect(isEdit({ ...edit, id: 'e1~f2' })).toBe(true);
   });
 
+  it('takes the places a page gives, and an element with none', () => {
+    const placed = (more: object) => isEdit({ ...edit, element: { ...edit.element, ...more } });
+    expect(placed({ source: 'src/Card.tsx:12:5' })).toBe(true);
+    expect(placed({ sourceWithin: 'src/Card.tsx:12:5' })).toBe(true);
+    expect(placed({ source: undefined })).toBe(true);
+  });
+
   it.each([
     ['no classes, which Claude’s context reads', { ...edit, element: { ...edit.element, classes: undefined } }],
     ['no element', { ...edit, element: null }],
+    ['a place out of the project', { ...edit, element: { ...edit.element, source: '../x.ts:1:1' } }],
+    ['a place that is none', { ...edit, element: { ...edit.element, source: 'src/x.ts' } }],
+    ['a place around it that is none', { ...edit, element: { ...edit.element, sourceWithin: '/etc/x:1:1' } }],
     ['an odd id', { ...edit, id: '../x' }],
     ['no changes', { ...edit, changes: [] }],
     ['a change without values', { ...edit, changes: [{ prop: 'x' }] }],
@@ -181,5 +191,15 @@ describe('isEdit for an element on a param route', () => {
       expect(isEdit(on({ route })), String(route)).toBe(false);
     for (const alsoOn of ['/orders/2', ['//evil.example/2'], [3], Array(11).fill('/orders/2')])
       expect(isEdit(on({ route: '/orders/:id', alsoOn })), String(alsoOn)).toBe(false);
+  });
+});
+
+describe('isEdit for a shadow', () => {
+  const layered = Array(16).fill('rgba(0, 0, 0, 0.07) 0px 1px 2px 0px').join(', ');
+  const changed = (prop: string) => ({ ...edit, changes: [{ prop, from: 'none', to: layered }] });
+
+  it('takes a shadow of many layers, which is longer than any other value', () => {
+    expect(isEdit(changed('box-shadow'))).toBe(true);
+    expect(isEdit(changed('padding-top'))).toBe(false);
   });
 });

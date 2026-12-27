@@ -9,9 +9,7 @@ describe('claudeArgs', () => {
 
   it('refuses reading the files that hold secrets, wherever they are', () => {
     const refused = flag(args, '--disallowedTools').split(',');
-    expect(refused).toEqual(
-      expect.arrayContaining(['AskUserQuestion', 'Read(./.env)', 'Read(./**/.env.*)', 'Read(./**/*.pem)']),
-    );
+    expect(refused).toEqual(expect.arrayContaining(['Read(./.env)', 'Read(./**/.env.*)', 'Read(./**/*.pem)']));
   });
 
   it('knows the usual names of files that hold keys and tokens, and no ordinary one', () => {
@@ -58,6 +56,15 @@ describe('claudeArgs', () => {
   it('carries on a conversation only when given one', () => {
     expect(args).not.toContain('--resume');
     expect(claudeArgs({ root: '/work/app', mcpUrl: 'x', token: 't', sessionId: 's' })).toContain('--resume');
+  });
+
+  it('gives the model and effort chosen as arguments of their own, and no flag for the default', () => {
+    const base = { root: '/work/app', mcpUrl: 'x', token: 't' };
+    const chosen = claudeArgs({ ...base, choice: { model: 'haiku', effort: 'low' } });
+    expect(flag(chosen, '--model')).toBe('haiku');
+    expect(flag(chosen, '--effort')).toBe('low');
+    expect(claudeArgs({ ...base, choice: {} })).toEqual(claudeArgs(base));
+    for (const name of ['--model', '--effort']) expect(args).not.toContain(name);
   });
 });
 

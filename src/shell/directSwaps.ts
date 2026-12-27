@@ -13,8 +13,9 @@ import {
 } from '../shared/directSwap.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { parseSourcePlace } from '../shared/sourcePlace.ts';
 import { sendState } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
+import { placed, type TrackedEdit } from './edits.ts';
 
 /** What the source said of one edit as it stood: its place, or why it's Claude's. */
 export interface Look {
@@ -55,11 +56,17 @@ export function mayBeDirect(t: TrackedEdit, sent: Edit | undefined, held: Readon
   return ['unsent', 'changed'].includes(sendState(t, sent)) && sent?.status !== 'pending';
 }
 
-/** The edit with its element as the page has it now: what is looked for in the source is the classes it has today. */
-export function asOnPage(edit: Edit, el: Pick<ElementSnapshot, 'classes' | 'text' | 'html' | 'similar'>): Edit {
+/**
+ * The edit with its element as the page has it now: what is looked for in the source is the classes it has today, and
+ * where it says it is written may have moved since.
+ */
+export function asOnPage(
+  edit: Edit,
+  el: Pick<ElementSnapshot, 'classes' | 'text' | 'html' | 'similar' | 'source' | 'sourceWithin'>,
+): Edit {
   if (!edit.element) return edit;
   const { classes, text, html, similar } = el;
-  return { ...edit, element: { ...edit.element, classes, text, html, similar } };
+  return { ...edit, element: { ...edit.element, ...placed(el), classes, text, html, similar } };
 }
 
 interface Standing {
@@ -78,6 +85,16 @@ export function whyBlocked({ appUp, shown, working, agent }: Standing): string |
   if (shown === 'snapshot') return 'The screen shows a last-seen copy of the page, so the change could not be checked';
   if (shown === 'nowhere') return 'No screen shows this page, so the change could not be checked';
   return working ? `${agent} is working, or has something waiting, and may be changing the same file` : null;
+}
+
+/**
+ * How many elements of the page a write may change: those the tag written to puts there, where the page says which tag
+ * that is, or else those with the element's tag and classes, which may come from anywhere.
+ */
+export function alikeOf(el: Pick<ElementSnapshot, 'similar' | 'source' | 'fromSource'>, answer: DirectAnswer): number {
+  const at = 'found' in answer && `${answer.found.file}:${answer.found.line}`;
+  const place = parseSourcePlace(el.source);
+  return at && place && at === `${place.file}:${place.line}` ? (el.fromSource ?? el.similar) : el.similar;
 }
 
 /** A refusal in a sentence for the row; null for an edit that is no class swap, whose row says nothing. */

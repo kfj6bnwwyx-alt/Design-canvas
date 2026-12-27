@@ -26,7 +26,13 @@ export function readThemeInto(out: Theme, css: string): void {
 
 /** The lists of a theme, and the namespace each holds the names of. */
 const LISTS = { colors: 'color-', leadings: 'leading-', spacingTokens: 'spacing-' } as const;
-const TABLES = { text: 'text-', radius: 'radius-', breakpoints: 'breakpoint-', spacingNames: 'spacing-' } as const;
+const TABLES = {
+  text: 'text-',
+  radius: 'radius-',
+  breakpoints: 'breakpoint-',
+  spacingNames: 'spacing-',
+  shadows: 'shadow-',
+} as const;
 
 /** `--color-old: initial` or `--color-*: initial`: names declared so far go, and Tailwind's own are noted as gone. */
 function reset(out: Theme, pattern: string): void {
@@ -56,10 +62,21 @@ function readDeclaration(out: Theme, name: string, value: string): void {
   if (name === 'spacing') delete out.noSpacing;
   if (/^spacing-[\w-]+$/.test(name)) addName(out, 'spacingTokens', name.slice(8));
   const px = toPx(value);
+  if (/^shadow-[\w-]+$/.test(name)) addShadow(out, name.slice(7), value);
   if (/^leading-[\w-]+$/.test(name)) addName(out, 'leadings', name.slice(8));
   if (px !== null) addToTheme(out, name, px);
   else if (isColorName(name)) addName(out, 'colors', name.slice(6));
 }
+
+/** A shadow is kept as written, on one line: the panel offers it and compares the page's value with it. */
+function addShadow(out: Theme, name: string, value: string): void {
+  const names = Object.keys(out.shadows ?? {});
+  if (value.length <= MAX_SHADOW && (names.length < MAX_SHADOWS || names.includes(name)))
+    out.shadows = { ...out.shadows, [name]: value.replace(/\s+/g, ' ') };
+}
+
+const MAX_SHADOW = 300;
+const MAX_SHADOWS = 100;
 
 /** `--color-brand-500` names a colour, whatever its value (`#f00`, `oklch()`, `var()`). */
 const isColorName = (name: string) => /^color-[\w-]+$/.test(name);

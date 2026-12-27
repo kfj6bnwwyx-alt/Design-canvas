@@ -1,6 +1,8 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { parseQuestions, type Question } from './question.ts';
+import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
 import { parseCost, type RunCost } from './runCost.ts';
 
 // Claude inside the canvas: what people ask for from the board, and how a run looks while it happens.
@@ -36,6 +38,8 @@ export interface AskRequest {
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
   edits?: true;
+  /** The model and effort to run it with, as the person chose. Read apart from the rest (`parseRunChoice`), which refuses what it doesn't know. */
+  run?: RunChoice;
 }
 
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
@@ -78,11 +82,15 @@ export interface Turn {
   beside?: boolean;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
   waits?: WaitReason;
+  /** Its words are the person's own and it's still waiting, so they can change them. Worked out as it's told. Never saved. */
+  editable?: true;
   status: TurnStatus;
   parts: TurnPart[];
   error?: string;
   /** What its run took, once that's over; missing for one that never ran. */
   cost?: RunCost;
+  /** What its run ran with, where that's known. */
+  ran?: RanWith;
 }
 
 /** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
@@ -103,6 +111,8 @@ export interface Approval {
    * Missing means this yes is for this one.
    */
   forRun?: string;
+  /** What Claude asks the person, when it's a question rather than something it wants to do: answered, not allowed. */
+  questions?: Question[];
 }
 
 /** The agents the canvas knows how to start. Claude's the one it's built around, and the default. */
@@ -169,11 +179,14 @@ function parsePick(v: unknown): AskRequest['pick'] {
   return isObject(v) && isPath(v.page) ? { name: text(v.name, 200), page: v.page } : undefined;
 }
 
+/** What someone asks for, from untrusted JSON; empty when there's nothing in it. */
+export const parsePrompt = (v: unknown): string => text(v, MAX_PROMPT).trim();
+
 /** A request from untrusted JSON (the shell's POST), or null. */
 export function parseAskRequest(data: unknown): AskRequest | null {
   if (!isObject(data)) return null;
   const a = data;
-  const prompt = text(a.prompt, MAX_PROMPT).trim();
+  const prompt = parsePrompt(a.prompt);
   if (!prompt) return null;
   const target = parseTarget(a.target);
   if (a.mode !== 'explore') {
@@ -207,6 +220,7 @@ function parseTurn(v: unknown): Turn | null {
   const status = STATUSES.find((s) => s === v.status);
   if (!status) return null;
   const cost = parseCost(v.cost);
+  const ran = parseRanWith(v.ran);
   return {
     id: v.id,
     prompt: v.prompt,
@@ -216,10 +230,12 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.selector) && { selector: v.selector }),
     ...(v.beside === true && { beside: true }),
     ...waitsOf(v.waits),
+    ...(v.editable === true && { editable: true as const }),
     status,
     parts: Array.isArray(v.parts) ? v.parts.map(parsePart).filter((p) => p !== null) : [],
     ...(isText(v.error) && { error: v.error }),
     ...(cost && { cost }),
+    ...(ran && { ran }),
   };
 }
 
@@ -231,7 +247,17 @@ export function parseTurns(data: unknown): Turn[] {
 function parseApproval(v: unknown): Approval | null {
   if (!isObject(v) || !isText(v.id) || !isText(v.tool) || !isText(v.detail)) return null;
   const turn = isText(v.turn) ? v.turn : '';
-  return { id: v.id, turn, tool: v.tool, detail: v.detail, ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }) };
+  const questions = v.questions === undefined ? undefined : parseQuestions(v.questions);
+  // One that can't be read whole is left out: shown as something to allow, a yes would mean nothing.
+  if (questions === null) return null;
+  return {
+    id: v.id,
+    turn,
+    tool: v.tool,
+    detail: v.detail,
+    ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }),
+    ...(questions && { questions }),
+  };
 }
 
 function parseChoice(v: unknown): AgentChoice | null {

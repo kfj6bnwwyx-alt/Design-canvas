@@ -1,5 +1,7 @@
 import type { ServerResponse } from 'node:http';
-import { parseAskRequest } from '../../src/shared/claude.ts';
+import { parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
+import { isObject } from '../../src/shared/guards.ts';
+import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
@@ -28,7 +30,9 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
       .then((body) => {
         const request = parseAskRequest(body);
         if (!request) return json(res, { error: 'need a prompt' }, 400);
-        const why = runs.ask(request);
+        const run = parseRunChoice(isObject(body) ? body.run : undefined);
+        if (!run) return json(res, { error: BAD_CHOICE }, 400);
+        const why = runs.ask({ ...request, run });
         json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
       })
       .catch((err: Error) => refuse(res, err));
@@ -47,6 +51,27 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
   // Only what's on the canvas's page can say yes for the person, not a command that found the port.
   const approve: Handler = (req, res) =>
     fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
+  const answerQuestion: Handler = (req, res) =>
+    fromOwnPage(req)
+      ? onBody((body, res) => {
+          const answered = typeof body.id === 'string' && runs.answerQuestion(body.id, body.answers);
+          json(res, { answered });
+        })(req, res)
+      : json(res, { error: 'forbidden' }, 403);
+  /** A change to the queue, which is the person's to make: `use` says why not, or null. */
+  const queued =
+    (use: (id: string, body: Record<string, unknown>) => string | null): Handler =>
+    (req, res) => {
+      if (!fromOwnPage(req)) return json(res, { error: 'forbidden' }, 403);
+      return onBody((body, res) => {
+        const why = use(typeof body.id === 'string' ? body.id : '', body);
+        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
+      })(req, res);
+    };
+  const reword = queued((id, body) => {
+    const prompt = parsePrompt(body.prompt);
+    return prompt ? runs.reword(id, prompt) : 'A request needs some text.';
+  });
   const doing =
     (act: () => void): Handler =>
     (_req, res) => {
@@ -57,10 +82,17 @@ export function claudeRoutes({ runs }: RouteOptions): Route[] {
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
     at(api('claude/ask'), ask, 'POST'),
     at(api('claude/approve'), approve, 'POST'),
+    at(api('claude/answer'), answerQuestion, 'POST'),
     at(api('claude/agent'), choose, 'POST'),
     at(
       api('claude/stop'),
       onBody((body, res) => stopFrom(runs, body, res)),
+      'POST',
+    ),
+    at(api('claude/queue/edit'), reword, 'POST'),
+    at(
+      api('claude/queue/remove'),
+      queued((id) => runs.remove(id)),
       'POST',
     ),
     at(

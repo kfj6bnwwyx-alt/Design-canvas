@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import { type EditHolds, parseHolds } from '../shared/editHolds.ts';
+import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 
 const API = '/__canvas/api/edits';
@@ -70,7 +71,7 @@ export function useSentEdits(): SentEditsApi {
   }, []);
   const attempt = useCallback(async (path: string, body: unknown) => !!(await held(path, body)), [held]);
   const takeBack = useCallback((ids: string[]) => held('/withdraw', { ids, unlessTaken: true }), [held]);
-  const send = useCallback((edits: Edit[]) => attempt('', { edits }), [attempt]);
+  const send = useCallback((edits: Edit[]) => attempt('', { edits, ...chosenRun() }), [attempt]);
   const withdraw = useCallback((ids?: string[]) => attempt('/withdraw', { ids }), [attempt]);
   const setStatus = useCallback(
     (id: string, status: EditStatus, reason?: string, said?: boolean) =>

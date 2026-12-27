@@ -40,7 +40,15 @@ const call = async (name, input) => {
   return answer;
 };
 
-emit({ type: 'system', subtype: 'init', session_id: 'fake-session' });
+/** What a flag was given, as the command line has it: undefined when it wasn't there. */
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+// The real one says the model in full, whatever it was asked by.
+emit({
+  type: 'system',
+  subtype: 'init',
+  session_id: 'fake-session',
+  model: `claude-${flag('--model') ?? 'fake'}-0`,
+});
 
 const picked = prompt.match(
   /They picked an option for <page-content>([^<]+)<\/page-content>: .*, page <page-content>([^<]+)<\/page-content>/,
@@ -149,6 +157,33 @@ if (picked) {
     refused.push(`${name} ${answer.isError ? answer.content[0].text : 'went'}`);
   }
   say(refused.join(' | '));
+} else if (prompt.includes('ask me')) {
+  // As Claude Code does it: its question tool goes through the permission tool, and the answers come back in the input.
+  const label = (l, description) => ({ label: l, description });
+  const questions = [
+    {
+      question: 'Which layout should the list have?',
+      header: 'Layout',
+      options: [label('Grid', 'Three cards across'), label('Table', 'One row for each')],
+      multiSelect: false,
+    },
+    ...(prompt.includes('two things')
+      ? [
+          {
+            question: 'What should each one show?',
+            header: 'Details',
+            options: [label('Price', ''), label('Photo', ''), label('Rating', '')],
+            multiSelect: true,
+          },
+        ]
+      : []),
+  ];
+  const input = { questions };
+  const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'AskUserQuestion', input } });
+  const { behavior, message, updatedInput } = JSON.parse(answer.content[0].text);
+  say(behavior === 'allow' ? `So: ${Object.values(updatedInput.answers).join(' / ')}` : message);
+} else if (prompt.includes('which flags')) {
+  say(`model ${flag('--model') ?? 'none'}, effort ${flag('--effort') ?? 'none'}`);
 } else if (prompt.includes('hold the thread')) {
   // Works on the thread and never answers: a flow asks as another session meanwhile.
   say('Working on it.');

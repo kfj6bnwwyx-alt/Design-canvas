@@ -1,0 +1,132 @@
+/** The processes and addresses `testPack.ts` works with. */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+
+export type Env = Record<string, string | undefined>;
+interface Where {
+  cwd: string;
+  env: Env;
+}
+
+/** The longest an install or a start may take. */
+const LIMIT = 300_000;
+/** The owner's own canvas and app. */
+const KEPT_FREE = new Set([4321, 4400, 4401, 4402]);
+
+/** Each child leads a group of its own, so that stopping it stops what it started (`npx` starts the canvas). */
+const running = new Set<ChildProcess>();
+
+function start(command: string, args: string[], { cwd, env }: Where): ChildProcess {
+  const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  running.add(child);
+  child.on('close', () => running.delete(child));
+  return child;
+}
+
+function kill(child: ChildProcess): void {
+  if (child.pid === undefined || !running.has(child)) return;
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    // It has ended already.
+  }
+}
+
+export const stopAll = () => {
+  for (const child of running) kill(child);
+};
+
+/** What a command printed, or an error with all of it. */
+export async function run(command: string, args: string[], where: Where): Promise<string> {
+  const child = start(command, args, where);
+  let out = '';
+  let err = '';
+  child.stdout?.on('data', (c) => {
+    out += c;
+  });
+  child.stderr?.on('data', (c) => {
+    err += c;
+  });
+  const limit = setTimeout(() => kill(child), LIMIT);
+  try {
+    const [code] = await once(child, 'close');
+    if (code !== 0) throw new Error(`${command} ${args.join(' ')} ended with ${code}\n${out}\n${err}`);
+    return out;
+  } finally {
+    clearTimeout(limit);
+  }
+}
+
+/** A canvas that has said where it is, so it's listening. */
+export async function startCanvas(command: string, args: string[], where: Where) {
+  const child = start(command, args, where);
+  const closed = once(child, 'close');
+  let out = '';
+  await new Promise<void>((resolve, reject) => {
+    const fail = (why: string) => {
+      kill(child);
+      reject(new Error(`${command} ${args.join(' ')} ${why}\n${out}`));
+    };
+    const limit = setTimeout(() => fail('never said it was up'), LIMIT);
+    const hear = (chunk: Buffer) => {
+      out += chunk;
+      if (!/^ {2}MCP +http/m.test(out)) return;
+      clearTimeout(limit);
+      resolve();
+    };
+    child.stdout?.on('data', hear);
+    child.stderr?.on('data', hear);
+    child.on('close', () => {
+      clearTimeout(limit);
+      reject(new Error(`${command} ${args.join(' ')} stopped\n${out}`));
+    });
+  });
+  return {
+    async stop() {
+      kill(child);
+      await closed;
+    },
+  };
+}
+
+export async function fetched(url: string): Promise<string> {
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
+  return answer.text();
+}
+
+const listening = async (server: net.Server): Promise<number> => {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return (server.address() as net.AddressInfo).port;
+};
+
+/** Ports nothing listens on, all held until all are chosen so that none is given twice. */
+export async function freePorts(count: number): Promise<number[]> {
+  const probes = Array.from({ length: count }, () => net.createServer());
+  const ports = await Promise.all(probes.map(listening));
+  await Promise.all(probes.map((p) => new Promise((done) => p.close(done))));
+  return ports.some((p) => KEPT_FREE.has(p)) ? freePorts(count) : ports;
+}
+
+/** One file at an address of this machine's, as a release asset would be. */
+export async function serveFile(file: string) {
+  const body = await fs.readFile(file);
+  const name = path.basename(file);
+  const server = http.createServer((req, res) => {
+    if (req.url !== `/${name}`) return void res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': body.length }).end(body);
+  });
+  const port = await listening(server);
+  return {
+    url: `http://127.0.0.1:${port}/${name}`,
+    async close() {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    },
+  };
+}

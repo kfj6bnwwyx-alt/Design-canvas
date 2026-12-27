@@ -42,8 +42,9 @@ function reaches(text: string, from: number, to: number): boolean {
   return at === to;
 }
 
-/** A tag as it is opened: its name, and where that ends. */
+/** A tag as it is opened: where its `<` is, its name, and where that ends. */
 interface OpenTag {
+  start: number;
   name: string;
   end: number;
 }
@@ -56,7 +57,7 @@ export function tagRound(text: string, at: number): OpenTag | null {
   for (let n = 0; open >= 0 && n < MAX_OPENINGS; n++) {
     const name = /^<([A-Za-z][\w.:-]*)/.exec(before.slice(open, open + 200));
     if (name && reaches(before, open + name[0].length, before.length)) {
-      return { name: name[1], end: start + open + name[0].length };
+      return { start: start + open, name: name[1], end: start + open + name[0].length };
     }
     open = open > 0 ? before.lastIndexOf('<', open - 1) : -1;
   }

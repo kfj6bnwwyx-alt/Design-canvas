@@ -122,3 +122,13 @@ describe('the policy', () => {
     expect(PUBLISHED_DRAFT_CSP.split('; ')).toEqual(served);
   });
 });
+
+it('publishes nothing that says where an element is written in the project', () => {
+  const at = 'data-canvas-source="src/Plan.tsx:4:7"';
+  const out = publishedDraft(
+    `<!doctype html><title>x</title><main ${at}><svg ${at}><path ${at}/></svg><template><p ${at}>y</p></template></main>`,
+  );
+  expect(out).toContain('<main>');
+  expect(out).toContain('<p>y</p>');
+  expect(out).not.toMatch(/canvas-source|Plan\.tsx/);
+});

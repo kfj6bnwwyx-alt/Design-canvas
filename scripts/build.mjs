@@ -1,6 +1,7 @@
 // Builds the injected inspector (an IIFE served to the target page), the one
 // that only reads (copied beside a published board as `inspector.js`), what
 // records a picture's elements when publishing, and the proxy server. The shell UI is built separately by `vite build`.
+import fs from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const EARLY = 'src/inspector/early.ts';
@@ -37,3 +38,15 @@ await build({
   // Vite and esbuild are only loaded in --dev mode, playwright-core for screenshots.
   external: ['vite', 'esbuild', 'playwright-core'],
 });
+
+// The plugin a project adds to its own Vite for its elements to say where they are written (SPEC.md section 4), and its
+// types by hand: a project's Vite may be another copy than this one, whose types wouldn't be the same to TypeScript.
+await build({
+  entryPoints: ['adapters/vite.ts'],
+  outfile: 'dist/vite.js',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+});
+await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
