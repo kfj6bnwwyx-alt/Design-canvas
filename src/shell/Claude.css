@@ -127,33 +127,8 @@
   cursor: default;
 }
 
-/* What Claude runs with, in the box and under the conversation */
-.run-choice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  color: var(--muted);
-  font-size: var(--small);
-}
-
-.run-choice label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.run-choice select {
-  height: 22px;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 5px;
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.claude-compose .run-choice {
+/* What Claude runs with, under the conversation */
+.claude-compose .run-picker {
   margin-top: 4px;
 }
 
@@ -579,25 +554,4 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 6px;
-}
-
-/* Which agent, when there's more than one here */
-.claude-agent {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: var(--prose);
-}
-
-.claude-agent select {
-  flex: 1;
-  height: 26px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
 }

@@ -4,6 +4,8 @@
 import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
+// Installed and not signed in (e2e/agents.spec.ts).
+if (args[0] === 'login' && process.env.FAKE_CODEX_SIGNED_OUT) process.exit(1);
 if (args[0] === '--version' || args[0] === 'login' || args.includes('--help')) process.exit(0);
 
 const send = (v) => console.log(JSON.stringify(v));

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { AgentSaying } from '../shared/agentStatus.ts';
 import {
   type Approval,
@@ -16,7 +16,7 @@ import { costLine, costTitle, ranLine } from './costLine.ts';
 import { QuestionCard } from './QuestionCard.tsx';
 import { QueueSection } from './QueueSection.tsx';
 import { hasStarted } from './queueView.ts';
-import { RunChoicePicker } from './RunChoicePicker.tsx';
+import { RunPicker } from './RunPicker.tsx';
 import { RunsStrip } from './RunsStrip.tsx';
 import { runRows } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
@@ -92,23 +92,6 @@ function TurnView({ turn }: { turn: Turn }) {
       )}
       {turn.cost && ran && <p className="claude-ran">{ran}</p>}
     </li>
-  );
-}
-
-/** Who's working on this, if there's a choice: on most machines there isn't, and nothing shows. */
-function AgentPicker({ agent, agents, working, onChoose }: Pick<Props, 'agent' | 'agents' | 'working' | 'onChoose'>) {
-  if (agents.length < 2) return null;
-  return (
-    <label className="claude-agent">
-      Agent
-      <select value={agent} disabled={working} onChange={(e) => onChoose(e.target.value)}>
-        {agents.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -205,7 +188,6 @@ export function ClaudePanel(props: Props) {
 
   return (
     <div className="claude-panel">
-      <AgentPicker agent={props.agent} agents={props.agents} working={working} onChoose={props.onChoose} />
       <RunsStrip
         rows={rows}
         onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
@@ -262,7 +244,7 @@ export function ClaudePanel(props: Props) {
         onRemove={props.onUnqueue}
         onKeep={(kept) => setText((t) => [t, kept].filter(Boolean).join('\n'))}
       />
-      {!unavailable && (
+      {(!unavailable || props.agents.length > 1) && (
         <ClaudeCompose
           name={name}
           target={target}
@@ -274,7 +256,18 @@ export function ClaudePanel(props: Props) {
           onClear={props.onClear}
           onStop={() => props.onStop()}
           stopLabel={rows.length ? 'Stop all' : 'Stop'}
-          choosesRun={props.agent === 'claude'}
+          closed={!!unavailable}
+          picker={
+            // An agent that can't run keeps the button, to switch back with.
+            (props.agents.length > 1 || props.agent === 'claude') && (
+              <RunPicker
+                agent={{ id: props.agent, name }}
+                agents={props.agents}
+                working={working}
+                onChoose={props.onChoose}
+              />
+            )
+          }
         />
       )}
     </div>
@@ -294,52 +287,60 @@ function ClaudeCompose(p: {
   onStop: () => void;
   /** With several going it says it stops them all. */
   stopLabel: string;
-  /** Whether the agent takes a model and an effort: only Claude does. */
-  choosesRun: boolean;
+  /** The agent can't run: there's no box to write in, only the button to choose another. */
+  closed: boolean;
+  picker: ReactNode;
 }) {
   const { name, target, text, working } = p;
+  // Each part keeps its place when the others go, so the menu stays open as the agent changes.
   return (
     <div className="claude-compose">
-      {target && <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>}
-      <textarea
-        rows={2}
-        aria-label={`Message ${name}`}
-        placeholder={`Message ${name}…`}
-        value={text}
-        onChange={(e) => p.setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (isSendKey(e)) {
-            e.preventDefault();
-            p.onSend();
-          }
-        }}
-      />
-      {p.choosesRun && <RunChoicePicker />}
-      <div className="claude-compose-actions">
-        <button
-          type="button"
-          className="link-btn"
-          disabled={!p.turnCount || working}
-          title={clearWhy(p.turnCount, working)}
-          onClick={p.onClear}
-        >
-          New conversation
-        </button>
-        {working && (
-          <button type="button" className="claude-stop" onClick={p.onStop}>
-            {p.stopLabel}
+      {!p.closed && target && (
+        <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>
+      )}
+      {!p.closed && (
+        <textarea
+          rows={2}
+          aria-label={`Message ${name}`}
+          placeholder={`Message ${name}…`}
+          value={text}
+          onChange={(e) => p.setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (isSendKey(e)) {
+              e.preventDefault();
+              p.onSend();
+            }
+          }}
+        />
+      )}
+      {p.picker}
+      {!p.closed && (
+        <div className="claude-compose-actions">
+          <button
+            type="button"
+            className="link-btn"
+            disabled={!p.turnCount || working}
+            title={clearWhy(p.turnCount, working)}
+            onClick={p.onClear}
+          >
+            New conversation
           </button>
-        )}
-        <button
-          type="button"
-          className="claude-allow"
-          disabled={!text.trim()}
-          title={working ? QUEUE_TITLE : undefined}
-          onClick={p.onSend}
-        >
-          {working ? 'Add to queue' : 'Send'}
-        </button>
-      </div>
+          {working && (
+            <button type="button" className="claude-stop" onClick={p.onStop}>
+              {p.stopLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            className="claude-allow"
+            disabled={!text.trim()}
+            title={working ? QUEUE_TITLE : undefined}
+            onClick={p.onSend}
+          >
+            {working ? 'Add to queue' : 'Send'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,12 +4,15 @@ import { screenPresses } from './screenFocus.ts';
 
 /**
  * A ref for a popup and the button that opens it. Every toolbar popup closes the same way: on a press anywhere outside
- * it, and on Esc, which is then the popup's alone (the board keeps its selection).
+ * it, and on Esc, which is then the popup's alone (the board keeps its selection). `stepBack` takes an Esc that only
+ * closes something inside the popup, and says it did.
  */
-export function useOutsideClose(open: boolean, close: () => void) {
+export function useOutsideClose(open: boolean, close: () => void, stepBack?: () => boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
+  const back = useRef(stepBack);
+  back.current = stepBack;
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -22,6 +25,8 @@ export function useOutsideClose(open: boolean, close: () => void) {
       if (!closesPopup(e)) return;
       e.preventDefault();
       e.stopPropagation();
+      // A popup with a second level goes back a level first, and stays open.
+      if (back.current?.()) return;
       focusAfterClose(ref.current, document.activeElement)?.focus();
       latest.current();
     };

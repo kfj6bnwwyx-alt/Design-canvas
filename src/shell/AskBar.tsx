@@ -3,7 +3,7 @@ import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTI
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
-import { RunChoicePicker } from './RunChoicePicker.tsx';
+import { RunPicker } from './RunPicker.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
@@ -29,6 +29,9 @@ interface Props {
   choosesRun: boolean;
   onAsk: (request: AskRequest) => Promise<boolean>;
 }
+
+/** The box on the board offers Claude's models only: agents are changed in the panel. */
+const CLAUDE = { id: 'claude', name: 'Claude' };
 
 const COUNTS = Array.from({ length: MAX_OPTIONS - MIN_OPTIONS + 1 }, (_, i) => MIN_OPTIONS + i);
 
@@ -132,7 +135,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
           {exploring ? `Draw ${count} options` : isDraft ? 'Build' : `Ask ${agent}`}
         </button>
       </div>
-      {choosesRun && <RunChoicePicker />}
+      {choosesRun && <RunPicker agent={CLAUDE} />}
     </div>
   );
 }
