@@ -71,6 +71,27 @@ describe("frameworkErrorShown for React Router's own error screen", () => {
   });
 });
 
+describe("frameworkErrorShown for Storybook's failed story", () => {
+  afterEach(() => document.body.removeAttribute('class'));
+
+  it('knows it by the class on the body, in a page with its story root', () => {
+    document.body.innerHTML = '<div id="storybook-root"></div>';
+    document.body.className = 'sb-show-errordisplay';
+    expect(frameworkErrorShown(document)).toBe(true);
+  });
+
+  it("doesn't take a story that rendered for one", () => {
+    document.body.innerHTML = '<div id="storybook-root"><button>Save</button></div>';
+    document.body.className = 'sb-main-padded sb-show-main';
+    expect(frameworkErrorShown(document)).toBe(false);
+  });
+
+  it("doesn't take the class alone, in a page that isn't Storybook's", () => {
+    document.body.className = 'sb-show-errordisplay';
+    expect(frameworkErrorShown(document)).toBe(false);
+  });
+});
+
 describe('declaredErrorShown', () => {
   it('sees what the page marks as its error state, only while it shows', () => {
     document.body.innerHTML = '<h1>Good app</h1><div data-canvas-error hidden>Could not load</div>';
