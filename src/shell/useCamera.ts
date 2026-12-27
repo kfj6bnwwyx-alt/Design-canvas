@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { CameraSpring } from './camera.ts';
+import { CameraHold, type Keep } from './cameraHold.ts';
 import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from './viewport.ts';
 import { ViewStore } from './viewStore.ts';
 
@@ -25,6 +26,8 @@ export interface CameraApi {
    * too big for the space), or null when it is in sight already. Builds on where a running animation is heading.
    */
   bringingInto: (box: Box) => View | null;
+  /** Put every move through `keep` first, until `hold(null)`. An animation's own frames aren't, only where it goes. */
+  hold: (keep: Keep | null) => void;
 }
 
 /**
@@ -42,26 +45,33 @@ export function useCamera(
   const store = useMemo(() => new ViewStore({ x: 0, y: 0, z: 1 }), []);
   const spring = useMemo(() => new CameraSpring(store.set), [store]);
   useEffect(() => () => spring.cancel(), [spring]);
+  const holding = useMemo(() => new CameraHold(), []);
+  const hold = useCallback((keep: Keep | null) => holding.set(keep), [holding]);
+  /** Where a running animation is heading, else the view. Read it before cancelling, which loses the target. */
+  const heading = useCallback((): View => spring.target ?? store.get(), [spring, store]);
 
   const rect = () => viewport.current?.getBoundingClientRect() ?? null;
 
   /** Wheel, drag and pinch: immediate, and they take over from any animation. */
   const userSetView = useCallback(
     (update: (v: View) => View) => {
+      const now = heading();
       spring.cancel();
-      store.set(update);
+      // Held, a move is from where the camera is heading and not from a zoom it is only passing.
+      store.set(holding.held ? holding.apply(update(now), now) : update);
     },
-    [spring, store],
+    [spring, store, holding, heading],
   );
 
   const jumpTo = (to: View) => {
+    const now = heading();
     spring.cancel();
-    store.set(to);
+    store.set(holding.apply(to, now));
   };
 
   const animateTo = (to: View) => {
     const r = rect();
-    if (r) spring.animate(store.get(), to, r.width, r.height);
+    if (r) spring.animate(store.get(), holding.apply(to, heading()), r.width, r.height);
   };
 
   /** The view that fits `box`, or null before the viewport is laid out. */
@@ -78,7 +88,7 @@ export function useCamera(
   const zoomTo = (z: (current: number) => number) => {
     const r = rect();
     if (!r) return;
-    const base = spring.target ?? store.get();
+    const base = heading();
     animateTo(zoomAt(base, r.width / 2, r.height / 2, z(base.z)));
   };
 
@@ -100,14 +110,14 @@ export function useCamera(
 
   const safeView = () => {
     const r = rect();
-    const v = spring.target ?? store.get();
+    const v = heading();
     return r ? { area: safeWorld(v, r.width, r.height, insets()), z: v.z } : null;
   };
 
   const bringingInto = (box: Box): View | null => {
     const r = rect();
     if (!r) return null;
-    const v = spring.target ?? store.get();
+    const v = heading();
     const to = bringInto(v, box, r.width, r.height, insets());
     return to.x === v.x && to.y === v.y && to.z === v.z ? null : to;
   };
@@ -124,6 +134,7 @@ export function useCamera(
     worldAt,
     safeView,
     bringingInto,
+    hold,
   };
 }
 
