@@ -25,11 +25,14 @@ const STARTS = 180_000;
 
 const pageOf = (state: string) => storyPath(`forms-button--${state}`);
 
+/** What of this shell's environment is passed on. Nothing else, so no token reaches a package's install script. */
+const PASSED_ON = /^(PATH|TMPDIR|LANG|LC_\w+|(https?|all|no)_proxy)$/i;
+
 /** An environment that reaches none of this machine's npm, Storybook or Claude settings, and reports nothing. */
 async function cleanEnv(work: string): Promise<Env> {
   const home = path.join(work, 'home');
   await fs.mkdir(home, { recursive: true });
-  const kept = Object.entries(process.env).filter(([name]) => !/^(npm_|CANVAS_|STORYBOOK_|NODE_PATH$)/i.test(name));
+  const kept = Object.entries(process.env).filter(([name]) => PASSED_ON.test(name));
   return {
     ...Object.fromEntries(kept),
     PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}`,
@@ -301,8 +304,13 @@ async function test(folders: string[], serial: boolean): Promise<void> {
   };
   try {
     const results: PromiseSettledResult<void>[] = [];
-    if (serial) for (const p of PROJECTS) results.push(...(await Promise.allSettled([one(p)])));
-    else results.push(...(await Promise.allSettled(PROJECTS.map(one))));
+    if (!serial) results.push(...(await Promise.allSettled(PROJECTS.map(one))));
+    else
+      for (const project of PROJECTS) {
+        // Ctrl+C in one stops the lot: the next would make a folder behind the clean-up.
+        if (interrupted) break;
+        results.push(...(await Promise.allSettled([one(project)])));
+      }
     if (results.some((r) => r.status === 'rejected')) process.exitCode = 1;
   } finally {
     await browser.close();

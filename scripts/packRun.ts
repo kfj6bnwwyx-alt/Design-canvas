@@ -27,8 +27,13 @@ function start(command: string, args: string[], { cwd, env }: Where): ChildProce
   const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   running.add(child);
   child.on('close', () => running.delete(child));
+  // One that couldn't be spawned says so here; with nobody listening that would end the script before it cleaned up.
+  child.on('error', () => {});
   return child;
 }
+
+/** Not `once(child, 'close')`, which also rejects on 'error', for whoever isn't waiting on it yet. */
+const closing = (child: ChildProcess) => new Promise<void>((done) => child.once('close', () => done()));
 
 function kill(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): void {
   if (child.pid === undefined || !running.has(child)) return;
@@ -71,7 +76,7 @@ export async function run(command: string, args: string[], where: Where): Promis
  */
 export async function startUntil(command: string, args: string[], where: Where, up: RegExp, limit = LIMIT) {
   const child = start(command, args, where);
-  const closed = once(child, 'close');
+  const closed = closing(child);
   let out = '';
   await new Promise<void>((resolve, reject) => {
     const fail = (why: string) => {
@@ -87,6 +92,10 @@ export async function startUntil(command: string, args: string[], where: Where, 
     };
     child.stdout?.on('data', hear);
     child.stderr?.on('data', hear);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(new Error(`${command} ${args.join(' ')} couldn't be started: ${err.message}`));
+    });
     child.on('close', () => {
       clearTimeout(timer);
       reject(new Error(`${command} ${args.join(' ')} stopped\n${out}`));
@@ -106,7 +115,7 @@ export const startCanvas = (command: string, args: string[], where: Where) =>
 
 /** `stopAll`, waiting for them to end, so that none still writes in a folder about to be removed. */
 export async function stopAndWait(): Promise<void> {
-  const ended = [...running].map((child) => once(child, 'close'));
+  const ended = [...running].map(closing);
   stopAll();
   const hard = setTimeout(() => {
     for (const child of running) kill(child, 'SIGKILL');
