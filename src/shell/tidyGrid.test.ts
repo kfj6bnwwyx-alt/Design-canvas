@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { storyPath } from '../shared/stories.ts';
 import { FRAME_GAP, type FrameModel } from './board.ts';
 import { ROW_GAP } from './boardArrange.ts';
 import { tidyUp } from './tidyGrid.ts';
@@ -47,5 +48,92 @@ describe('tidyUp', () => {
 
   it('is a no-op for no frames', () => {
     expect(tidyUp([])).toEqual([]);
+  });
+});
+
+describe('tidyUp with stories', () => {
+  const story = (id: string, x: number, component: string, more: Partial<FrameModel> = {}) =>
+    frame(id, x, 0, { path: storyPath(`${component}--${id}`), ...more });
+  const max = 2 * 390 + FRAME_GAP;
+
+  it("keeps a component's states in one row, in x order, however wide", () => {
+    const tidy = tidyUp(
+      [story('c', 900, 'button'), frame('page', 100, 0), story('a', 0, 'button'), story('b', 500, 'button')],
+      {},
+      max,
+    );
+    const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
+    expect([at('b').y, at('c').y]).toEqual([at('a').y, at('a').y]);
+    expect([at('b').x, at('c').x]).toEqual([at('a').x + 390 + FRAME_GAP, at('a').x + 2 * (390 + FRAME_GAP)]);
+    expect(at('a').y).toBeGreaterThan(at('page').y);
+  });
+
+  it('gives each component a row of its own, after the pages', () => {
+    const tidy = tidyUp([
+      story('a', 0, 'button'),
+      story('b', 500, 'button'),
+      story('c', 1000, 'input'),
+      story('d', 1500, 'input'),
+      frame('p', 2000, 0),
+      frame('q', 2500, 0),
+    ]);
+    const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
+    expect([at('b').y, at('d').y, at('q').y]).toEqual([at('a').y, at('c').y, at('p').y]);
+    expect(at('a').y).toBeGreaterThan(at('p').y);
+    expect(at('c').y).toBeGreaterThan(at('a').y);
+    expect([at('p').x, at('a').x, at('c').x, at('q').x]).toEqual([2000, 2000, 2000, 2000 + 390 + FRAME_GAP]);
+  });
+
+  it('orders the components by place, top to bottom', () => {
+    const tidy = tidyUp([story('a', 0, 'button', { y: 900 }), story('b', 500, 'input')]);
+    const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
+    expect(at('a').y).toBeGreaterThan(at('b').y);
+  });
+
+  /** Two pages and a size set, with components of two and of eighteen Mobile states (wider than a row may be). */
+  const mixed = (x: number, y: number) => {
+    const set = { sizeSet: 's' };
+    const pages = [
+      frame('p', 0, 1000),
+      frame('s1', 500, 1000, set),
+      frame('s2', 1000, 1000, set),
+      frame('q', 1500, 1000),
+    ];
+    const wide = Array.from({ length: 18 }, (_, i) => story(`w${i}`, x + i * 500, 'wide', { y }));
+    const small = [story('a', x, 'button', { y: y + 2000 }), story('b', x + 500, 'button', { y: y + 2000 })];
+    return { pages, frames: [...pages, ...small, ...wide] };
+  };
+
+  for (const [where, x, y] of [
+    ['right of', 3000, 1000],
+    ['above', 0, -5000],
+  ] as const) {
+    it(`is the same pressed twice, with stories ${where} the pages`, () => {
+      const once = tidyUp(mixed(x, y).frames);
+      expect(tidyUp(once)).toEqual(once);
+    });
+
+    it(`puts the pages where it would without the stories ${where} them`, () => {
+      const { pages, frames } = mixed(x, y);
+      const ids = new Set(pages.map((f) => f.id));
+      expect(tidyUp(frames).filter((f) => ids.has(f.id))).toEqual(tidyUp(pages));
+    });
+  }
+
+  it("keeps a story shown at several sizes in its component's row", () => {
+    const set = { sizeSet: 's' };
+    const tidy = tidyUp(
+      [
+        story('a', 0, 'button'),
+        story('b', 500, 'button', set),
+        story('c', 1000, 'button'),
+        story('b', 1500, 'button', { ...set, id: 'b2' }),
+      ],
+      {},
+      max,
+    );
+    expect(new Set(tidy.map((f) => f.y)).size).toBe(1);
+    const inOrder = [...tidy].sort((a, b) => a.x - b.x).map((f) => f.id);
+    expect(inOrder).toEqual(['a', 'b', 'c', 'b2']);
   });
 });

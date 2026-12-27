@@ -40,6 +40,7 @@ describe('the instructions', () => {
   it('keep, in the guides, the tools each job uses', () => {
     const all = Object.values(GUIDES).join('\n');
     for (const tool of [
+      'list_stories',
       'add_screens',
       'arrange_screens',
       'remove_screen',
@@ -56,6 +57,11 @@ describe('the instructions', () => {
     ]) {
       expect(all).toContain(tool);
     }
+  });
+
+  it('say a Claude run can’t add a story, and that an edit’s story may be missing', () => {
+    expect(GUIDES.screens).toMatch(/Claude run started from the board can't add or picture a story/);
+    expect(GUIDES.edits).toContain('may have "story"');
   });
 
   it('say which comment threads are answered with suggest_edits and which by changing source', () => {

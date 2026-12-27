@@ -31,6 +31,7 @@ import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteView } from './noteSpot.ts';
 import type { Adopted } from './outsideBoard.ts';
 import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
+import { type StoryScreen, storySheet, withStorySheet } from './storySheet.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type KeptNotice, useKeptBoard } from './useKeptBoard.ts';
@@ -108,6 +109,8 @@ export interface BoardApi extends FrameSizesApi {
   tidy: () => void;
   /** Several new screens, placed together. */
   addScreens: (screens: NewScreen[]) => FrameModel[];
+  /** Stories, a row to a component under its name (storySheet.ts). */
+  addStories: (screens: StoryScreen[]) => FrameModel[];
   /** Lay screens out in a grid, gliding into place like a tidy. */
   arrange: (request: ArrangeRequest) => void;
 }
@@ -185,6 +188,12 @@ export function useBoard(target: string | null, project: string | null = null): 
           ),
         (b, frames) => frames.reduce(withFrame, b),
       ) ?? [],
+    addStories: (screens) => {
+      const sheet = added((b) => storySheet(b, pageSizes, screens, cardHeights.all()), withStorySheet);
+      if (!sheet) return [];
+      placed.trackGrid(sheet.frames, pageSizes, { by: 'page' }, sheet.origin, sheet.riding);
+      return sheet.frames;
+    },
     addDuplicate: (item) => {
       const copy = latest.current && duplicateOf(latest.current, item, sizes, cardHeights.all());
       if (copy) changeBoard((b) => withDuplicate(b, copy));

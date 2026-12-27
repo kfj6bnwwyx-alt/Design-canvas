@@ -29,6 +29,7 @@ import type { SpotFor } from './useSpotOver.ts';
 import { ViewMenu } from './ViewMenu.tsx';
 import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
+import type { StoryScreen } from './storySheet.ts';
 
 const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }[] = [
   { tool: 'inspect', label: 'Inspect', key: 'V', Icon: CursorIcon },
@@ -48,6 +49,7 @@ interface Props {
   /** The size of the screen in use. */
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
+  onAddStories: (screens: StoryScreen[]) => void;
   newScreen: NewScreenApi;
   /** Where the Add menu's form for one screen goes over the board. */
   spotFor: SpotFor;
@@ -85,6 +87,7 @@ export function Toolbar(props: Props) {
         frames={props.frames}
         device={props.device}
         onAddScreens={props.onAddScreens}
+        onAddStories={props.onAddStories}
         newScreen={props.newScreen}
         spotFor={props.spotFor}
         run={run}

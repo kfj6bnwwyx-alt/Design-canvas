@@ -107,6 +107,7 @@ const adding = (board: Board | null) => {
       addDocCopy: vi.fn((_id: string, slug: string): Doc | null => ({ id: 'd2', x: 900, y: 40, slug, width: 360 })),
       addScreen: vi.fn(() => made),
       addScreens: vi.fn((): FrameModel[] => []),
+      addStories: vi.fn((): FrameModel[] => []),
       addVariant: vi.fn(() => made),
       addDuplicate: vi.fn((_item: CanvasItem): Duplicate | null => ({ kind: 'frame', frame: made })),
       addSizes: vi.fn((): { set: string; frames: FrameModel[] } | null => ({ set: 's', frames: [made] })),
@@ -254,6 +255,16 @@ describe('boardAdding', () => {
     const row = a.camera.bringingInto.mock.calls[1][0];
     expect(row.x).toBe(0);
     expect(row.x + row.width).toBeGreaterThan(500);
+  });
+
+  it('shows the headings of the stories it adds and brings them into view', () => {
+    const a = adding(boardOf(frame('a')));
+    a.actions.addStories([]);
+    expect(a.show).not.toHaveBeenCalled();
+    a.boards.addStories.mockReturnValue([frame('b', '/b', { x: 2000, y: 100 })]);
+    a.actions.addStories([]);
+    expect(a.show).toHaveBeenCalledWith('headings');
+    expect(a.camera.animateTo.mock.calls.length + a.camera.bringingInto.mock.calls.length).toBeGreaterThan(0);
   });
 
   it('makes a document’s file, then its card where a note would go, selected and open for writing', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { storyPath } from '../shared/stories.ts';
 import type { FrameModel } from './board.ts';
 import { arrangeScreens, newScreens, screensToRemove } from './boardArrange.ts';
 
@@ -129,5 +130,70 @@ describe('screensToRemove', () => {
 
   it('leaves variants, which hold edits of their own', () => {
     expect(screensToRemove([screen('/a', 'Laptop', { variant: { name: 'B', of: 'x' } })], '/a')).toEqual([]);
+  });
+});
+
+describe('arrangeScreens with stories', () => {
+  const button = ['primary', 'hover', 'disabled'].map((n) => storyPath(`forms-button--${n}`));
+  const input = ['empty', 'filled'].map((n) => storyPath(`forms-input--${n}`));
+  const stories = (device: string) =>
+    [button[0], input[0], button[1], input[1], button[2]].map((path) => screen(path, device));
+
+  it('gives each component a row, its states left to right in the order they came', () => {
+    const out = arrangeScreens(stories('Laptop'), {}, { by: 'page' });
+    const pos = (p: string) => at(out, p, 'Laptop') as { x: number; y: number };
+    expect(new Set(button.map((p) => pos(p).y)).size).toBe(1);
+    expect(new Set(input.map((p) => pos(p).y)).size).toBe(1);
+    expect(pos(input[0]).y).toBeGreaterThan(pos(button[0]).y);
+    expect(pos(button[1]).x).toBeGreaterThan(pos(button[0]).x);
+    expect(pos(button[2]).x).toBeGreaterThan(pos(button[1]).x);
+    expect(pos(input[1]).x).toBeGreaterThan(pos(input[0]).x);
+    expect(pos(input[0]).x).toBe(pos(button[0]).x);
+  });
+
+  it('holds every state at one size before the next size in a row', () => {
+    const out = arrangeScreens([...stories('Mobile'), ...stories('Laptop')], {}, { by: 'page' });
+    const x = (p: string, d: string) => at(out, p, d)?.x ?? Number.NaN;
+    const row = [...button.map((p) => x(p, 'Laptop')), ...button.map((p) => x(p, 'Mobile'))];
+    expect(row).toEqual([...row].sort((a, b) => a - b));
+    expect(new Set(row).size).toBe(6);
+    expect(at(out, button[0], 'Mobile')?.y).toBe(at(out, button[2], 'Laptop')?.y);
+  });
+
+  it('brings a whole row first when one of its stories is asked for', () => {
+    const out = arrangeScreens(stories('Laptop'), {}, { by: 'page', pages: [input[1]] });
+    const y = (p: string) => at(out, p, 'Laptop')?.y ?? Number.NaN;
+    expect(y(input[0])).toBe(y(input[1]));
+    expect(y(input[0])).toBeLessThan(y(button[0]));
+  });
+
+  it('keeps a column for each story when rows are by size', () => {
+    const out = arrangeScreens([...stories('Laptop'), ...stories('Mobile')], {}, { by: 'device' });
+    for (const p of [...button, ...input]) expect(at(out, p, 'Mobile')?.x).toBe(at(out, p, 'Laptop')?.x);
+  });
+});
+
+describe('arrangeScreens with pages and stories together', () => {
+  const stories = ['primary', 'hover', 'disabled'].map((n) => screen(storyPath(`forms-button--${n}`), 'Laptop'));
+  const pages = () => [screen('/', 'Laptop', { x: 0 }), screen('/', 'Mobile'), screen('/settings', 'Mobile')];
+  const xs = (out: FrameModel[], of: FrameModel[]) => of.map((f) => out.find((o) => o.id === f.id)?.x);
+
+  it('lays pages where they would be with no stories on the board', () => {
+    const own = pages();
+    const alone = arrangeScreens(own, {}, { by: 'page' });
+    const mixed = arrangeScreens([own[0], ...stories, ...own.slice(1)], {}, { by: 'page' });
+    expect(xs(mixed, own)).toEqual(xs(alone, own));
+    const y = (id: string) => mixed.find((f) => f.id === id)?.y ?? Number.NaN;
+    expect(y(stories[0].id)).toBeGreaterThan(y(own[0].id));
+    expect(y(own[2].id)).toBeGreaterThan(y(stories[0].id));
+  });
+
+  it('keeps the width of a page out of the stories and of a story out of the pages', () => {
+    const own = pages();
+    const wide = { [own[0].id]: { width: 4000, height: 800 }, [stories[0].id]: { width: 3000, height: 800 } };
+    const out = arrangeScreens([...own, ...stories], wide, { by: 'page' });
+    expect(xs(out, own)).toEqual(xs(arrangeScreens(own, wide, { by: 'page' }, [], { x: 0, y: 40 }), own));
+    const only = arrangeScreens(stories, wide, { by: 'page' }, [], { x: 0, y: 40 });
+    expect(xs(out, stories)).toEqual(xs(only, stories));
   });
 });

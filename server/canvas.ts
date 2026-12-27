@@ -39,10 +39,13 @@ import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
+import { storyReader } from './stories.ts';
 import { codexTmpNote, isInTempFolder, isUnderTmp, tempFolderNote } from './tempFolder.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
+/** A Storybook's index.json, which is far longer than a sitemap: some 500 bytes a story. */
+const STORY_INDEX_MAX = 5 * 1024 * 1024;
 
 export interface CanvasOptions {
   /** Whether `--project` was given. When it wasn't, a home or root folder gets no `.canvas/` (protectedRoot.ts). Default: it was. */
@@ -374,6 +377,7 @@ interface Parts {
   devServer: DevServer;
   snapshots: SnapshotFiles;
   pages: ReturnType<typeof pageSuggester>;
+  stories: ReturnType<typeof storyReader>;
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
@@ -384,8 +388,22 @@ interface Parts {
 
 /** The app's and the drafts' servers, and the routes of the canvas's own (not yet listening), once the shell's files are read. */
 async function buildServers(parts: Parts) {
-  const { opts, project, events, claude, runs, stores, context, drafts, devServer, snapshots, pages, mcp, asked } =
-    parts;
+  const {
+    opts,
+    project,
+    events,
+    claude,
+    runs,
+    stores,
+    context,
+    drafts,
+    devServer,
+    snapshots,
+    pages,
+    stories,
+    mcp,
+    asked,
+  } = parts;
   const { proxy, root, config, person } = project;
   const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
@@ -432,6 +450,7 @@ async function buildServers(parts: Parts) {
     context,
     project: () => detectProject(opts.project),
     pages,
+    stories,
     routes: parts.editRoutes,
     routeSetting: parts.routeSetting,
     mcp,
@@ -485,6 +504,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     fetchApp: appFetcher(SITEMAP_MAX),
   };
   const pages = pageSuggester(named);
+  const stories = storyReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
   // Which param routes are one page for edits: what the project's code names, and what the person says of it.
   const routeSetting = new RouteSettingFile(root);
   const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
@@ -501,6 +521,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),
+    stories,
     editRoutes,
     drafts,
     claude,
@@ -524,6 +545,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     devServer,
     snapshots,
     pages,
+    stories,
     editRoutes,
     routeSetting,
     mcp,

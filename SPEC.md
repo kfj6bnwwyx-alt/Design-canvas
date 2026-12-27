@@ -273,7 +273,7 @@ What's still missing, including gaps found in use, is listed in [docs/gaps.md](d
 | 5 | Optional: write pure class swaps (Tailwind, Bootstrap) directly, without the LLM. **Done**, see "Direct class swaps" in section 6b; off until turned on for a project, and `--no-direct` takes it away | 1–2 weeks |
 | 6 | Design tokens: choose spacing and other values from a connected design system. **Planned**, see below | Not estimated |
 | 6b | Editing a design token's own value on the live page, for every screen at once. **Done** (CSS custom properties on `:root`, `html` or Tailwind 4 `@theme`), see "Tokens" below | ~1 week |
-| 7 | Components: a contract with its states on the board, built as real code with a story per state. **Planned**, see below | Not estimated |
+| 7 | Components: a contract with its states on the board, built as real code with a story per state. **Partly done**: stories as screens; the contract and *Build* are planned, see below | Not estimated |
 | 8 | Published board: a read-only copy of a board as static files, for people without the canvas, who can inspect its screens and comment through GitHub issues. **Done**, except comments that show at once | Not estimated |
 | 9 | Documents and an outline: Markdown files shown on the board beside the screens they describe, read and written by Claude, with a list of everything on the board to jump from. **Done**, except a rename that undo can take back | Not estimated |
 | 10 | Skills for documenting the work: recipes for a flow, a responsive set, annotations, a brief or decision and a review pass, with the canvas pointing Claude at the right one. **Planned**, see below | Not estimated |
@@ -353,6 +353,10 @@ A new component starts on the canvas as a contract and ends as real code in the 
 - **Verified:** a state is ticked off by the canvas comparing the built story with its draft, as it checks an edit after apply, not by the agent saying so.
 - **Order:** stories as screens with a sheet layout first, which is useful with no contract; then the contract, the drafted sheet and *Build*; then runs side by side.
 - **Not this:** a compiler from the contract to each framework, or a component format of the canvas's own that a project has to adopt.
+
+**Stories as screens (the first slice, done).** With a Storybook as the canvas's target, *Component states…* in the Add menu adds its stories as screens: one per state and size, one row per component, under a heading. A story is an ordinary page (`/iframe.html?id=…&viewMode=story`), so the proxy, inspector, edits, comments and snapshots are unchanged, and nothing depends on the project's framework: only `/index.json` and the address are read (`src/shared/stories.ts`, `server/stories.ts`). The index is untrusted, asked for only of a target on this machine, and which component a screen belongs to is read from its path and never saved, so the board's format didn't change. A story that failed to render counts as a broken page (no snapshot). Claude has `list_stories`, and an edit's context names its story and files. No contract yet, no drafted states and no *Build*. A canvas has one target, so a board shows the app or its Storybook; a Storybook in the app's own package shares its board ([docs/gaps.md](docs/gaps.md)).
+
+Checked with `npm run test:storybook` against Storybook 11.1.0 with React 19.3.1 and Vue 3.5.48, both on Vite 8.4.6 (27 December 2026): the list without a `!dev` story, a screen connecting and fitting, a style change by hot update, an edit verified after its source changed, and no snapshot of a story that throws. Webpack builds, a built Storybook and older versions weren't tried.
 
 ### Phase 8: published board (done)
 

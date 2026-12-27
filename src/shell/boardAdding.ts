@@ -13,6 +13,7 @@ import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { DOC_HEIGHT } from './shapes.ts';
+import { headingRoom, type StoryScreen } from './storySheet.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { DocsApi } from './useDocs.ts';
@@ -43,6 +44,7 @@ export interface AddingOptions {
     | 'addScreen'
     | 'addScreens'
     | 'addSizes'
+    | 'addStories'
     | 'addVariant'
     | 'board'
     | 'sizes'
@@ -70,6 +72,8 @@ export interface AddingActions {
   addFrame: () => void;
   /** Several screens at once, all brought into view with the rest of the board. */
   addScreens: (screens: NewScreen[]) => void;
+  /** Stories as a sheet (storySheet.ts), brought into view with their headings shown. */
+  addStories: (screens: StoryScreen[]) => void;
   /** A new empty draft, a screen that isn't in the app yet, at the device of the screen in use. */
   addDraft: () => Promise<void>;
   /** A copy of a screen, note or heading beside it, selected (duplicates.ts). A document's is `duplicateDoc`. */
@@ -276,6 +280,11 @@ export function boardAdding(opts: AddingOptions): AddingActions {
       if (frame) selectAndReveal(frame);
     },
     addScreens: (screens) => showAdded(boards.addScreens(screens)),
+    addStories: (screens) => {
+      const frames = boards.addStories(screens);
+      if (frames.length) opts.show('headings');
+      showAdded(frames, frames.map(headingRoom));
+    },
     addDraft: async () => {
       const res = await fetch('/__canvas/api/drafts', { method: 'POST' });
       if (!res.ok) return;

@@ -3,6 +3,7 @@ import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import { knownFrom } from '../../src/shared/routeSetting.ts';
+import type { Story } from '../../src/shared/stories.ts';
 import { parseBoard } from '../../src/shell/boardParse.ts';
 import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
@@ -70,6 +71,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   visitor?: VisitorCookie;
   /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
   onlyKnownPages?: boolean;
+  /** The stories a Storybook target lists (stories.ts). */
+  stories: () => Promise<Story[]>;
   /** What the project's sitemap, route files and router name. */
   routes: () => Promise<RouteReport>;
   /** Which addresses are one page for edits, as the board has it (`GET api/routes`). */
@@ -85,6 +88,7 @@ export function mcpEndpoint({
   appPort,
   draftPort,
   routes,
+  stories,
   editRoutes,
   pageHeaders,
   asked,
@@ -164,6 +168,7 @@ export function mcpEndpoint({
       pageExists: async (page) => !promote.noApp && pageServed(promote.target.live, page),
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       routes,
+      stories,
       whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
       boardNotes: claude.boardNotes,
       propose: claude.propose,

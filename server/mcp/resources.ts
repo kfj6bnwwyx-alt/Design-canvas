@@ -3,10 +3,15 @@ import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
+import { type Story, storyId } from '../../src/shared/stories.ts';
 import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
+import { storiesSoon, storyOn } from './storyTools.ts';
+
+/** As long as an edit's context waits for the Storybook's index before going without its story. */
+const STORY_PATIENCE = 2000;
 
 const resource = (uri: string, data: unknown) => ({
   contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
@@ -19,11 +24,12 @@ export function registerResources(
   context: () => Promise<ProjectContext>,
   activity: Pick<ActivityLog, 'recent'> | undefined,
   pictures?: Pick<EditPictures, 'get'>,
+  stories: () => Promise<Story[]> = async () => [],
 ) {
   registerGuides(server);
   if (activity) registerActivity(server, activity);
   registerProjectContext(server, context);
-  registerEditContext(server, store, context);
+  registerEditContext(server, store, context, stories);
   if (pictures) registerEditPicture(server, pictures);
 }
 
@@ -72,7 +78,16 @@ function registerProjectContext(server: McpServer, context: () => Promise<Projec
   );
 }
 
-function registerEditContext(server: McpServer, store: EditStore, context: () => Promise<ProjectContext>) {
+/** The stories, asked for only where the edit is on a story's page. */
+const storiesFor = async (e: Edit, stories: () => Promise<Story[]>) =>
+  e.element && storyId(e.element.page) !== null ? await storiesSoon(stories, STORY_PATIENCE) : [];
+
+function registerEditContext(
+  server: McpServer,
+  store: EditStore,
+  context: () => Promise<ProjectContext>,
+  stories: () => Promise<Story[]>,
+) {
   server.registerResource(
     'edit-context',
     new ResourceTemplate('canvas://edits/{id}/context', {
@@ -89,7 +104,7 @@ function registerEditContext(server: McpServer, store: EditStore, context: () =>
     async (uri, { id }) => {
       const e = store.get(String(id));
       if (!e) throw new Error(`No edit with id ${id}.`);
-      return resource(uri.href, editContext(e, await context()));
+      return resource(uri.href, editContext(e, await context(), await storiesFor(e, stories)));
     },
   );
 }
@@ -147,7 +162,7 @@ function sourceHint({ element }: Edit) {
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
-export function editContext(e: Edit, ctx: ProjectContext) {
+export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = []) {
   const components = componentsFor(e, ctx.components);
   // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
   const wanted = new Set(
@@ -177,6 +192,8 @@ export function editContext(e: Edit, ctx: ProjectContext) {
     edit: e,
     ...(token && { token }),
     ...(hint && { sourceHint: hint }),
+    // The Storybook story its page is, with the files of the component it shows.
+    ...storyOn(e.element?.page, stories),
     // A build overwrites these: change what they are made from. Folders are said too, for a search that finds them.
     ...(Object.keys(generated).length > 0 && { looksGenerated: generated }),
     ...(Object.keys(folders).length > 0 && { generatedFolders: folders }),

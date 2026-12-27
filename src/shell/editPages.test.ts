@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { draftPage } from '../shared/drafts.ts';
 import { parseRoutes } from '../shared/routePatterns.ts';
+import { storyPath } from '../shared/stories.ts';
 import { editPagesFor, NO_ROUTES } from './editPages.ts';
 
 const pages = editPagesFor(
@@ -24,6 +25,20 @@ describe('editPagesFor', () => {
   it("never takes a draft's address for one of the app's", () => {
     expect(pages.routeOf(draftPage('plan'))).toBeNull();
     expect(pages.same(draftPage('plan'), draftPage('idea'))).toBe(false);
+  });
+
+  it('puts a story on no route, though the app has one its page would match', () => {
+    const slug = editPagesFor(parseRoutes({ read: true, paths: [], patterns: ['/:slug'] }));
+    const [one, two] = [storyPath('forms-button--default'), storyPath('forms-input--error')];
+    expect(slug.routeOf(one)).toBeNull();
+    expect(slug.apartOf(one)).toBeNull();
+    expect(editPagesFor({ paths: [], patterns: ['/:slug'], apart: ['/:slug'] }).apartOf(one)).toBeNull();
+    expect(slug.keyOf(one)).toBe(one);
+    expect(slug.keyOf(one)).not.toBe(slug.keyOf(two));
+    expect(slug.same(one, two)).toBe(false);
+    expect(slug.isSibling(one, two)).toBe(false);
+    expect(slug.same(one, '/iframe.html?id=other')).toBe(false);
+    expect(slug.routeOf('/about')).toBe('/:slug');
   });
 
   it('is what the board did before it knew of routes, where none could be read', () => {

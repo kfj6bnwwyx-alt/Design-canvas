@@ -4,6 +4,7 @@
 
 import { isObject, str } from './guards.ts';
 import { isHashRoute, isPath, pageKey, samePage } from './paths.ts';
+import { storyId } from './stories.ts';
 
 export const MAX_PATTERNS = 100;
 const MAX_PATTERN = 200;
@@ -83,6 +84,8 @@ function onPattern(pattern: string, address: string, paths: readonly string[]): 
 
 /** The param route an address is on, whether or not its addresses are one page for edits. */
 function patternAt(known: KnownRoutes, address: string): { route: string; key: string } | null {
+  // A story's page is Storybook's own, though `/:slug` would match it where Storybook shares the app's package.
+  if (storyId(address) !== null) return null;
   for (const pattern of known.patterns) {
     const at = onPattern(pattern, address, known.paths);
     if (at) return at;

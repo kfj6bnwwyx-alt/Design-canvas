@@ -83,6 +83,7 @@ describe('the canvas MCP server', () => {
       'list_comments',
       'list_docs',
       'list_screens',
+      'list_stories',
       'mark_applied',
       'mark_failed',
       'promote_draft',
@@ -113,6 +114,7 @@ describe('the canvas MCP server', () => {
       'list_comments',
       'list_docs',
       'list_screens',
+      'list_stories',
       'read_doc',
       'resolve_name',
     ]);

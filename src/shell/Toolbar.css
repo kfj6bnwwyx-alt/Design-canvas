@@ -143,6 +143,41 @@
   margin-left: 8px;
 }
 
+.add-stories {
+  width: 280px;
+}
+
+.add-stories-filter {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.add-stories-list {
+  gap: 8px;
+  max-height: min(260px, 35vh);
+}
+
+/* Off-screen components aren't laid out: there can be thousands of states. */
+.story-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+.story-state {
+  padding-left: 18px;
+}
+
 .add-pages-sizes {
   display: grid;
   grid-template-columns: 1fr 1fr;
