@@ -65,10 +65,10 @@ describe('tidyUp with stories', () => {
     const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
     expect([at('b').y, at('c').y]).toEqual([at('a').y, at('a').y]);
     expect([at('b').x, at('c').x]).toEqual([at('a').x + 390 + FRAME_GAP, at('a').x + 2 * (390 + FRAME_GAP)]);
-    expect(at('page').y).toBeGreaterThan(at('a').y);
+    expect(at('a').y).toBeGreaterThan(at('page').y);
   });
 
-  it('gives each component a row of its own, with room to spare beside it', () => {
+  it('gives each component a row of its own, after the pages', () => {
     const tidy = tidyUp([
       story('a', 0, 'button'),
       story('b', 500, 'button'),
@@ -79,17 +79,46 @@ describe('tidyUp with stories', () => {
     ]);
     const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
     expect([at('b').y, at('d').y, at('q').y]).toEqual([at('a').y, at('c').y, at('p').y]);
+    expect(at('a').y).toBeGreaterThan(at('p').y);
     expect(at('c').y).toBeGreaterThan(at('a').y);
-    expect(at('p').y).toBeGreaterThan(at('c').y);
-    expect([at('c').x, at('p').x, at('q').x]).toEqual([0, 0, 390 + FRAME_GAP]);
+    expect([at('p').x, at('a').x, at('c').x, at('q').x]).toEqual([2000, 2000, 2000, 2000 + 390 + FRAME_GAP]);
   });
 
-  it('starts a new row after a component too', () => {
-    const tidy = tidyUp([frame('p', 0, 0), story('a', 500, 'button'), frame('q', 1000, 0)]);
+  it('orders the components by place, top to bottom', () => {
+    const tidy = tidyUp([story('a', 0, 'button', { y: 900 }), story('b', 500, 'input')]);
     const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
-    expect(at('a').y).toBeGreaterThan(at('p').y);
-    expect(at('q').y).toBeGreaterThan(at('a').y);
+    expect(at('a').y).toBeGreaterThan(at('b').y);
   });
+
+  /** Two pages and a size set, with components of two and of eighteen Mobile states (wider than a row may be). */
+  const mixed = (x: number, y: number) => {
+    const set = { sizeSet: 's' };
+    const pages = [
+      frame('p', 0, 1000),
+      frame('s1', 500, 1000, set),
+      frame('s2', 1000, 1000, set),
+      frame('q', 1500, 1000),
+    ];
+    const wide = Array.from({ length: 18 }, (_, i) => story(`w${i}`, x + i * 500, 'wide', { y }));
+    const small = [story('a', x, 'button', { y: y + 2000 }), story('b', x + 500, 'button', { y: y + 2000 })];
+    return { pages, frames: [...pages, ...small, ...wide] };
+  };
+
+  for (const [where, x, y] of [
+    ['right of', 3000, 1000],
+    ['above', 0, -5000],
+  ] as const) {
+    it(`is the same pressed twice, with stories ${where} the pages`, () => {
+      const once = tidyUp(mixed(x, y).frames);
+      expect(tidyUp(once)).toEqual(once);
+    });
+
+    it(`puts the pages where it would without the stories ${where} them`, () => {
+      const { pages, frames } = mixed(x, y);
+      const ids = new Set(pages.map((f) => f.id));
+      expect(tidyUp(frames).filter((f) => ids.has(f.id))).toEqual(tidyUp(pages));
+    });
+  }
 
   it("keeps a story shown at several sizes in its component's row", () => {
     const set = { sizeSet: 's' };

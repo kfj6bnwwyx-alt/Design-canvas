@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { storyPath } from '../shared/stories.ts';
 import { type Board, type FrameModel, type Heading, sizeOf } from './board.ts';
-import { arrangedBoard } from './boardMaking.ts';
+import { arrangedBoard, tidiedBoard } from './boardMaking.ts';
 import { MAX_HEADINGS } from './boardParse.ts';
 import { boxesOverlap } from './freeSpace.ts';
 import { headingBox, MAX_HEADING_TEXT, NAME_ROOM } from './headings.ts';
@@ -119,6 +119,24 @@ describe('storySheet', () => {
       ['Forms/input', 'empty'],
     ]);
     expect(covered(out)).toEqual([]);
+  });
+
+  it('keeps the components in their order through Tidy up, each heading over its own row', () => {
+    const three = [
+      story('select', 'closed', 'Mobile'),
+      story('button', 'primary'),
+      story('button', 'hover'),
+      story('input', 'empty'),
+      story('input', 'empty', 'Mobile'),
+    ];
+    const board = withStorySheet(busy, storySheet(busy, {}, three));
+    const names = (b: Board) =>
+      [...(b.headings ?? [])].sort((a, c) => a.y - c.y).map((h) => [h.text, under(b, h)?.name]);
+    const out = tidiedBoard(board, {});
+    expect(names(out)).toEqual(names(board));
+    expect(names(out).map(([text]) => text)).toEqual(['Forms/select', 'Forms/button', 'Forms/input']);
+    expect(covered(out)).toEqual([]);
+    expect(tidiedBoard(out, {})).toEqual(out);
   });
 
   it('keeps each heading over its own row when the pages turn out taller', () => {
