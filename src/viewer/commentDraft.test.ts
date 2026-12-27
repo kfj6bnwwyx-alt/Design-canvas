@@ -151,6 +151,8 @@ describe('issueLink', () => {
 describe('boardAddress', () => {
   it('drops the hash', () => {
     expect(boardAddress('https://a.test/board/#x')).toBe('https://a.test/board/');
+    // The step being looked at is no part of the board's address.
+    expect(boardAddress('https://a.test/board/#step=f_a')).toBe('https://a.test/board/');
   });
 });
 

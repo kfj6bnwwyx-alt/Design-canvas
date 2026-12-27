@@ -16,6 +16,10 @@ interface Props {
   onToggleComments: () => void;
   outlineOpen: boolean;
   onToggleOutline: () => void;
+  /** Whether a screen is being stepped through: the zoom is the step's then, and the outline is its own list. */
+  stepping: boolean;
+  canStep: boolean;
+  onStepThrough: () => void;
 }
 
 /** The title, how to move around, and the comments toggle. */
@@ -35,6 +39,7 @@ export function TopBar(props: Props) {
             type="button"
             className="viewer-btn is-icon"
             onClick={props.onZoomOut}
+            disabled={props.stepping}
             aria-label="Zoom out"
             title="Zoom out (−)"
           >
@@ -47,12 +52,19 @@ export function TopBar(props: Props) {
             type="button"
             className="viewer-btn is-icon"
             onClick={props.onZoomIn}
+            disabled={props.stepping}
             aria-label="Zoom in"
             title="Zoom in (+)"
           >
             +
           </button>
-          <button type="button" className="viewer-btn" onClick={props.onFit} title="Fit the whole board (1)">
+          <button
+            type="button"
+            className="viewer-btn"
+            onClick={props.onFit}
+            disabled={props.stepping}
+            title="Fit the whole board (1)"
+          >
             Fit
           </button>
         </div>
@@ -64,8 +76,19 @@ export function TopBar(props: Props) {
           aria-controls="outline"
           title="A list of the screens, drafts, documents and notes on the board"
           onClick={props.onToggleOutline}
+          disabled={props.stepping}
         >
           Outline
+        </button>
+        <button
+          type="button"
+          className="viewer-btn"
+          aria-pressed={props.stepping}
+          disabled={!props.canStep}
+          title="One screen at a time (P)"
+          onClick={props.onStepThrough}
+        >
+          Step through
         </button>
         <button
           type="button"

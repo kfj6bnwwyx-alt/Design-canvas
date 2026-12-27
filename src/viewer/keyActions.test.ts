@@ -9,6 +9,7 @@ const doings = () => ({
   chooseTool: vi.fn(),
   walk: vi.fn(),
   copyName: vi.fn(),
+  stepThrough: vi.fn(),
 });
 
 describe('viewerKeyActions', () => {
@@ -40,6 +41,8 @@ describe('viewerKeyActions', () => {
     const keys = viewerKeyActions(d);
     keys.leave();
     keys['copy-name']();
+    keys['step-through']();
+    expect(d.stepThrough).toHaveBeenCalledOnce();
     expect(d.leave).toHaveBeenCalledOnce();
     expect(d.copyName).toHaveBeenCalledOnce();
     const all: ViewerKey[] = [
@@ -54,6 +57,7 @@ describe('viewerKeyActions', () => {
       'select-parent',
       'select-child',
       'copy-name',
+      'step-through',
     ];
     for (const key of all) expect(typeof keys[key]).toBe('function');
   });

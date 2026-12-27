@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
 import { OutlinePanel } from '../shell/OutlinePanel.tsx';
 import { focusOutlineToggle } from '../shell/outlineKeys.ts';
+import { StepThroughAt } from '../shell/StepThrough.tsx';
 import { useCamera, useView } from '../shell/useCamera.ts';
 import { quotedLink } from './commentDraft.ts';
 import { DocReader } from './DocReader.tsx';
@@ -26,6 +27,7 @@ import { usePins } from './usePins.ts';
 import { useViewerFocus } from './useViewerFocus.ts';
 import { useViewerOutline } from './useViewerOutline.ts';
 import { useViewerState } from './useViewerState.ts';
+import { useViewerSteps } from './useViewerSteps.ts';
 import { useViewerZoom } from './useViewerZoom.ts';
 import { ViewerPopover } from './ViewerPopover.tsx';
 import { ViewerSide } from './ViewerSide.tsx';
@@ -71,6 +73,23 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     [state, notice, published.issues, setOpenScreen],
   );
 
+  const {
+    step,
+    canStep,
+    toggle: toggleSteps,
+  } = useViewerSteps({
+    published,
+    entries: outline.entries,
+    stage: viewport,
+    camera,
+    selected: chosenScreen(openScreen, state.element) ?? outline.pickedId,
+    closeOthers: () => {
+      docs.close();
+      state.setDraft(null);
+      setOpenScreen(null);
+    },
+  });
+
   // Keys come from the board and, forwarded, from screens; the hook below answers both through this.
   const runKey = useRef<(key: ViewerKey) => void>(() => {});
   const inspecting = useInspecting({
@@ -78,7 +97,8 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     state,
     registry: screenRegistry,
     viewport,
-    setView: camera.setView,
+    // While stepping, no screen moves the board: what a page says about the wheel could be made up.
+    setView: step.open ? () => {} : camera.setView,
     runKey: (key) => runKey.current(key),
     setSpaceHeld,
     onInspected: () => notice.clear(),
@@ -112,13 +132,22 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     chooseTool,
     walk,
     copyName: () => state.element && setCopySignal((n) => n + 1),
+    stepThrough: toggleSteps,
   });
-  // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it.
+  // While a document is open its dialog has the keys: the board's would zoom or change the tool behind it. While
+  // stepping they do nothing either, and nothing from a screen's page ends it.
   runKey.current = (key) => {
+    if (step.open) return;
     if (!docs.openDoc) keyActions[key]();
     else if (key === 'leave') docs.close();
   };
-  useBoardKeys(runKey);
+  // The board's own keys can end it, with the focus on the bar or the side panel rather than in it.
+  const boardKey = useRef<(key: ViewerKey) => void>(() => {});
+  boardKey.current = (key) => {
+    if (!step.open) runKey.current(key);
+    else if (key === 'leave' || key === 'step-through') step.close();
+  };
+  useBoardKeys(boardKey);
 
   const placed = usePins({ published, numbers, pages, pinRects, thread: state.thread, camera, viewport });
   const clicks = useBoardClicks({
@@ -168,6 +197,9 @@ export function Viewer({ published }: { published: PublishedBoard }) {
         onToggleComments={() => setCommentsOpen((o) => !o)}
         outlineOpen={outline.open}
         onToggleOutline={() => outline.setOpen(!outline.open)}
+        stepping={step.open}
+        canStep={canStep}
+        onStepThrough={toggleSteps}
       />
       <div className="viewer-main">
         <div className="stage-wrap">
@@ -214,6 +246,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
               }}
             />
           )}
+          {step.open && <StepThroughAt step={step} store={camera.store} />}
         </div>
         {docs.openDoc && published.docs[docs.openDoc.slug] && (
           <DocReader

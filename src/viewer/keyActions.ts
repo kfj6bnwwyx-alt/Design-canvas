@@ -14,6 +14,8 @@ export interface ViewerDoings {
   walk: (to: 'select-parent' | 'select-child') => void;
   /** ⇧C: copy the picked element's name, if one is picked. */
   copyName: () => void;
+  /** P: start stepping through the screens. */
+  stepThrough: () => void;
 }
 
 /** The action for each key. */
@@ -30,5 +32,6 @@ export function viewerKeyActions(d: ViewerDoings): Record<ViewerKey, () => void>
     'select-parent': () => d.walk('select-parent'),
     'select-child': () => d.walk('select-child'),
     'copy-name': d.copyName,
+    'step-through': d.stepThrough,
   };
 }

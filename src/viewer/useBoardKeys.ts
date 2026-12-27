@@ -10,6 +10,8 @@ export function useBoardKeys(run: RefObject<(key: ViewerKey) => void>): void {
       const key = viewerKey(e);
       if (!key) return;
       e.preventDefault();
+      // A held P starts stepping once, as it does on the canvas.
+      if (e.repeat && key === 'step-through') return;
       run.current(key);
     };
     window.addEventListener('keydown', onKey);

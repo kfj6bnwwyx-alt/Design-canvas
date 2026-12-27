@@ -131,8 +131,13 @@ body {
   line-height: 1;
 }
 
-.viewer-btn:hover {
+.viewer-btn:hover:not(:disabled) {
   background: var(--bg-hover);
+}
+
+.viewer-btn:disabled {
+  color: var(--faint);
+  cursor: default;
 }
 
 .viewer-btn[aria-pressed="true"] {
@@ -183,6 +188,11 @@ body {
 
 .viewer .stage.is-panning {
   cursor: grabbing;
+}
+
+/* The step through has its own list of the screens. */
+.viewer .stage-wrap:has(> .step-through) .outline {
+  visibility: hidden;
 }
 
 /* Screens */

@@ -60,6 +60,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--float-solid);
+  backdrop-filter: blur(12px);
 }
 
 .step-outline h2 {

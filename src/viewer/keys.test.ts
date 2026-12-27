@@ -42,6 +42,10 @@ describe('viewerKey', () => {
     expect(viewerKey(key('C', { code: 'KeyC', shiftKey: true }))).toBe('copy-name');
   });
 
+  it('steps through the board with P', () => {
+    expect(viewerKey(key('p'))).toBe('step-through');
+  });
+
   it('ignores the editing keys the shell has', () => {
     expect(viewerKey(key('h'))).toBeNull();
     expect(viewerKey(key('n'))).toBeNull();
@@ -76,5 +80,9 @@ describe('keyOfScreenAction', () => {
     expect(keyOfScreenAction('tool-interact')).toBeNull();
     expect(keyOfScreenAction('tool-comment')).toBeNull();
     expect(keyOfScreenAction('undo')).toBeNull();
+  });
+
+  it('never starts stepping for a screen', () => {
+    expect(keyOfScreenAction('step-through')).toBeNull();
   });
 });

@@ -940,3 +940,144 @@ test('far out, a heading over a screen leaves the screen’s name clear', async 
     expect(apart || title.y + title.height <= name.y || name.y + name.height <= title.y).toBe(true);
   }
 });
+
+const stepping = (page: Page) => page.getByRole('dialog', { name: 'Step through' });
+const stepButton = (page: Page) => page.getByRole('button', { name: 'Step through' });
+
+/** The board's view once the camera has arrived: two looks agree. */
+async function arrived(page: Page): Promise<string> {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = await boardView(page);
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
+}
+
+test('step through shows one screen at a time, with its place in the address', async ({ page }) => {
+  await openBoard(page, 'board');
+  await openDocCard(page);
+  await stepButton(page).click();
+  const dialog = stepping(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.step-count')).toHaveText('1 of 11');
+  await expect(dialog.locator('.step-label')).toHaveText('Home draft');
+  await expect(page).toHaveURL(/#step=/);
+  for (const name of ['Zoom in', 'Zoom out', 'Outline'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.step-label')).toHaveText('Tagged');
+  await expect(page).toHaveURL(/#step=f_tagged$/);
+  // The board's keys do nothing while it's open.
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/#/);
+  await expect(stepButton(page)).toBeFocused();
+});
+
+/** A document opened and closed again, so the board has had one over it. */
+async function openDocCard(page: Page) {
+  await page.locator('[data-doc-id=d_brief]').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+test('Escape ends step through with the focus on the bar above it', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.keyboard.press('p');
+  await expect(stepping(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Comments/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(stepping(page)).toHaveCount(0);
+});
+
+test('a board opened at a link to a screen steps from there, and at one to nothing it opens as usual', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  const home = page.url();
+  await page.goto(`${home}#step=f_cascade`);
+  await page.reload();
+  await expect(stepping(page).locator('.step-outline [aria-current]')).toBeVisible();
+  await expect(page).toHaveURL(/#step=f_cascade$/);
+  await arrived(page);
+  const shown = await page.locator('[data-screen-id=f_cascade]').boundingBox();
+  const hole = await page.locator('.step-hole').boundingBox();
+  expect(Math.abs((shown?.x ?? 0) - (hole?.x ?? 99))).toBeLessThan(3);
+
+  await page.goto(`${home}#step=f_nothing`);
+  await page.reload();
+  await expect(page.locator('[data-screen-id]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a page in a screen can neither start step through, nor move it or end it', async ({ page }) => {
+  await openBoard(page, 'board');
+  const forged = await frameOf(page, 'f_forged');
+  await expect.poll(() => forged.evaluate(() => (window as { __forgedSent?: boolean }).__forgedSent)).toBe(true);
+  const say = (msg: object) => forged.evaluate((m) => parent.postMessage({ channel: 'canvas', ...m }, '*'), msg);
+  await say({ type: 'shortcut', action: 'step-through' });
+  // A key in a live page, opened to be used.
+  await page.locator('[data-screen-id=f_tagged] .shield').click();
+  await clickAt(page, await pointIn(page, 'f_tagged', '#cta'));
+  await page.keyboard.press('p');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await stepButton(page).click();
+  await expect(stepping(page)).toBeVisible();
+  const view = await arrived(page);
+  await say({ type: 'shortcut', action: 'deselect' });
+  await say({ type: 'shortcut', action: 'step-through' });
+  await say({ type: 'wheel', wheel: { dx: 0, dy: 100, zoom: false }, x: 5, y: 5 });
+  await page.waitForTimeout(500);
+  await expect(stepping(page)).toBeVisible();
+  expect(await boardView(page)).toBe(view);
+});
+
+test('stepping on a narrow screen: a finger moves a tall page, and nothing zooms it', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 420 });
+  await openBoard(page, 'board');
+  await stepButton(page).click();
+  const dialog = stepping(page);
+  await expect(dialog.locator('.step-outline')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.step-label')).toHaveText('Tagged');
+  const last = await arrived(page);
+  const scale = () => boardView(page).then((v) => /scale\(([\d.]+)\)/.exec(v)?.[1]);
+  const before = await scale();
+  const touch = (type: string, id: number, y: number) =>
+    dialog.evaluate(
+      (el, a) => {
+        el.dispatchEvent(
+          new PointerEvent(a.type, {
+            bubbles: true,
+            pointerId: a.id,
+            pointerType: 'touch',
+            clientX: 350,
+            clientY: a.y,
+          }),
+        );
+      },
+      { type, id, y },
+    );
+  await touch('pointerdown', 1, 260);
+  await touch('pointermove', 1, 160);
+  await touch('pointerup', 1, 160);
+  await expect.poll(() => boardView(page)).not.toBe(last);
+  const moved = await boardView(page);
+  await touch('pointerdown', 1, 200);
+  await touch('pointerdown', 2, 220);
+  await touch('pointermove', 2, 320);
+  await touch('pointerup', 2, 320);
+  await touch('pointerup', 1, 200);
+  expect(await boardView(page)).toBe(moved);
+  expect(await scale()).toBe(before);
+});

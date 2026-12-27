@@ -1,12 +1,13 @@
 // The screen shown alone: everything else dimmed, a list of the screens at the left and the controls below. Shared by
 // the shell and the published viewer, so it takes plain props.
 
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { normalizeWheel } from '../shared/input.ts';
 import { keepTabIn } from './focusTrap.ts';
 import { useKeepFocus } from './keepFocus.ts';
 import { StepBar } from './StepBar.tsx';
 import { StepOutline } from './StepOutline.tsx';
+import { FingerScroll } from './stepDrag.ts';
 import { holeOf } from './stepView.ts';
 import { useView } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
@@ -73,6 +74,21 @@ function useStepWheel(dialog: React.RefObject<HTMLDivElement | null>, scroll: (d
   }, [dialog, latest]);
 }
 
+/** A finger on the stage moves a tall page. The list and the bar are left to themselves. */
+function useStepDrag(scroll: (dy: number) => void) {
+  const [drag] = useState(() => new FingerScroll());
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || (e.target as Element).closest('.step-outline, .step-bar')) return;
+    drag.down(e.pointerId, e.clientY);
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const dy = drag.move(e.pointerId, e.clientY);
+    if (dy) scroll(dy);
+  };
+  const onPointerUp = (e: PointerEvent) => drag.up(e.pointerId);
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
+}
+
 interface Props {
   step: StepApi;
   /** The shown screen on the stage, in stage px: what isn't dimmed. */
@@ -86,6 +102,7 @@ export function StepThrough({ step, hole, modal = true }: Props) {
   const { current, steps } = step;
   useStepFocus(dialog, current?.id, modal);
   useStepWheel(dialog, step.scroll);
+  const drag = useStepDrag(step.scroll);
   const at = steps.findIndex((s) => s.id === current?.id);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -111,6 +128,7 @@ export function StepThrough({ step, hole, modal = true }: Props) {
       data-over-board
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      {...drag}
       // Nor its clipboard: a ⌘V in here mustn't put a screen on the board.
       onCopy={(e) => e.stopPropagation()}
       onPaste={(e) => e.stopPropagation()}
