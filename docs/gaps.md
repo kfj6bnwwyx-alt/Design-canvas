@@ -218,6 +218,7 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 | Gap | What happens | Size |
 |---|---|---|
 | One target per canvas | A board shows the app or its Storybook, never both, and in one package they share `.canvas/board.json`: in front of Storybook the app's screens don't load, and one on `/` shows Storybook's interface and is saved with its address (`/?path=/story/…`). Copy `.canvas/board.json` first and put it back after, with the canvas stopped, or set that screen's *Page* to `/` once the canvas is on the app again (README, *A component's states, from Storybook*). Storybook beside the app, on an origin of its own, is the next slice | A slice |
+| States added later aren't in their component's row | Adding more states of a component that's already on the board puts them in free space, which may be level with another component's row, with no heading; *Tidy up* or `arrange_screens` by page moves them into the row (`src/shell/storySheet.ts`, `tidyGrid.ts`) | Small |
 | The first screen is Storybook's interface | A new board opens on `/`, which is Storybook's manager, not a story | Small |
 | A failing story's screen is cut off | Storybook's error is fixed to the window, so the screen stays 200 px; a height of the screen's own shows more | Small |
 | A hidden story isn't offered | A story without the `dev` tag (`!dev`) is left out of *Component states…* and `list_stories` | By design |
