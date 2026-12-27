@@ -1,6 +1,7 @@
 // Tidy up: screens in their left-to-right order, in rows that wrap before they get very wide. A size set (sizeSets.ts)
-// is a unit that stays together in one row.
+// is a unit that stays together in one row, and so are a component's stories.
 
+import { componentKey } from '../shared/stories.ts';
 import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { type Arranged, type Laid, ridersPlaced, rowTops, withRiderBoxes } from './boardArrange.ts';
 import type { Size } from './camera.ts';
@@ -15,18 +16,26 @@ type Sizes = Record<string, Size>;
 
 const byPlace = (a: FrameModel, b: FrameModel) => a.x - b.x || a.y - b.y;
 
-/** The screens as units in board order: each size set as one, in its own order, the rest alone. */
+/** What keeps a screen with others: its size set, else the component it is a story of. */
+function unitKey(f: FrameModel): string | null {
+  if (f.sizeSet) return `set:${f.sizeSet}`;
+  const component = componentKey(f.path);
+  return component === null ? null : `story:${component}`;
+}
+
+/** The screens as units in board order: each size set and component as one, in its own order, the rest alone. */
 function unitsOf(frames: FrameModel[]): Unit[] {
-  const sets = new Map<string, Unit>();
+  const kept = new Map<string, Unit>();
   const units: Unit[] = [];
   for (const f of [...frames].sort(byPlace)) {
-    const set = f.sizeSet ? sets.get(f.sizeSet) : undefined;
-    if (set) {
-      set.push(f);
+    const key = unitKey(f);
+    const unit = key === null ? undefined : kept.get(key);
+    if (unit) {
+      unit.push(f);
     } else {
-      const unit = [f];
-      units.push(unit);
-      if (f.sizeSet) sets.set(f.sizeSet, unit);
+      const made = [f];
+      units.push(made);
+      if (key !== null) kept.set(key, made);
     }
   }
   return units;

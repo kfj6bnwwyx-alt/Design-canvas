@@ -114,6 +114,7 @@ export interface BoardDomain
       | 'deleteItem'
       | 'duplicateAsVariant'
       | 'addScreens'
+      | 'addStories'
       | 'duplicate'
       | 'duplicateDoc'
       | 'copy'
@@ -372,6 +373,7 @@ export function boardDomain({ boards, actions, inspectors, ui, docs, ...rest }: 
     deleteItem: actions.deleteItem,
     duplicateAsVariant: actions.duplicateAsVariant,
     addScreens: actions.addScreens,
+    addStories: actions.addStories,
     duplicate: actions.duplicate,
     duplicateDoc: actions.duplicateDoc,
     copy: actions.copy,

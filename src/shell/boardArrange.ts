@@ -2,6 +2,7 @@
 
 import { pageKey, samePage } from '../shared/paths.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
+import { componentKey } from '../shared/stories.ts';
 import type { NewScreen } from './addPages.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { screenOnPage, withFrame } from './boardChanges.ts';
@@ -19,15 +20,18 @@ interface Point {
 /** Rows sit further apart than columns, so that each reads as one thing. */
 export const ROW_GAP = FRAME_GAP * 2;
 
-/** The pages in the order asked for, then any others in the order they first come. */
-function pageOrder(frames: FrameModel[], asked: string[] = []): string[] {
-  const order: string[] = [];
-  const add = (page: string) => {
-    if (!order.some((p) => samePage(p, page))) order.push(pageKey(page));
-  };
-  for (const page of asked) if (frames.some((f) => samePage(f.path, page))) add(page);
-  for (const f of frames) add(f.path);
-  return order;
+/** A row by page: a story's is its component's, so its states sit side by side. No page's path starts like that. */
+function rowKey(path: string): string {
+  const component = componentKey(path);
+  return component === null ? pageKey(path) : `story:${component}`;
+}
+
+/** The keys of the pages in the order asked for, then any others in the order they first come. */
+function pageOrder(frames: FrameModel[], keyOf: (path: string) => string, asked: string[] = []): string[] {
+  const order = new Set<string>();
+  for (const page of asked) if (frames.some((f) => samePage(f.path, page))) order.add(keyOf(page));
+  for (const f of frames) order.add(keyOf(f.path));
+  return [...order];
 }
 
 const deviceOrder = (frames: FrameModel[]) =>
@@ -54,9 +58,10 @@ function setLeaders(frames: FrameModel[]): (f: FrameModel) => FrameModel {
  * of its own beside the first.
  */
 function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
-  const pageList = pageOrder(frames, pages);
+  const keyOf = by === 'page' ? rowKey : pageKey;
+  const pageList = pageOrder(frames, keyOf, pages);
   const devices = deviceOrder(frames);
-  const indexOfPage = (f: FrameModel) => pageList.findIndex((p) => samePage(p, f.path));
+  const indexOfPage = (f: FrameModel) => pageList.indexOf(keyOf(f.path));
   const leader = setLeaders(frames);
   const rowOfOwn = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
   // A size set shares one row, the row of its first screen. Rows by size are what was asked for, so sets split there.
