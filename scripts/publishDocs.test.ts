@@ -12,11 +12,12 @@ describe('publishing the docs', () => {
       'plan-comments.md',
       'plan-hosting.md',
       'plan-review-loop.md',
+      'plan-step-through.md',
       'plan-stories.md',
     ]);
   });
 
   it.each(['index.html', 'ai-tooling.html'])('%s has no link of its own to what is left out', (file) => {
-    expect(read(file)).not.toMatch(/href="(gaps|plan-[a-z]+)\.md/);
+    expect(read(file)).not.toMatch(/href="(gaps|plan-[a-z-]+)\.md/);
   });
 });
