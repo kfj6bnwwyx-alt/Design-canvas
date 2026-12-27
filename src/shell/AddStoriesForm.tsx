@@ -1,8 +1,15 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { Story } from '../shared/stories.ts';
-import { plural } from '../shared/text.ts';
 import type { FrameModel } from './board.ts';
-import { groupCheck, groupToggled, type StoryGroup, shownStories, storyGroups, storyScreens } from './storyPicking.ts';
+import {
+  addLabel,
+  groupCheck,
+  groupToggled,
+  type StoryGroup,
+  shownStories,
+  storyGroups,
+  storyScreens,
+} from './storyPicking.ts';
 import type { StoryScreen } from './storySheet.ts';
 import { DEVICES } from './viewport.ts';
 
@@ -11,8 +18,6 @@ const toggled = <T,>(list: ReadonlySet<T>, item: T) => {
   if (!next.delete(item)) next.add(item);
   return next;
 };
-
-const addLabel = (n: number) => (n ? `Add ${plural(n, 'screen')}` : 'Choose states to add');
 
 interface GroupProps {
   /** The states listed, which a filter may have narrowed, and all of the component's. */
@@ -24,7 +29,7 @@ interface GroupProps {
 }
 
 /** A component's checkbox, mixed when some of its states are chosen, with the listed states under it. */
-function Component({ shown, all, chosen, onBoard, onChoose }: GroupProps) {
+const Component = memo(function Component({ shown, all, chosen, onBoard, onChoose }: GroupProps) {
   const check = groupCheck(chosen, all);
   return (
     <fieldset className="story-group" aria-label={shown.title}>
@@ -52,7 +57,7 @@ function Component({ shown, all, chosen, onBoard, onChoose }: GroupProps) {
       ))}
     </fieldset>
   );
-}
+});
 
 interface Props {
   stories: Story[];
@@ -65,7 +70,7 @@ export function AddStoriesForm({ stories, frames, onAdd }: Props) {
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [devices, setDevices] = useState<ReadonlySet<string>>(new Set(['Mobile']));
-  // The list can run to thousands: typing stays ahead of it.
+  // The list can run to thousands. A key typed draws the box at once; the groups, memoized, follow when React can.
   const wanted = useDeferredValue(query);
   const every = useMemo(() => new Map(storyGroups(stories).map((g) => [g.title, g.stories])), [stories]);
   const listed = useMemo(() => storyGroups(stories, wanted), [stories, wanted]);
@@ -132,7 +137,7 @@ export function AddStoriesForm({ stories, frames, onAdd }: Props) {
         </p>
       )}
       <button type="submit" className="primary wide" disabled={!screens.length}>
-        {addLabel(screens.length)}
+        {addLabel(screens.length, chosen.size > 0 && devices.size > 0)}
       </button>
     </form>
   );

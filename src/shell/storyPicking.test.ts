@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Story, storyPath } from '../shared/stories.ts';
 import type { FrameModel } from './board.ts';
-import { groupCheck, groupToggled, shownStories, storyGroups, storyScreens } from './storyPicking.ts';
+import { addLabel, groupCheck, groupToggled, shownStories, storyGroups, storyScreens } from './storyPicking.ts';
 
 const story = (id: string, title: string, name: string): Story => ({ id, title, name });
 const STORIES = [
@@ -113,5 +113,27 @@ describe('shownStories', () => {
       frame('3', '/orders'),
     ];
     expect([...shownStories(frames)]).toEqual(['a--b']);
+  });
+});
+
+describe('the form’s button', () => {
+  const [def] = STORIES;
+  const label = (frames: FrameModel[], chosen: Story[], devices: string[]) =>
+    addLabel(storyScreens(frames, chosen, devices).screens.length, chosen.length > 0 && devices.length > 0);
+
+  it('asks for a choice with no state or no size chosen', () => {
+    expect(label([], [], ['Mobile'])).toBe('Choose states to add');
+    expect(label([], [def], [])).toBe('Choose states to add');
+  });
+
+  it('counts what will be added', () => {
+    expect(label([], [def], ['Mobile'])).toBe('Add 1 screen');
+    expect(label([], [def], ['Mobile', 'Laptop'])).toBe('Add 2 screens');
+  });
+
+  it('says there is nothing to add on a full board, or with everything chosen on it already', () => {
+    const full = Array.from({ length: 50 }, (_, i) => frame(`${i}`, `/page-${i}`));
+    expect(label(full, [def], ['Mobile'])).toBe('Nothing to add');
+    expect(label([frame('1', storyPath(def.id))], [def], ['Mobile'])).toBe('Nothing to add');
   });
 });

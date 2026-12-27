@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
@@ -54,7 +54,8 @@ export function AddMenu({ frames, device, onAddScreens, onAddStories, newScreen,
   const close = () => setOpen('closed');
   const ref = useOutsideClose(open !== 'closed', close);
   const onKeyDown = useMenuNav(ref, open === 'menu');
-  const stories = useStories(open === 'menu');
+  const statesRow = useRef<HTMLButtonElement>(null);
+  const stories = useStories(open === 'menu', statesRow);
   const [sizeForm, sizeAt] = useSpotOver(open === 'size', ref, spotFor);
   // The row that opened the pages or the size is gone: the keyboard carries on in what it opened.
   useEffect(() => {
@@ -80,6 +81,7 @@ export function AddMenu({ frames, device, onAddScreens, onAddStories, newScreen,
           {/* First, so that coming late it moves no row: the menu opens upwards. */}
           {stories.length > 0 && (
             <button
+              ref={statesRow}
               type="button"
               role="menuitem"
               title="The states your Storybook has stories of, as screens"

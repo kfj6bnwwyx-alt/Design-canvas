@@ -103,6 +103,62 @@ test('Tidy up keeps a row to each component', async ({ page }) => {
   await page.getByRole('button', { name: 'Tidy up screens' }).click();
   await expect.poll(async () => (await rows(page)).map(([, n]) => n)).toEqual([3, 2]);
   await expect(headings(page)).toHaveCount(2);
+  // The board is still gliding into place: the boxes are measured again until they're read at rest.
+  await expect(() => expectHeadingsOverRows(page)).toPass();
+});
+
+test('a nearly full board takes what fits, and the form says what won’t be added', async ({ page }) => {
+  // Pages the fixture hasn't got: they fill the board and cost next to nothing to load.
+  const frames = Array.from({ length: 48 }, (_, i) => ({
+    id: `full-${i}`,
+    path: `/nothing-${i}`,
+    device: 'Mobile',
+    x: (i % 8) * 500,
+    y: Math.floor(i / 8) * 1000,
+  }));
+  await page.request.post('/__canvas/api/board/saved', {
+    headers: { origin: ORIGIN },
+    data: { version: 2, frames, notes: [], connectors: [] },
+  });
+  await page.goto('/__canvas/');
+  await expect(screens(page)).toHaveCount(48);
+  await page.getByRole('button', { name: 'Add more' }).click();
+  await page.getByRole('menuitem', { name: 'Component states…' }).click();
+  const form = page.getByRole('dialog', { name: 'Component states' });
+  await form.getByRole('checkbox', { name: 'Forms/Button' }).check();
+  await form.getByRole('checkbox', { name: 'Forms/Input' }).check();
+  await expect(form.getByRole('status')).toHaveText("Room for 2 more. 3 won't be added.");
+  await form.getByRole('button', { name: 'Add 2 screens' }).click();
+  await expect(screens(page)).toHaveCount(50);
+  await expect(headings(page)).toHaveText(['Forms/Button']);
+  for (const name of ['Button / Default', 'Button / Disabled']) await expect(named(page, name)).toHaveCount(1);
+});
+
+test('the keyboard stays in the menu when the Component states row goes', async ({ page }) => {
+  // The first answer has stories, so the row is there at once the next time; the next answer has none.
+  let asked = 0;
+  let answer = () => {};
+  const held = new Promise<void>((done) => {
+    answer = done;
+  });
+  await page.route('**/__canvas/api/stories', async (route) => {
+    if (asked++ === 0) return route.continue();
+    await held;
+    await route.fulfill({ json: { stories: [] } });
+  });
+  await openBoard(page);
+  const add = page.getByRole('button', { name: 'Add more' });
+  const row = page.getByRole('menuitem', { name: 'Component states…' });
+  await add.click();
+  await expect(row).toBeVisible();
+  await add.click();
+  await add.click();
+  await row.focus();
+  answer();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Several pages…' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Screen at a size…' })).toBeFocused();
 });
 
 test('a colour changed on a state’s button previews in its screen', async ({ page }) => {
@@ -124,7 +180,12 @@ test('a target that isn’t a Storybook has no Component states', async ({ page 
   await expect(screens(page).first().locator('iframe').contentFrame().locator('.card-header')).toBeVisible();
   const asked = page.waitForResponse(`${origin}/__canvas/api/stories`);
   await page.getByRole('button', { name: 'Add more' }).click();
-  await asked;
+  expect(await (await asked).json()).toEqual({ stories: [] });
+  // Asked again from the page, which answers after the menu's own request: two frames on, React has drawn it.
+  await page.evaluate(async () => {
+    await (await fetch('/__canvas/api/stories')).json();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
   await expect(page.getByRole('menuitem', { name: 'Several pages…' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Component states…' })).toHaveCount(0);
 });

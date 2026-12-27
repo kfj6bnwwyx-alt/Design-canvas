@@ -2,7 +2,7 @@
 
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Story, storyId, storyPath } from '../shared/stories.ts';
-import { clip } from '../shared/text.ts';
+import { clip, plural } from '../shared/text.ts';
 import type { FrameModel } from './board.ts';
 import type { StoryScreen } from './storySheet.ts';
 
@@ -78,4 +78,10 @@ export function storyScreens(
   );
   const screens = wanted.slice(0, Math.max(0, MAX_SCREENS - frames.length));
   return { screens, left: wanted.length - screens.length };
+}
+
+/** The form's button: what it adds, or why it adds nothing. `chosen` is a state and a size both ticked. */
+export function addLabel(screens: number, chosen: boolean): string {
+  if (screens) return `Add ${plural(screens, 'screen')}`;
+  return chosen ? 'Nothing to add' : 'Choose states to add';
 }
