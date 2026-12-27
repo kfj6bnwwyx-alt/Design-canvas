@@ -160,3 +160,13 @@ describe('parseStories', () => {
     for (const body of [null, [], {}, { stories: 'x' }]) expect(parseStories(body)).toEqual([]);
   });
 });
+
+describe('a story whose page is too long for a path', () => {
+  const long = `${'入'.repeat(290)}--a`;
+  const answer = (id: string) => ({ id, title: 'A', name: 'B' });
+
+  it('is left out of the index and the server’s answer', () => {
+    expect(ids(index(entry(long, { tags: ['dev'] }), entry('a--b', { tags: ['dev'] })))).toEqual(['a--b']);
+    expect(parseStories({ stories: [answer(long), answer('a--b')] }).map((s) => s.id)).toEqual(['a--b']);
+  });
+});

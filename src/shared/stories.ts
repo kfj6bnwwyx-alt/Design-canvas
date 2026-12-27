@@ -2,7 +2,7 @@
 // bounded in number and length, and an id is only ever put in an address encoded.
 
 import { isObject, str } from './guards.ts';
-import { withoutHash } from './paths.ts';
+import { isPath, withoutHash } from './paths.ts';
 
 export const MAX_STORIES = 2000;
 
@@ -40,6 +40,8 @@ const isInside = (v: unknown): v is string =>
 /** One story from its parts, or null when its id or text won't do. A file that won't is left out. */
 function storyOf(id: unknown, title: unknown, name: unknown, file: unknown, component: unknown): Story | null {
   if (!isId(id) || typeof title !== 'string' || typeof name !== 'string') return null;
+  // Encoded, an id can be too long for a screen's path, which would be dropped as the saved board is read.
+  if (!isPath(storyPath(id))) return null;
   return {
     id,
     title: text(title, MAX_TITLE),
