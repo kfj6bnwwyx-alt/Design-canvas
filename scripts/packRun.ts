@@ -1,4 +1,4 @@
-/** The processes and addresses `testPack.ts` works with. */
+/** The processes and addresses `testPack.ts` and `testStorybook.ts` work with. */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
@@ -19,24 +19,28 @@ const KEPT_FREE = new Set([4321, 4400, 4401, 4402]);
 
 /** Each child leads a group of its own, so that stopping it stops what it started (`npx` starts the canvas). */
 const running = new Set<ChildProcess>();
+/** Once everything is being stopped, so that nothing is started behind it. */
+let stopped = false;
 
 function start(command: string, args: string[], { cwd, env }: Where): ChildProcess {
+  if (stopped) throw new Error(`Stopping: ${command} wasn't started.`);
   const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   running.add(child);
   child.on('close', () => running.delete(child));
   return child;
 }
 
-function kill(child: ChildProcess): void {
+function kill(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): void {
   if (child.pid === undefined || !running.has(child)) return;
   try {
-    process.kill(-child.pid, 'SIGTERM');
+    process.kill(-child.pid, signal);
   } catch {
     // It has ended already.
   }
 }
 
 export const stopAll = () => {
+  stopped = true;
   for (const child of running) kill(child);
 };
 
@@ -61,8 +65,11 @@ export async function run(command: string, args: string[], where: Where): Promis
   }
 }
 
-/** A canvas that has said where it is, so it's listening. */
-export async function startCanvas(command: string, args: string[], where: Where) {
+/**
+ * A program that goes on running, once it has printed `up`. It's stopped, and this fails with what it printed, when it
+ * ends first or says nothing of the sort within `limit`.
+ */
+export async function startUntil(command: string, args: string[], where: Where, up: RegExp, limit = LIMIT) {
   const child = start(command, args, where);
   const closed = once(child, 'close');
   let out = '';
@@ -71,17 +78,17 @@ export async function startCanvas(command: string, args: string[], where: Where)
       kill(child);
       reject(new Error(`${command} ${args.join(' ')} ${why}\n${out}`));
     };
-    const limit = setTimeout(() => fail('never said it was up'), LIMIT);
+    const timer = setTimeout(() => fail(`never said it was up, in ${limit / 1000} s`), limit);
     const hear = (chunk: Buffer) => {
       out += chunk;
-      if (!/^ {2}MCP +http/m.test(out)) return;
-      clearTimeout(limit);
+      if (!up.test(out)) return;
+      clearTimeout(timer);
       resolve();
     };
     child.stdout?.on('data', hear);
     child.stderr?.on('data', hear);
     child.on('close', () => {
-      clearTimeout(limit);
+      clearTimeout(timer);
       reject(new Error(`${command} ${args.join(' ')} stopped\n${out}`));
     });
   });
@@ -91,6 +98,21 @@ export async function startCanvas(command: string, args: string[], where: Where)
       await closed;
     },
   };
+}
+
+/** A canvas that has said where it is, so it's listening. */
+export const startCanvas = (command: string, args: string[], where: Where) =>
+  startUntil(command, args, where, /^ {2}MCP +http/m);
+
+/** `stopAll`, waiting for them to end, so that none still writes in a folder about to be removed. */
+export async function stopAndWait(): Promise<void> {
+  const ended = [...running].map((child) => once(child, 'close'));
+  stopAll();
+  const hard = setTimeout(() => {
+    for (const child of running) kill(child, 'SIGKILL');
+  }, 10_000);
+  await Promise.all(ended);
+  clearTimeout(hard);
 }
 
 export async function fetched(url: string): Promise<string> {
