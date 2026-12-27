@@ -102,8 +102,8 @@ When the user pastes a name like "Recent orders · /orders · Tablet", call reso
   screens: `Showing screens: when the user wants pages on the board or wants to present them:
 1. Call list_screens, so you don't repeat what's there.
 2. Find the app's real paths in its router or files; in a Storybook, call list_stories for its components and states,
-   each with its page (a run on the board can't add or picture a story: its page has a ?, so don't strip it; the user
-   adds them with "Component states…" in the Add menu). Call add_screens with the pages and the sizes they care about;
+   each with its page (a Claude run started from the board can't add or picture a story: its page has a ?, so don't
+   strip it; the user adds them with "Component states…" in the Add menu). Call add_screens with the pages and the sizes they care about;
    it says which it couldn't add and why. add_screen does one, and shows it again if it's already there; it takes a
    height (200 to 20000 px) for a screen that isn't as tall as its page. A page that
    doesn't exist is refused, usually with the right path. If you've only just built it, check the dev server's up.

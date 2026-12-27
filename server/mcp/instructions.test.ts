@@ -59,8 +59,8 @@ describe('the instructions', () => {
     }
   });
 
-  it('say a run on the board can’t add a story, and that an edit’s story may be missing', () => {
-    expect(GUIDES.screens).toMatch(/run on the board can't add or picture a story/);
+  it('say a Claude run can’t add a story, and that an edit’s story may be missing', () => {
+    expect(GUIDES.screens).toMatch(/Claude run started from the board can't add or picture a story/);
     expect(GUIDES.edits).toContain('may have "story"');
   });
 
