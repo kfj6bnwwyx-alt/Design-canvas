@@ -226,6 +226,17 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 | An edit previews in its own story only | Each story is a page of its own, so another state of the component shows the change once it's in the source; *Show similar* counts the rest | - |
 | A Claude run from the board can't add a story | It can list them, but a story's page has a `?`, which a run may not load (`server/mcp/pagePath.ts`); the person uses *Component states…* | By design |
 
+## Step through
+
+*Step through* shows the board one screen at a time, in the canvas and on a published board (SPEC.md phase 11). What it does is in the README.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| A page that scrolls inside itself shows only its top | An app shell of `100vh` keeps its scrolling in a box of its own, and stepping only moves the screen as a whole | Use *Interact*, outside this mode |
+| A set of sizes is one step per size | The same page is stepped through once for each size it's shown at | |
+| Lines aren't followed | A flow that branches is stepped in board order, not along its lines | Flows ([SPEC.md](../SPEC.md) phase 11) |
+| No link to a step in the canvas | Only a published board has an address for each step | |
+
 ## Board and layout
 
 | Gap | What happens | Size |
