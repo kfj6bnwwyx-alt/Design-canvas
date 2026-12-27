@@ -1,5 +1,6 @@
 // Tidy up: screens in their left-to-right order, in rows that wrap before they get very wide. A size set (sizeSets.ts)
-// is a unit that stays together in one row, and so are a component's stories.
+// is a unit that stays together in one row. A component's stories are one too, in a row of their own, whatever their
+// sizes: a size set is one page, so it stays whole there.
 
 import { componentKey } from '../shared/stories.ts';
 import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
@@ -16,14 +17,14 @@ type Sizes = Record<string, Size>;
 
 const byPlace = (a: FrameModel, b: FrameModel) => a.x - b.x || a.y - b.y;
 
-/** What keeps a screen with others: its size set, else the component it is a story of. */
+/** What keeps a screen with others: the component it is a story of, else its size set. */
 function unitKey(f: FrameModel): string | null {
-  if (f.sizeSet) return `set:${f.sizeSet}`;
   const component = componentKey(f.path);
-  return component === null ? null : `story:${component}`;
+  if (component !== null) return `story:${component}`;
+  return f.sizeSet ? `set:${f.sizeSet}` : null;
 }
 
-/** The screens as units in board order: each size set and component as one, in its own order, the rest alone. */
+/** The screens as units in board order: each component and size set as one, in its own order, the rest alone. */
 function unitsOf(frames: FrameModel[]): Unit[] {
   const kept = new Map<string, Unit>();
   const units: Unit[] = [];
@@ -44,13 +45,21 @@ function unitsOf(frames: FrameModel[]): Unit[] {
 const widthOf = (unit: Unit, sizes: Sizes) =>
   unit.reduce((sum, f) => sum + sizeOf(f, sizes).width, 0) + FRAME_GAP * (unit.length - 1);
 
-/** Units in rows: a unit starts a new row when it would take its row past `max`; one wider than that has a row to itself. */
+const isStories = (unit: Unit) => componentKey(unit[0].path) !== null;
+
+/**
+ * Units in rows: a unit starts a new row when it would take its row past `max`; one wider than that has a row to itself,
+ * and so does a component's.
+ */
 function rowsOf(units: Unit[], sizes: Sizes, max: number): Unit[][] {
   const rows: Unit[][] = [];
   let used = 0;
+  let alone = false;
   for (const unit of units) {
     const width = widthOf(unit, sizes);
-    if (!rows.length || used + FRAME_GAP + width > max) {
+    const apart = alone || isStories(unit);
+    alone = isStories(unit);
+    if (!rows.length || apart || used + FRAME_GAP + width > max) {
       rows.push([unit]);
       used = width;
     } else {

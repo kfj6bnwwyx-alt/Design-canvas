@@ -68,15 +68,30 @@ describe('tidyUp with stories', () => {
     expect(at('page').y).toBeGreaterThan(at('a').y);
   });
 
-  it('gives each component a unit of its own', () => {
-    const tidy = tidyUp([story('a', 0, 'button'), story('b', 500, 'input'), story('c', 1000, 'button')], {}, max);
+  it('gives each component a row of its own, with room to spare beside it', () => {
+    const tidy = tidyUp([
+      story('a', 0, 'button'),
+      story('b', 500, 'button'),
+      story('c', 1000, 'input'),
+      story('d', 1500, 'input'),
+      frame('p', 2000, 0),
+      frame('q', 2500, 0),
+    ]);
     const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
-    expect(at('c').y).toBe(at('a').y);
-    expect(at('c').x).toBe(at('a').x + 390 + FRAME_GAP);
-    expect(at('b').y).toBeGreaterThan(at('a').y);
+    expect([at('b').y, at('d').y, at('q').y]).toEqual([at('a').y, at('c').y, at('p').y]);
+    expect(at('c').y).toBeGreaterThan(at('a').y);
+    expect(at('p').y).toBeGreaterThan(at('c').y);
+    expect([at('c').x, at('p').x, at('q').x]).toEqual([0, 0, 390 + FRAME_GAP]);
   });
 
-  it('lets a story shown at several sizes follow its set, apart from its component', () => {
+  it('starts a new row after a component too', () => {
+    const tidy = tidyUp([frame('p', 0, 0), story('a', 500, 'button'), frame('q', 1000, 0)]);
+    const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
+    expect(at('a').y).toBeGreaterThan(at('p').y);
+    expect(at('q').y).toBeGreaterThan(at('a').y);
+  });
+
+  it("keeps a story shown at several sizes in its component's row", () => {
     const set = { sizeSet: 's' };
     const tidy = tidyUp(
       [
@@ -88,9 +103,8 @@ describe('tidyUp with stories', () => {
       {},
       max,
     );
-    const at = (id: string) => tidy.find((f) => f.id === id) as FrameModel;
-    expect(at('c').x).toBe(at('a').x + 390 + FRAME_GAP);
-    expect(at('b').y).toBeGreaterThan(at('a').y);
-    expect([at('b2').y, at('b2').x]).toEqual([at('b').y, at('b').x + 390 + FRAME_GAP]);
+    expect(new Set(tidy.map((f) => f.y)).size).toBe(1);
+    const inOrder = [...tidy].sort((a, b) => a.x - b.x).map((f) => f.id);
+    expect(inOrder).toEqual(['a', 'b', 'c', 'b2']);
   });
 });

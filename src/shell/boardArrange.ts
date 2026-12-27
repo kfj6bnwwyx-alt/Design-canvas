@@ -44,6 +44,8 @@ interface Cell {
   frame: FrameModel;
   row: number;
   column: number;
+  /** A row of a component's stories, whose columns are its own. */
+  sheet: boolean;
 }
 
 /** The first screen of each size set, which the rest of the set follow into a row. A screen on its own leads itself. */
@@ -53,20 +55,13 @@ function setLeaders(frames: FrameModel[]): (f: FrameModel) => FrameModel {
   return (f) => (f.sizeSet ? (first.get(f.sizeSet) ?? f) : f);
 }
 
-/**
- * Which row and column each frame goes in. A second screen of a page at one size, such as a variant, gets a column
- * of its own beside the first.
- */
-function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
-  const keyOf = by === 'page' ? rowKey : pageKey;
-  const pageList = pageOrder(frames, keyOf, pages);
-  const devices = deviceOrder(frames);
-  const indexOfPage = (f: FrameModel) => pageList.indexOf(keyOf(f.path));
-  const leader = setLeaders(frames);
-  const rowOfOwn = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
-  // A size set shares one row, the row of its first screen. Rows by size are what was asked for, so sets split there.
-  const rowOf = (f: FrameModel) => (by === 'page' ? rowOfOwn(leader(f)) : rowOfOwn(f));
-  const columnOf = (f: FrameModel) => (by === 'page' ? devices.indexOf(f.device) : indexOfPage(f));
+interface Placing {
+  rowOf: (f: FrameModel) => number;
+  columnOf: (f: FrameModel) => number;
+}
+
+/** The columns of some of the frames. A second screen in one place gets a column of its own beside the first. */
+function columnsOf(frames: FrameModel[], { rowOf, columnOf }: Placing) {
   const taken = new Map<string, number>();
   const keyed = frames.map((frame) => {
     const place = `${rowOf(frame)}:${columnOf(frame)}`;
@@ -80,6 +75,28 @@ function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
     return ab - bb || an - bn;
   });
   return keyed.map(({ frame, row, base, nth }) => ({ frame, row, column: columns.indexOf(`${base}:${nth}`) }));
+}
+
+/**
+ * Which row and column each frame goes in. A second screen of a page at one size, such as a variant, gets a column
+ * of its own beside the first. By page, rows of stories have columns apart from the pages', so that a component's many
+ * states don't spread a page's sizes apart.
+ */
+function cellsOf(frames: FrameModel[], { by, pages }: ArrangeRequest): Cell[] {
+  const keyOf = by === 'page' ? rowKey : pageKey;
+  const pageList = pageOrder(frames, keyOf, pages);
+  const indexOfPage = (f: FrameModel) => pageList.indexOf(keyOf(f.path));
+  const leader = setLeaders(frames);
+  const isSheet = (f: FrameModel) => by === 'page' && componentKey(leader(f).path) !== null;
+  return [false, true].flatMap((sheet) => {
+    const own = frames.filter((f) => isSheet(f) === sheet);
+    const devices = deviceOrder(own);
+    const rowOfOwn = (f: FrameModel) => (by === 'page' ? indexOfPage(f) : devices.indexOf(f.device));
+    // A size set shares one row, the row of its first screen. Rows by size are what was asked for, so sets split there.
+    const rowOf = (f: FrameModel) => (by === 'page' ? rowOfOwn(leader(f)) : rowOfOwn(f));
+    const columnOf = (f: FrameModel) => (by === 'page' ? devices.indexOf(f.device) : indexOfPage(f));
+    return columnsOf(own, { rowOf, columnOf }).map((cell) => ({ ...cell, sheet }));
+  });
 }
 
 /** Where each of a run of sizes starts, given the biggest thing in each. */
@@ -106,6 +123,19 @@ function clearRowY(from: number, row: Box[], obstacles: Box[]): number {
     if (again) y = Math.max(...hits.map((o) => o.y + o.height)) + FRAME_GAP;
   }
   return y;
+}
+
+/** Each frame's distance from the grid's left edge: its column's, among the columns of its kind. */
+function offsetsAlong(cells: Cell[], sizes: Record<string, Size>): Map<string, number> {
+  const along = new Map<string, number>();
+  for (const sheet of [false, true]) {
+    const own = cells.filter((c) => c.sheet === sheet);
+    const widths = new Map<number, number>();
+    for (const { frame, column } of own) growTo(widths, column, sizeOf(frame, sizes).width);
+    const xs = offsets(widths, FRAME_GAP);
+    for (const { frame, column } of own) along.set(frame.id, xs.get(column) ?? 0);
+  }
+  return along;
 }
 
 /** The top left corner of a set of frames. */
@@ -217,13 +247,11 @@ export function arrangeWith(
 ): Arranged {
   if (!frames.length) return { frames, headings: new Map() };
   const cells = cellsOf(frames, request);
-  const widths = new Map<number, number>();
-  for (const { frame, column } of cells) growTo(widths, column, sizeOf(frame, sizes).width);
-  const xs = offsets(widths, FRAME_GAP);
+  const along = offsetsAlong(cells, sizes);
   const { x: left, y: top } = origin ?? cornerOf(frames);
   const laid: Laid = {
     rowOf: new Map(cells.map((c) => [c.frame.id, c.row])),
-    xOf: new Map(cells.map((c) => [c.frame.id, left + (xs.get(c.column) ?? 0)])),
+    xOf: new Map(cells.map((c) => [c.frame.id, left + (along.get(c.frame.id) ?? 0)])),
   };
   const rows = new Map<number, Box[]>();
   for (const { frame, row } of cells) {

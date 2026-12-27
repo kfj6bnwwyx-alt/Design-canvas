@@ -52,6 +52,7 @@ function headingOver(first: FrameModel, text: string): { heading: Heading; rider
 function newComponents(b: Board, frames: FrameModel[], screens: StoryScreen[]) {
   const named = new Set(b.frames.map((f) => componentKey(f.path)));
   const found = new Map<string, { first: FrameModel; title: string }>();
+  // `newScreensAt` makes a frame for each screen and keeps their order, so `screens[i]` is what `frames[i]` was made of.
   frames.forEach((frame, i) => {
     const key = componentKey(frame.path);
     if (key === null || named.has(key)) return;

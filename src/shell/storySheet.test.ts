@@ -133,13 +133,19 @@ describe('storySheet', () => {
       sheet.origin,
       sheet.riding,
     );
+    // Each heading's row, and how far over it the heading stands.
+    const rows = sheet.headings.map((h) => under(board, h).id);
+    const gaps = (on: Board) =>
+      sheet.headings.map((h, i) => {
+        const now = on.headings?.find((n) => n.id === h.id) as Heading;
+        const top = on.frames.find((f) => f.id === rows[i]) as FrameModel;
+        return top.y - (now.y + headingBox(now).height);
+      });
     const tall = Object.fromEntries([[sheet.frames[0].id, { width: 1280, height: 3000 }]]);
     const out = withMoves(board, reflowPlaced([group], board, tall, 1).moves);
     const [button, , input] = out.frames.slice(1);
     expect(input.y).toBeGreaterThan(button.y + 3000);
-    expect(overOwnRow(out)).toEqual([
-      ['Forms/button', 'primary'],
-      ['Forms/input', 'empty'],
-    ]);
+    expect(gaps(out)).toEqual(gaps(board));
+    expect(covered(out)).toEqual([]);
   });
 });
