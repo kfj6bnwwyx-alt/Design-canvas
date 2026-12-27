@@ -92,6 +92,12 @@ export const PagesIcon = () => (
   </Icon>
 );
 
+export const StatesIcon = () => (
+  <Icon>
+    <path d="M2.5 3h11v4h-11zM2.5 9.5h11v4h-11z" />
+  </Icon>
+);
+
 export const DraftIcon = () => (
   <Icon>
     <path d="M9 3H3v10h10V7" />

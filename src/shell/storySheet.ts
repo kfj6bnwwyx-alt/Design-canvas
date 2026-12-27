@@ -14,7 +14,7 @@ import type { Rider } from './headingRiders.ts';
 import { headingBox, MAX_HEADING_TEXT, oneLine } from './headings.ts';
 import type { Riding } from './placed.ts';
 import type { Heights } from './shapes.ts';
-import { LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE } from './viewport.ts';
 
 export interface StoryScreen extends NewScreen {
   /** The component's title, for its heading. */
@@ -32,11 +32,20 @@ export interface StorySheet {
 /** Between a heading and the names of the screens under it. */
 const HEADING_GAP = 16;
 
+/** How far above its row's first screen a sheet's heading starts: over the screen's name and the gap. */
+const headingRise = (height: number) => LABEL_SPACE + HEADING_GAP + height;
+
+/** What a heading over `frame` takes of the board above it, for bringing a sheet into view with its headings. */
+export function headingRoom(frame: FrameModel): Box {
+  const height = headingRise(headingBox(newHeading(0, 0, { text: 'H', size: 's' })).height);
+  return { x: frame.x, y: frame.y - height, width: 1, height };
+}
+
 /** A component's heading over `first`, and how it rides with that screen when the sheet is laid out again. */
 function headingOver(first: FrameModel, text: string): { heading: Heading; rider: Rider } {
   const heading = newHeading(first.x, 0, { text, size: 's' });
   const box = headingBox(heading);
-  const dy = -(LABEL_SPACE + HEADING_GAP + box.height);
+  const dy = -headingRise(box.height);
   const rider: Rider = {
     id: heading.id,
     frame: first.id,

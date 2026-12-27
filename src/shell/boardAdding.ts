@@ -13,7 +13,7 @@ import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
 import { DOC_HEIGHT } from './shapes.ts';
-import type { StoryScreen } from './storySheet.ts';
+import { headingRoom, type StoryScreen } from './storySheet.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { DocsApi } from './useDocs.ts';
@@ -283,7 +283,7 @@ export function boardAdding(opts: AddingOptions): AddingActions {
     addStories: (screens) => {
       const frames = boards.addStories(screens);
       if (frames.length) opts.show('headings');
-      showAdded(frames);
+      showAdded(frames, frames.map(headingRoom));
     },
     addDraft: async () => {
       const res = await fetch('/__canvas/api/drafts', { method: 'POST' });

@@ -55,7 +55,9 @@ describe('storyReader', () => {
 
 describe('GET /__canvas/api/stories', () => {
   it('answers with the target’s stories', async () => {
-    const index = { entries: { 'a--b': { type: 'story', id: 'a--b', title: 'A', name: 'B' } } };
+    // Past what a sitemap may be, so the index is read at its own limit.
+    const notes = 'x'.repeat(600 * 1024);
+    const index = { entries: { 'a--b': { type: 'story', id: 'a--b', title: 'A', name: 'B', notes } } };
     const storybook = http.createServer((req, res) =>
       res.writeHead(req.url === '/index.json' ? 200 : 404).end(JSON.stringify(index)),
     );

@@ -54,6 +54,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, comm
         selection={selection}
         outline={outline}
         onAddScreens={board.addScreens}
+        onAddStories={board.addStories}
         newScreen={board.newScreen}
       />
       {outline.open && (

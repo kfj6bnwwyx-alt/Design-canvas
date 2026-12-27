@@ -7,7 +7,7 @@ import { MAX_HEADINGS } from './boardParse.ts';
 import { boxesOverlap } from './freeSpace.ts';
 import { headingBox, MAX_HEADING_TEXT, NAME_ROOM } from './headings.ts';
 import { placedGroup, reflowPlaced, withMoves } from './placed.ts';
-import { type StoryScreen, storySheet, withStorySheet } from './storySheet.ts';
+import { headingRoom, type StoryScreen, storySheet, withStorySheet } from './storySheet.ts';
 import { LABEL_SPACE } from './viewport.ts';
 
 const story = (component: string, state: string, device = 'Laptop', title = `Forms/${component}`): StoryScreen => ({
@@ -165,5 +165,16 @@ describe('storySheet', () => {
     expect(input.y).toBeGreaterThan(button.y + 3000);
     expect(gaps(out)).toEqual(gaps(board));
     expect(covered(out)).toEqual([]);
+  });
+});
+
+describe('headingRoom', () => {
+  it('reaches from a screen to the top of the heading over it', () => {
+    const sheet = storySheet(empty, {}, screens);
+    for (const heading of sheet.headings) {
+      const frame = under(withStorySheet(empty, sheet), heading);
+      const room = headingRoom(frame);
+      expect([room.x, room.y, room.y + room.height]).toEqual([frame.x, heading.y, frame.y]);
+    }
   });
 });

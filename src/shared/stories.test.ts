@@ -35,6 +35,12 @@ describe('a story’s path', () => {
     expect(componentKey('/iframe.html?id=%')).toBeNull();
   });
 
+  it('takes a viewMode it can’t read as not a story’s page, and only a missing one as story', () => {
+    expect(storyId('/iframe.html?id=a--b&viewMode=%zz')).toBeNull();
+    expect(storyId('/iframe.html?id=a--b&viewMode=')).toBeNull();
+    expect(storyId('/iframe.html?id=a--b')).toBe('a--b');
+  });
+
   it('names its component by the id up to the last --', () => {
     expect(componentKey(storyPath('forms-button--default'))).toBe('forms-button');
     expect(componentKey('/iframe.html?args=size:2&id=forms-button--big')).toBe('forms-button');
@@ -121,6 +127,12 @@ describe('parseStoryIndex', () => {
     expect([odd.title, odd.name]).toEqual(['AB', 'C']);
   });
 
+  it('keeps the first of two entries with one id', () => {
+    const [only, ...rest] = parseStoryIndex(index(entry('a--b', { name: 'First' }), entry('a--b', { name: 'Again' })));
+    expect([only.name, rest]).toEqual(['First', []]);
+    expect(ids(index(entry('a--b'), entry('a--c'), entry('a--b')))).toEqual(['a--b', 'a--c']);
+  });
+
   it('stops at the most it takes', () => {
     const many = index(...Array.from({ length: MAX_STORIES + 5 }, (_, i) => entry(`a--${i}`)));
     expect(parseStoryIndex(many)).toHaveLength(MAX_STORIES);
@@ -138,9 +150,13 @@ describe('parseStories', () => {
 
   it('reads our server’s answer, checked again', () => {
     expect(
-      parseStories({ stories: [story, { ...story, id: 'no' }, null, { ...story, file: '/x', component: '../y' }] }),
-    ).toEqual([story, { id: 'a--b', title: 'A', name: 'B' }]);
-    expect(parseStories({ stories: Array.from({ length: MAX_STORIES + 1 }, () => story) })).toHaveLength(MAX_STORIES);
+      parseStories({
+        stories: [story, { ...story, id: 'no' }, null, { ...story, id: 'a--c', file: '/x', component: '../y' }],
+      }),
+    ).toEqual([story, { id: 'a--c', title: 'A', name: 'B' }]);
+    const many = Array.from({ length: MAX_STORIES + 1 }, (_, i) => ({ ...story, id: `a--${i}` }));
+    expect(parseStories({ stories: many })).toHaveLength(MAX_STORIES);
+    expect(parseStories({ stories: [story, { ...story, name: 'Again' }] })).toEqual([story]);
     for (const body of [null, [], {}, { stories: 'x' }]) expect(parseStories(body)).toEqual([]);
   });
 });

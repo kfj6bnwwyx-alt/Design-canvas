@@ -177,6 +177,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5224 --port 4640 --app-port 4641 --draft-port 4642 --project fixtures/source-map-vite',
       url: 'http://localhost:4640/__canvas/',
     },
+    // A stand-in for a Storybook, for adding a component's states from its stories (e2e/stories.spec.ts).
+    {
+      command: 'node fixtures/storybook/serve.mjs 5230',
+      url: 'http://localhost:5230/index.json',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5230 --port 4710 --app-port 4711 --draft-port 4712 --project fixtures/storybook',
+      url: 'http://localhost:4710/__canvas/',
+    },
     // Boards published by `canvas publish` from fixtures/published into a temporary folder, and the site they show,
     // under names the publish specs' browser maps to this machine (e2e/publish.spec.ts).
     {

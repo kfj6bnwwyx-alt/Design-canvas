@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
+import { AddStoriesForm } from './AddStoriesForm.tsx';
 import type { NewScreen } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { FULL_BOARD } from './duplicates.ts';
-import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon } from './icons.tsx';
+import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon, StatesIcon } from './icons.tsx';
 import { NewScreenForm } from './NewScreenForm.tsx';
+import type { StoryScreen } from './storySheet.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 import { type SpotFor, useSpotOver } from './useSpotOver.ts';
+import { useStories } from './useStories.ts';
 
 /** What the menu adds in one click, each with the key that does the same. */
 const ADDS: { action: Action; label: string; keys: string; title: string; Icon: typeof DocIcon }[] = [
@@ -26,14 +29,15 @@ const ADDS: { action: Action; label: string; keys: string; title: string; Icon: 
   { action: 'add-doc', label: 'Doc', keys: '⇧N', title: 'A page of Markdown kept in .canvas/docs/', Icon: DocIcon },
 ];
 
-/** Closed, its list of things to add, the pages to choose from, or one screen's size and page. */
-type Open = 'closed' | 'menu' | 'pages' | 'size';
+/** Closed, its list of things to add, the pages or a Storybook's states to choose from, or one screen's size and page. */
+type Open = 'closed' | 'menu' | 'pages' | 'stories' | 'size';
 
 interface Props {
   frames: FrameModel[];
   /** Where the pages' sizes start: the size of the screen in use. */
   device: string;
   onAddScreens: (screens: NewScreen[]) => void;
+  onAddStories: (screens: StoryScreen[]) => void;
   /** One screen at a size of one's choosing. */
   newScreen: NewScreenApi;
   /** Where the form for one goes over the board, when where it'll land is in view. */
@@ -45,15 +49,16 @@ interface Props {
  * Everything the board can be given but a screen, which keeps its own button: several pages at once, a draft, a note, a
  * document. One control, with the names written out, rather than four more icons in the toolbar.
  */
-export function AddMenu({ frames, device, onAddScreens, newScreen, spotFor, run }: Props) {
+export function AddMenu({ frames, device, onAddScreens, onAddStories, newScreen, spotFor, run }: Props) {
   const [open, setOpen] = useState<Open>('closed');
   const close = () => setOpen('closed');
   const ref = useOutsideClose(open !== 'closed', close);
   const onKeyDown = useMenuNav(ref, open === 'menu');
+  const stories = useStories(open === 'menu');
   const [sizeForm, sizeAt] = useSpotOver(open === 'size', ref, spotFor);
   // The row that opened the pages or the size is gone: the keyboard carries on in what it opened.
   useEffect(() => {
-    if (open === 'pages') ref.current?.querySelector<HTMLElement>('input, .hint')?.focus();
+    if (open === 'pages' || open === 'stories') ref.current?.querySelector<HTMLElement>('input, .hint')?.focus();
     if (open === 'size') ref.current?.querySelector<HTMLElement>('select, input, textarea')?.focus();
   }, [open, ref]);
   return (
@@ -72,6 +77,18 @@ export function AddMenu({ frames, device, onAddScreens, newScreen, spotFor, run 
       </button>
       {open === 'menu' && (
         <div className="menu add-menu" role="menu" aria-label="Add">
+          {/* First, so that coming late it moves no row: the menu opens upwards. */}
+          {stories.length > 0 && (
+            <button
+              type="button"
+              role="menuitem"
+              title="The states your Storybook has stories of, as screens"
+              onClick={() => setOpen('stories')}
+            >
+              <StatesIcon />
+              <span>Component states…</span>
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -126,6 +143,16 @@ export function AddMenu({ frames, device, onAddScreens, newScreen, spotFor, run 
             }}
           />
         </div>
+      )}
+      {open === 'stories' && (
+        <AddStoriesForm
+          stories={stories}
+          frames={frames}
+          onAdd={(screens) => {
+            onAddStories(screens);
+            close();
+          }}
+        />
       )}
       {open === 'pages' && (
         <AddPagesForm

@@ -49,15 +49,15 @@ function storyOf(id: unknown, title: unknown, name: unknown, file: unknown, comp
   };
 }
 
-/** The stories among `list`, in its order, as many as are taken. */
+/** The stories among `list`, in its order, as many as are taken. An id comes once: the first that has it. */
 function taken(list: unknown[], read: (item: Record<string, unknown>) => Story | null): Story[] {
-  const out: Story[] = [];
+  const out = new Map<string, Story>();
   for (const item of list) {
     const story = isObject(item) ? read(item) : null;
-    if (story) out.push(story);
-    if (out.length >= MAX_STORIES) break;
+    if (story && !out.has(story.id)) out.set(story.id, story);
+    if (out.size >= MAX_STORIES) break;
   }
-  return out;
+  return [...out.values()];
 }
 
 const hasDev = (entry: unknown) => isObject(entry) && Array.isArray(entry.tags) && entry.tags.includes('dev');
@@ -89,10 +89,10 @@ const STORY_PAGE = '/iframe.html?';
 
 export const storyPath = (id: string) => `${STORY_PAGE}id=${encodeURIComponent(id)}&viewMode=story`;
 
-/** One value of a query, decoded; null when it isn't there or its escapes are broken. */
-function queryValue(query: string, key: string): string | null {
+/** One value of a query, decoded; undefined when it isn't there, null when its escapes are broken. */
+function queryValue(query: string, key: string): string | null | undefined {
   const pair = query.split('&').find((p) => p.startsWith(`${key}=`));
-  if (pair === undefined) return null;
+  if (pair === undefined) return undefined;
   try {
     return decodeURIComponent(pair.slice(key.length + 1));
   } catch {
@@ -105,7 +105,8 @@ export function storyId(path: string): string | null {
   if (!path.startsWith(STORY_PAGE)) return null;
   const query = withoutHash(path).slice(STORY_PAGE.length);
   // With no viewMode, Storybook shows the story.
-  if ((queryValue(query, 'viewMode') ?? 'story') !== 'story') return null;
+  const mode = queryValue(query, 'viewMode');
+  if (mode !== undefined && mode !== 'story') return null;
   const id = queryValue(query, 'id');
   return isId(id) ? id : null;
 }
