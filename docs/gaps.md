@@ -524,13 +524,14 @@ The outline's *Layers* tab (SPEC.md "Layers"): the selected screen's elements as
 |---|---|---|
 | Nothing is moved from the tree | Rows aren't dragged, hidden, renamed or multi-selected, and Claude has no tool for the tree. Published boards and last-seen snapshots have no tree, and with the app down the tab only says so (drafts still have one) | By design for now; each would be its own piece |
 | A row's *hidden* mark can be out of date | The page is read again when elements, text or a few attributes change, not for an inline `style` set from script, nor for anything else that changes only how the page looks. The mark is right at the next reading | Watching styles would read an animating page over and over |
-| Not every unseen element is marked | A `display: contents` element inside a closed `<details>` or a `content-visibility: hidden` box isn't marked *hidden*. Neither is one that is transparent, off the page or covered | |
+| Not every unseen element is marked | A `display: contents` element that is a direct child of a closed `<details>` or of a `content-visibility: hidden` box isn't marked *hidden*. Neither is one that is transparent, off the page or covered | |
 | Some elements have no row | What is inside an `svg`, a frame or a closed shadow root | By design; a closed root can't be read |
 | *N more not shown* is at least N | Past 1,000 rows, a row left out counts once and what was open inside it isn't counted | |
 | Closing a row forgets what was open inside it | Opening it again shows its children closed. Rows that fall past the 1,000 lose their open state too, and a page loading again closes everything, its elements being new ones | |
 | The page isn't scrolled to the element | One scrolled out of sight inside its page is selected, and the board pans no further than the screen | |
 | A very slow page can lose a pick | With no word back in half a second the element is taken as gone and the screen is selected. An answer that comes later can leave the selection and the outline on the page out of step until something else is picked | A longer wait, if it is met |
 | Rows aren't announced with their place in a set | A screen reader hears a row's level and whether it is open, not *3 of 12* (no `aria-posinset` or `aria-setsize`) | Small |
+| `⌫` after a click on a bare part of the outline | With a screen selected, a click on a part of the panel that takes no focus (the screen's name on the *Layers* tab, the head on the *Board* tab) leaves the focus on the page's body, where `⌫` is the board's and deletes the selected screen. True of both tabs | Have the panel take the focus on such a click |
 | An empty tree shows no focus ring | The ring is drawn on the row the keys are on, so while a page loads, doesn't answer or nothing matches, a focused tree looks unfocused | Small |
 | A long tag is cut very short in a narrow panel | The tag gives way before the name; the row's tooltip has both | |
 
