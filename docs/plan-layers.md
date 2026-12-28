@@ -142,6 +142,8 @@ export function isTreeAnswer(v: unknown): v is TreeAnswer;
 - Folded: a `div` or `span` with exactly one listed child, no text of its own, no `id`, `role` or `aria-label`, and computed background transparent with no background image, border, shadow or padding.
 - *Own text* is the text nodes directly in the element, its spaces collapsed.
 - `hidden` is `checkVisibility({ visibilityProperty: true })` being false.
+  An element with `display: contents` has no box, so it is judged by its parent and its own `visibility` instead.
+- What a page can shadow is read through the prototype: a form with a field named `children` or `parentElement` must neither throw nor loop.
 - `rows` never has more than MAX_TREE_ROWS: room is held for the way to `reveal` and `keep`, so they are in it however far down they are.
 - A filter matches name or tag, ignoring case, in every listed element, open or not.
 
