@@ -38,7 +38,8 @@ const COST_FACTOR = 10;
 
 /** Not part of how an element looks: a last-seen snapshot leaves some of them out, and the page would then differ from it. */
 const UNSEEN = new Set(['script', 'style', 'link', 'meta', 'template', 'noscript']);
-const counts = (el: Element): boolean => !UNSEEN.has(el.localName) && !el.localName.startsWith('canvas-inspector');
+export const counts = (el: Element): boolean =>
+  !UNSEEN.has(el.localName) && !el.localName.startsWith('canvas-inspector');
 
 /**
  * The kinds of an element's children, in order: `h2,p,ul(li)`. A run of the same kind is written once, so a list of

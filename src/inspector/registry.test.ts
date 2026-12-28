@@ -57,6 +57,45 @@ describe('ElementRegistry.own', () => {
   });
 });
 
+describe('ElementRegistry dead references', () => {
+  it('forgets elements that are gone', () => {
+    const dead = new Set<Element>();
+    const registry = new ElementRegistry((el) => ({ deref: () => (dead.has(el) ? undefined : el) }));
+    const make = () => document.createElement('p');
+    const gone = make();
+    const kept = make();
+    const goneId = registry.idOf(gone);
+    const keptId = registry.idOf(kept);
+    dead.add(gone);
+    for (let i = 0; i < 997; i++) registry.idOf(make());
+    dead.delete(gone);
+    // 999 entries: not looked through yet, so the reference is still held.
+    expect(registry.own(goneId)).toBe(gone);
+    dead.add(gone);
+    registry.idOf(make());
+    dead.delete(gone);
+    // Looked through at 1,000: the entry is out, whatever its reference would say now.
+    expect(registry.own(goneId)).toBeNull();
+    expect(registry.own(keptId)).toBe(kept);
+  });
+
+  it('looks through again only once it has doubled', () => {
+    const dead = new Set<Element>();
+    const registry = new ElementRegistry((el) => ({ deref: () => (dead.has(el) ? undefined : el) }));
+    const first = document.createElement('p');
+    const firstId = registry.idOf(first);
+    for (let i = 0; i < 999; i++) registry.idOf(document.createElement('p'));
+    dead.add(first);
+    for (let i = 0; i < 999; i++) registry.idOf(document.createElement('p'));
+    dead.delete(first);
+    expect(registry.own(firstId)).toBe(first);
+    dead.add(first);
+    registry.idOf(document.createElement('p'));
+    dead.delete(first);
+    expect(registry.own(firstId)).toBeNull();
+  });
+});
+
 describe('ElementRegistry.find', () => {
   it('prefers its own element over anything the anchor says', () => {
     page('<p id="a"></p><p id="b"></p>');
