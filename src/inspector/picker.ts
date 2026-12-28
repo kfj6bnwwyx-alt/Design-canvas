@@ -8,6 +8,7 @@ import { HEARD_WINDOW, validPoint } from './pressPoint.ts';
 import type { ElementRegistry } from './registry.ts';
 import { withShown } from './shownText.ts';
 import { parentOf, snapshot } from './snapshot.ts';
+import { real } from './unshadowed.ts';
 
 /** Where a click was in the page. */
 type ClickAt = { x: number; y: number };
@@ -127,7 +128,9 @@ export class Picker {
 
   /** The same outline for an element the board names, from a row of its tree. */
   pointTo(el: Element): void {
-    this.hovered = el === document.body ? null : this.pickable(el);
+    // One with no box (`display: none`) has nothing to outline, and its label would be drawn at the corner as 0×0.
+    const box = real(el, 'getBoundingClientRect')();
+    this.hovered = el === document.body || !(box.width || box.height) ? null : this.pickable(el);
   }
 
   /** What a press at a point of the page would pick. */

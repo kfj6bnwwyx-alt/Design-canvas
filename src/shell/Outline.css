@@ -44,8 +44,11 @@
   font-weight: 600;
 }
 
+.outline-head .icon {
+  margin-left: auto;
+}
+
 .outline-count {
-  flex: 1;
   color: var(--faint);
   font-family: var(--mono);
   font-size: 10px;

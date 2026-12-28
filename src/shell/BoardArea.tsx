@@ -76,6 +76,7 @@ export function BoardArea({ ready, config, view, board, selection, outline, step
           unplaced={outline.unplaced}
           onPlace={outline.place}
           omittedDocs={outline.omitted}
+          layers={outline.layers}
           resizable
         />
       )}

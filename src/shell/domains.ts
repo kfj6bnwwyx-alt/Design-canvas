@@ -33,6 +33,7 @@ import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
+import type { useLayersTab } from './useLayersTab.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { SelectionApi } from './useSelection.ts';
@@ -256,7 +257,7 @@ export interface ClaudeDomain
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
-export type OutlineDomain = OutlineApi & DocPlacingApi;
+export type OutlineDomain = OutlineApi & DocPlacingApi & { layers: ReturnType<typeof useLayersTab>['layers'] };
 
 export interface ShellDomains {
   config: ConfigDomain;

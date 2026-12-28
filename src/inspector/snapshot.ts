@@ -142,7 +142,9 @@ export function similarCounter(): (el: Element) => number {
 /** `div.card.header`, used for the overlay tag and breadcrumb. */
 export function label(el: Element): string {
   const cls = stableClassNames(classesOf(el)).slice(0, 2);
-  return el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + cls.map((c) => `.${c}`).join('');
+  // Read from the prototype: a form's field named `id` is what `form.id` gives (unshadowed.ts).
+  const id = real(el, 'id');
+  return real(el, 'tagName').toLowerCase() + (id ? `#${id}` : '') + cls.map((c) => `.${c}`).join('');
 }
 
 export function parentOf(el: Element): Element | null {
@@ -171,7 +173,7 @@ export function gapOf(cs: CSSStyleDeclaration): string {
 
 function classesOf(el: Element): string {
   // SVG elements expose className as an SVGAnimatedString.
-  return normalize(el.getAttribute('class') ?? '');
+  return normalize(real(el, 'getAttribute')('class') ?? '');
 }
 
 /** The classes without the ones a framework toggles, as one string: what makes two elements the same kind. */

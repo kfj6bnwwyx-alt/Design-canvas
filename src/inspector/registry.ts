@@ -1,4 +1,5 @@
 import { type AnchorRef, resolveAnchor } from './anchors.ts';
+import { real } from './unshadowed.ts';
 
 /** Ids aren't looked through for gone elements before there are this many. */
 const SWEEP_FROM = 1000;
@@ -50,9 +51,9 @@ export class ElementRegistry {
   /** An own element, or else a mirror: remembered, or found now by its anchor. */
   find(id: string, anchor?: AnchorRef): Element | null {
     const own = this.own(id);
-    if (own?.isConnected) return own;
+    if (own && real(own, 'isConnected')) return own;
     const known = this.mirrors.get(id)?.deref();
-    if (known?.isConnected) return known;
+    if (known && real(known, 'isConnected')) return known;
     // One of its own that has left the page is still the answer, unless the page has moved to another address.
     if (own && !anchor?.moved) return own;
     const el = anchor ? (resolveAnchor(anchor)?.el ?? null) : null;

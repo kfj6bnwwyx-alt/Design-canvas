@@ -80,6 +80,10 @@ export interface MessageContext {
   onTreeRead: (msg: Message<'tree-read'>) => void;
   /** A screen's elements changed, while the Layers tab follows it. */
   onTreeChanged: (frameId: string) => void;
+  /** A page, not a snapshot, loaded in a screen. Absent in tests. */
+  onPageReady?: (frameId: string) => void;
+  /** A page says an element is selected, other than one measured again. Absent in tests. */
+  onElementSelected?: (frameId: string, elementId: string) => void;
   onDescribed: (msg: Message<'described'>) => void;
   onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
@@ -220,6 +224,7 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   restingScreens.pageLoaded(frameId);
   frameHearing.heard(frameId);
   boards.pageLoaded(frameId);
+  ctx.onPageReady?.(frameId);
   if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
   inspectors.send(frameId, { type: 'fit-height' });
   commentFlow.pageLoaded(frameId);
@@ -286,6 +291,7 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
+  if (!snapshot && !msg.again) ctx.onElementSelected?.(frameId, msg.element.id);
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
   if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) staleClick(frameId, msg, ctx);
   else if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);

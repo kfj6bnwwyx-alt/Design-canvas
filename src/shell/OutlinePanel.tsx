@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Grabber } from './Grabber.tsx';
 import { CloseIcon, DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon } from './icons.tsx';
+import { LayersTree, type OutlineTab, OutlineTabs, useLayersKeys } from './LayersTree.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
 import { filterUnplaced, omittedNotice, type UnplacedDoc } from './unplacedDocs.ts';
+import type { ElementTreeApi } from './useElementTree.ts';
 import './Outline.css';
 
 const ICONS: Record<OutlineKind, () => ReactNode> = {
@@ -29,6 +31,8 @@ interface Props {
   omittedDocs?: number;
   /** The canvas's outline can be dragged wider; the published viewer's keeps its size. */
   resizable?: boolean;
+  /** The canvas's tabs, and what the Layers one shows; the published viewer has neither. */
+  layers?: { tab: OutlineTab; onTab: (tab: OutlineTab) => void; tree: ElementTreeApi };
 }
 
 const nameOf = (e: OutlineEntry) => [KIND_NAMES[e.kind], e.label, e.detail].filter(Boolean).join(', ');
@@ -70,20 +74,8 @@ function OutlineRow({
   );
 }
 
-/**
- * What's on the board, in the order it sits, with a filter. It floats over the board's left edge so the board is
- * neither moved nor resized. The list is one tab stop: the arrows move through it, Enter picks, and Escape closes.
- */
-export function OutlinePanel({
-  entries,
-  selectedId,
-  onPick,
-  onClose,
-  unplaced,
-  onPlace,
-  omittedDocs = 0,
-  resizable,
-}: Props) {
+/** The board tab's state and keys: its filter, and the list the arrows move through. */
+function useBoardList({ entries, onPick, onClose, unplaced, onPlace }: Props) {
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const field = useRef<HTMLInputElement>(null);
@@ -94,8 +86,6 @@ export function OutlinePanel({
   const cursor = clampedTo(at, shown.length);
   const rowId = (i: number) => `${prefix}-${i}`;
 
-  // Opened to type in: the filter has the focus.
-  useEffect(() => field.current?.focus(), []);
   // The cursor stays in sight as the arrows take it down a long list.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the cursor moving
   useEffect(() => {
@@ -132,28 +122,28 @@ export function OutlinePanel({
     setAt(step.to);
     if (step.intoList) list.current?.focus();
   };
+  const search = (text: string) => {
+    setQuery(text);
+    setAt(0);
+  };
+  return { query, search, setAt, field, list, prefix, shown, offered, cursor, rowId, place, pickAt, onKeyDown };
+}
 
+type BoardListProps = Pick<Props, 'entries' | 'selectedId' | 'onPlace' | 'omittedDocs'> & {
+  board: ReturnType<typeof useBoardList>;
+};
+
+/** What's on the board, with its filter. */
+function BoardList({ board, entries, selectedId, onPlace, omittedDocs = 0 }: BoardListProps) {
+  const { query, search, setAt, field, list, prefix, shown, offered, cursor, rowId, place, pickAt } = board;
   return (
-    <section className="outline" id="outline" aria-label="Outline" onKeyDown={onKeyDown}>
-      {resizable && <Grabber kind="outline" label="Resize the outline" />}
-      <header className="outline-head">
-        <h2>Outline</h2>
-        <span className="outline-count" aria-hidden="true">
-          {query.trim() ? `${shown.length} of ${entries.length}` : entries.length}
-        </span>
-        <button type="button" className="icon" onClick={onClose} aria-label="Close the outline" title="Close  Esc">
-          <CloseIcon />
-        </button>
-      </header>
+    <>
       <input
         ref={field}
         className="outline-filter"
         type="search"
         value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setAt(0);
-        }}
+        onChange={(e) => search(e.target.value)}
         placeholder="Filter"
         aria-label="Filter the outline"
         aria-controls={`${prefix}-list`}
@@ -192,6 +182,59 @@ export function OutlinePanel({
         <p className="outline-empty">{entries.length ? 'Nothing matches' : 'Nothing on the board yet'}</p>
       )}
       {onPlace && <UnplacedDocs docs={offered} onPlace={place} />}
+    </>
+  );
+}
+
+/**
+ * What's on the board, in the order it sits, with a filter, and in the canvas a second tab with a screen's elements.
+ * It floats over the board's left edge so the board is neither moved nor resized. Each list is one tab stop: the
+ * arrows move through it, Enter picks, and Escape closes.
+ */
+export function OutlinePanel(props: Props) {
+  const { entries, onClose, resizable, layers } = props;
+  const board = useBoardList(props);
+  const keys = useLayersKeys(layers?.tree, onClose);
+  const self = useRef<HTMLElement>(null);
+  const panelId = useId();
+  const onLayers = layers?.tab === 'layers';
+
+  // Opened to type in: the filter has the focus, or with no screen to filter, the tab.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
+  useEffect(() => {
+    const field = board.field.current ?? keys.field.current;
+    (field ?? self.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
+  }, []);
+
+  return (
+    <section
+      ref={self}
+      className="outline"
+      id="outline"
+      aria-label="Outline"
+      onKeyDown={onLayers ? keys.onKeyDown : board.onKeyDown}
+    >
+      {resizable && <Grabber kind="outline" label="Resize the outline" />}
+      <header className="outline-head">
+        {layers ? <OutlineTabs tab={layers.tab} onTab={layers.onTab} panel={panelId} /> : <h2>Outline</h2>}
+        {!onLayers && (
+          <span className="outline-count" aria-hidden="true">
+            {board.query.trim() ? `${board.shown.length} of ${entries.length}` : entries.length}
+          </span>
+        )}
+        <button type="button" className="icon" onClick={onClose} aria-label="Close the outline" title="Close  Esc">
+          <CloseIcon />
+        </button>
+      </header>
+      {layers && onLayers && <LayersTree tree={layers.tree} id={panelId} field={keys.field} list={keys.list} />}
+      {!onLayers &&
+        (layers ? (
+          <div className="outline-body" id={panelId} role="tabpanel" aria-label="Board">
+            <BoardList {...props} board={board} />
+          </div>
+        ) : (
+          <BoardList {...props} board={board} />
+        ))}
     </section>
   );
 }

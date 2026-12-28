@@ -50,27 +50,30 @@ export const counts = (el: Element): boolean => {
  */
 export function shapeOf(el: Element, depth = SHAPE_DEPTH): string {
   const kinds: string[] = [];
-  for (const child of [...el.children].slice(0, SHAPE_CHILDREN)) {
+  for (const child of [...real(el, 'children')].slice(0, SHAPE_CHILDREN)) {
     if (!counts(child)) continue;
-    const within = depth > 1 && child.localName !== 'svg' ? shapeOf(child, depth - 1) : '';
-    const kind = child.localName + (within && `(${within})`);
+    const name = real(child, 'localName');
+    const within = depth > 1 && name !== 'svg' ? shapeOf(child, depth - 1) : '';
+    const kind = name + (within && `(${within})`);
     if (kinds.at(-1) !== kind) kinds.push(kind);
   }
   return kinds.join(',').slice(0, MAX_SHAPE);
 }
 
 const classesOf = (el: Element): string[] =>
-  [...new Set(stableClassNames(el.getAttribute('class') ?? '').map((c) => c.slice(0, MAX_CLASS)))].slice(
+  [...new Set(stableClassNames(real(el, 'getAttribute')('class') ?? '').map((c) => c.slice(0, MAX_CLASS)))].slice(
     0,
     MAX_CLASSES,
   );
 
-const lookOf = (el: Element): Look => ({ tag: el.localName, classes: classesOf(el), shape: shapeOf(el) });
+const lookOf = (el: Element): Look => ({ tag: real(el, 'localName'), classes: classesOf(el), shape: shapeOf(el) });
 
 /** How the selected element is described to the other screens. */
 export function describeLikeness(el: Element): Likeness {
-  const siblings = [...(el.parentNode?.children ?? [])]
-    .filter((s) => s !== el && s.localName === el.localName)
+  const parent = real(el, 'parentNode') as ParentNode | null;
+  const name = real(el, 'localName');
+  const siblings = [...(parent ? real(parent, 'children') : [])]
+    .filter((s) => s !== el && real(s, 'localName') === name)
     .slice(0, MAX_SIBLINGS);
   return likenessOf(lookOf(el), siblings.map(lookOf));
 }

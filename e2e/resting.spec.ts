@@ -238,6 +238,25 @@ test('stepping onto a resting screen shows its snapshot, and its live page takes
   await page.keyboard.press('Escape');
 });
 
+test('a resting screen selected with Layers open gets its rows once it is live', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('tab', { name: 'Layers' }).click();
+  const target = device(page, 7);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  await expect(snapshot(page, 7)).toHaveClass(/is-reading/, { timeout: 20_000 });
+  await expect(page.getByRole('treeitem')).toHaveCount(0);
+  // A press on its page: at this zoom the screen above lies over its name.
+  await clickHeading(page, 7);
+  await expect(target).not.toHaveClass(/is-resting/);
+  await expect(page.getByRole('treeitem', { name: /^Resting fixture, h1\.title/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+    { timeout: 20_000 },
+  );
+});
+
 test('an element picked on a resting screen stays selected once its live page is back', async ({ page }) => {
   test.setTimeout(90_000);
   await openBoard(page);

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: a page for the Layers tab</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      body { margin: 0; font: 14px system-ui, sans-serif; color: #222; }
+      header { display: flex; gap: 12px; align-items: center; padding: 8px 16px; border-bottom: 1px solid #ccd; }
+      h1 { margin: 0; font-size: 18px; }
+      main { padding: 16px; }
+      .stack { position: relative; height: 90px; margin: 8px 0; }
+      .card { height: 90px; padding: 8px; background: #fd7; box-sizing: border-box; }
+      .sheet { position: absolute; inset: 0; padding: 8px; background: #345; color: #fff; }
+      .drawer { display: none; }
+      ul { margin: 8px 0 0; padding: 0; list-style: none; }
+      li { padding: 2px 0; }
+    </style>
+  </head>
+  <body>
+    <!-- What the Layers tab is tried on (e2e/layers.spec.ts). -->
+    <header>
+      <h1>Layers fixture</h1>
+      <button type="button" id="adder" aria-pressed="false">Add items</button>
+      <span class="order-number-with-a-long-class-name">#1042</span>
+    </header>
+    <main>
+      <!-- Plain wrappers, which the tree folds into what they hold. -->
+      <div><div><div><p id="deep">Deeply wrapped words</p></div></div></div>
+      <section class="covering">
+        <div class="stack">
+          <div class="card" id="covered">The covered card</div>
+          <div class="sheet">The sheet on top</div>
+        </div>
+      </section>
+      <nav class="drawer"><a href="#top">A hidden link</a></nav>
+      <fixture-badge></fixture-badge>
+      <!-- Fields named as the form's own properties, which the names then give. -->
+      <form class="odd">
+        <input name="children" aria-label="Children" />
+        <input name="id" aria-label="Number" />
+        <p>Words in the form</p>
+      </form>
+      <ul class="items"></ul>
+    </main>
+    <script>
+      customElements.define(
+        'fixture-badge',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML = '<span>Inside the shadow</span>';
+          }
+        },
+      );
+      const list = document.querySelector('.items');
+      let count = 0;
+      const add = () => {
+        const li = document.createElement('li');
+        li.textContent = `Item ${++count}`;
+        list.append(li);
+      };
+      for (let i = 0; i < 250; i++) add();
+      let timer = null;
+      document.getElementById('adder').addEventListener('click', (e) => {
+        if (timer === null) timer = setInterval(add, 100);
+        else timer = clearInterval(timer) ?? null;
+        e.currentTarget.setAttribute('aria-pressed', String(timer !== null));
+      });
+    </script>
+  </body>
+</html>
