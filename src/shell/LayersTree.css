@@ -1,0 +1,144 @@
+/* The outline's Layers tab. Only the canvas's outline has tabs; the published viewer's is as Outline.css has it. */
+
+.outline-tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+
+.outline-tabs button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.outline-tabs button:hover {
+  background: var(--bg-hover);
+}
+
+.outline-tabs button[aria-selected="true"] {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.outline-body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.layers-screen {
+  margin: 0;
+  overflow: hidden;
+  padding: 0 12px 4px;
+  color: var(--faint);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layers-tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 6px;
+  padding: 0 4px 6px;
+  overflow-y: auto;
+}
+
+.layers-tree:focus-visible {
+  outline: none;
+}
+
+.layers-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding-right: 6px;
+  border-radius: 6px;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 24px;
+}
+
+.layers-row:hover {
+  background: var(--bg-hover);
+}
+
+.layers-tree:focus-visible .layers-row.is-cursor {
+  background: var(--bg-hover);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.layers-row[aria-selected="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.layers-arrow,
+.layers-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 24px;
+  color: var(--muted);
+}
+
+.layers-arrow svg,
+.layers-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.layers-row[aria-expanded="true"] .layers-arrow svg {
+  transform: rotate(90deg);
+}
+
+.layers-name,
+.layers-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layers-name {
+  flex: 0 1 auto;
+  min-width: 2ch;
+}
+
+/* The tag gives way before the name does: it takes only what the name leaves. Sharing a shortfall, however unevenly,
+   would still leave the name a fraction of a pixel short, and its ellipsis takes whole characters for that. */
+.layers-tag {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.layers-more {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.layers-row.is-hidden .layers-name,
+.layers-row.is-hidden .layers-icon {
+  opacity: 0.5;
+}
+
+.layers-note {
+  margin: 0;
+  padding: 4px 12px 8px;
+  color: var(--muted);
+  font-size: var(--small);
+}

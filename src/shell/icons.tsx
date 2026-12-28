@@ -193,6 +193,33 @@ export const ChevronIcon = () => (
   </Icon>
 );
 
+export const BoxIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="10" height="10" rx="1.5" />
+  </Icon>
+);
+
+export const TextIcon = () => (
+  <Icon>
+    <path d="M4 5V3.5h8V5M8 3.5v9M6.5 12.5h3" />
+  </Icon>
+);
+
+export const ImageIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
+    <path d="m3 11.5 3.5-3.5 2.5 2.5L11 8.5l2.5 2.5" />
+    <circle cx="6" cy="6" r=".8" />
+  </Icon>
+);
+
+export const ControlIcon = () => (
+  <Icon>
+    <rect x="2.5" y="5" width="11" height="6" rx="3" />
+    <path d="M6 8h4" />
+  </Icon>
+);
+
 export const OutlineIcon = () => (
   <Icon>
     <path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5" />

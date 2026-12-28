@@ -38,7 +38,7 @@ export function followReplaced(
 
 /**
  * The pick a screen made while its element was being looked for again (not a click: a click says the mode it was made
- * in). Returns what every screen (`all`) or only this one is now to be asked, or null if this isn't that pick.
+ * in, or is a row picked in the element tree). Returns what every screen (`all`) or only this one is now to be asked, or null if this isn't that pick.
  */
 export function followedPick(
   counts: SimilarCounts,

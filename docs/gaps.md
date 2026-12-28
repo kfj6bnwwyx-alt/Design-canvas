@@ -515,3 +515,29 @@ Tried with the build in this repo against small apps made by each framework's ow
 | An end's element is found by its selector | A line's end follows the element its selector, text and markup find, as a comment's pin does. If the page changes so they find nothing, or the screen shows another page, the end sits at the screen's side and the panel says so. An element that only moved is followed already (`resolveAnchor` in `src/inspector/anchors.ts`: the same structure without classes, then the same tag and classes, when exactly one fits). An edit that lost its element offers up to three likely matches on its row (*Show likely matches*, `src/inspector/candidates.ts`), ranked by shared words, classes and place, and moves only to the one picked; a line's end and a comment's pin offer none. The edit keeps its values, so what it says it changes *from* is what the old element had | The same matches for a line's end and a pin | |
 | No element in a frame or a closed shadow root | The Connector tool picks what the Comment tool can: nothing inside a frame within the page or a closed shadow root, where the end goes to the whole screen | By design | |
 | A published picture places an end once | In a picture the end is where the element was when the picture was taken, cut to the picture: one below the fold of a screen with no height of its own sits at the screen's side | Leave it | |
+
+## Layers
+
+The outline's *Layers* tab (SPEC.md "Layers"): the selected screen's elements as a read-only tree.
+
+| Gap | What happens | Way out |
+|---|---|---|
+| Nothing is moved from the tree | Rows aren't dragged, hidden, renamed or multi-selected, and Claude has no tool for the tree. Published boards and last-seen snapshots have no tree, and with the app down the tab only says so (drafts still have one) | By design for now; each would be its own piece |
+| A row's *hidden* mark can be out of date | The page is read again when elements, text or a few attributes change, not for an inline `style` set from script, nor for anything else that changes only how the page looks. The mark is right at the next reading | Watching styles would read an animating page over and over |
+| Not every unseen element is marked | A `display: contents` element that is a direct child of a closed `<details>` or of a `content-visibility: hidden` box isn't marked *hidden*. Neither is one that is transparent, off the page or covered | |
+| Some elements have no row | What is inside an `svg`, a frame or a closed shadow root | By design; a closed root can't be read |
+| *N more not shown* is at least N | Past 1,000 rows, a row left out counts once and what was open inside it isn't counted | |
+| Closing a row forgets what was open inside it | Opening it again shows its children closed. Rows that fall past the 1,000 lose their open state too, and a page loading again closes everything, its elements being new ones | |
+| The page isn't scrolled to the element | One scrolled out of sight inside its page is selected, and the board pans no further than the screen | |
+| A very slow page can lose a pick | With no word back in half a second the element is taken as gone and the screen is selected. An answer that comes later can leave the selection and the outline on the page out of step until something else is picked | A longer wait, if it is met |
+| Rows aren't announced with their place in a set | A screen reader hears a row's level and whether it is open, not *3 of 12* (no `aria-posinset` or `aria-setsize`) | Small |
+| An empty tree shows no focus ring | The ring is drawn on the row the keys are on, so while a page loads, doesn't answer or nothing matches, a focused tree looks unfocused | Small |
+| A long tag is cut very short in a narrow panel | The tag gives way before the name; the row's tooltip has both | |
+
+How long reading takes, in Chrome (the median of 15 readings on a developer's Mac, so only a guide):
+
+| Page | First reading | 1,000 rows open | A filter that matches nothing |
+|---|---|---|---|
+| 4,900 elements, cards four deep | 0.3 ms | 3.1 ms | 7.9 ms |
+| 5,000 elements in 20 lists | 1.6 ms | 2.3 ms | 7.5 ms |
+

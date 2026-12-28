@@ -19,6 +19,11 @@
   transition: opacity 160ms ease;
 }
 
+/* Focused only by a click on a bare part of it, never by Tab. */
+.outline:focus {
+  outline: none;
+}
+
 .ui-hidden .outline {
   opacity: 0;
   pointer-events: none;
@@ -44,8 +49,11 @@
   font-weight: 600;
 }
 
+.outline-head .icon {
+  margin-left: auto;
+}
+
 .outline-count {
-  flex: 1;
   color: var(--faint);
   font-family: var(--mono);
   font-size: 10px;

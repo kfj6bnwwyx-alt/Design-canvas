@@ -238,6 +238,31 @@ test('stepping onto a resting screen shows its snapshot, and its live page takes
   await page.keyboard.press('Escape');
 });
 
+test('a resting screen selected with Layers open gets its rows once it is live', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openBoard(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const target = device(page, 7);
+  await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
+  // A page that takes longer to come back than a screen is given to answer.
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 8000));
+      await route.continue().catch(() => {});
+    },
+  );
+  // From the list, so nothing touches its page. A selected screen is woken (useResting); the tree has to wait for it.
+  await page.getByRole('listbox').getByRole('option').nth(7).click();
+  await expect(target).toHaveClass(/is-selected/);
+  await page.getByRole('tab', { name: 'Layers' }).click();
+  await page.waitForTimeout(4000);
+  // Looked at once: a screen still coming back is not one that doesn't answer.
+  expect(await page.getByText("This screen isn't answering").count()).toBe(0);
+  await expect(page.getByRole('treeitem', { name: /^Resting fixture, h1\.title/ })).toBeVisible({ timeout: 20_000 });
+  await expect(target).not.toHaveClass(/is-resting/);
+});
+
 test('an element picked on a resting screen stays selected once its live page is back', async ({ page }) => {
   test.setTimeout(90_000);
   await openBoard(page);

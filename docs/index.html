@@ -164,7 +164,7 @@ export default { plugins: [canvasSource(), react()] };</code></pre>
     <tr><td><kbd>F</kbd> <kbd>D</kbd> <kbd>N</kbd></td><td>Add a screen, a draft or a note</td></tr>
     <tr><td><kbd>⇧H</kbd></td><td>Add a heading</td></tr>
     <tr><td><kbd>⇧N</kbd></td><td>Add a doc, a page of Markdown</td></tr>
-    <tr><td><kbd>O</kbd></td><td>Open or close the outline</td></tr>
+    <tr><td><kbd>O</kbd></td><td>Open or close the outline, with its <em>Board</em> and <a href="#layers">Layers</a> tabs</td></tr>
     <tr><td><kbd>P</kbd></td><td><a href="#step-through">Step through</a> the screens, one at a time; <kbd>P</kbd> or <kbd>Esc</kbd> ends it</td></tr>
     <tr><td><kbd>C</kbd> <kbd>L</kbd></td><td>Comment, or draw a line between two things</td></tr>
     <tr><td><kbd>R</kbd></td><td>Draw a screen: drag a rectangle on the board</td></tr>
@@ -224,6 +224,10 @@ export default { plugins: [canvasSource(), react()] };</code></pre>
 <p>The <em>Activity</em> section under the edits lists who sent, applied, verified, failed or withdrew each edit, and who commented or resolved. Click its head to collapse it to one row: a number beside it counts what arrived since you last had it open. <em>Clear</em>, at the far end of the open head, hides everything so far from the panel and zeroes the count, and <em>Show earlier</em> brings it back. The log in <code>.canvas/activity.jsonl</code> is never touched, so Claude still reads all of it.</p>
 <h3>Outline</h3>
 <p>The <em>Outline</em> button in the toolbar (or <kbd>O</kbd>) opens a list of the screens, drafts, documents and notes on the board, in the order they sit. Type to filter it. Click an entry, or move with the arrow keys and press <kbd>↵</kbd>, and the board flies to it and selects it. <kbd>Esc</kbd> closes the list. The list floats over the board's left edge, and the board keeps clear of it when it flies.</p>
+<h3 id="layers">Layers</h3>
+<p>The outline's second tab shows the elements of the selected screen as a tree, so you can select one that's hard to click, such as one that is covered or hidden. Press <kbd>O</kbd>, choose <em>Layers</em>, and click a row: it's selected as if you'd clicked it in the page. Clicking an element in the page opens the tree to its row (with a filter typed, once it's cleared). If the selected element goes by itself, as when its page reloads, the tab stays on that screen until you select something else or let go with <kbd>Esc</kbd> or a click on the board. A row's arrow opens and closes it, pointing at a row outlines its element, a hidden element's row is faint, and <em>Filter layers</em> finds one by what its row says: the name, or the tag and first class.</p>
+<p>By keyboard, <kbd>&#8595;</kbd> goes from the filter into the tree. In the tree <kbd>&#8593;</kbd> <kbd>&#8595;</kbd> move, <kbd>&#8594;</kbd> <kbd>&#8592;</kbd> open and close (or go in and out), <kbd>&#8629;</kbd> selects and <kbd>Esc</kbd> closes the panel. Typing goes to the filter, and <kbd>&#9003;</kbd> deletes nothing.</p>
+<p>The tree only shows and selects: to move something, select it and ask Claude. It needs the app running (a draft doesn't), and says what it left out of a very large page.</p>
 <h3 id="step-through">Step through</h3>
 <p>The <em>Step through</em> button in the toolbar (or <kbd>P</kbd>) shows the board one large screen at a time, starting at the selected screen, else the first. <em>Previous</em>, <em>Next</em> and <kbd>&#8592;</kbd> <kbd>&#8594;</kbd> go through the screens and drafts in the order the outline lists them, and a list at the left, where the window is wide enough, has them under their headings. It's for looking: the pages can't be used, and scrolling, a finger drag or <kbd>&#8593;</kbd> <kbd>&#8595;</kbd> moves up and down a tall one. <kbd>P</kbd>, <kbd>Esc</kbd> or <em>Close</em> ends it and leaves you at the screen you were on, selected. Nothing is saved.</p>
 </div>

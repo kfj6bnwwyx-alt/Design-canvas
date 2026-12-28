@@ -671,6 +671,15 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
   await expect(toggle).toBeFocused();
 });
 
+test('a published board’s outline has no tabs', async ({ page }) => {
+  await openBoard(page, 'board');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const outline = page.getByRole('region', { name: 'Outline' });
+  await expect(outline.getByRole('heading', { name: 'Outline' })).toBeVisible();
+  await expect(outline.getByRole('option').first()).toBeVisible();
+  await expect(outline.getByRole('tablist')).toHaveCount(0);
+});
+
 test('a picture is of the page at rest, not mid-entrance, and its elements are from the same moment', async ({
   page,
 }) => {

@@ -67,6 +67,8 @@ export type OutlineKeyStep =
   | { kind: 'to-filter' }
   | { kind: 'pick' }
   | { kind: 'move'; to: number; intoList: boolean }
+  /** Nothing to do, and not the board's either. */
+  | { kind: 'keep' }
   | { kind: 'none' };
 
 /** Where a key is pressed in the outline, and what the list shows. */
@@ -77,6 +79,8 @@ export interface OutlineKeyContext {
   inField: boolean;
   /** It was pressed on something inside the panel other than a button (Enter on a button presses the button). */
   onRow: boolean;
+  /** It was pressed on the panel itself, which a click on a bare part of it gives the focus. */
+  onPanel: boolean;
   cursor: number;
   count: number;
 }
@@ -86,6 +90,8 @@ export function outlineKeyStep(key: string, c: OutlineKeyContext): OutlineKeySte
   if (key === 'Escape') return { kind: 'close' };
   // Typing from the list goes to the filter, not to the board's shortcuts.
   if (!c.inField && c.typed) return { kind: 'to-filter' };
+  // From the list ⌫ deletes the thing just chosen in it; nothing was chosen by a click on the panel itself.
+  if (c.onPanel && (key === 'Backspace' || key === 'Delete')) return { kind: 'keep' };
   if (key === 'Enter' && c.onRow) return { kind: 'pick' };
   const to = movedBy(key, c.cursor, c.count);
   if (to === null || (c.inField && key !== 'ArrowDown')) return { kind: 'none' };

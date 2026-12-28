@@ -41,6 +41,13 @@ describe('isReadingMessage', () => {
     }
   });
 
+  it("the inspector that only reads takes none of the tree's messages", () => {
+    for (const type of ['read-tree', 'follow-tree', 'point-to']) {
+      expect(isReadingMessage(msg(type)), type).toBe(false);
+      expect(isReadingMessage(msg(type), true), type).toBe(false);
+    }
+  });
+
   it('refuses a message type it has never heard of', () => {
     expect(isReadingMessage(msg('set-text'))).toBe(false);
     expect(isReadingMessage(msg('__proto__'))).toBe(false);

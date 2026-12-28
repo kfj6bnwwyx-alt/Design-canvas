@@ -252,6 +252,25 @@ test('a board opened with the app down shows each screen as last seen, and goes 
   await expect(live.locator('h1')).toHaveText('Last seen fixture');
 });
 
+test('says layers need the app running while the app is down', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device > iframe').first().contentFrame().locator('h1')).toHaveText('Last seen fixture');
+  await page.locator('.device-label').first().click();
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.getByRole('tab', { name: 'Layers' }).click();
+  await expect(page.getByRole('treeitem').first()).toBeVisible();
+
+  await stopSite();
+  const says = page.getByRole('region', { name: 'Outline' }).getByText('Layers need the app running');
+  await expect(says).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('tree')).toHaveCount(0);
+
+  await startSite();
+  await expect(says).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('treeitem').first()).toBeVisible({ timeout: 20_000 });
+});
+
 test('with the app down, an element on a snapshot is selected and read, commented on, and carried to the live page', async ({
   page,
   request,

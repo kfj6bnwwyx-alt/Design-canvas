@@ -2,6 +2,7 @@
 // can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
 
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
+import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
@@ -185,6 +186,8 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     parts: optional(isPartReport),
   },
   'root-changed': {},
+  'tree-read': { requestId: str, answer: isTreeAnswer },
+  'tree-changed': {},
   'styles-changed': {
     count: (v) => Number.isInteger(v) && (v as number) >= 0,
     requestId: optional(str),

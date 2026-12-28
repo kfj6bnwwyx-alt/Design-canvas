@@ -51,7 +51,9 @@ import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
+import { useKeptScreen } from './useKeptScreen.ts';
 import { useLayers } from './useLayers.ts';
+import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
@@ -124,7 +126,7 @@ export function useShell(): ShellView {
   const status = useFrameStatus();
   useEffect(() => frameHearing.onSilent(status.pageLeaving), [status.pageLeaving]);
   useLeftPages(status.connected, boards.pageLoaded);
-  const selection = useSelection(board, inspectors);
+  const { selection, kept } = useKeptScreen(useSelection(board, inspectors), board?.frames);
   const { active, elementSel } = selection;
   const menu = useContextMenu(selection.selectItem, selection.canvasSel);
   const frames = board?.frames ?? NO_FRAMES;
@@ -413,6 +415,20 @@ export function useShell(): ShellView {
     if (board && !stillDrawn(selection.selection, visibleBoard(board, next), sizes)) selection.setSelection(null);
   };
 
+  const elementTree = useLayersTab({
+    board,
+    sizes,
+    titles: status.titles,
+    selection: selection.selection,
+    kept,
+    selectItem: selection.selectItem,
+    ui,
+    hidden,
+    inspectors,
+    camera,
+    stage: () => viewport.current?.getBoundingClientRect() ?? null,
+  });
+
   const now = shellEvents(
     {
       boards,
@@ -447,6 +463,10 @@ export function useShell(): ShellView {
       onMeasured: editing.onMeasured,
       onTokensRead: editing.onTokensRead,
       onRootChanged: editing.tokens.rootChanged,
+      onTreeRead: elementTree.onTreeRead,
+      onTreeChanged: elementTree.onTreeChanged,
+      onPageReady: elementTree.onPageReady,
+      onElementSelected: elementTree.onSelected,
       onDescribed,
       onCandidates: (msg) => {
         editing.reanchor.onCandidates(msg);
@@ -537,7 +557,7 @@ export function useShell(): ShellView {
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo),
-      outline: { ...outline, ...placing },
+      outline: { ...outline, ...placing, layers: elementTree.layers },
       step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),

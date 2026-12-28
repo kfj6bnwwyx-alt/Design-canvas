@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_TREE_NAME, MAX_TREE_ROWS } from '../shared/elementTree.ts';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { parseInspectorMessage as parse } from './inspectorParse.ts';
@@ -160,5 +161,26 @@ describe('an element’s shown text', () => {
     const [selected, candidates] = messages(shown);
     expect(parse(selected)).toEqual({ type: 'selected', element });
     expect(parse(candidates)).toEqual({ type: 'candidates', requestId: 'r', elements: [element] });
+  });
+});
+
+describe('parseInspectorMessage, the element tree', () => {
+  const row = { id: 'e1', depth: 0, kind: 'box', name: 'div.card', open: null };
+  const read = (answer: unknown) => ({ type: 'tree-read', requestId: 't1', answer });
+
+  it('takes a tree answer, and word that the tree changed', () => {
+    for (const msg of [read({ rows: [row], omitted: 0 }), { type: 'tree-changed' }]) expect(parse(msg)).toEqual(msg);
+  });
+
+  it('refuses a tree answer that breaks a limit', () => {
+    for (const answer of [
+      { rows: Array.from({ length: MAX_TREE_ROWS + 1 }, () => row), omitted: 0 },
+      { rows: [{ ...row, name: 'x'.repeat(MAX_TREE_NAME + 1) }], omitted: 0 },
+      { rows: [{ ...row, kind: 'script' }], omitted: 0 },
+      { rows: [], omitted: -1 },
+      undefined,
+    ])
+      expect(parse(read(answer))).toBeNull();
+    expect(parse({ type: 'tree-read', answer: { rows: [], omitted: 0 } })).toBeNull();
   });
 });

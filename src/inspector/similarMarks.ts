@@ -23,6 +23,7 @@ import { openRootsIn } from './openRoots.ts';
 import { selectorFor } from './selectorFor.ts';
 import { watchShadowChanges } from './similarWatch.ts';
 import { resolveSelector } from './snapshot.ts';
+import { real } from './unshadowed.ts';
 
 /** How deep an element's shape goes. */
 const SHAPE_DEPTH = 2;
@@ -38,7 +39,10 @@ const COST_FACTOR = 10;
 
 /** Not part of how an element looks: a last-seen snapshot leaves some of them out, and the page would then differ from it. */
 const UNSEEN = new Set(['script', 'style', 'link', 'meta', 'template', 'noscript']);
-const counts = (el: Element): boolean => !UNSEEN.has(el.localName) && !el.localName.startsWith('canvas-inspector');
+export const counts = (el: Element): boolean => {
+  const name = real(el, 'localName');
+  return !UNSEEN.has(name) && !name.startsWith('canvas-inspector');
+};
 
 /**
  * The kinds of an element's children, in order: `h2,p,ul(li)`. A run of the same kind is written once, so a list of
@@ -46,27 +50,30 @@ const counts = (el: Element): boolean => !UNSEEN.has(el.localName) && !el.localN
  */
 export function shapeOf(el: Element, depth = SHAPE_DEPTH): string {
   const kinds: string[] = [];
-  for (const child of [...el.children].slice(0, SHAPE_CHILDREN)) {
+  for (const child of [...real(el, 'children')].slice(0, SHAPE_CHILDREN)) {
     if (!counts(child)) continue;
-    const within = depth > 1 && child.localName !== 'svg' ? shapeOf(child, depth - 1) : '';
-    const kind = child.localName + (within && `(${within})`);
+    const name = real(child, 'localName');
+    const within = depth > 1 && name !== 'svg' ? shapeOf(child, depth - 1) : '';
+    const kind = name + (within && `(${within})`);
     if (kinds.at(-1) !== kind) kinds.push(kind);
   }
   return kinds.join(',').slice(0, MAX_SHAPE);
 }
 
 const classesOf = (el: Element): string[] =>
-  [...new Set(stableClassNames(el.getAttribute('class') ?? '').map((c) => c.slice(0, MAX_CLASS)))].slice(
+  [...new Set(stableClassNames(real(el, 'getAttribute')('class') ?? '').map((c) => c.slice(0, MAX_CLASS)))].slice(
     0,
     MAX_CLASSES,
   );
 
-const lookOf = (el: Element): Look => ({ tag: el.localName, classes: classesOf(el), shape: shapeOf(el) });
+const lookOf = (el: Element): Look => ({ tag: real(el, 'localName'), classes: classesOf(el), shape: shapeOf(el) });
 
 /** How the selected element is described to the other screens. */
 export function describeLikeness(el: Element): Likeness {
-  const siblings = [...(el.parentNode?.children ?? [])]
-    .filter((s) => s !== el && s.localName === el.localName)
+  const parent = real(el, 'parentNode') as ParentNode | null;
+  const name = real(el, 'localName');
+  const siblings = [...(parent ? real(parent, 'children') : [])]
+    .filter((s) => s !== el && real(s, 'localName') === name)
     .slice(0, MAX_SIBLINGS);
   return likenessOf(lookOf(el), siblings.map(lookOf));
 }
