@@ -12,7 +12,8 @@ describe('isTreeAnswer', () => {
       true,
     );
     expect(isTreeAnswer(answer({ name: 'x'.repeat(MAX_TREE_NAME) }))).toBe(true);
-    expect(isTreeAnswer({ rows: Array(MAX_TREE_ROWS).fill(row), omitted: 40 })).toBe(true);
+    const many = Array.from({ length: MAX_TREE_ROWS }, (_, i) => ({ ...row, id: `a-${i}` }));
+    expect(isTreeAnswer({ rows: many, omitted: 40 })).toBe(true);
   });
 
   it("refuses too many rows, a name that is too long, a depth that isn't a whole number from 0, and an unknown kind", () => {
@@ -21,6 +22,10 @@ describe('isTreeAnswer', () => {
     expect(isTreeAnswer(answer({ tag: 'x'.repeat(MAX_TREE_NAME + 1) }))).toBe(false);
     for (const depth of [-1, 1.5, '0', Number.NaN, MAX_TREE_ROWS]) expect(isTreeAnswer(answer({ depth }))).toBe(false);
     expect(isTreeAnswer(answer({ kind: 'script' }))).toBe(false);
+  });
+
+  it('refuses an answer that gives two rows one id', () => {
+    expect(isTreeAnswer({ rows: [row, { ...row, name: 'other' }], omitted: 0 })).toBe(false);
   });
 
   it('takes `stopped` only as true or absent', () => {

@@ -3,6 +3,7 @@ import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { similarCounts } from './similarCounts.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
 import { textHolds } from './textHolds.ts';
@@ -444,7 +445,38 @@ describe('the element tree', () => {
     const read: InspectorMessage = { type: 'tree-read', requestId: 't1', answer: { rows: [], omitted: 0 } };
     handleInspectorMessage('f1', read, origins.app, c);
     handleInspectorMessage('f1', { type: 'tree-changed' }, origins.app, c);
-    expect(hooks.onTreeRead).toHaveBeenCalledExactlyOnceWith(read);
+    expect(hooks.onTreeRead).toHaveBeenCalledExactlyOnceWith('f1', read);
     expect(hooks.onTreeChanged).toHaveBeenCalledExactlyOnceWith('f1');
+  });
+});
+
+describe('a row of the tree picked while Show similar looks for its element again', () => {
+  afterEach(() => similarCounts.stop());
+
+  const element = (id: string) =>
+    ({ id, tag: 'div', selector: id, text: '', html: '<div>' }) as unknown as ElementSnapshot;
+
+  /** Show similar lost its element to a page load, and the page now says `b` is selected. */
+  const selectedAfterLoad = (fromTree: boolean) => {
+    similarCounts.start({ kind: 'element', frameId: 'f1', el: { ...element('a'), likeness: {} } } as never);
+    similarCounts.follow('f1');
+    const context = { ...ctx, onElementSelected: vi.fn(() => fromTree) };
+    handleInspectorMessage(
+      'f1',
+      { type: 'selected', element: element('b') },
+      origins.app,
+      context as unknown as MessageContext,
+    );
+  };
+
+  it('is a pick someone made: the panel shows it', () => {
+    selectedAfterLoad(true);
+    expect(ctx.setPanelView).toHaveBeenCalledExactlyOnceWith('design');
+  });
+
+  it('is otherwise the element found again, and the panel is left where it was', () => {
+    selectedAfterLoad(false);
+    expect(ctx.selection.setSelection).toHaveBeenCalledOnce();
+    expect(ctx.setPanelView).not.toHaveBeenCalled();
   });
 });

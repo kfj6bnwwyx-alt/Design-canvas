@@ -77,13 +77,13 @@ export interface MessageContext {
   onTokensRead: (msg: Message<'tokens-read'>) => void;
   /** A screen's page changed its root's class or attributes by itself, while the Tokens panel follows it. */
   onRootChanged: () => void;
-  onTreeRead: (msg: Message<'tree-read'>) => void;
+  onTreeRead: (frameId: string, msg: Message<'tree-read'>) => void;
   /** A screen's elements changed, while the Layers tab follows it. */
   onTreeChanged: (frameId: string) => void;
   /** A page, not a snapshot, loaded in a screen. Absent in tests. */
   onPageReady?: (frameId: string) => void;
   /** A page says an element is selected, other than one measured again. Absent in tests. */
-  onElementSelected?: (frameId: string, elementId: string) => void;
+  onElementSelected?: (frameId: string, elementId: string) => boolean;
   onDescribed: (msg: Message<'described'>) => void;
   onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
@@ -291,11 +291,12 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
-  if (!snapshot && !msg.again) ctx.onElementSelected?.(frameId, msg.element.id);
+  // A row picked in the tree is the person's click too, though its answer says no mode.
+  const fromTree = !snapshot && !msg.again && !!ctx.onElementSelected?.(frameId, msg.element.id);
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
   if (!msg.again && msg.under && ctx.mode && msg.under !== ctx.mode) staleClick(frameId, msg, ctx);
   else if (msg.again) selectionMeasured(frameId, msg, ctx, snapshot);
-  else if (!followed(frameId, msg, ctx, snapshot)) elementPicked(frameId, msg, ctx, snapshot);
+  else if (!followed(frameId, msg, ctx, snapshot, !!msg.under || fromTree)) elementPicked(frameId, msg, ctx, snapshot);
 }
 
 /** What's selected in a page, and then what a row of the right-click menu wanted it selected for (menuPicks.ts). */
@@ -312,9 +313,15 @@ function pickedFor(frameId: string, msg: Message<'selected'>, from: string, ctx:
  * The element Show similar looks from, found again after its page loaded: the selection moves to it and nothing else
  * changes, unlike a pick someone made.
  */
-function followed(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): boolean {
+function followed(
+  frameId: string,
+  msg: Message<'selected'>,
+  ctx: MessageContext,
+  snapshot: boolean,
+  clicked: boolean,
+): boolean {
   const found = { kind: 'element' as const, frameId, el: msg.element, ...(snapshot && { snapshot }) };
-  const ask = followedPick(similarCounts, found, !!msg.under);
+  const ask = followedPick(similarCounts, found, clicked);
   if (!ask) return false;
   ctx.selection.setSelection(found);
   const screens = ask.all ? (ctx.boards.board?.frames.map((f) => f.id) ?? []) : [frameId];
@@ -519,7 +526,7 @@ export function handleInspectorMessage(
       ctx.onRootChanged();
       break;
     case 'tree-read':
-      ctx.onTreeRead(msg);
+      ctx.onTreeRead(frameId, msg);
       break;
     case 'tree-changed':
       ctx.onTreeChanged(frameId);

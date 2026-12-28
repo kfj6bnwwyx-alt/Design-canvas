@@ -84,11 +84,12 @@ export function useElementTree(options: Options) {
   };
   return {
     tree,
-    onTreeRead: (msg: Extract<InspectorMessage, { type: 'tree-read' }>) => reader.answered(msg),
+    onTreeRead: (frameId: string, msg: Extract<InspectorMessage, { type: 'tree-read' }>) =>
+      reader.answered(frameId, msg),
     onTreeChanged: (frameId: string) => reader.changed(frameId),
     /** A page (not a snapshot) loaded in a screen. */
     onPageReady: (frameId: string) => reader.ready(frameId),
-    /** A page says an element is selected, other than one measured again. */
+    /** A page says an element is selected, other than one measured again. True when it's a row picked in the tree. */
     onSelected: (frameId: string, elementId: string) => reader.landed(frameId, elementId),
   };
 }

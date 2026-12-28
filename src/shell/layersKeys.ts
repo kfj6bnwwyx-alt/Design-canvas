@@ -31,10 +31,17 @@ function inTree(e: LayersKey, rows: readonly TreeRow[], cursor: string | null): 
   return step.kind === 'none' && e.key !== 'Tab' ? KEEP : step;
 }
 
-function onButton(e: LayersKey, filter: boolean): LayersKeyStep {
+/**
+ * Where a letter typed on a button belongs: the filter; with none (no screen, the app down), the board, so `O` still
+ * closes the panel; or nowhere, when the filter went as it was typed in (heldLetters.ts).
+ */
+export type Letters = 'filter' | 'board' | 'held';
+
+const LETTER: Record<Letters, LayersKeyStep> = { filter: { kind: 'to-filter' }, board: NONE, held: KEEP };
+
+function onButton(e: LayersKey, letters: Letters): LayersKeyStep {
   if (e.key === 'Enter' || e.key === ' ') return { kind: 'press' };
-  // With no filter to type in (no screen, the app down) a letter is the board's: `O` still closes the panel.
-  if (isTypedCharacter(e)) return filter ? { kind: 'to-filter' } : NONE;
+  if (isTypedCharacter(e)) return LETTER[letters];
   return e.key === 'Backspace' || e.key === 'Delete' ? KEEP : NONE;
 }
 
@@ -43,13 +50,13 @@ export function layersKeyStep(
   place: LayersPlace,
   rows: readonly TreeRow[],
   cursor: string | null,
-  filter = true,
+  letters: Letters = 'filter',
 ): LayersKeyStep {
   // ⌘ and Ctrl combinations stay the board's, as zooming does from anywhere.
   if (e.metaKey || e.ctrlKey || e.altKey) return NONE;
   if (e.key === 'Escape') return { kind: 'close' };
   if (place === 'field') return e.key === 'ArrowDown' ? { kind: 'into-tree' } : NONE;
-  return place === 'tree' ? inTree(e, rows, cursor) : onButton(e, filter);
+  return place === 'tree' ? inTree(e, rows, cursor) : onButton(e, letters);
 }
 
 /** The row the tree's keys are on: the reader's cursor, else what's selected, else the first. */

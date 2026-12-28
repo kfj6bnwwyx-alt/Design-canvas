@@ -28,10 +28,18 @@ describe('layersKeyStep', () => {
   });
 
   it('leaves a letter to the board where there is no filter to type it in, and still keeps what deletes', () => {
-    expect(layersKeyStep(press('o'), 'other', [], null, false)).toEqual({ kind: 'none' });
+    expect(layersKeyStep(press('o'), 'other', [], null, 'board')).toEqual({ kind: 'none' });
     for (const key of ['Backspace', 'Delete'])
-      expect(layersKeyStep(press(key), 'other', [], null, false)).toEqual({ kind: 'keep' });
-    expect(layersKeyStep(press('Enter'), 'other', [], null, false)).toEqual({ kind: 'press' });
+      expect(layersKeyStep(press(key), 'other', [], null, 'board')).toEqual({ kind: 'keep' });
+    expect(layersKeyStep(press('Enter'), 'other', [], null, 'board')).toEqual({ kind: 'press' });
+  });
+
+  it('keeps a letter from the board on the tab the focus was moved to from the filter', () => {
+    for (const key of ['r', 'H'])
+      expect(layersKeyStep(press(key), 'other', [], null, 'held')).toEqual({ kind: 'keep' });
+    expect(layersKeyStep(press('Escape'), 'other', [], null, 'held')).toEqual({ kind: 'close' });
+    expect(layersKeyStep(press('Tab'), 'other', [], null, 'held')).toEqual({ kind: 'none' });
+    expect(layersKeyStep(press('=', { metaKey: true }), 'other', [], null, 'held')).toEqual({ kind: 'none' });
   });
 
   it('closes on Escape, goes down from the filter, and leaves ⌘ keys and Tab', () => {

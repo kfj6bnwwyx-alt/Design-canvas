@@ -6,9 +6,10 @@ import { draftSlug } from '../shared/drafts.ts';
 import { type Board, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
+import { tabScreenId } from './keptScreen.ts';
 import { screenName } from './names.ts';
 import { shownPart } from './outlineFly.ts';
-import { type ElementSelection, frameOfSelection, type Selection, selectionBox } from './selection.ts';
+import { type ElementSelection, type Selection, selectionBox } from './selection.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import type { TreeSelected } from './treeReader.ts';
 import type { CameraApi } from './useCamera.ts';
@@ -20,6 +21,8 @@ interface Options {
   sizes: Record<string, Size>;
   titles: Record<string, string>;
   selection: Selection | null;
+  /** The screen whose selected element went by itself (useKeptScreen.ts). */
+  kept: string | null;
   selectItem: (item: { kind: 'frame'; id: string }) => void;
   ui: Pick<UiApi, 'outline' | 'outlineTab' | 'setOutlineTab'>;
   /** The interface is out of sight, hidden or stepped through. */
@@ -45,7 +48,7 @@ export function selectedIn(
 export function useLayersTab(options: Options) {
   const { board, sizes, titles, selection, ui } = options;
   const up = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.isAppUp());
-  const frameId = frameOfSelection(selection);
+  const frameId = tabScreenId(selection, options.kept);
   const frame = board?.frames.find((f) => f.id === frameId);
   const { tree, ...handlers } = useElementTree({
     screen: frame ? { id: frame.id, name: screenName(frame, titles[frame.id]) } : null,

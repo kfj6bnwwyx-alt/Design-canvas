@@ -12,8 +12,9 @@ import {
   useState,
 } from 'react';
 import { MAX_TREE_LOOKED, type TreeKind, type TreeRow } from '../shared/elementTree.ts';
+import { holdLetters, holdsLetters } from './heldLetters.ts';
 import { BoxIcon, ChevronIcon, ControlIcon, DraftIcon, FrameIcon, ImageIcon, TextIcon } from './icons.tsx';
-import { cursorIn, type LayersKeyStep, type LayersPlace, layersKeyStep } from './layersKeys.ts';
+import { cursorIn, type LayersKeyStep, type LayersPlace, type Letters, layersKeyStep } from './layersKeys.ts';
 import type { ElementTreeApi } from './useElementTree.ts';
 import './LayersTree.css';
 
@@ -161,6 +162,11 @@ function carryOut(step: LayersKeyStep, tree: ElementTreeApi, refs: LayersRefs, o
   else if (step.kind === 'pick') tree.pick(step.id);
 }
 
+const lettersAt = (target: EventTarget, refs: LayersRefs): Letters => {
+  if (refs.field.current) return 'filter';
+  return holdsLetters(target) ? 'held' : 'board';
+};
+
 /** The panel's keys while the Layers tab shows (layersKeys.ts decides). */
 export function useLayersKeys(tree: ElementTreeApi | undefined, onClose: () => void) {
   const refs: LayersRefs = { field: useRef<HTMLInputElement>(null), list: useRef<HTMLDivElement>(null) };
@@ -168,7 +174,7 @@ export function useLayersKeys(tree: ElementTreeApi | undefined, onClose: () => v
     if (!tree) return;
     const rows = rowsOf(tree);
     const cursor = cursorIn(rows, tree.cursor, tree.selectedId);
-    const step = layersKeyStep(e, placeOf(e.target, refs), rows, cursor, refs.field.current !== null);
+    const step = layersKeyStep(e, placeOf(e.target, refs), rows, cursor, lettersAt(e.target, refs));
     if (step.kind === 'none') return;
     e.stopPropagation();
     // The browser goes on to type the letter into the filter, or to press the button.
@@ -256,7 +262,7 @@ function LeftOut({ tree }: { tree: ElementTreeApi }) {
 
 /**
  * The filter and the tree go when there is no screen to show. Focus on either goes to the tab, not to the page's body,
- * where ⌫ is the board's and would delete what's selected.
+ * where ⌫ is the board's and would delete what's selected. From the filter, the tab also keeps the letters that follow.
  */
 function useFocusKept({ field, list }: LayersRefs) {
   useLayoutEffect(() => {
@@ -264,10 +270,13 @@ function useFocusKept({ field, list }: LayersRefs) {
     const panel = field.current?.closest('section');
     return () => {
       if (!parts.includes(document.activeElement)) return;
+      const typing = document.activeElement === parts[0];
       // Once they are out of the document: until then they still have the focus.
       queueMicrotask(() => {
         if (document.activeElement !== document.body) return;
-        panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+        const tab = panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        tab?.focus();
+        if (tab && typing) holdLetters(tab);
       });
     };
   }, [field, list]);

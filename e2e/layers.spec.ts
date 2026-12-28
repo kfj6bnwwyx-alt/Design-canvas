@@ -340,3 +340,107 @@ test('keeps the focus in the panel when the screen is taken off the board', asyn
   await page.keyboard.press('o');
   await expect(outline(page)).toHaveCount(0);
 });
+
+/** The screen's Layers tab with an element of it selected, and `main` open. */
+async function openWithElement(page: Page) {
+  await openLayers(page, true);
+  await openRow(page, 'main');
+  await row(page, /^Deeply wrapped words, p/).click();
+  await expect(page.locator('.sel-name')).toHaveText('p');
+}
+
+/** Nothing was typed into the board: the same screens, no note or heading, and the tool it had. */
+async function boardUntouched(page: Page, screens = 2) {
+  await expect(page.locator('.device')).toHaveCount(screens);
+  await expect(page.locator('.note, .heading')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Draw a screen' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('radio', { name: 'Comment' })).toHaveAttribute('aria-checked', 'false');
+}
+
+const saysSelect = (page: Page) => outline(page).getByText('Select a screen to see its layers');
+
+/** The page loaded again under a selected element while the filter is typed in. */
+async function reloadWhileTyping(page: Page) {
+  await openWithElement(page);
+  await filter(page).focus();
+  await page.keyboard.type('cove');
+  await expect(row(page, /^The covered card/)).toBeVisible();
+  await screen(page, 0)
+    .locator('body')
+    .evaluate(() => location.reload());
+  // The element went with its page.
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+}
+
+test('stays on the screen, and in the filter, when its page loads again under the selected element', async ({
+  page,
+}) => {
+  await reloadWhileTyping(page);
+  await expect(filter(page)).toBeFocused();
+  await page.keyboard.type('red c');
+  await expect(filter(page)).toHaveValue('covered c');
+  await expect(row(page, /^The covered card/)).toBeVisible();
+  await expect(saysSelect(page)).toHaveCount(0);
+  await boardUntouched(page);
+  await expect(page.locator('.device.is-selected')).toHaveCount(0);
+});
+
+test('stays on the screen, with its open rows, when the app replaces the selected element', async ({ page }) => {
+  await openWithElement(page);
+  await openRow(page, /^ul\.items/);
+  await screen(page, 0)
+    .locator('#deep')
+    .evaluate((el) => el.replaceWith(el.cloneNode(true)));
+  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await expect(saysSelect(page)).toHaveCount(0);
+  await expect(row(page, /^ul\.items/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(page, 'main')).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(page, /^Deeply wrapped words, p/)).toHaveAttribute('aria-selected', 'false');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(2);
+});
+
+for (const way of ['Esc', 'a click on the empty board']) {
+  test(`${way} after the element went by itself lets go of its screen`, async ({ page }) => {
+    await reloadWhileTyping(page);
+    await expect(row(page, /^The covered card/)).toBeVisible();
+    if (way === 'Esc') {
+      await filter(page).blur();
+      await page.keyboard.press('Escape');
+    } else {
+      // The bare board between the two screens, which is clear of both panels.
+      const [first, second] = [
+        await page.locator('.device').nth(0).boundingBox(),
+        await page.locator('.device').nth(1).boundingBox(),
+      ];
+      if (!first || !second) throw new Error('no screens');
+      await page.mouse.click((first.x + first.width + second.x) / 2, first.y + 200);
+    }
+    await expect(saysSelect(page)).toBeVisible();
+    await expect(tree(page)).toHaveCount(0);
+    await boardUntouched(page);
+  });
+}
+
+test('letters typed as the screen is taken off the board stay off the board until something else is done', async ({
+  page,
+}) => {
+  await openLayers(page, true);
+  await filter(page).focus();
+  await page.keyboard.type('co');
+  const saved = (await (await page.request.get('/__canvas/api/board/saved')).json()) as { frames: { id: string }[] };
+  const board = { ...saved, frames: saved.frames.filter((f) => f.id !== 'f_layers') };
+  await page.request.post('/__canvas/api/board/saved', { data: board });
+  await expect(saysSelect(page)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Layers' })).toBeFocused();
+  await page.keyboard.type('vero');
+  await page.keyboard.press('Shift+H');
+  await expect(outline(page)).toBeVisible();
+  await boardUntouched(page, 1);
+  // Once the person tabs away and back, a letter is the board's again: O closes the panel.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('tab', { name: 'Layers' })).toBeFocused();
+  await page.keyboard.press('o');
+  await expect(outline(page)).toHaveCount(0);
+});

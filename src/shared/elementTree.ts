@@ -70,5 +70,8 @@ const isRow = (v: unknown): v is TreeRow => isObject(v) && isPlace(v) && isLook(
 export function isTreeAnswer(v: unknown): v is TreeAnswer {
   if (!isObject(v) || !whole(v.omitted, 0)) return false;
   if (v.stopped !== undefined && v.stopped !== true) return false;
-  return Array.isArray(v.rows) && v.rows.length <= MAX_TREE_ROWS && v.rows.every(isRow);
+  return Array.isArray(v.rows) && v.rows.length <= MAX_TREE_ROWS && v.rows.every(isRow) && apart(v.rows);
 }
+
+/** Whether no two rows have one id: the board keys its rows, open set and cursor by it. */
+const apart = (rows: readonly TreeRow[]): boolean => new Set(rows.map((r) => r.id)).size === rows.length;

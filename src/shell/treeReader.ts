@@ -74,6 +74,8 @@ export class TreeReader {
   /** The row picked, until the page says it's selected, and then until the board has it. */
   private picking: string | null = null;
   private arrived: string | null = null;
+  /** Rows picked and then picked over, whose `selected` may still be on its way. */
+  private readonly overtaken = new Set<string>();
   private pickTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pacer = new ReadPacer(() => void this.ask());
   private readonly listeners = new Set<() => void>();
@@ -122,26 +124,33 @@ export class TreeReader {
     const { frameId } = this.current;
     if (!this.on || !frameId) return;
     this.moveTo(id);
-    this.dropPick();
+    clearTimeout(this.pickTimer);
+    if (this.picking) this.overtaken.add(this.picking);
+    this.overtaken.delete(id);
     this.picking = id;
     this.pickTimer = setTimeout(() => {
-      this.picking = null;
+      this.dropPick();
       this.deps.letGo(frameId);
       void this.ask();
     }, PICK_AFTER);
     this.deps.send(frameId, { type: 'select', id });
   }
 
-  /** The page says an element is selected: the one picked here is brought into sight once the board has it. */
-  landed(frameId: string, id: string): void {
-    if (frameId !== this.current.frameId || id !== this.picking) return;
+  /**
+   * The page says an element is selected: the one picked here is brought into sight once the board has it, and it's
+   * true that this was that pick.
+   */
+  landed(frameId: string, id: string): boolean {
+    if (frameId !== this.current.frameId || id !== this.picking) return false;
     this.dropPick();
     this.arrived = id;
+    return true;
   }
 
-  answered(msg: { requestId: string; answer: TreeAnswer }): void {
+  /** A question is settled as the tab turns to another screen, so the one asked is the one shown. */
+  answered(frameId: string, msg: { requestId: string; answer: TreeAnswer }): void {
     const question = this.waiting;
-    if (!question || msg.requestId !== question.requestId) return;
+    if (frameId !== this.current.frameId || !question || msg.requestId !== question.requestId) return;
     this.settleQuestion();
     if (question.reveal === this.reveal) this.reveal = null;
     this.take(msg.answer, question.filtered);
@@ -190,7 +199,8 @@ export class TreeReader {
     if (id === this.selected) return false;
     // Another element than the one picked: that pick is over, and mustn't move the board or let go of this one.
     this.arrived = null;
-    if (id !== this.picking) this.dropPick();
+    // A pick this one replaced arriving late doesn't end the wait for the newer one.
+    if (id !== this.picking && !(id && this.overtaken.has(id))) this.dropPick();
     this.selected = id;
     this.reveal = id;
     return id !== null;
@@ -231,6 +241,7 @@ export class TreeReader {
   private dropPick(): void {
     clearTimeout(this.pickTimer);
     this.picking = null;
+    this.overtaken.clear();
   }
 
   private async ask(): Promise<void> {

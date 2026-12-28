@@ -33,8 +33,8 @@ function setup() {
     sent.flatMap(([, m]) => (m.type === 'read-tree' ? [m as Extract<ShellMessage, { type: 'read-tree' }>] : []));
   const asked = (): TreeAsk => reads().at(-1)?.ask as TreeAsk;
   /** The page answers a question, the last one unless told. */
-  const answer = (rows: TreeRow[], at = reads().length - 1) =>
-    reader.answered({ requestId: reads()[at].requestId, answer: { rows, omitted: 0 } });
+  const answer = (rows: TreeRow[], at = reads().length - 1, from = 'f') =>
+    reader.answered(from, { requestId: reads()[at].requestId, answer: { rows, omitted: 0 } });
   const types = () => sent.map(([id, m]) => `${id} ${m.type}${m.type === 'follow-tree' ? ` ${m.on}` : ''}`);
   return { reader, sent, shown, letGo, resting, waking, reads, asked, answer, types };
 }
@@ -387,5 +387,50 @@ describe('TreeReader', () => {
     expect(t.reader.snapshot().state).toBe('silent');
     vi.advanceTimersByTime(400);
     expect(t.reads()).toHaveLength(2);
+  });
+
+  it('takes an answer only from the screen asked', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.answer([row('forged')], 0, 'g');
+    expect(t.reader.snapshot()).toMatchObject({ state: 'reading', rows: [] });
+    t.answer([row('a')]);
+    expect(t.reader.snapshot().rows).toEqual([row('a')]);
+  });
+
+  /** `a` picked, then `b` before the page has said `a` is selected, which it then does. */
+  const pickedTwice = () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.pick('a');
+    t.reader.pick('b');
+    t.reader.landed('f', 'a');
+    t.reader.look('f', { id: 'a', box });
+    return t;
+  };
+
+  it('keeps waiting for the newer pick when the one it replaced arrives, and shows it', () => {
+    const t = pickedTwice();
+    expect(t.reader.landed('f', 'b')).toBe(true);
+    t.reader.look('f', { id: 'b', box });
+    vi.advanceTimersByTime(1000);
+    expect(t.shown).toEqual([box]);
+    expect(t.letGo).toEqual([]);
+  });
+
+  it('still finds the newer pick gone when the one it replaced arrives', () => {
+    const t = pickedTwice();
+    vi.advanceTimersByTime(1000);
+    expect(t.letGo).toEqual(['f']);
+  });
+
+  it('says whether the element a page reports selected is the one picked here', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.pick('a');
+    expect(t.reader.landed('g', 'a')).toBe(false);
+    expect(t.reader.landed('f', 'page')).toBe(false);
+    expect(t.reader.landed('f', 'a')).toBe(true);
+    expect(t.reader.landed('f', 'a')).toBe(false);
   });
 });
