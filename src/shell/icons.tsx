@@ -174,6 +174,25 @@ export const AskIcon = () => (
   </Icon>
 );
 
+// The other agents' marks, the canvas's own drawings and no one's logo: a prompt for Codex, a D for Devin.
+export const CodexIcon = () => (
+  <Icon>
+    <path d="M3 4.5 6.5 8 3 11.5M8.5 11.5H13" />
+  </Icon>
+);
+
+export const DevinIcon = () => (
+  <Icon>
+    <path d="M5 3.5h2.5a4.5 4.5 0 0 1 0 9H5z" />
+  </Icon>
+);
+
+export const ChevronIcon = () => (
+  <Icon>
+    <path d="M6 4.5 9.5 8 6 11.5" />
+  </Icon>
+);
+
 export const OutlineIcon = () => (
   <Icon>
     <path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5" />

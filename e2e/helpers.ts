@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
 
 /** The page inside screen `i` (0-based). */
 export const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
@@ -48,6 +48,28 @@ export async function draftReady(page: Page, i: number) {
   await inspectorStarted(page, i);
   await expect(page.locator('.ask-bar textarea')).toBeFocused();
   await screenSettled(page, i);
+}
+
+/** The button for the model, effort and agent, in the panel or the box on the board. */
+export const runButton = (scope: Page | Locator) => scope.getByRole('button', { name: /^(Model and effort|Agent): / });
+
+/** Choose a model, and with an effort that row's effort too, in the menu of the button in `scope`. */
+export async function chooseRun(scope: Page | Locator, { model, effort }: { model: string; effort?: string }) {
+  await runButton(scope).click();
+  if (effort) {
+    // A row's effort also picks the row's model, so it takes both.
+    await scope.getByRole('menuitem', { name: new RegExp(`^Effort for ${model}: `) }).click();
+    await scope.getByRole('menuitemradio', { name: effort, exact: true }).click();
+  } else await scope.getByRole('menuitemradio', { name: model, exact: true }).click();
+}
+
+/** Switch agents from the rail of the panel's menu, and close it. */
+export async function chooseAgent(page: Page, name: string) {
+  await runButton(page).click();
+  const mark = page.getByRole('menuitemradio', { name, exact: true });
+  await mark.click();
+  await expect(mark).toBeChecked();
+  await page.keyboard.press('Escape');
 }
 
 export async function open(page: Page) {

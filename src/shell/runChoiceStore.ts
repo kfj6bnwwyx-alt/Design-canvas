@@ -43,7 +43,16 @@ export function openRunChoice(which: string | null): void {
 
 /** Change one of the two; `DEFAULT` leaves it to Claude Code. Something the canvas doesn't offer changes nothing. */
 export function chooseRun(part: keyof RunChoice, value: string): void {
-  const next = parseRunChoice({ ...choice, [part]: value });
+  keep({ ...choice, [part]: value });
+}
+
+/** Both at once, for a press that says both: a row's effort also picks the row's model. */
+export function chooseBoth(model: string, effort: string): void {
+  keep({ model, effort });
+}
+
+function keep(asked: unknown): void {
+  const next = parseRunChoice(asked);
   if (!next) return;
   if (project !== null) saveRunChoice(project, next);
   take(next);

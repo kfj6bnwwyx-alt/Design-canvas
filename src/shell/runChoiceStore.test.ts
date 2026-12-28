@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chooseRun, chosenRun, loadRunChoice, openRunChoice } from './runChoiceStore.ts';
+import { chooseBoth, chooseRun, chosenRun, loadRunChoice, openRunChoice } from './runChoiceStore.ts';
 
 afterEach(() => {
   openRunChoice(null);
@@ -33,6 +33,18 @@ describe('what Claude is started with', () => {
     chooseRun('model', 'default');
     expect(chosenRun()).toEqual({ run: { effort: 'low' } });
     chooseRun('effort', 'default');
+    expect(chosenRun()).toEqual({});
+    expect(kept).toEqual({});
+  });
+
+  it('takes both at once, and neither when one isn’t offered', () => {
+    const kept = storage();
+    openRunChoice('a');
+    chooseBoth('opus', 'high');
+    expect(chosenRun()).toEqual({ run: { model: 'opus', effort: 'high' } });
+    chooseBoth('sonnet', 'highest');
+    expect(chosenRun()).toEqual({ run: { model: 'opus', effort: 'high' } });
+    chooseBoth('default', 'default');
     expect(chosenRun()).toEqual({});
     expect(kept).toEqual({});
   });
