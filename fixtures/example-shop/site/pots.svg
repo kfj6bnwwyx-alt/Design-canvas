@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <title>Pots</title>
+  <!-- Each pot is bare clay with a glaze over it: the clay from the page’s clay colour, the glaze from the text colour. -->
+  <symbol id="mug" viewBox="0 0 200 200">
+    <path d="M140 74c34-6 46 14 40 40-5 22-24 34-46 32" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" />
+    <path d="M42 52h104l-7 112q-1 10-11 10H60q-10 0-11-10z" fill="var(--clay)" />
+    <path d="M42 52h104l-5 82q-24 10-48 2t-46 4z" fill="currentColor" />
+  </symbol>
+  <symbol id="bowl" viewBox="0 0 200 200">
+    <path d="M18 82h164q-4 62-54 82v10H72v-10Q22 144 18 82z" fill="var(--clay)" />
+    <path d="M18 82h164q-2 28-14 47-34-9-66 1t-68-3Q20 108 18 82z" fill="currentColor" />
+  </symbol>
+  <symbol id="vase" viewBox="0 0 200 200">
+    <path d="M80 22h40q-3 30 14 48 26 26 20 62-4 28-26 46H72q-22-18-26-46-6-36 20-62 17-18 14-48z" fill="var(--clay)" />
+    <path d="M80 22h40q-3 30 14 48 21 21 21 49-28 12-55 3t-55 4q-3-32 21-56 17-18 14-48z" fill="currentColor" />
+  </symbol>
+  <symbol id="plate" viewBox="0 0 200 200">
+    <circle cx="100" cy="100" r="82" fill="var(--clay)" />
+    <circle cx="100" cy="100" r="74" fill="currentColor" />
+    <circle cx="100" cy="100" r="47" fill="none" stroke="var(--clay)" stroke-opacity="0.45" stroke-width="3" />
+  </symbol>
+  <symbol id="jug" viewBox="0 0 200 200">
+    <path d="M142 66c34 0 42 24 34 48-6 18-20 28-34 28" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" />
+    <path d="M44 36l24 6h68q-4 26 8 48 14 28 2 62-4 14-16 22H70q-12-8-16-22-12-34 4-62 12-24 2-40z" fill="var(--clay)" />
+    <path d="M44 36l24 6h68q-4 26 8 48 9 18 8 36-26 12-50 3t-52 5q-2-22 8-44 12-24 2-40z" fill="currentColor" />
+  </symbol>
+</svg>
