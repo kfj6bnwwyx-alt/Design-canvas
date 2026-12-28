@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isTreeAnswer,
   MAX_TREE_LOOKED,
@@ -72,6 +72,35 @@ describe('readTree', () => {
   it('tells controls, drawings and frames apart', () => {
     page('<button>Go</button><a href="/x">Link</a><input><svg></svg><canvas></canvas><iframe srcdoc="x"></iframe>');
     expect(read().rows.map((r) => r.kind)).toEqual(['control', 'control', 'control', 'drawing', 'drawing', 'frame']);
+  });
+
+  it('judges an element with no box of its own by its parent and its own visibility', () => {
+    // As Chrome has it: nothing with `display: contents` has a box to check.
+    const real = Element.prototype.checkVisibility;
+    const spy = vi.spyOn(Element.prototype, 'checkVisibility').mockImplementation(function (this: Element, options) {
+      return getComputedStyle(this).display !== 'contents' && real.call(this, options);
+    });
+    const contents = 'style="display: contents"';
+    page(
+      `<p ${contents}>shown</p>` +
+        `<p style="display: contents; visibility: hidden">invisible</p>` +
+        `<div style="display: none"><p ${contents}>in none</p><b>x</b></div>` +
+        `<div ${contents}><div ${contents}><i>a</i><p ${contents}>two deep</p></div></div>`,
+    );
+    const rows = read({ query: 'p' }).rows;
+    spy.mockRestore();
+    expect(rows.map((r) => [r.name, r.hidden])).toEqual([
+      ['shown', undefined],
+      ['invisible', true],
+      ['in none', true],
+      ['two deep', undefined],
+    ]);
+  });
+
+  it('takes a tag that names a property of every object as any other', () => {
+    page('<constructor>a</constructor><tostring></tostring>');
+    expect(read().rows.map((r) => r.kind)).toEqual(['text', 'box']);
+    expect(isTreeAnswer(read())).toBe(true);
   });
 
   it('marks what is not shown', () => {
@@ -248,5 +277,58 @@ describe('readTree filter', () => {
   it('is no filter when only spaces are asked for', () => {
     page('<main><p>a</p></main>');
     expect(lines({ query: '  ' })).toEqual(['main']);
+  });
+});
+
+// A form's fields take the place of its own properties by their names, and an image's takes the document's.
+describe('readTree past shadowed properties', () => {
+  const shadow = (on: object, name: string, value: unknown) =>
+    Object.defineProperty(on, name, { configurable: true, value });
+  const FORM = '<main><form class="f" aria-label="Sign up"><label>Email</label><input></form></main>';
+  const everything = () => [read({ open: [id('main'), id('form')] }), read({ query: 'label' })];
+
+  for (const name of [
+    'children',
+    'childNodes',
+    'shadowRoot',
+    'localName',
+    'nodeType',
+    'parentElement',
+    'parentNode',
+    'id',
+    'getAttribute',
+    'hasAttribute',
+    'checkVisibility',
+  ]) {
+    it(`reads a form with a field named ${name}`, () => {
+      page(FORM);
+      const before = everything();
+      const decoy = document.createElement('div');
+      decoy.innerHTML = '<b>decoy</b>';
+      shadow($('form'), name, decoy);
+      expect(everything()).toEqual(before);
+      // happy-dom takes the page down through the public properties.
+      Reflect.deleteProperty($('form'), name);
+    });
+  }
+
+  it('reveals a field of a form with a field named parentElement, and ends', () => {
+    page(FORM);
+    const reveal = id('input');
+    const form = $('form');
+    // happy-dom's own check walks up by `parentElement`, which Chrome's doesn't.
+    const spy = vi.spyOn(Element.prototype, 'checkVisibility').mockReturnValue(true);
+    shadow(form, 'parentElement', $('input'));
+    shadow(form, 'parentNode', $('input'));
+    expect(lines({ reveal })).toEqual(['main', '.Sign up', '..Email', '..input']);
+    spy.mockRestore();
+  });
+
+  it('reads the body of a document whose `body` is an image of that name', () => {
+    page('<main></main><img name="body">');
+    shadow(document, 'body', $('img'));
+    const rows = read().rows;
+    Reflect.deleteProperty(document, 'body');
+    expect(rows.map((r) => r.name)).toEqual(['main', 'img']);
   });
 });

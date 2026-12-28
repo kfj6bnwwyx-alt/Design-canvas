@@ -23,6 +23,7 @@ import { openRootsIn } from './openRoots.ts';
 import { selectorFor } from './selectorFor.ts';
 import { watchShadowChanges } from './similarWatch.ts';
 import { resolveSelector } from './snapshot.ts';
+import { real } from './unshadowed.ts';
 
 /** How deep an element's shape goes. */
 const SHAPE_DEPTH = 2;
@@ -38,8 +39,10 @@ const COST_FACTOR = 10;
 
 /** Not part of how an element looks: a last-seen snapshot leaves some of them out, and the page would then differ from it. */
 const UNSEEN = new Set(['script', 'style', 'link', 'meta', 'template', 'noscript']);
-export const counts = (el: Element): boolean =>
-  !UNSEEN.has(el.localName) && !el.localName.startsWith('canvas-inspector');
+export const counts = (el: Element): boolean => {
+  const name = real(el, 'localName');
+  return !UNSEEN.has(name) && !name.startsWith('canvas-inspector');
+};
 
 /**
  * The kinds of an element's children, in order: `h2,p,ul(li)`. A run of the same kind is written once, so a list of

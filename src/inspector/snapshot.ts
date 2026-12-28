@@ -11,6 +11,7 @@ import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
 import { unreadableHosts } from './unreadableSheets.ts';
+import { real } from './unshadowed.ts';
 import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';
 
@@ -145,8 +146,9 @@ export function label(el: Element): string {
 }
 
 export function parentOf(el: Element): Element | null {
-  if (el.parentElement) return el.parentElement;
-  const root = el.parentNode;
+  const parent = real(el, 'parentElement');
+  if (parent) return parent;
+  const root = real(el, 'parentNode');
   return root instanceof ShadowRoot ? root.host : null;
 }
 

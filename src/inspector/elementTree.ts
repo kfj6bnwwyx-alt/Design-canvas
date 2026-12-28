@@ -17,10 +17,10 @@ import {
 import { visibleShadow } from '../shared/shadow.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
-import { visible } from './pageShape.ts';
 import type { ElementRegistry } from './registry.ts';
 import { counts } from './similarMarks.ts';
 import { parentOf } from './snapshot.ts';
+import { real } from './unshadowed.ts';
 
 type Registry = Pick<ElementRegistry, 'idOf' | 'own'>;
 
@@ -43,26 +43,29 @@ const KINDS: Record<string, TreeKind> = {
 };
 const SIDES = ['top', 'right', 'bottom', 'left'];
 
+const nameOf = (el: Element): string => real(el, 'localName');
+const attribute = (el: Element, name: string): string | null => real(el, 'getAttribute')(name);
+
 /** The children that get rows: a component's own tree first, then what the page put in it. */
 function listed(el: Element): Element[] {
-  if (LEAVES.has(el.localName)) return [];
-  return [...(el.shadowRoot?.children ?? []), ...el.children].filter(counts);
+  if (LEAVES.has(nameOf(el))) return [];
+  return [...(real(el, 'shadowRoot')?.children ?? []), ...real(el, 'children')].filter(counts);
 }
 
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 function ownText(el: Element): string {
   let text = '';
-  for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
+  for (const node of real(el, 'childNodes')) if (real(node, 'nodeType') === Node.TEXT_NODE) text += node.textContent;
   return collapse(text);
 }
 
-const labelOf = (el: Element): string => collapse(el.getAttribute('aria-label') || el.getAttribute('alt') || '');
+const labelOf = (el: Element): string => collapse(attribute(el, 'aria-label') || attribute(el, 'alt') || '');
 
 /** `div.card`: the tag and the first class the project wrote. */
 function tagOf(el: Element): string {
-  const first = stableClassNames(el.getAttribute('class') ?? '')[0];
-  return el.localName + (first ? `.${first}` : '');
+  const first = stableClassNames(attribute(el, 'class') ?? '')[0];
+  return nameOf(el) + (first ? `.${first}` : '');
 }
 
 interface Naming {
@@ -94,12 +97,13 @@ function plain(el: Element): boolean {
   return !SIDES.some((side) => edged(cs, side));
 }
 
-const unnamed = (el: Element): boolean => !['id', 'role', 'aria-label'].some((name) => el.hasAttribute(name));
+const unnamed = (el: Element): boolean => !['id', 'role', 'aria-label'].some((name) => real(el, 'hasAttribute')(name));
 
 /** The child a wrapper is folded into, or null for an element that keeps its own row. */
-function wrapped(el: Element): Element | null {
-  if (el.localName !== 'div' && el.localName !== 'span') return null;
-  const [child, second] = listed(el);
+function wrapped(el: Element, inside: (el: Element) => Element[]): Element | null {
+  const name = nameOf(el);
+  if (name !== 'div' && name !== 'span') return null;
+  const [child, second] = inside(el);
   if (!child || second || !unnamed(el) || ownText(el)) return null;
   return plain(el) ? child : null;
 }
@@ -110,7 +114,7 @@ function wayTo(el: Element | null, body: Element): Element[] {
   for (let at = el; at; at = parentOf(at)) {
     if (at === body) return way;
     // What is inside a drawing has no row: the way ends at the drawing.
-    if (LEAVES.has(at.localName)) way.length = 0;
+    if (LEAVES.has(nameOf(at))) way.length = 0;
     way.push(at);
   }
   return [];
@@ -125,6 +129,7 @@ class Reading {
   /** What is never cut off: the targets and what is above them. */
   private readonly way = new Set<Element>();
   private readonly folds = new Map<Element, Element | null>();
+  private readonly children = new Map<Element, Element[]>();
   /** Rows held for the way. */
   private reserved = 0;
 
@@ -147,6 +152,16 @@ class Reading {
     this.reserved = [...this.way].filter((el) => this.shownAs(el) === el).length;
   }
 
+  /** `listed`, built once for an element however often it is asked about. */
+  private readonly inside = (el: Element): Element[] => {
+    let found = this.children.get(el);
+    if (!found) {
+      found = listed(el);
+      this.children.set(el, found);
+    }
+    return found;
+  };
+
   private element(id: string | undefined): Element | null {
     return id ? this.registry.own(id) : null;
   }
@@ -161,7 +176,7 @@ class Reading {
     while (!this.targets.has(at)) {
       let child = this.folds.get(at);
       if (child === undefined) {
-        child = wrapped(at);
+        child = wrapped(at, this.inside);
         this.folds.set(at, child);
       }
       if (!child) break;
@@ -172,7 +187,7 @@ class Reading {
 
   /** Adds the rows of an element's children, and returns how many were past the limit for one element. */
   addChildren(parent: Element, depth: number): number {
-    const all = listed(parent);
+    const all = this.inside(parent);
     const taken = all.filter((child, i) => i < MAX_TREE_CHILDREN || this.way.has(child));
     for (const child of taken) this.add(this.shownAs(child), depth);
     return all.length - taken.length;
@@ -185,7 +200,7 @@ class Reading {
       return;
     }
     if (held) this.reserved--;
-    const opens = listed(el).length > 0;
+    const opens = this.inside(el).length > 0;
     const row = rowFor(this.registry.idOf(el), el, namingOf(el), depth);
     row.open = opens ? this.open.has(el) : null;
     this.rows.push(row);
@@ -195,16 +210,43 @@ class Reading {
   }
 }
 
+/** A tag can be any word, `constructor` included, so only the table's own keys count. */
+function kindOf(el: Element, text: string): TreeKind {
+  const name = nameOf(el);
+  if (Object.hasOwn(KINDS, name)) return KINDS[name];
+  return text ? 'text' : 'box';
+}
+
 function rowFor(id: string, el: Element, { name, tag, text }: Naming, depth: number): TreeRow {
   return {
     id,
     depth,
-    kind: KINDS[el.localName] ?? (text ? 'text' : 'box'),
+    kind: kindOf(el, text),
     name: clip(name, MAX_TREE_NAME),
     ...(name !== tag && { tag: clip(tag, MAX_TREE_NAME) }),
     open: null,
-    ...(!visible(el) && { hidden: true as const }),
+    ...(!seen(el) && { hidden: true as const }),
   };
+}
+
+const checked = (el: Element, visibilityProperty: boolean): boolean =>
+  real(el, 'checkVisibility')?.({ visibilityProperty }) ?? true;
+
+/** Whether an element's place on the page is laid out. `display: contents` has no box, so it goes by its parent's. */
+function laidOut(el: Element): boolean {
+  if (checked(el, false)) return true;
+  if (getComputedStyle(el).display !== 'contents') return false;
+  const parent = parentOf(el);
+  return !parent || laidOut(parent);
+}
+
+/** Seen by a person. The computed style is read only where the browser's check says no. */
+function seen(el: Element): boolean {
+  if (checked(el, true)) return true;
+  const { display, visibility } = getComputedStyle(el);
+  if (display !== 'contents' || visibility === 'hidden' || visibility === 'collapse') return false;
+  const parent = parentOf(el);
+  return !parent || laidOut(parent);
 }
 
 /** Every listed element whose name or tag holds the query, open or not, in the page's order. */
@@ -226,7 +268,7 @@ function search(body: Element, registry: Registry, query: string): TreeAnswer {
 }
 
 export function readTree(doc: Document, registry: Registry, ask: TreeAsk): TreeAnswer {
-  const body = doc.body;
+  const body = real(doc, 'body');
   if (!body) return { rows: [], omitted: 0 };
   const query = (ask.query ?? '').slice(0, MAX_TREE_QUERY).trim().toLowerCase();
   if (query) return search(body, registry, query);
