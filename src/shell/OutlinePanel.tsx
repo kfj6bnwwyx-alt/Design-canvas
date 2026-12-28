@@ -106,6 +106,7 @@ function useBoardList({ entries, onPick, onClose, unplaced, onPlace }: Props) {
       typed: isTypedCharacter(e),
       inField: e.target === field.current,
       onRow: e.target !== e.currentTarget && !(e.target as HTMLElement).closest('button'),
+      onPanel: e.target === e.currentTarget,
       cursor,
       count: shown.length,
     });
@@ -117,6 +118,7 @@ function useBoardList({ entries, onPick, onClose, unplaced, onPlace }: Props) {
     }
     e.preventDefault();
     e.stopPropagation();
+    if (step.kind === 'keep') return;
     if (step.kind === 'close') return onClose();
     if (step.kind === 'pick') return pickAt(cursor);
     setAt(step.to);
@@ -212,6 +214,8 @@ export function OutlinePanel(props: Props) {
       className="outline"
       id="outline"
       aria-label="Outline"
+      // A click on a bare part focuses the panel, so ⌫ isn't the board's there. The viewer's board deletes nothing.
+      tabIndex={layers ? -1 : undefined}
       onKeyDown={onLayers ? keys.onKeyDown : board.onKeyDown}
     >
       {resizable && <Grabber kind="outline" label="Resize the outline" />}

@@ -444,3 +444,30 @@ test('letters typed as the screen is taken off the board stay off the board unti
   await page.keyboard.press('o');
   await expect(outline(page)).toHaveCount(0);
 });
+
+for (const tab of ['Layers', 'Board']) {
+  test(`⌫ deletes nothing after a click on a bare part of the panel, on the ${tab} tab`, async ({ page }) => {
+    await openLayers(page, true);
+    await page.getByRole('tab', { name: tab }).click();
+    // The head beside the close button, which holds nothing to press on either tab.
+    const close = await page.getByRole('button', { name: 'Close the outline' }).boundingBox();
+    if (!close) throw new Error('no close button');
+    await page.mouse.click(close.x - 30, close.y + close.height / 2);
+    await expect(page.locator('.device.is-selected')).toHaveCount(1);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(page.locator('.device')).toHaveCount(2);
+    // A key the panel answers, so both deletes have been heard by now.
+    await page.keyboard.press('Escape');
+    await expect(outline(page)).toHaveCount(0);
+    await expect(page.locator('.device')).toHaveCount(2);
+  });
+}
+
+test('⌫ deletes a screen chosen in the Board tab’s list', async ({ page }) => {
+  await openLayers(page, true);
+  await page.getByRole('tab', { name: 'Board' }).click();
+  await outline(page).getByRole('option').first().click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(1);
+});

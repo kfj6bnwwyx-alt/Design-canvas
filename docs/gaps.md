@@ -531,7 +531,6 @@ The outline's *Layers* tab (SPEC.md "Layers"): the selected screen's elements as
 | The page isn't scrolled to the element | One scrolled out of sight inside its page is selected, and the board pans no further than the screen | |
 | A very slow page can lose a pick | With no word back in half a second the element is taken as gone and the screen is selected. An answer that comes later can leave the selection and the outline on the page out of step until something else is picked | A longer wait, if it is met |
 | Rows aren't announced with their place in a set | A screen reader hears a row's level and whether it is open, not *3 of 12* (no `aria-posinset` or `aria-setsize`) | Small |
-| `⌫` after a click on a bare part of the outline | With a screen selected, a click on a part of the panel that takes no focus (the screen's name on the *Layers* tab, the head on the *Board* tab) leaves the focus on the page's body, where `⌫` is the board's and deletes the selected screen. True of both tabs | Have the panel take the focus on such a click |
 | An empty tree shows no focus ring | The ring is drawn on the row the keys are on, so while a page loads, doesn't answer or nothing matches, a focused tree looks unfocused | Small |
 | A long tag is cut very short in a narrow panel | The tag gives way before the name; the row's tooltip has both | |
 

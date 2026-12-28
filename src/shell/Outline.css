@@ -19,6 +19,11 @@
   transition: opacity 160ms ease;
 }
 
+/* Focused only by a click on a bare part of it, never by Tab. */
+.outline:focus {
+  outline: none;
+}
+
 .ui-hidden .outline {
   opacity: 0;
   pointer-events: none;

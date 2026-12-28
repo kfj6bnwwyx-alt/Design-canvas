@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, movedBy, outlineKeyStep } from './outlineKeys.ts';
 
 describe('outlineKeyStep', () => {
-  const at = { typed: false, inField: false, onRow: false, cursor: 2, count: 5 };
+  const at = { typed: false, inField: false, onRow: false, onPanel: false, cursor: 2, count: 5 };
 
   it('closes on Escape wherever it is pressed', () => {
     expect(outlineKeyStep('Escape', at)).toEqual({ kind: 'close' });
@@ -17,6 +17,13 @@ describe('outlineKeyStep', () => {
   it('picks on Enter only from a row that is not a button', () => {
     expect(outlineKeyStep('Enter', { ...at, onRow: true })).toEqual({ kind: 'pick' });
     expect(outlineKeyStep('Enter', at)).toEqual({ kind: 'none' });
+  });
+
+  it('keeps ⌫ and Delete from the board on the panel itself, but not on the list', () => {
+    for (const key of ['Backspace', 'Delete']) {
+      expect(outlineKeyStep(key, { ...at, onPanel: true })).toEqual({ kind: 'keep' });
+      expect(outlineKeyStep(key, at)).toEqual({ kind: 'none' });
+    }
   });
 
   it('moves the cursor, from the filter only with ArrowDown, and then into the list', () => {
