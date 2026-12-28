@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "canvas",
-  "publishedAt": "2026-12-01T21:03:37.227Z",
+  "publishedAt": "2026-12-28T12:11:00.058Z",
   "board": {
     "version": 2,
     "frames": [
@@ -26,17 +26,19 @@
         "device": "Laptop",
         "x": 2720,
         "y": 0,
-        "name": "New draft"
+        "name": "New draft",
+        "height": 800
       }
     ],
     "notes": [],
+    "docs": [],
     "connectors": []
   },
   "sources": {
     "f_nmpgwz": {
       "kind": "image",
       "file": "shots/f_nmpgwz.png",
-      "capturedAt": "2026-12-01T21:03:36.653Z",
+      "capturedAt": "2026-12-28T12:10:59.105Z",
       "width": 1280,
       "height": 930,
       "elements": "shots/f_nmpgwz.json"
@@ -44,7 +46,7 @@
     "f_0m0h3k": {
       "kind": "image",
       "file": "shots/f_0m0h3k.png",
-      "capturedAt": "2026-12-01T21:03:37.227Z",
+      "capturedAt": "2026-12-28T12:11:00.058Z",
       "width": 1280,
       "height": 800,
       "elements": "shots/f_0m0h3k.json"
@@ -106,5 +108,8 @@
       "y": 301
     }
   ],
+  "ends": [],
+  "docs": {},
+  "images": {},
   "issues": "https://github.com/kfj6bnwwyx-alt/Design-canvas"
 }

@@ -2,8 +2,9 @@
   "note": "A board published by the canvas (canvas publish). The files it wrote, removed when it publishes here again.",
   "version": 1,
   "files": [
-    "assets/index-BtbH66kM.js",
-    "assets/index-oMV4R9aY.css",
+    "assets/index-BCqos94t.js",
+    "assets/index-Cwd6Qa10.css",
+    "assets/markdownWorker-B-0-8ZHk.js",
     "index.html",
     "inspector.js",
     "shots/f_nmpgwz.png",
