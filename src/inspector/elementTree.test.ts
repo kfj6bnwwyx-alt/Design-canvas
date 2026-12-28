@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { isTreeAnswer, MAX_TREE_MATCHES, MAX_TREE_NAME, MAX_TREE_ROWS, type TreeAsk } from '../shared/elementTree.ts';
+import {
+  isTreeAnswer,
+  MAX_TREE_LOOKED,
+  MAX_TREE_MATCHES,
+  MAX_TREE_NAME,
+  MAX_TREE_ROWS,
+  type TreeAsk,
+} from '../shared/elementTree.ts';
 import { readTree } from './elementTree.ts';
 import { ElementRegistry } from './registry.ts';
 
@@ -223,9 +230,19 @@ describe('readTree filter', () => {
     expect([rows.length, omitted]).toEqual([MAX_TREE_MATCHES, 7]);
   });
 
-  it('looks at no more than 5,000 elements', () => {
-    page(`${'<i></i>'.repeat(5000)}<p>needle</p>`);
-    expect(read({ query: 'needle' }).rows).toEqual([]);
+  it('looks at no more than 5,000 elements, and says it stopped', () => {
+    page(`${'<i></i>'.repeat(MAX_TREE_LOOKED)}<p>needle</p>`);
+    expect(read({ query: 'needle' })).toEqual({ rows: [], omitted: 0, stopped: true });
+  });
+
+  it("didn't stop when the page has exactly as many as it looks at", () => {
+    page('<i></i>'.repeat(MAX_TREE_LOOKED));
+    expect(read({ query: 'needle' })).toEqual({ rows: [], omitted: 0 });
+  });
+
+  it('never says it stopped with no filter', () => {
+    page('<i></i>'.repeat(MAX_TREE_LOOKED + 1));
+    expect(read().stopped).toBeUndefined();
   });
 
   it('is no filter when only spaces are asked for', () => {

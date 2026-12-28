@@ -45,6 +45,8 @@ export interface TreeAnswer {
   rows: TreeRow[];
   /** Rows, or matches, past the limit; at least this many. */
   omitted: number;
+  /** A filter that looked at MAX_TREE_LOOKED elements and went no further. */
+  stopped?: true;
 }
 
 const whole = (v: unknown, from: number): v is number => Number.isSafeInteger(v) && (v as number) >= from;
@@ -67,5 +69,6 @@ const isRow = (v: unknown): v is TreeRow => isObject(v) && isPlace(v) && isLook(
 
 export function isTreeAnswer(v: unknown): v is TreeAnswer {
   if (!isObject(v) || !whole(v.omitted, 0)) return false;
+  if (v.stopped !== undefined && v.stopped !== true) return false;
   return Array.isArray(v.rows) && v.rows.length <= MAX_TREE_ROWS && v.rows.every(isRow);
 }

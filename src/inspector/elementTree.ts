@@ -222,7 +222,7 @@ function search(body: Element, registry: Registry, query: string): TreeAnswer {
     if (rows.length < MAX_TREE_MATCHES) rows.push(rowFor(registry.idOf(el), el, naming, 0));
     else omitted++;
   }
-  return { rows, omitted };
+  return { rows, omitted, ...(pending.length > 0 && { stopped: true as const }) };
 }
 
 export function readTree(doc: Document, registry: Registry, ask: TreeAsk): TreeAnswer {

@@ -23,6 +23,13 @@ describe('isTreeAnswer', () => {
     expect(isTreeAnswer(answer({ kind: 'script' }))).toBe(false);
   });
 
+  it('takes `stopped` only as true or absent', () => {
+    expect(isTreeAnswer({ rows: [], omitted: 0, stopped: true })).toBe(true);
+    for (const stopped of [false, 1, 'true', null]) {
+      expect(isTreeAnswer({ rows: [], omitted: 0, stopped }), String(stopped)).toBe(false);
+    }
+  });
+
   it('refuses what is not an answer, or a row with a field of the wrong kind', () => {
     for (const bad of [null, [], {}, { rows: {}, omitted: 0 }, { rows: [null], omitted: 0 }, { rows: [] }]) {
       expect(isTreeAnswer(bad), JSON.stringify(bad)).toBe(false);
