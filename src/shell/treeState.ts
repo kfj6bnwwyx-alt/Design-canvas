@@ -74,17 +74,45 @@ export function settled(view: TreeView, before: readonly TreeRow[], after: reado
 
 /**
  * `settled` for any reading. A filter's matches are listed flat, so a row that isn't among them isn't gone: the open
- * rows stay as they were, for when the filter is cleared.
+ * rows stay as they were, for when the filter is cleared. And a place among the matches is no place in the tree, so a
+ * cursor isn't moved from the one to the other by where it stood.
  */
 export function settledAnswer(
   view: TreeView,
   before: readonly TreeRow[],
   after: readonly TreeRow[],
   filtered: boolean,
+  wasFiltered: boolean,
 ): TreeView {
+  const places = filtered === wasFiltered ? before : [];
   return filtered
-    ? { open: view.open, cursor: settledCursor(view.cursor, before, after) }
-    : settled(view, before, after);
+    ? { open: view.open, cursor: settledCursor(view.cursor, places, after) }
+    : settled(view, places, after);
+}
+
+/** A row and the rows it is inside, as far as the rows shown say. */
+function chainTo(rows: readonly TreeRow[], id: string): string[] {
+  const chain = [id];
+  const at = rows.findIndex((r) => r.id === id);
+  let depth = rows[at]?.depth ?? 0;
+  for (let i = at - 1; i >= 0 && depth > 0; i--) {
+    if (rows[i].depth >= depth) continue;
+    depth = rows[i].depth;
+    chain.push(rows[i].id);
+  }
+  return chain;
+}
+
+/**
+ * The open ids to ask with, no more than `max`. When there are too many, the row opened last and what is above it stay,
+ * then the shallowest: closing a row near the top would take everything inside it off the screen.
+ */
+export function openToSend(open: ReadonlySet<string>, rows: readonly TreeRow[], max: number): string[] {
+  const ids = [...open];
+  if (ids.length <= max) return ids;
+  const depths = new Map(rows.map((r) => [r.id, r.depth]));
+  const byDepth = ids.toSorted((a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0));
+  return [...new Set([...chainTo(rows, ids[ids.length - 1]), ...byDepth])].slice(0, max);
 }
 
 const sameRow = (a: TreeRow, b: TreeRow): boolean =>

@@ -5,7 +5,7 @@ import { MAX_TREE_OPEN, MAX_TREE_QUERY, type TreeAnswer, type TreeAsk, type Tree
 import type { ShellMessage } from '../shared/protocol.ts';
 import { ReadPacer } from './readPacer.ts';
 import type { RestingScreens } from './restingScreens.ts';
-import { sameRows, settledAnswer, type TreeView } from './treeState.ts';
+import { openToSend, sameRows, settledAnswer, type TreeView } from './treeState.ts';
 import type { Box } from './viewport.ts';
 
 /** A screen that doesn't answer in this long is said not to be answering. */
@@ -35,6 +35,8 @@ interface Deps {
   resting: Pick<RestingScreens, 'showsSnapshot' | 'whenLive'>;
   /** Bring what was picked in the tree into sight. */
   show: (box: Box) => void;
+  /** Let go of the element selected in this screen, and keep the screen selected. */
+  letGo: (frameId: string) => void;
 }
 
 /** A question sent and not answered. */
@@ -66,6 +68,8 @@ export class TreeReader {
   private waiting: Question | null = null;
   /** The page changed while a question was out. */
   private dirty = false;
+  /** Whether the rows shown are a filter's matches. */
+  private matches = false;
   private silence: ReturnType<typeof setTimeout> | undefined;
   /** The row picked, until the page says it's selected, and then until the board has it. */
   private picking: string | null = null;
@@ -122,6 +126,7 @@ export class TreeReader {
     this.picking = id;
     this.pickTimer = setTimeout(() => {
       this.picking = null;
+      this.deps.letGo(frameId);
       void this.ask();
     }, PICK_AFTER);
     this.deps.send(frameId, { type: 'select', id });
@@ -183,6 +188,9 @@ export class TreeReader {
     }
     const id = selected?.id ?? null;
     if (id === this.selected) return false;
+    // Another element than the one picked: that pick is over, and mustn't move the board or let go of this one.
+    this.arrived = null;
+    if (id !== this.picking) this.dropPick();
     this.selected = id;
     this.reveal = id;
     return id !== null;
@@ -209,6 +217,7 @@ export class TreeReader {
     this.dropPick();
     this.arrived = null;
     this.reveal = null;
+    this.matches = false;
     this.open = new Set();
     this.publish(UNREAD);
   }
@@ -250,7 +259,7 @@ export class TreeReader {
   /** What to ask now. A filter opens nothing, so a selection is only revealed without one. */
   private question(): TreeAsk {
     const { query } = this.current;
-    const open = [...this.open].slice(-MAX_TREE_OPEN);
+    const open = openToSend(this.open, this.current.rows, MAX_TREE_OPEN);
     const filtered = query.trim() !== '';
     const reveal = filtered ? null : this.reveal;
     return {
@@ -270,8 +279,10 @@ export class TreeReader {
   private take({ rows, omitted, ...answer }: TreeAnswer, filtered: boolean): void {
     const stopped = answer.stopped === true;
     const before = this.current;
-    const view: TreeView = settledAnswer({ open: this.open, cursor: before.cursor }, before.rows, rows, filtered);
+    const was: TreeView = { open: this.open, cursor: before.cursor };
+    const view = settledAnswer(was, before.rows, rows, filtered, this.matches);
     this.open = view.open;
+    this.matches = filtered;
     const unchanged =
       before.state === 'ready' &&
       before.omitted === omitted &&

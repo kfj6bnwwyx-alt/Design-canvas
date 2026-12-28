@@ -38,6 +38,8 @@ interface Options {
   camera: Pick<CameraApi, 'getView' | 'animateTo'>;
   /** The stage's size; null before it is laid out. */
   stage: () => Size | null;
+  /** A pick was of an element that has gone: let go of the element selected in this screen, keeping the screen. */
+  letGo: (frameId: string) => void;
 }
 
 /** The Layers tab's tree of the screen, and the handlers for what its page says (treeReader.ts does the asking). */
@@ -49,6 +51,7 @@ export function useElementTree(options: Options) {
       new TreeReader({
         send: (frameId, msg) => latest.current.inspectors.send(frameId, msg),
         resting: restingScreens,
+        letGo: (frameId) => latest.current.letGo(frameId),
         show: (box: Box) => {
           const { camera, stage } = latest.current;
           const size = stage();

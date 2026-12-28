@@ -19,6 +19,7 @@ function setup() {
   const shown: unknown[] = [];
   const resting = new Set<string>();
   const waking: Array<() => void> = [];
+  const letGo: string[] = [];
   const reader = new TreeReader({
     send: (frameId, msg) => sent.push([frameId, msg]),
     resting: {
@@ -26,6 +27,7 @@ function setup() {
       whenLive: () => new Promise<void>((done) => waking.push(done)),
     },
     show: (b) => shown.push(b),
+    letGo: (frameId) => letGo.push(frameId),
   });
   const reads = () =>
     sent.flatMap(([, m]) => (m.type === 'read-tree' ? [m as Extract<ShellMessage, { type: 'read-tree' }>] : []));
@@ -34,7 +36,7 @@ function setup() {
   const answer = (rows: TreeRow[], at = reads().length - 1) =>
     reader.answered({ requestId: reads()[at].requestId, answer: { rows, omitted: 0 } });
   const types = () => sent.map(([id, m]) => `${id} ${m.type}${m.type === 'follow-tree' ? ` ${m.on}` : ''}`);
-  return { reader, sent, shown, resting, waking, reads, asked, answer, types };
+  return { reader, sent, shown, letGo, resting, waking, reads, asked, answer, types };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -160,7 +162,8 @@ describe('TreeReader', () => {
     for (let i = 0; i <= MAX_TREE_OPEN; i++) t.reader.toggle(`r${i}`, true);
     t.reader.setQuery('q'.repeat(MAX_TREE_QUERY + 5));
     expect(t.asked().open).toHaveLength(MAX_TREE_OPEN);
-    expect(t.asked().open.at(-1)).toBe(`r${MAX_TREE_OPEN}`);
+    expect(t.asked().open).toContain(`r${MAX_TREE_OPEN}`);
+    expect(t.asked().open).toContain('r0');
     expect(t.asked().query).toHaveLength(MAX_TREE_QUERY);
     expect(t.reader.snapshot().query).toHaveLength(MAX_TREE_QUERY);
   });
@@ -288,5 +291,101 @@ describe('TreeReader', () => {
     t.sent.length = 0;
     t.reader.point('a');
     expect(t.sent).toEqual([]);
+  });
+
+  it('lets go of the selection once when a pick was of an element that has gone', () => {
+    const t = setup();
+    t.reader.look('f', { id: 'old', box });
+    t.reader.pick('a');
+    vi.advanceTimersByTime(499);
+    expect(t.letGo).toEqual([]);
+    vi.advanceTimersByTime(5000);
+    expect(t.letGo).toEqual(['f']);
+    t.reader.landed('f', 'a');
+    t.reader.look('f', { id: 'a', box });
+    expect(t.shown).toEqual([]);
+  });
+
+  it('does not let go for a pick that lands, or one overtaken by a pick on the page', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.pick('a');
+    t.reader.landed('f', 'a');
+    vi.advanceTimersByTime(1000);
+    t.reader.pick('b');
+    t.reader.look('f', { id: 'page', box });
+    vi.advanceTimersByTime(1000);
+    expect(t.letGo).toEqual([]);
+  });
+
+  it('forgets a pick that arrived once another element is selected', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.pick('a');
+    t.reader.landed('f', 'a');
+    t.reader.look('f', { id: 'other', box });
+    t.reader.look('f', { id: 'a', box });
+    expect(t.shown).toEqual([]);
+  });
+
+  it('drops the cursor when a filter is cleared and its element is not in the tree', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.answer([row('a'), row('b')]);
+    t.reader.setQuery('x');
+    t.answer([row('deep'), row('deeper')]);
+    t.reader.moveTo('deeper');
+    t.reader.setQuery('');
+    t.answer([row('a'), row('b')]);
+    expect(t.reader.snapshot().cursor).toBeNull();
+    t.reader.moveTo('b');
+    t.reader.setQuery('x');
+    t.answer([row('deep'), row('deeper')]);
+    expect(t.reader.snapshot().cursor).toBeNull();
+  });
+
+  it('asks again for a new selection while a question is out, and drops the older answer', () => {
+    const t = setup();
+    t.reader.look('f', { id: 'e', box });
+    t.reader.look('f', { id: 'g', box });
+    expect(t.asked()).toEqual({ open: [], reveal: 'g' });
+    t.answer([row('old')], 0);
+    expect(t.reader.snapshot().rows).toEqual([]);
+    t.answer([row('g')]);
+    t.reader.toggle('p', true);
+    expect(t.asked()).toEqual({ open: ['p'], keep: 'g' });
+  });
+
+  it('carries every row toggled while a question is out into the newest one', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.toggle('p', true);
+    t.reader.toggle('q', true);
+    expect(t.asked().open).toEqual(expect.arrayContaining(['p', 'q']));
+    t.answer([row('old')], 1);
+    expect(t.reader.snapshot().rows).toEqual([]);
+    t.answer([row('p', true), row('q', true)]);
+    expect(t.reader.snapshot().rows).toHaveLength(2);
+  });
+
+  it('asks only the screen still shown when another comes while one is waking', async () => {
+    const t = setup();
+    t.resting.add('f');
+    t.reader.look('f', null);
+    t.reader.look('g', null);
+    t.resting.delete('f');
+    t.waking[0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.sent.filter(([, m]) => m.type === 'read-tree').map(([id]) => id)).toEqual(['g']);
+  });
+
+  it('still reads a change heard before the screen went silent', () => {
+    const t = setup();
+    t.reader.look('f', null);
+    t.reader.changed('f');
+    vi.advanceTimersByTime(2000);
+    expect(t.reader.snapshot().state).toBe('silent');
+    vi.advanceTimersByTime(400);
+    expect(t.reads()).toHaveLength(2);
   });
 });

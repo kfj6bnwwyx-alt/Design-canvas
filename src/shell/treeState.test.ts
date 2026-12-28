@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeRow } from '../shared/elementTree.ts';
-import { sameRows, settled, settledAnswer, treeKeyStep } from './treeState.ts';
+import { openToSend, sameRows, settled, settledAnswer, treeKeyStep } from './treeState.ts';
 
 const row = (id: string, depth = 0, open: boolean | null = null): TreeRow => ({
   id,
@@ -81,14 +81,21 @@ describe('settled', () => {
 
 describe('settledAnswer', () => {
   it('leaves the open rows alone for a filter, and settles only the cursor', () => {
-    const matches = [row('logo'), row('link')];
-    const next = settledAnswer(view('nav', 'header', 'nav'), rows, matches, true);
+    const next = settledAnswer(view('logo', 'header', 'nav'), [row('logo'), row('link')], [row('link')], true, true);
     expect(next.open).toEqual(new Set(['header', 'nav']));
     expect(next.cursor).toBe('link');
   });
 
+  it('carries no place over from the tree to the matches, or back', () => {
+    const matches = [row('logo'), row('link')];
+    expect(settledAnswer(view('nav'), rows, matches, true, false).cursor).toBeNull();
+    expect(settledAnswer(view('link'), matches, rows, false, true).cursor).toBeNull();
+    expect(settledAnswer(view('logo'), rows, matches, true, false).cursor).toBe('logo');
+    expect(settledAnswer(view('logo'), matches, rows, false, true).cursor).toBe('logo');
+  });
+
   it('is `settled` with no filter', () => {
-    expect(settledAnswer(view(null, 'gone'), rows, rows, false).open).toEqual(new Set(['header']));
+    expect(settledAnswer(view(null, 'gone'), rows, rows, false, false).open).toEqual(new Set(['header']));
   });
 });
 
@@ -99,5 +106,24 @@ describe('sameRows', () => {
     expect(sameRows(rows, copy.slice(1))).toBe(false);
     for (const changed of [{ name: 'x' }, { depth: 3 }, { open: false }, { tag: 'div' }, { hidden: true }, { more: 2 }])
       expect(sameRows(rows, [{ ...copy[0], ...changed } as TreeRow, ...copy.slice(1)])).toBe(false);
+  });
+});
+
+describe('openToSend', () => {
+  /** A chain of open rows, a > b > c, then open rows at the top, d and e. */
+  const chain = [row('a', 0, true), row('b', 1, true), row('c', 2, true), row('d', 0, true), row('e', 0, true)];
+
+  it('is every open id while they fit', () => {
+    expect(openToSend(new Set(['a', 'b']), chain, 5)).toEqual(expect.arrayContaining(['a', 'b']));
+  });
+
+  it('drops the deepest, not the ancestors, when there are too many', () => {
+    const sent = openToSend(new Set(['a', 'b', 'c', 'd', 'e']), chain, 4);
+    expect(new Set(sent)).toEqual(new Set(['a', 'd', 'e', 'b']));
+  });
+
+  it('keeps the row just opened, and what is above it', () => {
+    const sent = openToSend(new Set(['a', 'b', 'd', 'e', 'c']), chain, 3);
+    expect(new Set(sent)).toEqual(new Set(['a', 'b', 'c']));
   });
 });
