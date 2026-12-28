@@ -34,6 +34,22 @@ export function fitBeside(fitTo: (box: Box) => View | null, box: Box, inset: num
   return view;
 }
 
+/** How far to move what spans `from` to `to` so it lies between `low` and `high`; one too long for that starts at `low`. */
+const shiftInto = (from: number, to: number, low: number, high: number): number =>
+  to - from > high - low || from < low ? low - from : Math.min(0, high - to);
+
+/**
+ * The view panned as little as brings `box` in sight clear of the panel, at the same zoom; null when it is in sight
+ * already. A box larger than the room is lined up at its top left.
+ */
+export function viewShowing(view: View, box: Box, stage: Size, inset: number): View | null {
+  const left = box.x * view.z + view.x;
+  const top = box.y * view.z + view.y;
+  const dx = shiftInto(left, left + box.width * view.z, inset, stage.width);
+  const dy = shiftInto(top, top + box.height * view.z, 0, stage.height);
+  return dx || dy ? { ...view, x: view.x + dx, y: view.y + dy } : null;
+}
+
 /** The boxes of the board's screens, as they sit in the world. */
 export const screenBoxes = (board: Board, sizes: Record<string, Size>): Box[] =>
   board.frames.map((f) => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) }));
