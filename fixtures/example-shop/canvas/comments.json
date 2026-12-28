@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "threads": {
+    "t_glazes": {
+      "id": "t_glazes",
+      "anchor": {
+        "kind": "element",
+        "page": "/mug.html",
+        "selector": "h2.glaze",
+        "text": "Glaze: cobalt",
+        "html": "<h2 class=\"glaze\">Glaze: cobalt</h2>",
+        "offset": {
+          "x": 0.6,
+          "y": 0.5
+        }
+      },
+      "breakpoint": "Laptop",
+      "resolved": false,
+      "createdAt": "2026-12-01T09:00:00Z",
+      "messages": [
+        {
+          "id": "t_glazes_0",
+          "author": {
+            "kind": "person",
+            "name": "Ana"
+          },
+          "body": "Can we show which glazes are out of stock here, before someone picks one?",
+          "createdAt": "2026-12-01T09:00:00Z"
+        },
+        {
+          "id": "t_glazes_1",
+          "author": {
+            "kind": "person",
+            "name": "Ben"
+          },
+          "body": "Yes. Let’s cross the colour out and say when the next batch is due.",
+          "createdAt": "2026-12-01T09:20:00Z"
+        }
+      ]
+    },
+    "t_card": {
+      "id": "t_card",
+      "anchor": {
+        "kind": "element",
+        "page": "/checkout.html",
+        "selector": "#pay",
+        "text": "Pay $125",
+        "html": "<a class=\"button wide\" id=\"pay\">Pay $125</a>",
+        "offset": {
+          "x": 0.9,
+          "y": 0.5
+        }
+      },
+      "breakpoint": "Mobile",
+      "resolved": false,
+      "createdAt": "2026-12-01T10:05:00Z",
+      "messages": [
+        {
+          "id": "t_card_0",
+          "author": {
+            "kind": "person",
+            "name": "Ben"
+          },
+          "body": "Could this say what they’re buying too? “Pay $125 for 3 pieces”.",
+          "createdAt": "2026-12-01T10:05:00Z"
+        }
+      ]
+    }
+  }
+}

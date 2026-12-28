@@ -1,0 +1,223 @@
+{
+  "version": 2,
+  "savedAt": 1,
+  "frames": [
+    {
+      "id": "f_home",
+      "path": "/index.html",
+      "device": "Laptop",
+      "x": 0,
+      "y": 0,
+      "height": 820,
+      "name": "Home"
+    },
+    {
+      "id": "f_pieces",
+      "path": "/pieces.html",
+      "device": "Laptop",
+      "x": 1480,
+      "y": 0,
+      "height": 820,
+      "name": "All pieces"
+    },
+    {
+      "id": "f_mug",
+      "path": "/mug.html",
+      "device": "Laptop",
+      "x": 2960,
+      "y": 0,
+      "height": 820,
+      "name": "Everyday mug"
+    },
+    {
+      "id": "f_basket",
+      "path": "/basket.html",
+      "device": "Mobile",
+      "x": 0,
+      "y": 1240,
+      "height": 880,
+      "name": "Basket"
+    },
+    {
+      "id": "f_checkout",
+      "path": "/checkout.html",
+      "device": "Mobile",
+      "x": 590,
+      "y": 1240,
+      "height": 880,
+      "name": "Checkout"
+    },
+    {
+      "id": "f_placed",
+      "path": "/placed.html",
+      "device": "Mobile",
+      "x": 1180,
+      "y": 1240,
+      "height": 880,
+      "name": "Order placed"
+    },
+    {
+      "id": "f_orders",
+      "path": "/orders.html",
+      "device": "Mobile",
+      "x": 0,
+      "y": 2540,
+      "height": 844,
+      "name": "Your orders"
+    },
+    {
+      "id": "f_order",
+      "path": "/order.html",
+      "device": "Mobile",
+      "x": 590,
+      "y": 2540,
+      "height": 844,
+      "name": "One order"
+    },
+    {
+      "id": "f_again",
+      "path": "/__canvas-draft/order-again",
+      "device": "Mobile",
+      "x": 1180,
+      "y": 2540,
+      "height": 844,
+      "name": "Order again"
+    }
+  ],
+  "headings": [
+    {
+      "id": "h_browse",
+      "x": 0,
+      "y": -240,
+      "text": "Browse",
+      "sub": "Find a piece and see what it’s like",
+      "size": "m"
+    },
+    {
+      "id": "h_buy",
+      "x": 0,
+      "y": 1000,
+      "text": "Buy",
+      "sub": "From the basket to a placed order",
+      "size": "m"
+    },
+    {
+      "id": "h_after",
+      "x": 0,
+      "y": 2300,
+      "text": "After the order",
+      "sub": "Follow it, or have the same again",
+      "size": "m"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n_guest",
+      "x": 1700,
+      "y": 1420,
+      "runs": [
+        {
+          "text": "No account needed. ",
+          "bold": true
+        },
+        {
+          "text": "An email address is enough to buy."
+        }
+      ]
+    },
+    {
+      "id": "n_again",
+      "x": 1700,
+      "y": 2720,
+      "runs": [
+        {
+          "text": "An idea, not built. ",
+          "bold": true
+        },
+        {
+          "text": "Most people who come back want the same plates."
+        }
+      ]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c_all",
+      "from": {
+        "item": "f_home",
+        "side": "right"
+      },
+      "to": {
+        "item": "f_pieces",
+        "side": "left"
+      },
+      "arrow": "end",
+      "dash": false
+    },
+    {
+      "id": "c_mug",
+      "from": {
+        "item": "f_pieces",
+        "side": "right"
+      },
+      "to": {
+        "item": "f_mug",
+        "side": "left"
+      },
+      "arrow": "end",
+      "dash": false
+    },
+    {
+      "id": "c_out",
+      "from": {
+        "item": "f_basket",
+        "side": "right"
+      },
+      "to": {
+        "item": "f_checkout",
+        "side": "left"
+      },
+      "arrow": "end",
+      "dash": false
+    },
+    {
+      "id": "c_pay",
+      "from": {
+        "item": "f_checkout",
+        "side": "right"
+      },
+      "to": {
+        "item": "f_placed",
+        "side": "left"
+      },
+      "arrow": "end",
+      "dash": false
+    },
+    {
+      "id": "c_latest",
+      "from": {
+        "item": "f_orders",
+        "side": "right"
+      },
+      "to": {
+        "item": "f_order",
+        "side": "left"
+      },
+      "arrow": "end",
+      "dash": false
+    },
+    {
+      "id": "c_idea",
+      "from": {
+        "item": "n_again",
+        "side": "left"
+      },
+      "to": {
+        "item": "f_again",
+        "side": "right"
+      },
+      "arrow": "end",
+      "dash": true
+    }
+  ]
+}

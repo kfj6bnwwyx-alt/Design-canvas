@@ -1,111 +1,378 @@
 {
   "version": 1,
-  "title": "canvas",
-  "publishedAt": "2026-12-28T12:11:00.058Z",
+  "title": "Kiln Street, an example",
+  "publishedAt": "2026-12-28T12:19:37.698Z",
   "board": {
     "version": 2,
     "frames": [
       {
-        "id": "f_nmpgwz",
-        "path": "/",
+        "id": "f_home",
+        "path": "/index.html",
         "device": "Laptop",
         "x": 0,
         "y": 0,
-        "height": 930
+        "name": "Home",
+        "height": 820
       },
       {
-        "id": "f_0m0h3k",
-        "path": "/",
+        "id": "f_pieces",
+        "path": "/pieces.html",
         "device": "Laptop",
-        "x": 1360,
-        "y": 0
-      },
-      {
-        "id": "f_t053jh",
-        "path": "/__canvas-draft/new-draft",
-        "device": "Laptop",
-        "x": 2720,
+        "x": 1480,
         "y": 0,
-        "name": "New draft",
-        "height": 800
+        "name": "All pieces",
+        "height": 820
+      },
+      {
+        "id": "f_mug",
+        "path": "/mug.html",
+        "device": "Laptop",
+        "x": 2960,
+        "y": 0,
+        "name": "Everyday mug",
+        "height": 820
+      },
+      {
+        "id": "f_basket",
+        "path": "/basket.html",
+        "device": "Mobile",
+        "x": 0,
+        "y": 1240,
+        "name": "Basket",
+        "height": 880
+      },
+      {
+        "id": "f_checkout",
+        "path": "/checkout.html",
+        "device": "Mobile",
+        "x": 590,
+        "y": 1240,
+        "name": "Checkout",
+        "height": 880
+      },
+      {
+        "id": "f_placed",
+        "path": "/placed.html",
+        "device": "Mobile",
+        "x": 1180,
+        "y": 1240,
+        "name": "Order placed",
+        "height": 880
+      },
+      {
+        "id": "f_orders",
+        "path": "/orders.html",
+        "device": "Mobile",
+        "x": 0,
+        "y": 2540,
+        "name": "Your orders",
+        "height": 844
+      },
+      {
+        "id": "f_order",
+        "path": "/order.html",
+        "device": "Mobile",
+        "x": 590,
+        "y": 2540,
+        "name": "One order",
+        "height": 844
+      },
+      {
+        "id": "f_again",
+        "path": "/__canvas-draft/order-again",
+        "device": "Mobile",
+        "x": 1180,
+        "y": 2540,
+        "name": "Order again",
+        "height": 844
       }
     ],
-    "notes": [],
-    "docs": [],
-    "connectors": []
+    "notes": [
+      {
+        "id": "n_guest",
+        "x": 1700,
+        "y": 1420,
+        "runs": [
+          {
+            "text": "No account needed. ",
+            "bold": true
+          },
+          {
+            "text": "An email address is enough to buy."
+          }
+        ]
+      },
+      {
+        "id": "n_again",
+        "x": 1700,
+        "y": 2720,
+        "runs": [
+          {
+            "text": "An idea, not built. ",
+            "bold": true
+          },
+          {
+            "text": "Most people who come back want the same plates."
+          }
+        ]
+      }
+    ],
+    "headings": [
+      {
+        "id": "h_browse",
+        "x": 0,
+        "y": -240,
+        "text": "Browse",
+        "sub": "Find a piece and see what it’s like",
+        "size": "m"
+      },
+      {
+        "id": "h_buy",
+        "x": 0,
+        "y": 1000,
+        "text": "Buy",
+        "sub": "From the basket to a placed order",
+        "size": "m"
+      },
+      {
+        "id": "h_after",
+        "x": 0,
+        "y": 2300,
+        "text": "After the order",
+        "sub": "Follow it, or have the same again",
+        "size": "m"
+      }
+    ],
+    "connectors": [
+      {
+        "id": "c_all",
+        "from": {
+          "item": "f_home",
+          "side": "right"
+        },
+        "to": {
+          "item": "f_pieces",
+          "side": "left"
+        },
+        "arrow": "end",
+        "dash": false
+      },
+      {
+        "id": "c_mug",
+        "from": {
+          "item": "f_pieces",
+          "side": "right"
+        },
+        "to": {
+          "item": "f_mug",
+          "side": "left"
+        },
+        "arrow": "end",
+        "dash": false
+      },
+      {
+        "id": "c_out",
+        "from": {
+          "item": "f_basket",
+          "side": "right"
+        },
+        "to": {
+          "item": "f_checkout",
+          "side": "left"
+        },
+        "arrow": "end",
+        "dash": false
+      },
+      {
+        "id": "c_pay",
+        "from": {
+          "item": "f_checkout",
+          "side": "right"
+        },
+        "to": {
+          "item": "f_placed",
+          "side": "left"
+        },
+        "arrow": "end",
+        "dash": false
+      },
+      {
+        "id": "c_latest",
+        "from": {
+          "item": "f_orders",
+          "side": "right"
+        },
+        "to": {
+          "item": "f_order",
+          "side": "left"
+        },
+        "arrow": "end",
+        "dash": false
+      },
+      {
+        "id": "c_idea",
+        "from": {
+          "item": "n_again",
+          "side": "left"
+        },
+        "to": {
+          "item": "f_again",
+          "side": "right"
+        },
+        "arrow": "end",
+        "dash": true
+      }
+    ]
   },
   "sources": {
-    "f_nmpgwz": {
+    "f_home": {
       "kind": "image",
-      "file": "shots/f_nmpgwz.png",
-      "capturedAt": "2026-12-28T12:10:59.105Z",
+      "file": "shots/f_home.png",
+      "capturedAt": "2026-12-28T12:19:33.130Z",
       "width": 1280,
-      "height": 930,
-      "elements": "shots/f_nmpgwz.json"
+      "height": 820,
+      "elements": "shots/f_home.json"
     },
-    "f_0m0h3k": {
+    "f_pieces": {
       "kind": "image",
-      "file": "shots/f_0m0h3k.png",
-      "capturedAt": "2026-12-28T12:11:00.058Z",
+      "file": "shots/f_pieces.png",
+      "capturedAt": "2026-12-28T12:19:33.768Z",
       "width": 1280,
-      "height": 800,
-      "elements": "shots/f_0m0h3k.json"
+      "height": 820,
+      "elements": "shots/f_pieces.json"
     },
-    "f_t053jh": {
+    "f_mug": {
+      "kind": "image",
+      "file": "shots/f_mug.png",
+      "capturedAt": "2026-12-28T12:19:34.423Z",
+      "width": 1280,
+      "height": 820,
+      "elements": "shots/f_mug.json"
+    },
+    "f_basket": {
+      "kind": "image",
+      "file": "shots/f_basket.png",
+      "capturedAt": "2026-12-28T12:19:35.053Z",
+      "width": 390,
+      "height": 880,
+      "elements": "shots/f_basket.json"
+    },
+    "f_checkout": {
+      "kind": "image",
+      "file": "shots/f_checkout.png",
+      "capturedAt": "2026-12-28T12:19:35.630Z",
+      "width": 390,
+      "height": 880,
+      "elements": "shots/f_checkout.json"
+    },
+    "f_placed": {
+      "kind": "image",
+      "file": "shots/f_placed.png",
+      "capturedAt": "2026-12-28T12:19:36.214Z",
+      "width": 390,
+      "height": 880,
+      "elements": "shots/f_placed.json"
+    },
+    "f_orders": {
+      "kind": "image",
+      "file": "shots/f_orders.png",
+      "capturedAt": "2026-12-28T12:19:36.849Z",
+      "width": 390,
+      "height": 844,
+      "elements": "shots/f_orders.json"
+    },
+    "f_order": {
+      "kind": "image",
+      "file": "shots/f_order.png",
+      "capturedAt": "2026-12-28T12:19:37.698Z",
+      "width": 390,
+      "height": 844,
+      "elements": "shots/f_order.json"
+    },
+    "f_again": {
       "kind": "draft",
-      "file": "drafts/new-draft.html"
+      "file": "drafts/order-again.html"
     }
   },
   "threads": [
     {
-      "id": "t_mvwapuiq01795",
+      "id": "t_glazes",
       "anchor": {
         "kind": "element",
-        "page": "/",
-        "selector": "#root",
-        "text": "DashboardA tiny React app to try the canvas against.Recent orders#1042Ada Lovelace$128.00#1043Grace Hopper$64.50#1044Al…",
-        "html": "",
+        "page": "/mug.html",
+        "selector": "h2.glaze",
+        "text": "Glaze: cobalt",
+        "html": "<h2 class=\"glaze\">Glaze: cobalt</h2>",
         "offset": {
-          "x": 0.18,
-          "y": 0.64
+          "x": 0.6,
+          "y": 0.5
         }
       },
+      "breakpoint": "Laptop",
       "resolved": false,
-      "createdAt": "2026-10-31T11:06:22.277Z",
+      "createdAt": "2026-12-01T09:00:00Z",
       "messages": [
         {
-          "id": "m_restored01",
+          "id": "t_glazes_0",
           "author": {
             "kind": "person",
-            "name": "kfj6bnwwyx-alt"
+            "name": "Ana"
           },
-          "body": "this is a comment",
-          "createdAt": "2026-10-31T11:06:22.277Z"
+          "body": "Can we show which glazes are out of stock here, before someone picks one?",
+          "createdAt": "2026-12-01T09:00:00Z"
         },
         {
-          "id": "m_restored02",
+          "id": "t_glazes_1",
           "author": {
             "kind": "person",
-            "name": "kfj6bnwwyx-alt"
+            "name": "Ben"
           },
-          "body": "this is a reply",
-          "createdAt": "2026-10-31T11:06:31.274Z"
+          "body": "Yes. Let’s cross the colour out and say when the next batch is due.",
+          "createdAt": "2026-12-01T09:20:00Z"
+        }
+      ]
+    },
+    {
+      "id": "t_card",
+      "anchor": {
+        "kind": "element",
+        "page": "/checkout.html",
+        "selector": "#pay",
+        "text": "Pay $125",
+        "html": "<a class=\"button wide\" id=\"pay\">Pay $125</a>",
+        "offset": {
+          "x": 0.9,
+          "y": 0.5
+        }
+      },
+      "breakpoint": "Mobile",
+      "resolved": false,
+      "createdAt": "2026-12-01T10:05:00Z",
+      "messages": [
+        {
+          "id": "t_card_0",
+          "author": {
+            "kind": "person",
+            "name": "Ben"
+          },
+          "body": "Could this say what they’re buying too? “Pay $125 for 3 pieces”.",
+          "createdAt": "2026-12-01T10:05:00Z"
         }
       ]
     }
   ],
   "pins": [
     {
-      "thread": "t_mvwapuiq01795",
-      "screen": "f_nmpgwz",
-      "x": 230,
-      "y": 301
+      "thread": "t_glazes",
+      "screen": "f_mug",
+      "x": 998,
+      "y": 316
     },
     {
-      "thread": "t_mvwapuiq01795",
-      "screen": "f_0m0h3k",
-      "x": 230,
-      "y": 301
+      "thread": "t_card",
+      "screen": "f_checkout",
+      "x": 335,
+      "y": 804
     }
   ],
   "ends": [],
