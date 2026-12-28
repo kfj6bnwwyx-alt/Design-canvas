@@ -48,7 +48,7 @@
 - Limits: 1,000 rows in an answer, 200 children of one element, 5,000 elements looked at and 200 matches for a filter, 80 characters of a name, 100 of a query, 500 open ids. What is left out is said.
 - The observer runs only while the tab shows, and tells the board at most twice a second.
 - Cognitive complexity at most 15 per function. New logic goes in plain modules with unit tests; `useShell.ts` stays a wiring of hooks.
-- Text: tabs *Board* and *Layers*; *Select a screen to see its layers*; *Layers need the app running*; *This screen isn't answering*; *Filter layers*; *Nothing matches*; and `12 more not shown`.
+- Text: tabs *Board* and *Layers*; *Select a screen to see its layers*; *Layers need the app running*; *This screen isn't answering*; *Filter layers*; *Nothing matches*; `12 more not shown`; and `Only the first 5,000 elements were searched`.
 - Type is `--small` (11px) or larger; `--faint` only on the panel's ground, `--muted` on a hover or a tint; no stylesheet may use `var(--z)`.
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` pass before the merge. Run lint in a worktree of its own: in the main checkout Biome stops at the other worktrees' configurations.
 
@@ -128,6 +128,8 @@ export interface TreeAnswer {
   rows: TreeRow[];
   /** Rows, or matches, past the limit; at least this many. */
   omitted: number;
+  /** A filter that looked at MAX_TREE_LOOKED elements and went no further. */
+  stopped?: true;
 }
 
 export function isTreeAnswer(v: unknown): v is TreeAnswer;
@@ -238,6 +240,7 @@ export interface ElementTreeApi {
   screenName: string | null;
   rows: TreeRow[];
   omitted: number;
+  stopped: boolean;
   cursor: string | null;
   selectedId: string | null;
   query: string;
