@@ -1,3 +1,4 @@
+import type { TreeAnswer, TreeAsk } from '../shared/elementTree.ts';
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { candidatesFor } from './candidates.ts';
@@ -29,8 +30,16 @@ export interface InspectorParts {
   setMode: (mode: InspectMode) => void;
   registry: Pick<ElementRegistry, 'own' | 'idOf'>;
   previews: Pick<Previews, 'set' | 'reset' | 'props'>;
-  picker: Pick<Picker, 'clearHover' | 'pointAt' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'>;
+  picker: Pick<
+    Picker,
+    'clearHover' | 'pointAt' | 'pointTo' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'
+  >;
   theme: Pick<ThemeOverride, 'set'>;
+  /**
+   * The page's elements for the Layers tab, and saying when they change; the inspector that only reads has none. Handed
+   * in as functions, so that bundle carries neither.
+   */
+  tree?: { read: (ask: TreeAsk) => TreeAnswer; follow: (on: boolean) => void };
   /** Design tokens: what the page declares, and showing one with another value. The inspector that only reads has none. */
   tokens?: { preview: Pick<TokenPreview, 'set' | 'refresh'>; read: typeof readTokenReport };
   /** Telling the board when the page changes its own theme; the inspector that only reads has none. */
@@ -74,6 +83,17 @@ function answerCandidates(
 ): void {
   const elements = candidatesFor(msg).map((el) => withShown(el, snapshot(el, registry.idOf(el), previews.props(el))));
   send({ type: 'candidates', requestId: msg.requestId, elements });
+}
+
+/** Answer a request for the page's elements as rows. */
+function answerTree({ send, tree }: InspectorParts, requestId: string, ask: TreeAsk): void {
+  if (tree) send({ type: 'tree-read', requestId, answer: tree.read(ask) });
+}
+
+/** Outline the element of a row the board is pointing at, if the page still has it. */
+function pointTo({ registry, picker }: InspectorParts, id: string): void {
+  const el = registry.own(id);
+  if (el?.isConnected) picker.pointTo(el);
 }
 
 /** How to find the element of a reset in a page that never knew its id. */
@@ -175,6 +195,15 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'point-away':
       picker.clearHover();
+      break;
+    case 'point-to':
+      pointTo(parts, msg.id);
+      break;
+    case 'read-tree':
+      answerTree(parts, msg.requestId, msg.ask);
+      break;
+    case 'follow-tree':
+      parts.tree?.follow(msg.on);
       break;
     case 'pin-window':
       parts.windowUnits.pin(msg.height);

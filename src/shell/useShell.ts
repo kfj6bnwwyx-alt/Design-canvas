@@ -447,6 +447,9 @@ export function useShell(): ShellView {
       onMeasured: editing.onMeasured,
       onTokensRead: editing.onTokensRead,
       onRootChanged: editing.tokens.rootChanged,
+      // Nothing asks for a tree until the Layers tab is there.
+      onTreeRead: () => {},
+      onTreeChanged: () => {},
       onDescribed,
       onCandidates: (msg) => {
         editing.reanchor.onCandidates(msg);

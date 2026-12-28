@@ -5,6 +5,7 @@
 import { DRAFT_BASE } from '../shared/drafts.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { watchContentHeight } from './contentHeight.ts';
+import { readTree } from './elementTree.ts';
 import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
@@ -28,6 +29,7 @@ import { TextEditor } from './textEditor.ts';
 import { ThemeOverride } from './theme.ts';
 import { ThemeFollow } from './themeFollow.ts';
 import { readTokenReport, TokenPreview } from './tokens.ts';
+import { TreeWatch } from './treeWatch.ts';
 import { WindowUnits } from './windowUnits.ts';
 import {
   followFrameResizes,
@@ -162,6 +164,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   const styles = new StyleChanges(document, (count) => send({ type: 'styles-changed', count }));
   const scripts = new ScriptLoads();
   const themeFollow = new ThemeFollow(document, send);
+  const treeWatch = new TreeWatch(document, () => send({ type: 'tree-changed' }));
   const parts: InspectorParts = {
     send,
     styles,
@@ -173,6 +176,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     previews,
     picker,
     theme: new ThemeOverride(),
+    tree: { read: (ask) => readTree(document, registry, ask), follow: (on) => treeWatch.follow(on) },
     tokens: { preview: tokenPreview, read: readTokenReport },
     themeFollow,
     pins,

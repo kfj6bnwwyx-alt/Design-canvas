@@ -436,3 +436,15 @@ describe('motion-held', () => {
     expect(held.set).toHaveBeenLastCalledWith('f1', false);
   });
 });
+
+describe('the element tree', () => {
+  it("passes on a screen's tree, and which screen's tree changed", () => {
+    const hooks = { onTreeRead: vi.fn(), onTreeChanged: vi.fn() };
+    const c = { ...ctx, ...hooks } as unknown as MessageContext;
+    const read: InspectorMessage = { type: 'tree-read', requestId: 't1', answer: { rows: [], omitted: 0 } };
+    handleInspectorMessage('f1', read, origins.app, c);
+    handleInspectorMessage('f1', { type: 'tree-changed' }, origins.app, c);
+    expect(hooks.onTreeRead).toHaveBeenCalledExactlyOnceWith(read);
+    expect(hooks.onTreeChanged).toHaveBeenCalledExactlyOnceWith('f1');
+  });
+});

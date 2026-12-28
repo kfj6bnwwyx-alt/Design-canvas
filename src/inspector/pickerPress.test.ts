@@ -75,3 +75,26 @@ describe('a press the board replays (pressAt)', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'comment-at', x: 10, y: 12 }));
   });
 });
+
+describe('what the board points at by its element (pointTo)', () => {
+  it('outlines it as a hover does, the page itself not at all, until the board points away', () => {
+    document.body.innerHTML = '<main><button id="b">Go</button></main>';
+    const draw = vi.fn(() => false);
+    const picker = new Picker(
+      vi.fn(),
+      () => 'interact',
+      new ElementRegistry(),
+      { draw } as unknown as Overlay,
+      () => [],
+    );
+    const button = document.getElementById('b') as HTMLElement;
+    picker.pointTo(button);
+    picker.draw();
+    expect(draw).toHaveBeenLastCalledWith(button, null);
+    picker.pointTo(document.body);
+    expect(picker.hovered).toBeNull();
+    picker.pointTo(button);
+    picker.clearHover();
+    expect(picker.hovered).toBeNull();
+  });
+});

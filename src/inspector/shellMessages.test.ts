@@ -13,6 +13,7 @@ const parts = () => {
     picker: {
       clearHover: vi.fn(),
       pointAt: vi.fn(),
+      pointTo: vi.fn(),
       pressAt: vi.fn(),
       report: vi.fn(),
       select: vi.fn(),
@@ -52,6 +53,38 @@ describe('handleShellMessage', () => {
     fakes.registry.own.mockReturnValueOnce(document.createElement('div'));
     handleShellMessage({ type: 'select', id: 'e2' }, all);
     expect(fakes.picker.select).not.toHaveBeenCalled();
+  });
+
+  it('points at an element it still has, and does nothing for one that is gone', () => {
+    const { fakes, all } = parts();
+    const el = document.querySelector('h1');
+    fakes.registry.own.mockReturnValueOnce(el);
+    handleShellMessage({ type: 'point-to', id: 'e1' }, all);
+    expect(fakes.picker.pointTo).toHaveBeenCalledWith(el);
+
+    fakes.picker.pointTo.mockClear();
+    fakes.registry.own.mockReturnValueOnce(document.createElement('div')).mockReturnValueOnce(null);
+    handleShellMessage({ type: 'point-to', id: 'e2' }, all);
+    handleShellMessage({ type: 'point-to', id: 'e3' }, all);
+    expect(fakes.picker.pointTo).not.toHaveBeenCalled();
+  });
+
+  it('answers read-tree with the tree, and passes on whether to follow it', () => {
+    const { sent, all } = parts();
+    const answer = { rows: [], omitted: 0 };
+    const tree = { read: vi.fn(() => answer), follow: vi.fn() };
+    handleShellMessage({ type: 'read-tree', requestId: 't1', ask: { open: ['a'] } }, { ...all, tree });
+    expect(tree.read).toHaveBeenCalledWith({ open: ['a'] });
+    expect(sent).toEqual([{ type: 'tree-read', requestId: 't1', answer }]);
+    handleShellMessage({ type: 'follow-tree', on: true }, { ...all, tree });
+    expect(tree.follow).toHaveBeenCalledWith(true);
+  });
+
+  it('says nothing of the tree where it has no part for it', () => {
+    const { sent, all } = parts();
+    handleShellMessage({ type: 'read-tree', requestId: 't1', ask: { open: [] } }, all);
+    handleShellMessage({ type: 'follow-tree', on: true }, all);
+    expect(sent).toEqual([]);
   });
 
   it('passes on that the page is another address of the route the edit was made on', () => {

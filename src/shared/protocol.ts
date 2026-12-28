@@ -5,6 +5,7 @@
 
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
+import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
 import type { Likeness, TakenOut } from './similar.ts';
@@ -242,6 +243,10 @@ export type InspectorMessage =
       unreadable?: string[];
       parts?: PartReport;
     }
+  /** The answer to `read-tree`: the page's elements as rows, for the Layers tab. */
+  | { type: 'tree-read'; requestId: string; answer: TreeAnswer }
+  /** The page's elements changed, while the board follows them (`follow-tree`): at most twice a second. */
+  | { type: 'tree-changed' }
   /**
    * The page's root changed its class or attributes by itself (a script toggling `.dark`), so its tokens may be in
    * another theme: sent while the board follows the root (`follow-root`), at most once every quarter second.
@@ -400,6 +405,12 @@ export type ShellMessage =
   | { type: 'link-at'; x: number; y: number }
   /** The board has stopped pointing at the page: the outline `describe-at` left goes. */
   | { type: 'point-away' }
+  /** Read the page's elements as rows, answered with `tree-read`. */
+  | { type: 'read-tree'; requestId: string; ask: TreeAsk }
+  /** Tell the board, or stop telling it, when the page's elements change (`tree-changed`): while the Layers tab shows. */
+  | { type: 'follow-tree'; on: boolean }
+  /** The board is pointing at a row of the tree: its element is outlined as `describe-at` does, until `point-away`. */
+  | { type: 'point-to'; id: string }
   /** Follow these comment pins' elements, replacing the last list; answered with `pin-rects`. */
   | { type: 'track-pins'; pins: PinRef[] }
   /**

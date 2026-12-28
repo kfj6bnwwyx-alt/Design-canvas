@@ -28,6 +28,7 @@ const NEEDS_PAGE: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['type
   'describe',
   'describe-at',
   'working',
+  'read-tree',
 ]);
 
 /** Whether a message to a screen's page needs the page, so a resting screen is woken to take it (the rest are told again when it loads). */

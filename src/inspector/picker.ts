@@ -125,6 +125,11 @@ export class Picker {
     return this.hovered;
   }
 
+  /** The same outline for an element the board names, from a row of its tree. */
+  pointTo(el: Element): void {
+    this.hovered = el === document.body ? null : this.pickable(el);
+  }
+
   /** What a press at a point of the page would pick. */
   private pickAt(x: number, y: number): Element | null {
     const el = this.pickable(elementAt(x, y));

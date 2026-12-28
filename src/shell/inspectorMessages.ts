@@ -77,6 +77,9 @@ export interface MessageContext {
   onTokensRead: (msg: Message<'tokens-read'>) => void;
   /** A screen's page changed its root's class or attributes by itself, while the Tokens panel follows it. */
   onRootChanged: () => void;
+  onTreeRead: (msg: Message<'tree-read'>) => void;
+  /** A screen's elements changed, while the Layers tab follows it. */
+  onTreeChanged: (frameId: string) => void;
   onDescribed: (msg: Message<'described'>) => void;
   onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
@@ -508,6 +511,12 @@ export function handleInspectorMessage(
       break;
     case 'root-changed':
       ctx.onRootChanged();
+      break;
+    case 'tree-read':
+      ctx.onTreeRead(msg);
+      break;
+    case 'tree-changed':
+      ctx.onTreeChanged(frameId);
       break;
     case 'described':
       ctx.onDescribed(msg);
