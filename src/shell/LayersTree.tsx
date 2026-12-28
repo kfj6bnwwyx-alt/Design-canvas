@@ -1,7 +1,16 @@
 // The outline's Layers tab: one screen's elements as a tree. What it holds is elementTree (useElementTree.ts); *Layers*
 // is only what the person reads. What a page says of itself is only ever shown as text.
 
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { MAX_TREE_LOOKED, type TreeKind, type TreeRow } from '../shared/elementTree.ts';
 import { BoxIcon, ChevronIcon, ControlIcon, DraftIcon, FrameIcon, ImageIcon, TextIcon } from './icons.tsx';
 import { cursorIn, type LayersKeyStep, type LayersPlace, layersKeyStep } from './layersKeys.ts';
@@ -14,6 +23,9 @@ const TABS: { tab: OutlineTab; label: string }[] = [
   { tab: 'board', label: 'Board' },
   { tab: 'layers', label: 'Layers' },
 ];
+
+/** A tab's id, which the panel it shows is named by. */
+export const tabId = (panel: string, tab: OutlineTab) => `${panel}-${tab}`;
 
 /** The two tabs in the outline's head, one tab stop with the arrows between them. */
 export function OutlineTabs({
@@ -42,9 +54,11 @@ export function OutlineTabs({
           key={t.tab}
           type="button"
           role="tab"
+          id={tabId(panel, t.tab)}
           data-tab={t.tab}
           aria-selected={t.tab === tab}
-          aria-controls={panel}
+          // Only the chosen tab's panel is there to be named.
+          aria-controls={t.tab === tab ? panel : undefined}
           tabIndex={t.tab === tab ? 0 : -1}
           onClick={() => onTab(t.tab)}
         >
@@ -135,6 +149,9 @@ const placeOf = (target: EventTarget, refs: LayersRefs): LayersPlace => {
   return target === refs.list.current ? 'tree' : 'other';
 };
 
+/** The rows on show: a screen that isn't answering shows none of what was read before. */
+const rowsOf = (tree: ElementTreeApi) => (tree.state === 'silent' ? [] : tree.rows);
+
 /** Carries out a key's step, once it is known not to be the board's. */
 function carryOut(step: LayersKeyStep, tree: ElementTreeApi, refs: LayersRefs, onClose: () => void): void {
   if (step.kind === 'close') onClose();
@@ -149,8 +166,9 @@ export function useLayersKeys(tree: ElementTreeApi | undefined, onClose: () => v
   const refs: LayersRefs = { field: useRef<HTMLInputElement>(null), list: useRef<HTMLDivElement>(null) };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!tree) return;
-    const cursor = cursorIn(tree.rows, tree.cursor, tree.selectedId);
-    const step = layersKeyStep(e, placeOf(e.target, refs), tree.rows, cursor);
+    const rows = rowsOf(tree);
+    const cursor = cursorIn(rows, tree.cursor, tree.selectedId);
+    const step = layersKeyStep(e, placeOf(e.target, refs), rows, cursor, refs.field.current !== null);
     if (step.kind === 'none') return;
     e.stopPropagation();
     // The browser goes on to type the letter into the filter, or to press the button.
@@ -167,8 +185,9 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 function TreeRows({ tree, list, prefix }: { tree: ElementTreeApi; list: LayersRefs['list']; prefix: string }) {
   const [focused, setFocused] = useState(false);
   const rowId = (id: string) => `${prefix}-${id}`;
-  const cursor = cursorIn(tree.rows, tree.cursor, tree.selectedId);
-  const revealed = tree.rows.some((r) => r.id === tree.selectedId);
+  const rows = rowsOf(tree);
+  const cursor = cursorIn(rows, tree.cursor, tree.selectedId);
+  const revealed = rows.some((r) => r.id === tree.selectedId);
   // Kept in sight as the keys move it, and when a selection made on the page has had its way opened.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the cursor moving
   useEffect(() => {
@@ -198,7 +217,7 @@ function TreeRows({ tree, list, prefix }: { tree: ElementTreeApi; list: LayersRe
       }}
       onPointerLeave={() => tree.point(null)}
     >
-      {tree.rows.map((row) => (
+      {rows.map((row) => (
         <LayerRow
           key={row.id}
           row={row}
@@ -235,8 +254,29 @@ function LeftOut({ tree }: { tree: ElementTreeApi }) {
   );
 }
 
+/**
+ * The filter and the tree go when there is no screen to show. Focus on either goes to the tab, not to the page's body,
+ * where ⌫ is the board's and would delete what's selected.
+ */
+function useFocusKept({ field, list }: LayersRefs) {
+  useLayoutEffect(() => {
+    const parts: (Element | null)[] = [field.current, list.current];
+    const panel = field.current?.closest('section');
+    return () => {
+      if (!parts.includes(document.activeElement)) return;
+      // Once they are out of the document: until then they still have the focus.
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body) return;
+        panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      });
+    };
+  }, [field, list]);
+}
+
 function ScreenTree({ tree, field, list }: { tree: ElementTreeApi } & LayersRefs) {
   const prefix = useId();
+  useFocusKept({ field, list });
+  const silent = tree.state === 'silent';
   const nothing = tree.state === 'ready' && !tree.rows.length && tree.query.trim() !== '';
   return (
     <>
@@ -254,21 +294,20 @@ function ScreenTree({ tree, field, list }: { tree: ElementTreeApi } & LayersRefs
         autoComplete="off"
         spellCheck={false}
       />
-      {tree.state === 'silent' ? (
+      {silent && (
         <p className="outline-empty" role="status">
           {SAYS.silent}
         </p>
-      ) : (
-        <>
-          {tree.rows.length > 0 && <TreeRows tree={tree} list={list} prefix={prefix} />}
-          {nothing && (
-            <p className="outline-empty" role="status">
-              Nothing matches
-            </p>
-          )}
-          <LeftOut tree={tree} />
-        </>
       )}
+      {/* There as long as a screen is shown, empty while its page loads or says nothing: taking it away would drop the
+          focus to the page's body, where the board's keys are. */}
+      <TreeRows tree={tree} list={list} prefix={prefix} />
+      {nothing && (
+        <p className="outline-empty" role="status">
+          Nothing matches
+        </p>
+      )}
+      {!silent && <LeftOut tree={tree} />}
     </>
   );
 }
@@ -276,7 +315,7 @@ function ScreenTree({ tree, field, list }: { tree: ElementTreeApi } & LayersRefs
 export function LayersTree({ tree, id, field, list }: { tree: ElementTreeApi; id: string } & LayersRefs) {
   const none = tree.state === 'no-screen' || tree.state === 'app-down';
   return (
-    <div className="outline-body" id={id} role="tabpanel" aria-label="Layers">
+    <div className="outline-body" id={id} role="tabpanel" aria-labelledby={tabId(id, 'layers')}>
       {none ? (
         <p className="outline-empty" role="status">
           {SAYS[tree.state]}

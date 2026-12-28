@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Grabber } from './Grabber.tsx';
 import { CloseIcon, DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon } from './icons.tsx';
-import { LayersTree, type OutlineTab, OutlineTabs, useLayersKeys } from './LayersTree.tsx';
+import { LayersTree, type OutlineTab, OutlineTabs, tabId, useLayersKeys } from './LayersTree.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
@@ -229,7 +229,7 @@ export function OutlinePanel(props: Props) {
       {layers && onLayers && <LayersTree tree={layers.tree} id={panelId} field={keys.field} list={keys.list} />}
       {!onLayers &&
         (layers ? (
-          <div className="outline-body" id={panelId} role="tabpanel" aria-label="Board">
+          <div className="outline-body" id={panelId} role="tabpanel" aria-labelledby={tabId(panelId, 'board')}>
             <BoardList {...props} board={board} />
           </div>
         ) : (

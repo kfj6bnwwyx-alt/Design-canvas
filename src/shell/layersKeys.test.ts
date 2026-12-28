@@ -27,6 +27,13 @@ describe('layersKeyStep', () => {
     expect(layersKeyStep(press('r'), 'field', rows, 'a')).toEqual({ kind: 'none' });
   });
 
+  it('leaves a letter to the board where there is no filter to type it in, and still keeps what deletes', () => {
+    expect(layersKeyStep(press('o'), 'other', [], null, false)).toEqual({ kind: 'none' });
+    for (const key of ['Backspace', 'Delete'])
+      expect(layersKeyStep(press(key), 'other', [], null, false)).toEqual({ kind: 'keep' });
+    expect(layersKeyStep(press('Enter'), 'other', [], null, false)).toEqual({ kind: 'press' });
+  });
+
   it('closes on Escape, goes down from the filter, and leaves ⌘ keys and Tab', () => {
     expect(layersKeyStep(press('Escape'), 'field', rows, null)).toEqual({ kind: 'close' });
     expect(layersKeyStep(press('ArrowDown'), 'field', rows, null)).toEqual({ kind: 'into-tree' });

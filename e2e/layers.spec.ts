@@ -34,8 +34,8 @@ async function selectScreen(page: Page) {
 }
 
 /** The screen selected and its Layers tab open, with the rows of the body read. */
-async function openLayers(page: Page) {
-  await openFixture(page);
+async function openLayers(page: Page, spare = false) {
+  await openFixture(page, spare);
   await selectScreen(page);
   await page.getByRole('button', { name: 'Outline', exact: true }).click();
   await page.getByRole('tab', { name: 'Layers' }).click();
@@ -270,4 +270,73 @@ test('a form whose fields are named children and id is picked like any element',
   await openRow(page, /^form\.odd/);
   await row(page, /^Words in the form/).click();
   await expect(page.locator('.sel-name')).toHaveText('p');
+});
+
+/** While on, the canvas hears no tree from any screen, as when a page is between loading and answering. */
+const holdTrees = (page: Page, on: boolean) => page.evaluate((v) => Object.assign(window, { holdTrees: v }), on);
+
+test('keeps the keyboard while the page loads again, and while it doesn’t answer', async ({ page }) => {
+  await page.addInitScript(() => {
+    const hold = (e: MessageEvent) => {
+      if ((window as { holdTrees?: boolean }).holdTrees && e.data?.type === 'tree-read') e.stopImmediatePropagation();
+    };
+    if (window === window.top) window.addEventListener('message', hold, true);
+  });
+  await openLayers(page, true);
+  await tree(page).focus();
+  const reload = () =>
+    screen(page, 0)
+      .locator('body')
+      .evaluate(() => location.reload());
+  const kept = async () => {
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(page.locator('.device')).toHaveCount(2);
+    await expect(tree(page)).toBeFocused();
+  };
+
+  await holdTrees(page, true);
+  await reload();
+  await expect(page.getByRole('treeitem')).toHaveCount(0);
+  await kept();
+  await expect(tree(page)).not.toHaveAttribute('aria-activedescendant');
+  await expect(outline(page).getByText("This screen isn't answering")).toBeVisible();
+  await kept();
+
+  await holdTrees(page, false);
+  await reload();
+  await expect(row(page, 'main')).toBeVisible();
+  await kept();
+  const first = await cursorName(page);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => cursorName(page)).not.toBe(first);
+});
+
+test('keeps the keyboard when the filter stops matching what the page has', async ({ page }) => {
+  await openLayers(page, true);
+  await filter(page).fill('covered card');
+  await expect(row(page, /^The covered card/)).toBeVisible();
+  await tree(page).focus();
+  await screen(page, 0)
+    .locator('#covered')
+    .evaluate((el) => el.remove());
+  await expect(outline(page).getByText('Nothing matches')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(2);
+  await expect(tree(page)).toBeFocused();
+});
+
+test('keeps the focus in the panel when the screen is taken off the board', async ({ page }) => {
+  await openLayers(page, true);
+  await tree(page).focus();
+  const saved = (await (await page.request.get('/__canvas/api/board/saved')).json()) as { frames: { id: string }[] };
+  const board = { ...saved, frames: saved.frames.filter((f) => f.id !== 'f_layers') };
+  await page.request.post('/__canvas/api/board/saved', { data: board });
+  await expect(outline(page).getByText('Select a screen to see its layers')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Layers' })).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.device')).toHaveCount(1);
+  // With no filter to type in, a letter is the board's: O closes the panel.
+  await page.keyboard.press('o');
+  await expect(outline(page)).toHaveCount(0);
 });

@@ -31,9 +31,10 @@ function inTree(e: LayersKey, rows: readonly TreeRow[], cursor: string | null): 
   return step.kind === 'none' && e.key !== 'Tab' ? KEEP : step;
 }
 
-function onButton(e: LayersKey): LayersKeyStep {
+function onButton(e: LayersKey, filter: boolean): LayersKeyStep {
   if (e.key === 'Enter' || e.key === ' ') return { kind: 'press' };
-  if (isTypedCharacter(e)) return { kind: 'to-filter' };
+  // With no filter to type in (no screen, the app down) a letter is the board's: `O` still closes the panel.
+  if (isTypedCharacter(e)) return filter ? { kind: 'to-filter' } : NONE;
   return e.key === 'Backspace' || e.key === 'Delete' ? KEEP : NONE;
 }
 
@@ -42,12 +43,13 @@ export function layersKeyStep(
   place: LayersPlace,
   rows: readonly TreeRow[],
   cursor: string | null,
+  filter = true,
 ): LayersKeyStep {
   // ⌘ and Ctrl combinations stay the board's, as zooming does from anywhere.
   if (e.metaKey || e.ctrlKey || e.altKey) return NONE;
   if (e.key === 'Escape') return { kind: 'close' };
   if (place === 'field') return e.key === 'ArrowDown' ? { kind: 'into-tree' } : NONE;
-  return place === 'tree' ? inTree(e, rows, cursor) : onButton(e);
+  return place === 'tree' ? inTree(e, rows, cursor) : onButton(e, filter);
 }
 
 /** The row the tree's keys are on: the reader's cursor, else what's selected, else the first. */
