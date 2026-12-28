@@ -11,6 +11,7 @@ describe('publishing the docs', () => {
       'gaps.md',
       'plan-comments.md',
       'plan-hosting.md',
+      'plan-layers.md',
       'plan-review-loop.md',
       'plan-step-through.md',
       'plan-stories.md',
