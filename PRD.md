@@ -67,8 +67,9 @@ Claude has needs of its own: exact edits, the project's context, and a way to ha
 - Variants of a screen, each with its own edits, to compare and send one.
 - Draft screens for pages that don't exist yet, with text you edit in place.
 - Options from Claude, side by side, to pick between.
-- An outline of everything on the board, tidy up, undo and redo, copy and paste between tabs.
-- *Layers*: a screen's elements as a tree in the outline, to find and select one that's hard to click.
+- Claude's panel on the left, and *Board*, *Layers* and *Controls* on the right, either of which can be closed.
+- A list of everything on the board, tidy up, undo and redo, copy and paste between tabs.
+- *Layers*: a screen's elements as a tree, to find and select one that's hard to click.
 - **Step through:** the board one large screen at a time, with Previous, Next and an outline.
 - Screens nobody is using rest as pictures, so large boards stay light. While the app is down, a screen shows how it last looked.
 - **Component states:** with Storybook as the target, a component's stories become a row of screens, one per state.

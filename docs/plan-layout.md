@@ -113,17 +113,17 @@ export function toggleList(s: PanelsState, width: number): PanelsState;
 
 In `panelSizes.ts`, `DockKind` becomes `'panel' | 'claude' | 'activity'`. `claude` is `--claude-w`, 260 to 560, 320 to begin with, growing to the right. `panel` and `claude` may each take 0.4 of the window. `outline` goes, and a saved one is ignored.
 
-- [ ] **Step 1: Write the failing tests** in `panels.test.ts`:
+- [x] **Step 1: Write the failing tests** in `panels.test.ts`:
   - nothing saved: 1440 with Claude opens both, `last` being `right`; 1439, or no Claude, opens the right one only
   - saved `{ claude: true }` at 1200 opens Claude's; `{ claude: 'yes' }` is as nothing saved
   - both open at 1039 shows only `last`; at 1040 shows both; the state itself is unchanged by the width
   - closing the one shown at 1039 shows the other if it is open
   - `pickedInPage`: `board` and `comments` go to `controls`, `layers` stays, a closed panel stays closed
   - `toggleList`: from `controls` to `listTab`; from `board` or `layers` to `controls`; from closed, opens on `listTab`; hidden by a narrow window counts as closed
-- [ ] **Step 2: Run** `npx vitest run src/shell/panels.test.ts`. Expected: FAIL, no such module.
-- [ ] **Step 3: Write `panels.ts`**, then the `panelSizes.ts` change with its test, then `usePanels.ts`.
-- [ ] **Step 4: Run** both test files. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: which side panels show`
+- [x] **Step 2: Run** `npx vitest run src/shell/panels.test.ts`. Expected: FAIL, no such module.
+- [x] **Step 3: Write `panels.ts`**, then the `panelSizes.ts` change with its test, then `usePanels.ts`.
+- [x] **Step 4: Run** both test files. Expected: PASS.
+- [x] **Step 5: Commit** `feat: which side panels show`
 
 ### Task 2: Claude's panel on the left
 
@@ -142,18 +142,18 @@ What changes:
 - The rule in `useShell.ts` that a selection mustn't take the conversation away mid-run goes: it can't any more.
 - *Close* gives the focus to the *Claude* button, and that button gives it to the message box.
 
-- [ ] **Step 1: Write the failing flows** in `e2e/layout.spec.ts`, at 1440 × 900:
+- [x] **Step 1: Write the failing flows** in `e2e/layout.spec.ts`, at 1440 × 900:
   - both panels show at first, the board is 880 px wide, and a reload keeps Claude's closed once closed
   - selecting an element while a run is going shows *Controls* and leaves the conversation in view
   - with the panel closed, a run that needs a yes opens it; the same at 1000 px wide with the right panel showing
   - a half-typed message is there after closing and opening
   - an edit shows *1 edit ready* and one *Send* in the whole window; pressing it sends; with the panel closed the *Send* is at the foot of the edits
   - with `--no-claude` it starts with the panel closed. No browser flow has such a canvas yet: the spec starts its own, on ports 4750 to 4752, as `sourceHere.spec.ts` starts its canvases
-- [ ] **Step 2: Run** `npx playwright test e2e/layout.spec.ts`. Expected: FAIL.
-- [ ] **Step 3: Build it.** Move, don't rewrite: `ClaudePanel`'s log, queue and message box stay as they are.
-- [ ] **Step 4: Fix the flows that press the *Claude* tab** with a helper `openClaude(page)` in `e2e/helpers.ts`. Flows run at 1400 px, so the panel is closed as they start and the board is where it was. Asking Claude opens it and narrows the board, so a flow that asks and then points at the board by position may need its point measured afresh. Any other flow that breaks is a finding to report, not to patch over.
-- [ ] **Step 5: Run** the layout, `ask-claude`, `askingClaude`, `twoRuns` and `edits` flows. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: Claude's panel on the left`
+- [x] **Step 2: Run** `npx playwright test e2e/layout.spec.ts`. Expected: FAIL.
+- [x] **Step 3: Build it.** Move, don't rewrite: `ClaudePanel`'s log, queue and message box stay as they are.
+- [x] **Step 4: Fix the flows that press the *Claude* tab** with a helper `openClaude(page)` in `e2e/helpers.ts`. Flows run at 1400 px, so the panel is closed as they start and the board is where it was. Asking Claude opens it and narrows the board, so a flow that asks and then points at the board by position may need its point measured afresh. Any other flow that breaks is a finding to report, not to patch over.
+- [x] **Step 5: Run** the layout, `ask-claude`, `askingClaude`, `twoRuns` and `edits` flows. Expected: PASS.
+- [x] **Step 6: Commit** `feat: Claude's panel on the left`
 
 ### Task 3: Board, Layers and Controls in one panel
 
@@ -173,17 +173,17 @@ What changes:
 - What only a floating outline needed goes from the canvas: `panClearOfOutline` on opening, the measured inset in `useBoardCamera.ts`, `--outline-w`.
 - Focus moves into a filter for `O`, never for a click on a tab.
 
-- [ ] **Step 1: Write the failing flows** in `e2e/layout.spec.ts`:
+- [x] **Step 1: Write the failing flows** in `e2e/layout.spec.ts`:
   - `O` from *Controls* shows *Board* with the filter focused; `Esc` goes back to *Controls*; after *Layers* was used, `O` shows *Layers*
   - with *Layers* showing, clicking an element on the page selects its row and *Layers* stays; with *Board* showing, it shows *Controls*
   - `⌫` after a click on a bare part of *Board* and of *Layers* deletes nothing
   - the *Comments* button shows the threads and its count; a tab leaves them; the Comment tool opens a closed panel on them
   - closed, then an element is picked: still closed
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Build it.**
-- [ ] **Step 4: Move the flows that open the outline** (`outline`, `docs`, `layers`, `panelSizes`, `snapshots`, `resting`, `stepThrough`, `twoTabs`: about 35 places) to a helper `openOutline(page)` that presses `O`. In `panelSizes.spec.ts` the outline's grabber flow becomes Claude's, and the small-window one expects 280. `publish.spec.ts` must pass untouched: it is what says the viewer didn't change.
-- [ ] **Step 5: Run** those files and `publish`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: Board, Layers and Controls in one panel`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Build it.**
+- [x] **Step 4: Move the flows that open the outline** (`outline`, `docs`, `layers`, `panelSizes`, `snapshots`, `resting`, `stepThrough`, `twoTabs`: about 35 places) to a helper `openOutline(page)` that presses `O`. In `panelSizes.spec.ts` the outline's grabber flow becomes Claude's, and the small-window one expects 280. `publish.spec.ts` must pass untouched: it is what says the viewer didn't change.
+- [x] **Step 5: Run** those files and `publish`. Expected: PASS.
+- [x] **Step 6: Commit** `feat: Board, Layers and Controls in one panel`
 
 ### Task 4: The board holds still
 
@@ -195,11 +195,11 @@ What changes:
 
 `usePanelShift` measures the stage's left edge in a layout effect when Claude's panel comes or goes, and sets the view. It does nothing for a drag of the grabber, whose edge the board follows, nor when the interface hides or shows, which fits the board already (`useFitOnLoad.ts`), nor while stepping. It reads where a running animation is heading.
 
-- [ ] **Step 1: Write the failing tests:** opening by 320 with every screen clear of it keeps each at its place on the screen; a screen 100 px under slides the board 100 px; closing (`moved` below 0) never slides; a screen wholly out of view to the left moves nothing.
-- [ ] **Step 2: Run** `npx vitest run src/shell/panelShift.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Write both files and wire the hook.**
-- [ ] **Step 4: Add the flows:** a screen's box on the window is within 1 px before and after closing the panel; step through and back leaves the world's transform as it was, with the panel open. Run `layout` and `stepThrough`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: the board holds still as Claude's panel comes and goes`
+- [x] **Step 1: Write the failing tests:** opening by 320 with every screen clear of it keeps each at its place on the screen; a screen 100 px under slides the board 100 px; closing (`moved` below 0) never slides; a screen wholly out of view to the left moves nothing.
+- [x] **Step 2: Run** `npx vitest run src/shell/panelShift.test.ts`. Expected: FAIL.
+- [x] **Step 3: Write both files and wire the hook.**
+- [x] **Step 4: Add the flows:** a screen's box on the window is within 1 px before and after closing the panel; step through and back leaves the world's transform as it was, with the panel open. Run `layout` and `stepThrough`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: the board holds still as Claude's panel comes and goes`
 
 ### Task 5: Words, and the whole suite
 
