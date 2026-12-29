@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { addFromMenu, clearBoardBeforeEach, clearComments, open as openBoard, screen } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, clearComments, open as openBoard, openClaude, screen } from './helpers.ts';
 
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.
 clearBoardBeforeEach();
@@ -373,13 +373,13 @@ test('saying no is passed on, and a run can be stopped', async ({ page }) => {
 
 test('the conversation is still there after a reload', async ({ page }) => {
   await open(page);
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
   await page.getByLabel('Message Claude').fill('hello there');
   await page.getByLabel('Message Claude').press('Enter');
   await expect(page.locator('.claude-text')).toContainText('hello there');
 
   await page.reload();
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
   await expect(page.locator('.claude-text')).toContainText('hello there');
 });
 
@@ -400,7 +400,7 @@ test('@Claude in a comment is a prompt to work on, with the comment and what it 
   const { thread } = (await created.json()) as { thread: { id: string } };
   await page.request.post('/__canvas/api/comments/reply', { data: { id: thread.id, body: '@claude tighten this' } });
 
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
   await expect(page.locator('.claude-asked')).toContainText('@claude tighten this');
   await expect(page.locator('.claude-about')).toContainText('.card-header');
   // The fake says back what it was told after the comment: marked as material, whoever wrote it.

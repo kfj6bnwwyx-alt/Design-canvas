@@ -1,22 +1,27 @@
 import { agentName } from '../shared/claude.ts';
 import { AgentNameContext } from './agentName.ts';
 import { BoardArea } from './BoardArea.tsx';
+import { ClaudeSide } from './ClaudeSide.tsx';
 import { Panel } from './Panel.tsx';
+import { appLayout } from './panels.ts';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { SeenPagesContext } from './seenPages.ts';
 import { useShell } from './useShell.ts';
 
-/** The whole shell: the canvas with its controls floating over it, and the panel beside it. */
+/** The whole shell: Claude's panel, the canvas with its controls floating over it, and the panel on the right. */
 export function App() {
-  const { ready, uiHidden, tidying, seenPages, help, closeHelp, domains } = useShell();
+  const { ready, tidying, seenPages, help, closeHelp, domains } = useShell();
   if (!ready) return <div className="app" />;
   const { config, edits, ...shared } = domains;
+  const { view, claude } = shared;
+  const layout = appLayout(view.panels.shown, view.uiHidden, claude.runs.approvals.length > 0);
   return (
-    <AgentNameContext.Provider value={agentName(shared.claude.runs)}>
+    <AgentNameContext.Provider value={agentName(claude.runs)}>
       <SeenPagesContext.Provider value={seenPages}>
-        <div className={`app${uiHidden ? ' ui-hidden' : ''}${tidying ? ' is-tidying' : ''}`}>
+        <div className={`${layout.className}${tidying ? ' is-tidying' : ''}`}>
+          <ClaudeSide shown={layout.claude} panels={view.panels} claude={claude} edits={edits} />
           <BoardArea ready={ready} config={config} {...shared} />
-          {!uiHidden && <Panel ready={ready} edits={edits} {...shared} />}
+          {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}
           {help && <ShortcutsHelp onClose={closeHelp} />}
         </div>
       </SeenPagesContext.Provider>

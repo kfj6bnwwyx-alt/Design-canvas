@@ -8,7 +8,7 @@ import { SimilarLetGo } from './SimilarLetGo.tsx';
 const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } as const;
 
 interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
-  view: SelectedItemProps['view'] & Pick<ViewDomain, 'setPanelView'>;
+  view: SelectedItemProps['view'] & Pick<ViewDomain, 'panels'>;
   board: SelectedItemProps['board'] & Pick<BoardDomain, 'activityView' | 'activityFailed'>;
   selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage' | 'similarLetGo'>;
   edits: SelectedItemProps['edits'] &
@@ -37,10 +37,12 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   comments: Pick<CommentsDomain, 'openFromList'>;
   /** A run is going. */
   working: boolean;
+  /** Claude's panel shows, with what's ready to send above its message box. */
+  sendAbove: boolean;
 }
 
 /** The panel's Design view: what's selected, the edits waiting, and what's happened. */
-export function DesignPanel({ ready, view, board, selection, edits, comments, working }: DesignPanelProps) {
+export function DesignPanel({ ready, view, board, selection, edits, comments, working, sendAbove }: DesignPanelProps) {
   const { selected } = selection;
   const item = <SelectedItem ready={ready} view={view} board={board} selection={selection} edits={edits} />;
   const list = (
@@ -58,6 +60,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       takenBack={edits.takenBack}
       direct={edits.direct}
       onSend={edits.send}
+      sendAbove={sendAbove}
       onWithdraw={(id) => edits.withdraw([id])}
       onResend={edits.resend}
       working={working}
@@ -72,7 +75,7 @@ export function DesignPanel({ ready, view, board, selection, edits, comments, wo
       onSay={edits.say}
       generated={edits.generated}
       onOpenThread={(id) => {
-        view.setPanelView('comments');
+        view.panels.showRight('comments');
         comments.openFromList(id);
       }}
     />

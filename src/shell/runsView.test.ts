@@ -62,7 +62,6 @@ describe('the panel', () => {
         onReword: vi.fn(),
         onUnqueue: vi.fn(),
         onClear: vi.fn(),
-        onChoose: vi.fn(),
       }),
     );
 

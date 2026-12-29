@@ -61,6 +61,7 @@ import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
+import { usePanels } from './usePanels.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
@@ -87,7 +88,6 @@ const NO_TOKEN_FILES: Record<string, string[]> = {};
 interface ShellView {
   /** Null until there's a board to draw. */
   ready: Ready | null;
-  uiHidden: boolean;
   tidying: boolean;
   /** Pages the screens link to, to suggest. */
   seenPages: string[];
@@ -102,7 +102,7 @@ export function useShell(): ShellView {
   const { target, origins, safe, me, project, context } = config;
   const ui = useUiState();
   const [seenPages, setSeenPages] = useState<string[]>([]);
-  const { tool, setTool, uiHidden, setPanelView } = ui;
+  const { tool, setTool, uiHidden } = ui;
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
   const trouble = useTrouble();
@@ -206,7 +206,11 @@ export function useShell(): ShellView {
     behindDialog,
   });
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
-  const claude = useAskClaude(setPanelView, actions.reloadPage, config.projectKey ?? null);
+  // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
+  const summonClaude = useRef(() => {});
+  const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
+  const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null);
+  summonClaude.current = panels.summonClaude;
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -249,7 +253,7 @@ export function useShell(): ShellView {
     agentMarks,
     tool,
     setTool,
-    setPanelView,
+    showRight: panels.showRight,
   });
   const working = useWorking({
     worked: agentMarks,
@@ -452,10 +456,7 @@ export function useShell(): ShellView {
         const page = boards.board?.frames.find((f) => f.id === frameId)?.path;
         if (page) actions.navigate(frameId, page);
       },
-      // Selecting an element shows its properties, but mustn't take Claude's conversation away mid-run.
-      setPanelView: (view) => {
-        if (!claude.runs.working) setPanelView(view);
-      },
+      pickedInPage: panels.pickedInPage,
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
       working,
@@ -505,7 +506,9 @@ export function useShell(): ShellView {
       // The panel's name control does the copying, with its own feedback.
       copyName: () => {
         const kind = selection.selection?.kind;
-        if (kind === 'element' || kind === 'frame') ui.signalCopy();
+        if (kind !== 'element' && kind !== 'frame') return;
+        panels.showRight('controls');
+        ui.signalCopy();
       },
     },
   );
@@ -517,8 +520,6 @@ export function useShell(): ShellView {
   const asking = board && askTarget(selection.selection, board);
   return {
     ready: readyOf(board, drawn, active, origins),
-    // Hiding the interface doesn't hide that Claude is waiting for a yes.
-    uiHidden: hidden && !claude.runs.approvals.length,
     tidying: boards.tidying,
     seenPages,
     help: ui.help,
@@ -530,6 +531,7 @@ export function useShell(): ShellView {
         ui: { ...ui, uiHidden: hidden },
         history,
         menu,
+        panels,
         theme,
         layers,
         show,

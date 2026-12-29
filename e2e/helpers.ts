@@ -72,6 +72,15 @@ export async function chooseAgent(page: Page, name: string) {
   await page.keyboard.press('Escape');
 }
 
+/** Show Claude's panel, if it isn't showing: in the window these flows run in it starts closed. */
+export async function openClaude(page: Page) {
+  const side = page.locator('.claude-side');
+  const button = page.locator('.panel-open.is-claude');
+  await expect(side.or(button).filter({ visible: true }).first()).toBeVisible();
+  if (!(await side.isVisible())) await button.click();
+  await expect(side).toBeVisible();
+}
+
 export async function open(page: Page) {
   await page.goto('/__canvas/');
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();

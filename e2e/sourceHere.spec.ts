@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { expect, type Page, test } from '@playwright/test';
 import { DeployedSite, editState, pictureIsVisitors, sendPadding, useCanvas, waitsForDeploy } from './deployedSite.ts';
-import { inspectorStarted, screenSettled } from './helpers.ts';
+import { inspectorStarted, screenSettled, openClaude as showClaude } from './helpers.ts';
 
 // Claude on a deployed site's source (`--source-here`, SPEC.md "Claude from the board"): a canvas with the option and
 // ones without it, in front of a site this file serves. The site is at an address of this machine that the canvas
@@ -27,11 +27,11 @@ test.afterAll(() => site.close());
 async function openClaude(page: Page) {
   await page.goto('/__canvas/');
   await inspectorStarted(page, 0);
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await showClaude(page);
 }
 
 const REFUSAL = 'start the canvas with --source-here';
-const panel = (page: Page) => page.locator('.claude-panel');
+const panel = (page: Page) => page.locator('.claude-side');
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message Claude' });
 const notice = (page: Page) => page.getByRole('alert').filter({ hasText: 'which you said deploys to' });
 const turn = (page: Page, prompt: string) => page.locator('.claude-turn', { hasText: prompt });
@@ -151,10 +151,10 @@ test.describe('with --source-here', () => {
 
   test('a sent edit goes to Claude, waits for a deploy, and is verified once the site shows it', async ({ page }) => {
     await sendPadding(page);
-    await page.getByRole('tab', { name: 'Claude' }).click();
+    await showClaude(page);
     // The run was given the edit.
     await expect(panel(page).locator('.claude-turn')).toContainText('got ');
-    await page.getByRole('tab', { name: 'Design' }).click();
+    await page.getByRole('tab', { name: 'Controls' }).click();
     await waitsForDeploy(page, site);
   });
 

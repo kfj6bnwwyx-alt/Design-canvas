@@ -14,9 +14,7 @@ export function FirstMoves() {
       <li>
         Press <kbd>C</kbd> then click to leave a comment.
       </li>
-      <li>
-        Choose something and ask {agent} to change it, from the {agent} tab.
-      </li>
+      <li>Choose something and ask {agent} to change it, in its panel on the left.</li>
     </ul>
   );
 }

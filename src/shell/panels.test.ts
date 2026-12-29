@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appLayout,
   BOTH_FIT,
   CLAUDE_OPENS_FROM,
   closeSide,
@@ -160,5 +161,21 @@ describe('savedPanels', () => {
     const after = summonPanels(startPanels({ claude: false }, 1600, true), open);
     expect(after.panels.claude).toBe(true);
     expect(savedPanels(after)).toEqual({ claude: false });
+  });
+});
+
+describe('appLayout', () => {
+  const shown = { claude: true, right: true };
+  it('gives a column to each panel showing', () => {
+    expect(appLayout(shown, false, false)).toEqual({ ...shown, className: 'app has-claude has-right' });
+    expect(appLayout({ claude: false, right: true }, false, false).className).toBe('app has-right');
+  });
+  it('shows neither with the interface hidden, but Claude while it waits for a yes', () => {
+    expect(appLayout(shown, true, false)).toEqual({ claude: false, right: false, className: 'app ui-hidden' });
+    expect(appLayout({ claude: false, right: true }, true, true)).toEqual({
+      claude: true,
+      right: false,
+      className: 'app has-claude',
+    });
   });
 });

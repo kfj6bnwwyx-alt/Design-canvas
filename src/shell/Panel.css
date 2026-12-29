@@ -881,6 +881,67 @@
   color: var(--text);
 }
 
+/* The way to close the panel, at the far end of the tabs. */
+.panel-tabs .icon {
+  align-self: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+/* What opens a closed panel, at the board's top corners (PanelButtons.tsx). */
+.board-corner {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  max-width: 45%;
+  pointer-events: none;
+}
+
+.board-corner .board-title {
+  position: static;
+  min-width: 0;
+  max-width: none;
+}
+
+.panel-open {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--float-solid);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.panel-open:hover {
+  background: var(--bg-hover);
+}
+
+.panel-open.is-right {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+
+/* The safe mode badge makes room for it. */
+.panel-open.is-right ~ .safe-badge {
+  right: 52px;
+}
+
 .check-row {
   display: flex;
   gap: 6px;

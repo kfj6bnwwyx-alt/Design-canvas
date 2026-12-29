@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { flushSync } from 'react-dom';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
 import type { CanvasItem, FrameModel } from './board.ts';
@@ -29,10 +28,7 @@ import { whyNoSizes } from './sizeSets.ts';
 
 export interface BoardMenuProps {
   ready: Ready;
-  view: Pick<
-    ViewDomain,
-    'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden' | 'showUiThen' | 'setPanelView'
-  >;
+  view: Pick<ViewDomain, 'menu' | 'closeMenu' | 'takeUpMenu' | 'run' | 'store' | 'setTool' | 'uiHidden' | 'showUiThen'>;
   board: Pick<
     BoardDomain,
     | 'duplicate'
@@ -82,11 +78,7 @@ function elementActions(frameId: string, element: ClickedElement, parts: Parts):
   const { copyName, askClaude } = selectionActions(parts);
   const onIt = (act: () => void) => () => parts.selection.selectClicked(frameId, element, act);
   return {
-    copyName: onIt(() => {
-      // The panel's name control does the copying, and while Claude works a pick leaves its conversation showing.
-      flushSync(() => parts.view.setPanelView('design'));
-      copyName();
-    }),
+    copyName: onIt(copyName),
     askClaude: askClaude && onIt(askClaude),
   };
 }

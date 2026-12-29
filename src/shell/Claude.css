@@ -127,9 +127,63 @@
   cursor: default;
 }
 
-/* What Claude runs with, under the conversation */
-.claude-compose .run-picker {
-  margin-top: 4px;
+/* Claude's panel, on the left (ClaudeSide.tsx) */
+.claude-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.claude-side[hidden] {
+  display: none;
+}
+
+.claude-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-head h2 {
+  margin: 0;
+  margin-right: auto;
+  font-size: var(--prose);
+  font-weight: 600;
+}
+
+/* What waits to be sent, above the message box (ReadyEdits.tsx) */
+.ready-edits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ready-edits .link-btn {
+  color: var(--text);
+}
+
+.ready-edits .claude-allow {
+  height: 26px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ready-edits .claude-allow:hover {
+  filter: brightness(1.15);
 }
 
 /* Choosing between options, on a screen's label */

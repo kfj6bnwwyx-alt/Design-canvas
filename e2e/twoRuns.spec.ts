@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { inspectorStarted } from './helpers.ts';
+import { inspectorStarted, openClaude } from './helpers.ts';
 
 // Two of Claude's runs going at once (SPEC.md, "Claude from the board"), as a canvas has it with nothing said, and one
 // at a time with `CANVAS_RUNS_AT_ONCE=1`. A canvas of its own for each, in front of a small app this file serves.
@@ -84,7 +84,7 @@ async function open(page: Page, port = CANVAS) {
   }
   await client.callTool({ name: 'set_status', arguments: { text: '' } });
   await client.close();
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
 }
 
 /** Ask about the screen on `on`, as the ask box does. */
@@ -234,7 +234,7 @@ test('a finished turn says how long it took and its tokens, a stopped one only h
   await expect(cost('second')).toHaveText(timeOnly);
 
   await page.reload();
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
   await expect(cost('first')).toHaveText(whole);
   await expect(cost('second')).toHaveText(timeOnly);
 });

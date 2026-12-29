@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
+import type { RightView } from './panels.ts';
 import type { Tool } from './Stage.tsx';
-import type { PanelView } from './useUiState.ts';
 
 /** The comment floating open beside its pin, and the screen whose pin it was. */
 export interface FloatingComment {
@@ -18,7 +18,7 @@ export interface CommentDraft {
 }
 
 /** Which comment is in hand: the thread open in the panel, one floating by its pin, one being written or re-pinned. */
-export function useCommentFocus(threads: Thread[], tool: Tool, setPanelView: (view: PanelView) => void) {
+export function useCommentFocus(threads: Thread[], tool: Tool, showRight: (view: RightView) => void) {
   const [openThread, setOpenThread] = useState<string | null>(null);
   const [floating, setFloating] = useState<FloatingComment | null>(null);
   const [draft, setDraft] = useState<CommentDraft | null>(null);
@@ -36,12 +36,12 @@ export function useCommentFocus(threads: Thread[], tool: Tool, setPanelView: (vi
 
   // A pin being written (or moved) goes when the Comment tool does; picking the tool shows the threads.
   useEffect(() => {
-    if (tool === 'comment') setPanelView('comments');
+    if (tool === 'comment') showRight('comments');
     else {
       setDraft(null);
       setRepinning(null);
     }
-  }, [tool, setPanelView]);
+  }, [tool, showRight]);
 
   /** Esc: close whichever is on top. Returns false when there was nothing to close. */
   const dismiss = (): boolean => {

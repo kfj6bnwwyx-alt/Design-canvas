@@ -242,7 +242,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
 
   // The suggestion is linked to its thread, both ways.
   await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 not sent');
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   const [sent] = await call('get_pending_edits', {}).then((p) => p.edits);
   expect(sent.thread).toBe(id);
@@ -265,7 +265,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
   await expect(thread.locator('.claude-row')).toHaveCount(0);
   await claude.close();
 
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
   await clearComments(page);
@@ -414,7 +414,7 @@ test('a waiting thread says who has taken it', async ({ page }) => {
   const thread = page.getByRole('region', { name: 'Thread' });
   await thread.getByRole('button', { name: 'Ask Claude' }).click();
   await expect(thread.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
-  await expect(thread.locator('.claude-row')).toContainText('The Claude tab shows what it is doing');
+  await expect(thread.locator('.claude-row')).toContainText('The Claude panel shows what it is doing');
   // The words fit the panel.
   const clipped = await thread.locator('.claude-state').evaluate((el) => el.getBoundingClientRect().right > innerWidth);
   expect(clipped).toBe(false);

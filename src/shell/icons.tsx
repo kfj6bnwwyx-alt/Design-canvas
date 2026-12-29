@@ -74,6 +74,19 @@ export const CopyIcon = () => (
   </Icon>
 );
 
+/** A window with its left or right part marked: the panel on that side. */
+export const LeftPanelIcon = () => (
+  <Icon>
+    <path d="M3 3h10v10H3zM6.5 3v10" />
+  </Icon>
+);
+
+export const RightPanelIcon = () => (
+  <Icon>
+    <path d="M3 3h10v10H3zM9.5 3v10" />
+  </Icon>
+);
+
 export const CloseIcon = () => (
   <Icon>
     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />

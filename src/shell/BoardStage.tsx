@@ -11,7 +11,7 @@ import { useView } from './useCamera.ts';
 
 export interface BoardStageProps {
   ready: Ready;
-  view: Pick<ViewDomain, 'viewport' | 'store' | 'setView' | 'tool' | 'spaceHeld' | 'setPanelView' | 'openMenu'>;
+  view: Pick<ViewDomain, 'viewport' | 'store' | 'setView' | 'tool' | 'spaceHeld' | 'panels' | 'openMenu'>;
   board: Pick<
     BoardDomain,
     | 'sizes'
@@ -114,7 +114,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {
-        view.setPanelView('design');
+        view.panels.showRight('controls');
         board.focusLabel();
       }}
     >

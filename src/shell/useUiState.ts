@@ -4,8 +4,6 @@ import type { PointerOver } from './askTarget.ts';
 import { loadKeepLive, saveKeepLive } from './keepLive.ts';
 import type { Tool } from './Stage.tsx';
 
-export type PanelView = 'design' | 'comments' | 'claude';
-
 /** The document card open over the board, read or being written. */
 export interface OpenDoc {
   id: string;
@@ -41,8 +39,6 @@ export interface UiApi {
   toggleKeepLive: () => void;
   themeChoice: string | null;
   setThemeChoice: (choice: string | null) => void;
-  panelView: PanelView;
-  setPanelView: (view: PanelView) => void;
   /** The outline of the board is open. */
   outline: boolean;
   setOutline: (open: boolean) => void;
@@ -75,7 +71,6 @@ export function useUiState(): UiApi {
   const [allMotion, setAllMotion] = useState(loadAllMotion);
   const [keepLive, setKeepLive] = useState(loadKeepLive);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
-  const [panelView, setPanelView] = useState<PanelView>('design');
   const [outline, setOutline] = useState(false);
   const [outlineTab, setOutlineTab] = useState<UiApi['outlineTab']>('board');
   const [labelFocus, setLabelFocus] = useState(0);
@@ -127,8 +122,6 @@ export function useUiState(): UiApi {
     },
     themeChoice,
     setThemeChoice,
-    panelView,
-    setPanelView,
     outline,
     setOutline,
     outlineTab,

@@ -1,18 +1,20 @@
 import type { ComponentProps } from 'react';
-import { useAgentName } from './agentName.ts';
-import { ClaudePanel } from './ClaudePanel.tsx';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { DesignPanel } from './DesignPanel.tsx';
-import type { ClaudeDomain, CommentsDomain, EditsDomain, ShellDomains, ViewDomain } from './domains.ts';
+import type { CommentsDomain, EditsDomain, ShellDomains } from './domains.ts';
 import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
+import { RightPanelIcon } from './icons.tsx';
+import { turnAndFocus } from './panelFocus.ts';
 import type { Ready } from './ready.ts';
+import type { PanelsApi } from './usePanels.ts';
 import './Panel.css';
 
-const TAB_NAMES = { design: 'Design', comments: 'Comments' };
+const TAB_NAMES = { controls: 'Controls', comments: 'Comments' };
 
 interface PanelProps extends Omit<ShellDomains, 'config'> {
   ready: Ready;
+  shown: boolean;
 }
 
 /** The document whose threads alone are listed, if its card is still on the board. */
@@ -53,68 +55,52 @@ function commentsProps(
   };
 }
 
-function claudeProps({ runs, sayings, target, ask }: ClaudeDomain): ComponentProps<typeof ClaudePanel> {
-  return {
-    unavailable: runs.unavailable,
-    turns: runs.turns,
-    approvals: runs.approvals,
-    error: runs.error,
-    notice: runs.notice,
-    agent: runs.agent,
-    agents: runs.agents,
-    working: runs.working,
-    sayings,
-    target,
-    onAsk: ask,
-    onApprove: runs.approve,
-    onAnswer: runs.answer,
-    onStop: runs.stop,
-    onReword: runs.reword,
-    onUnqueue: runs.unqueue,
-    onClear: runs.clear,
-    onChoose: runs.choose,
-  };
-}
-
 interface TabsProps {
-  view: Pick<ViewDomain, 'panelView' | 'setPanelView'>;
+  panels: PanelsApi;
   openCount: number;
-  waiting: number;
 }
 
-function Tabs({ view, openCount, waiting }: TabsProps) {
-  const { panelView, setPanelView } = view;
-  const agent = useAgentName();
+const TABS = ['controls', 'comments'] as const;
+
+function Tabs({ panels, openCount }: TabsProps) {
+  const selected = panels.view === 'comments' ? 'comments' : 'controls';
   return (
     <div className="panel-tabs" role="tablist" aria-label="Panel">
-      {(['design', 'comments', 'claude'] as const).map((v) => (
+      {TABS.map((v) => (
         <button
           key={v}
           type="button"
           role="tab"
-          aria-selected={panelView === v}
-          className={panelView === v ? 'on' : ''}
-          onClick={() => setPanelView(v)}
+          aria-selected={selected === v}
+          className={selected === v ? 'on' : ''}
+          onClick={() => panels.showRight(v)}
         >
-          {v === 'claude' ? agent : TAB_NAMES[v]}
+          {TAB_NAMES[v]}
           {v === 'comments' && openCount > 0 && <span className="count">{openCount}</span>}
-          {v === 'claude' && waiting > 0 && <span className="count">{waiting}</span>}
         </button>
       ))}
+      <button
+        type="button"
+        className="icon"
+        aria-label="Hide panel"
+        title="Hide panel"
+        onClick={() => turnAndFocus(panels.closeRight, '.panel-open.is-right')}
+      >
+        <RightPanelIcon />
+      </button>
     </div>
   );
 }
 
-/** The right panel: Design (the selection's properties, the edits, activity), Comments or Claude. */
-export function Panel({ ready, view, board, selection, edits, comments, claude }: PanelProps) {
+/** The right panel: Controls (the selection's properties, the edits, activity) or Comments. */
+export function Panel({ shown, ready, view, board, selection, edits, comments, claude }: PanelProps) {
   const openCount = comments.threads.filter((t) => !t.resolved).length;
+  // Closed, it stays mounted: what's asked of it as it opens (a name to copy, a label to write) finds it there.
   return (
-    <aside className="panel">
+    <aside className="panel" hidden={!shown}>
       <Grabber kind="panel" label="Resize the panel" />
-      <Tabs view={view} openCount={openCount} waiting={claude.runs.approvals.length} />
-      {view.panelView === 'claude' ? (
-        <ClaudePanel {...claudeProps(claude)} />
-      ) : view.panelView === 'comments' ? (
+      <Tabs panels={view.panels} openCount={openCount} />
+      {view.panels.view === 'comments' ? (
         <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
       ) : (
         <DesignPanel
@@ -125,6 +111,7 @@ export function Panel({ ready, view, board, selection, edits, comments, claude }
           edits={edits}
           comments={comments}
           working={claude.runs.working}
+          sendAbove={view.panels.shown.claude}
         />
       )}
     </aside>

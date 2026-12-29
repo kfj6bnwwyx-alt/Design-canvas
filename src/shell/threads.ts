@@ -59,6 +59,6 @@ export const waitingText = (hold: EditHold | undefined, agent: string): string =
 export const waitingHint = (hold: EditHold | undefined, agent: string): string => {
   if (!hold) return `${agent} picks it up with your edits.`;
   return hold.by === 'run'
-    ? 'The Claude tab shows what it is doing.'
+    ? 'The Claude panel shows what it is doing.'
     : 'If it has gone quiet, stop asking and ask again.';
 };

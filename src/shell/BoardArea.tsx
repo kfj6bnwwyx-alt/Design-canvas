@@ -7,6 +7,7 @@ import { BoardToolbar } from './BoardToolbar.tsx';
 import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
 import { OutlinePanel } from './OutlinePanel.tsx';
+import { PanelButtons } from './PanelButtons.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { StepThroughAt } from './StepThrough.tsx';
@@ -56,7 +57,9 @@ export function BoardArea({ ready, config, view, board, selection, outline, step
         />
       </BoardStage>
       {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
-      <BoardTitle config={config} />
+      <PanelButtons panels={view.panels} hidden={view.uiHidden} waiting={claude.runs.approvals.length}>
+        <BoardTitle config={config} />
+      </PanelButtons>
       {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
       <BoardToolbar
         ready={ready}

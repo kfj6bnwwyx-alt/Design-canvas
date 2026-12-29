@@ -5,6 +5,7 @@ import {
   clearBoardBeforeEach,
   clearComments,
   open,
+  openClaude,
   runButton,
   screen,
   screenSettled,
@@ -19,14 +20,13 @@ const API = '/__canvas/api/claude';
 test.beforeEach(({ request }) => request.post(`${API}/clear`, { data: {} }));
 test.afterEach(({ request }) => request.post(`${API}/clear`, { data: {} }));
 
-const claudeTab = (page: Page) => page.getByRole('tab', { name: 'Claude' });
 const box = (page: Page) => page.getByLabel('Message Claude');
-const panel = (page: Page) => page.locator('.claude-panel');
+const panel = (page: Page) => page.locator('.claude-side');
 const turn = (page: Page, prompt: string) => page.locator('.claude-turn', { hasText: prompt });
 
 async function openPanel(page: Page) {
   await open(page);
-  await claudeTab(page).click();
+  await openClaude(page);
 }
 
 async function ask(page: Page, prompt: string) {
@@ -49,7 +49,7 @@ test.describe('the model and effort', () => {
 
     // It's the person's, in their browser: nothing of the project or the board has it.
     await page.reload();
-    await claudeTab(page).click();
+    await openClaude(page);
     await expect(runButton(panel(page))).toHaveAccessibleName('Model and effort: Haiku · Low');
     await expect(turn(page, 'two').locator('.claude-ran')).toHaveText('Ran with claude-haiku-0, low effort');
     const saved = await (await page.request.get('/__canvas/api/board/saved')).text();
@@ -80,7 +80,7 @@ test.describe('the model and effort', () => {
     await screen(page, 0).locator('.card-header').click();
     await page.getByRole('textbox', { name: 'Comment' }).fill('@Claude which flags, in a comment');
     await page.keyboard.press('ControlOrMeta+Enter');
-    await claudeTab(page).click();
+    await openClaude(page);
     await expect(turn(page, 'in a comment').locator('.claude-text')).toHaveText('model sonnet, effort none');
     await clearComments(page);
   });
@@ -158,7 +158,7 @@ test.describe('the model and effort menu', () => {
     await expect(menu(page)).toHaveCount(0);
 
     // Picking an element brought up its styles.
-    await claudeTab(page).click();
+    await openClaude(page);
     await ask(page, 'which flags, by mouse');
     await expect(turn(page, 'by mouse').locator('.claude-text')).toHaveText('model sonnet, effort high');
   });
@@ -258,7 +258,7 @@ test.describe('the model and effort menu', () => {
     // With no rows there's nothing across from the rail: Tab goes on out of the menu.
     await page.keyboard.press('Shift+Tab');
     await expect(anyMenu).toHaveCount(0);
-    await expect(page.getByLabel('Message Codex')).toBeFocused();
+    await expect(panel(page).getByRole('separator')).toBeFocused();
     await button.focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
@@ -277,7 +277,7 @@ test.describe('the model and effort menu', () => {
     // And the rail can't be Tabbed to from the rows while it runs.
     await page.keyboard.press('Shift+Tab');
     await expect(menu(page)).toHaveCount(0);
-    await expect(box(page)).toBeFocused();
+    await expect(panel(page).getByRole('separator')).toBeFocused();
     await post('stop', {});
   });
 

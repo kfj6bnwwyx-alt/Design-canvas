@@ -33,6 +33,7 @@
   --float-solid: rgba(30, 31, 34, 0.88);
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --panel: 240px;
+  --claude-w: 320px;
   color-scheme: dark;
 }
 
@@ -102,13 +103,22 @@ kbd {
   white-space: nowrap;
 }
 
+/* Claude's panel, the board, the right panel: a column goes when its panel isn't showing. */
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(var(--panel), 40vw);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
-.app.ui-hidden {
-  grid-template-columns: 1fr;
+.app.has-claude {
+  grid-template-columns: min(var(--claude-w), 40vw) minmax(0, 1fr);
+}
+
+.app.has-right {
+  grid-template-columns: minmax(0, 1fr) min(var(--panel), 40vw);
+}
+
+.app.has-claude.has-right {
+  grid-template-columns: min(var(--claude-w), 40vw) minmax(0, 1fr) min(var(--panel), 40vw);
 }

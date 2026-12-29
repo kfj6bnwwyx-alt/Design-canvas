@@ -123,3 +123,17 @@ export function savedPanels(held: Held): Choice | null {
   if (held.waiting || !Object.keys(held.choice).length) return null;
   return held.choice;
 }
+
+/**
+ * What is on screen. With the interface hidden, or a screen stepped through, neither panel is, but Claude's while it
+ * waits for a yes.
+ */
+export function appLayout(
+  shown: { claude: boolean; right: boolean },
+  hidden: boolean,
+  waiting: boolean,
+): { claude: boolean; right: boolean; className: string } {
+  const on = hidden ? { claude: waiting, right: false } : shown;
+  const classes = ['app', hidden && !waiting && 'ui-hidden', on.claude && 'has-claude', on.right && 'has-right'];
+  return { ...on, className: classes.filter(Boolean).join(' ') };
+}

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Edit } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange } from './edits.ts';
-import { sendLabel } from './sendLabel.ts';
+import { readyText, sendLabel } from './sendLabel.ts';
 
 /** One maker of ids for both, or they would share one. */
 const c = ctx();
@@ -31,4 +31,9 @@ it('says all were sent where any was', () => {
 
 it('says there is nothing to send where the canvas wrote every one itself', () => {
   expect(sendLabel(two, verified(WROTE, WROTE), none, 'Claude')).toBe('Nothing to send');
+});
+
+it('counts what is ready', () => {
+  expect(readyText(1)).toBe('1 edit ready');
+  expect(readyText(2)).toBe('2 edits ready');
 });
