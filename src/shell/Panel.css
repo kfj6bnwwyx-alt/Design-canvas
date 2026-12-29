@@ -1498,3 +1498,14 @@
 .panel:focus-visible {
   outline-offset: -2px;
 }
+
+/* Where the focus rests with no panel or button to take it: nothing to see, and no column of its own. */
+.focus-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.focus-rest:focus-visible {
+  outline: none;
+}

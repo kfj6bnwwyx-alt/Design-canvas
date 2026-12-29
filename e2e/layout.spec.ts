@@ -119,9 +119,9 @@ test('a half-typed message is there after closing and opening, and after a narro
 
 test('the place in the conversation is kept while the panel is closed', async ({ page }) => {
   await open(page);
-  for (let i = 0; i < 12; i++) await run(page, `say ${i} ${'and more '.repeat(20)}`);
+  for (let i = 0; i < 3; i++) await run(page, `say ${i} ${'and more '.repeat(80)}`);
   const log = page.locator('.claude-log');
-  await expect(page.locator('.claude-turn')).toHaveCount(12);
+  await expect(page.locator('.claude-turn')).toHaveCount(3);
   await expect(page.locator('.claude-note')).toHaveCount(0);
   const top = () => log.evaluate((el) => el.scrollTop);
   await log.evaluate((el) => (el.scrollTop = 40));
@@ -217,6 +217,73 @@ test('⌫ on the button that opens a panel just closed deletes nothing', async (
   await expect(screens(page)).toHaveCount(2);
 });
 
+test('a press back on the board gives it its keys again', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await twoScreens(page);
+  await bumpHeaderFont(page);
+  const press = [
+    () => page.locator('.device-label').first().click(),
+    () => page.locator('.stage').click({ position: { x: 20, y: 600 } }),
+  ];
+  for (const back of press) {
+    await claudeButton(page).click();
+    await claude(page).getByRole('button', { name: '1 edit ready' }).click();
+    await expect(right(page)).toBeFocused();
+    await back();
+    await page.keyboard.press('h');
+    await expect(inspect(page)).not.toBeChecked();
+    await page.keyboard.press('v');
+  }
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('Backspace');
+  await expect(screens(page)).toHaveCount(1);
+});
+
+test('a resting panel leaves the ⌘ shortcuts to the board', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await twoScreens(page);
+  await right(page).getByRole('textbox').first().click();
+  await run(page, 'change the source');
+  await expect(claude(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(screens(page)).toHaveCount(3);
+});
+
+test('⌫ straight after a button that goes when pressed deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await bumpHeaderFont(page);
+  await page.locator('.device-label').first().click();
+  await claude(page).getByRole('button', { name: 'Send 1 edit to Claude' }).click();
+  await expect(claude(page).getByRole('button', { name: '1 edit ready' })).toHaveCount(0);
+  await expect(claude(page)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(screens(page)).toHaveCount(2);
+  // Nobody was typing: the tool keys are the board's still.
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+  await page.keyboard.press('v');
+
+  await clear(page);
+  await run(page, 'change the source');
+  await claude(page).getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(claude(page).locator('.claude-approval')).toHaveCount(0);
+  await expect(claude(page)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(screens(page)).toHaveCount(2);
+});
+
+test('⌫ straight after a yes over a hidden interface deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await run(page, 'change the source');
+  await claude(page).getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(claude(page)).toBeHidden();
+  await page.keyboard.press('Backspace');
+  await expect(screens(page)).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await expect(right(page)).toBeVisible();
+});
+
 test('⇧C copies the name with the panel on Comments, or closed after that', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
@@ -250,20 +317,20 @@ test('a line’s label is ready to type with the panel on Comments', async ({ pa
 
 test('a log left at its end has caught up when the panel opens again', async ({ page }) => {
   await open(page);
-  const say = (i: number) => run(page, `say ${i} ${'and more '.repeat(20)}`);
-  for (let i = 0; i < 8; i++) await say(i);
+  const say = (i: number) => run(page, `say ${i} ${'and more '.repeat(80)}`);
+  for (let i = 0; i < 3; i++) await say(i);
   const log = page.locator('.claude-log');
   // How far the last line is under the bottom of the log.
   const below = () =>
     log.evaluate(
       (el) => (el.lastElementChild as Element).getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
     );
-  await expect(page.locator('.claude-turn')).toHaveCount(8);
+  await expect(page.locator('.claude-turn')).toHaveCount(3);
   await expect(page.locator('.claude-note')).toHaveCount(0);
   await expect.poll(below).toBeLessThan(2);
   await close(page);
-  for (let i = 8; i < 12; i++) await say(i);
-  await expect(page.locator('.claude-turn')).toHaveCount(12);
+  for (let i = 3; i < 5; i++) await say(i);
+  await expect(page.locator('.claude-turn')).toHaveCount(5);
   await expect(page.locator('.claude-note')).toHaveCount(0);
   await claudeButton(page).click();
   await expect.poll(below).toBeLessThan(2);

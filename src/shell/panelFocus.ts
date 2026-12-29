@@ -3,36 +3,43 @@
 import { flushSync } from 'react-dom';
 
 const DELETES = new Set(['Backspace', 'Delete']);
-/** The clipboard's events, which the board takes too (clipboardEvents.ts). */
-const CLIPBOARD = ['copy', 'paste'];
+
+/** What deletes, or what someone typing would hit: a shortcut with ⌘ or Ctrl, an arrow or Tab is neither. */
+const typed = (e: KeyboardEvent): boolean =>
+  !(e.metaKey || e.ctrlKey) && (DELETES.has(e.key) || e.key === 'Enter' || e.key.length === 1);
 
 /**
- * Focus `el` and keep what's typed there from the board while it stays: everything but Tab on a section, which was
- * given the focus in place of what someone was in (Esc lets go of it), and only the keys that delete on a button.
+ * Focus `el` and keep from the board, while it stays, what's typed there. A section (or anything that isn't a button or
+ * a field) was given the focus in place of what someone was in: it is marked, so a press on the board or in a screen
+ * lets go of it (fieldFocus.ts), and so does Esc, which is the board's too. Where no one was `typing` (a button that
+ * went when pressed), as on a button, only the keys that delete are kept.
  */
-export function restOn(el: HTMLElement): void {
+export function restOn(el: HTMLElement, typing = true): void {
   if (el.matches('input, textarea, select')) {
     el.focus();
     return;
   }
   const section = !el.matches('button');
-  const keep = (e: Event) => {
+  const kept = section && typing ? typed : (e: KeyboardEvent) => DELETES.has(e.key);
+  const keep = (e: KeyboardEvent) => {
     if (e.target !== el) return;
-    const { key } = e as KeyboardEvent;
-    if (section ? key === 'Tab' : !DELETES.has(key)) return;
-    e.stopPropagation();
-    if (key === 'Escape') el.blur();
+    if (section && e.key === 'Escape') el.blur();
+    else if (kept(e)) e.stopPropagation();
   };
-  const events = section ? ['keydown', ...CLIPBOARD] : ['keydown'];
   const done = () => {
     // The window losing the focus blurs it too, and leaves it the focused element.
     if (document.activeElement === el) return;
-    for (const type of events) el.removeEventListener(type, keep);
+    el.removeEventListener('keydown', keep);
     el.removeEventListener('blur', done);
-    if (section) el.removeAttribute('tabindex');
+    if (!section) return;
+    el.removeAttribute('tabindex');
+    el.removeAttribute('data-resting');
   };
-  if (section) el.tabIndex = -1;
-  for (const type of events) el.addEventListener(type, keep);
+  if (section) {
+    el.tabIndex = -1;
+    el.setAttribute('data-resting', '');
+  }
+  el.addEventListener('keydown', keep);
   el.addEventListener('blur', done);
   el.focus();
 }

@@ -124,3 +124,20 @@ describe('letGoOfButton', () => {
     expect(document.activeElement).not.toBe(p.undo);
   });
 });
+
+describe('a panel resting with the focus (panelFocus.ts)', () => {
+  const rest = () => {
+    document.body.innerHTML = '<aside tabindex="-1" data-resting><p>Edits</p></aside><main></main>';
+    const aside = document.querySelector('aside') as HTMLElement;
+    aside.focus();
+    return aside;
+  };
+
+  it('lets go on a press outside it, and not on one inside', () => {
+    const aside = rest();
+    letGoOfButton(document.querySelector('p'), document.activeElement);
+    expect(document.activeElement).toBe(aside);
+    letGoOfButton(document.querySelector('main'), document.activeElement);
+    expect(document.activeElement).toBe(document.body);
+  });
+});

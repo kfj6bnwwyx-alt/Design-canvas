@@ -1,4 +1,4 @@
-import { Component } from 'react';
+import { Component, createRef } from 'react';
 import { restOn } from './panelFocus.ts';
 
 interface Shown {
@@ -13,28 +13,47 @@ const SIDES = [
 
 type Side = (typeof SIDES)[number];
 
+/** What had the focus in a panel before a change was drawn. */
+interface Held {
+  from: Side;
+  active: Element;
+}
+
 /**
- * A panel that goes with the focus in it hands the focus to the one shown, or to the button that brings it back,
- * whatever took it away: a narrow window, a yes Claude waits for, or a press in the panel itself.
+ * A panel that goes with the focus in it, or a focused control that goes from a panel that stays (the Send above the
+ * message box, an Allow), hands the focus on: to the panel, or the one shown in its place, else the button that brings
+ * it back, else (the interface hidden) a place of its own. Whatever took it away: a narrow window, a yes Claude waits
+ * for, or a press in the panel itself.
  *
  * A class, because only `getSnapshotBeforeUpdate` looks before the change is drawn: after it, a focused control that
  * was taken out has left the focus on the body and nothing says where it was.
  */
 export class PanelFocus extends Component<Shown> {
-  override getSnapshotBeforeUpdate(before: Shown): Side | null {
-    const holds = ({ side, panel }: Side) =>
-      before[side] && !this.props[side] && !!document.querySelector(panel)?.contains(document.activeElement);
-    return SIDES.find(holds) ?? null;
+  private readonly nowhere = createRef<HTMLDivElement>();
+
+  override getSnapshotBeforeUpdate(before: Shown): Held | null {
+    const active = document.activeElement;
+    if (!active) return null;
+    const from = SIDES.find(({ side, panel }) => before[side] && !!document.querySelector(panel)?.contains(active));
+    return from ? { from, active } : null;
   }
 
-  override componentDidUpdate(_props: Shown, _state: unknown, left: Side | null) {
-    if (!left) return;
-    const shown = SIDES.find(({ side }) => this.props[side]);
-    const to = document.querySelector<HTMLElement>(shown ? shown.panel : left.button);
-    if (to) restOn(to);
+  override componentDidUpdate(_props: Shown, _state: unknown, held: Held | null) {
+    if (!held || !this.dropped(held)) return;
+    const { from } = held;
+    const shown = this.props[from.side] ? from : SIDES.find(({ side }) => this.props[side]);
+    const to = document.querySelector<HTMLElement>(shown ? shown.panel : from.button) ?? this.nowhere.current;
+    // Someone whose panel went may be about to type; someone whose button went from under the press wasn't.
+    if (to) restOn(to, !this.props[from.side] || !held.active.matches('button'));
+  }
+
+  /** The panel or the control went, and nothing has moved the focus somewhere of its own. */
+  private dropped({ from, active }: Held): boolean {
+    const gone = !this.props[from.side] || !active.isConnected || active.matches(':disabled');
+    return gone && (document.activeElement === active || document.activeElement === document.body);
   }
 
   override render() {
-    return null;
+    return <div ref={this.nowhere} className="focus-rest" />;
   }
 }
