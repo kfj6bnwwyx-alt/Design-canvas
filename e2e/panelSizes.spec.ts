@@ -74,15 +74,15 @@ test('a size is kept across a reload, and a double-click puts it back', async ({
   expect(await widthOf(page, '.panel')).toBeCloseTo(240, 0);
 });
 
-test('the panel never takes more than half a small window', async ({ page }) => {
+test('the panel never takes more than two fifths of a small window', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 700 });
   await open(page);
   await page.keyboard.press('Escape');
   await grabber(page, 'Resize the panel').focus();
   await page.keyboard.press('End');
-  await expect(grabber(page, 'Resize the panel')).toHaveAttribute('aria-valuemax', '350');
-  await expect(grabber(page, 'Resize the panel')).toHaveAttribute('aria-valuenow', '350');
-  expect(await widthOf(page, '.panel')).toBeCloseTo(350, 0);
+  await expect(grabber(page, 'Resize the panel')).toHaveAttribute('aria-valuemax', '280');
+  await expect(grabber(page, 'Resize the panel')).toHaveAttribute('aria-valuenow', '280');
+  expect(await widthOf(page, '.panel')).toBeCloseTo(280, 0);
 });
 
 test('the outline has a grabber too, and the board keeps what is clear of it', async ({ page }) => {

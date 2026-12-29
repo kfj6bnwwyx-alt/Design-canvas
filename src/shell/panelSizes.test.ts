@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { clampSize, draggedSize, keyedSize, limitsFor, parseSizes } from './panelSizes.ts';
 
 const win = { width: 1280, height: 800 };
+const wide = { width: 1600, height: 900 };
 const small = { width: 600, height: 400 };
 
 describe('limitsFor', () => {
   it('keeps the fixed range in a large window', () => {
-    expect(limitsFor('panel', win)).toEqual({ min: 200, max: 560, initial: 240 });
+    expect(limitsFor('panel', wide)).toEqual({ min: 200, max: 560, initial: 240 });
+    expect(limitsFor('claude', wide)).toEqual({ min: 260, max: 560, initial: 320 });
+  });
+  it('gives each side panel no more than two fifths of the window', () => {
+    expect(limitsFor('panel', win).max).toBe(512);
+    expect(limitsFor('claude', win).max).toBe(512);
+    expect(limitsFor('claude', small).max).toBe(260);
   });
   it('lowers the top to a share of a small window, never under the minimum', () => {
-    expect(limitsFor('panel', small).max).toBe(300);
+    expect(limitsFor('panel', small).max).toBe(240);
     expect(limitsFor('panel', { width: 300, height: 300 }).max).toBe(200);
     expect(limitsFor('activity', small).max).toBe(200);
   });
@@ -18,9 +25,9 @@ describe('limitsFor', () => {
 describe('clampSize', () => {
   it('holds a size between the limits and rounds it', () => {
     expect(clampSize('panel', 50, win)).toBe(200);
-    expect(clampSize('panel', 9000, win)).toBe(560);
+    expect(clampSize('panel', 9000, wide)).toBe(560);
     expect(clampSize('outline', 300.6, win)).toBe(301);
-    expect(clampSize('panel', 9000, small)).toBe(300);
+    expect(clampSize('panel', 9000, small)).toBe(240);
   });
   it('falls back to the initial size for a non-number', () => {
     expect(clampSize('panel', Number.NaN, win)).toBe(240);
@@ -36,6 +43,10 @@ describe('keyedSize', () => {
   it('moves the outline with its right edge: right widens it', () => {
     expect(keyedSize('outline', 'ArrowRight', false, 252, win)).toBe(268);
   });
+  it('moves the Claude panel with its right edge: right widens it', () => {
+    expect(keyedSize('claude', 'ArrowRight', false, 320, win)).toBe(336);
+    expect(draggedSize('claude', 320, 300, 340, win)).toBe(360);
+  });
   it('moves Activity with its top edge: up makes it taller', () => {
     expect(keyedSize('activity', 'ArrowUp', false, 200, win)).toBe(216);
     expect(keyedSize('activity', 'ArrowDown', false, 200, win)).toBe(184);
@@ -46,7 +57,7 @@ describe('keyedSize', () => {
     expect(keyedSize('panel', 'a', false, 240, win)).toBeNull();
     expect(keyedSize('panel', 'ArrowRight', true, 205, win)).toBe(200);
     expect(keyedSize('panel', 'Home', false, 300, win)).toBe(200);
-    expect(keyedSize('panel', 'End', false, 300, win)).toBe(560);
+    expect(keyedSize('panel', 'End', false, 300, wide)).toBe(560);
   });
 });
 
@@ -62,8 +73,11 @@ describe('draggedSize', () => {
 });
 
 describe('parseSizes', () => {
-  it('keeps finite numbers of the three kinds only', () => {
+  it('keeps finite numbers of the known kinds only', () => {
     expect(parseSizes(null)).toEqual({});
-    expect(parseSizes({ panel: 300, outline: '9', activity: Number.NaN, other: 4 })).toEqual({ panel: 300 });
+    expect(parseSizes({ panel: 300, claude: 400, outline: '9', activity: Number.NaN, other: 4 })).toEqual({
+      panel: 300,
+      claude: 400,
+    });
   });
 });
