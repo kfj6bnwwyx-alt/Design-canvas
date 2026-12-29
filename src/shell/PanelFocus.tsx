@@ -1,15 +1,10 @@
 import { Component, createRef } from 'react';
-import { meantToType, restOn } from './panelFocus.ts';
+import { meantToType, restOn, SIDES } from './panelFocus.ts';
 
 interface Shown {
   claude: boolean;
   right: boolean;
 }
-
-const SIDES = [
-  { side: 'claude', panel: '.claude-side', button: '.panel-open.is-claude' },
-  { side: 'right', panel: '.app > .panel', button: '.panel-open.is-right' },
-] as const;
 
 type Side = (typeof SIDES)[number];
 

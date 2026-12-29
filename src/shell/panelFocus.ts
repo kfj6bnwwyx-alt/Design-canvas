@@ -90,3 +90,20 @@ export function turnAndFocus(turn: () => void, ...selectors: string[]): void {
     return;
   }
 }
+
+/** Each side panel, and the button over the board that brings it back. */
+export const SIDES = [
+  { side: 'claude', panel: '.claude-side', button: '.panel-open.is-claude' },
+  { side: 'right', panel: '.app > .panel', button: '.panel-open.is-right' },
+] as const;
+
+/**
+ * For a control to be given the focus back that has been taken out since: rests on its side's panel, or the button
+ * that brings the panel back, where `⌫` deletes nothing.
+ */
+export function restAfterGone(gone: Element): void {
+  const { panel, button } = SIDES[gone.closest('.claude-side, .panel-open.is-claude') ? 0 : 1];
+  const to =
+    document.querySelector<HTMLElement>(`${panel}:not([hidden])`) ?? document.querySelector<HTMLElement>(button);
+  if (to) restOn(to, false);
+}

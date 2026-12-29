@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { meantToType, pressListKey, restOn } from './panelFocus.ts';
+import { meantToType, pressListKey, restAfterGone, restOn } from './panelFocus.ts';
 import type { RightView } from './panels.ts';
 
 beforeEach(() => {
@@ -149,4 +149,21 @@ it('counts only a field that takes text once the interface is hidden: a checkbox
     expect(meantToType(box, nowhere), type).toBe(true);
   }
   expect(meantToType(document.createElement('textarea'), nowhere)).toBe(true);
+});
+
+it('rests on the panel for a control that has gone from it, keeping only what deletes', () => {
+  document.body.innerHTML =
+    '<div class="app"><aside class="panel"></aside></div><button type="button" class="panel-open is-claude"></button>';
+  const gone = document.createElement('aside');
+  gone.className = 'panel';
+  gone.innerHTML = '<button></button>';
+  restAfterGone(gone.firstElementChild as Element);
+  const panel = document.querySelector('.panel') as HTMLElement;
+  expect(document.activeElement).toBe(panel);
+  panel.blur();
+  // Claude's panel is closed here, so its corner button stands for it.
+  const corner = document.createElement('button');
+  corner.className = 'panel-open is-claude';
+  restAfterGone(corner);
+  expect(document.activeElement).toBe(document.querySelector('.panel-open.is-claude'));
 });
