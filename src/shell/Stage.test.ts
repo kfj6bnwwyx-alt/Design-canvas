@@ -48,6 +48,7 @@ const props = (over: Partial<Parameters<typeof Stage>[0]> = {}): Parameters<type
   onFrameLoad: () => {},
   onBackgroundClick: () => {},
   onSelect: () => {},
+  onClickItem: () => {},
   onMove: () => {},
   onContextMenu: () => {},
   onRenameFrame: () => {},

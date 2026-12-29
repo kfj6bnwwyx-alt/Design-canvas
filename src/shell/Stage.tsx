@@ -80,6 +80,8 @@ interface Props {
   /** A click on empty canvas, at this world point: clears the selection, or (Comment tool) drops a pin. */
   onBackgroundClick: (at: { x: number; y: number }) => void;
   onSelect: (item: CanvasItem) => void;
+  /** A thing was clicked: pressed and let go without being dragged. */
+  onClickItem: (item: CanvasItem) => void;
   /** `alone`: Alt was held, so a screen leaves its size set behind. */
   onMove: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   /** A right-click on a thing, or on the board itself (null), at this point in the window. */
@@ -251,6 +253,7 @@ export function Stage(props: Props) {
     pointing: props.pointing,
     canPan,
     onSelectLine: (id) => props.onSelect({ kind: 'connector', id }),
+    onClickLine: (id) => props.onClickItem({ kind: 'connector', id }),
     onConnect: props.onConnect,
     onReconnect: props.onReconnect,
   });
@@ -268,6 +271,7 @@ export function Stage(props: Props) {
     viewport,
     canPan,
     onSelect: props.onSelect,
+    onClick: props.onClickItem,
     onMove: props.onMove,
     onFrameHeight: props.onFrameHeight,
     onDocWidth: (id, width) => props.onDocChange(id, { width }),

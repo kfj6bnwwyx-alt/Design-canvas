@@ -19,13 +19,25 @@ interface Options {
   /** Space or the hand tool is on: drags pan, even over things. */
   canPan: boolean;
   onSelect: (item: CanvasItem) => void;
+  /** A press let go without having dragged anything. */
+  onClick?: (item: CanvasItem) => void;
   onMove: (item: CanvasItem, x: number, y: number, alone?: boolean) => void;
   onFrameHeight: (id: string, height: number) => void;
   onDocWidth: (id: string, width: number) => void;
 }
 
 /** Pressing a thing on the board selects it, and dragging follows the pointer in world px. */
-export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, onFrameHeight, onDocWidth }: Options) {
+export function useItemDrag({
+  board,
+  view,
+  viewport,
+  canPan,
+  onSelect,
+  onClick,
+  onMove,
+  onFrameHeight,
+  onDocWidth,
+}: Options) {
   const [moving, setMoving] = useState(false);
   const latestBoard = useLatest(board);
   const held = useRef(0);
@@ -90,8 +102,9 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
         setMoving(true);
         follow();
       },
-      () => {
+      (ev) => {
         letGo();
+        if (pending && ev.type === 'pointerup') onClick?.(item);
         // Undo from here on is undo, not a drag cancelled, though it's drawn where it was let go for a frame more.
         itemDrag.release(key);
         if (last) commit(last);

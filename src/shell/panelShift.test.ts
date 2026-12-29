@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type PanelSeen, shiftedView, shiftFor } from './panelShift.ts';
+import { type PanelSeen, shiftedView, shiftFor, uncoveredView } from './panelShift.ts';
 import type { View } from './viewport.ts';
 
 const view: View = { x: 400, y: 50, z: 0.5 };
@@ -85,5 +85,22 @@ describe('shiftFor', () => {
 
   it('knows the panel opening by itself as it settles', () => {
     expect(shiftFor({ ...at, settled: false }, { ...at, claude: true })).toBe('settle');
+  });
+});
+
+describe('uncoveredView', () => {
+  it('leaves a screen that is whole where it is', () => {
+    expect(uncoveredView(view, screen(100), room)).toBeNull();
+  });
+
+  it('brings one cut at a side into view by the least move, and never up or down', () => {
+    expect(uncoveredView(view, screen(800), room)).toEqual({ ...view, x: view.x - 120 });
+    expect(uncoveredView(view, screen(-50), room)).toEqual({ ...view, x: view.x + 50 });
+    expect(uncoveredView(view, screen(100, 200, -200), room)).toBeNull();
+    expect(uncoveredView(view, screen(800, 200, 600), room)?.y).toBe(view.y);
+  });
+
+  it('shows the left edge of one too wide for the stage', () => {
+    expect(uncoveredView(view, screen(264, 1152), room)).toEqual({ ...view, x: view.x - 264 });
   });
 });

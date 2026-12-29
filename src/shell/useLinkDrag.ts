@@ -1,6 +1,7 @@
 import { type PointerEvent, type RefObject, useState } from 'react';
 import { type Board, type Connector, type ConnectorEnd, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
+import { pastSlop } from './clickSlop.ts';
 import { canConnect, isAttached } from './connectors.ts';
 import type { EndBoxes, EndName } from './lineEnds.ts';
 import { endAtPoint, spotAtPoint, worldPointOf } from './linkPoints.ts';
@@ -32,11 +33,26 @@ interface Options {
   /** Asking a screen what element an end is over. */
   pointing: Pointing;
   onSelectLine: (id: string) => void;
+  /** A line was pressed and let go there. */
+  onClickLine: (id: string) => void;
   onConnect: (from: ConnectorEnd, to: ConnectorEnd) => void;
   onReconnect: (id: string, patch: Partial<Connector>) => void;
 }
 
 type Press = { clientX: number; clientY: number; altKey: boolean };
+
+/** A line doesn't drag: its press is a click unless the pointer went somewhere. */
+function watchClick(e: PointerEvent<Element>, click: () => void): void {
+  const from = { x: e.clientX, y: e.clientY };
+  trackPointer(
+    e,
+    () => {},
+    (ev) => {
+      const at = ev as globalThis.PointerEvent;
+      if (ev.type === 'pointerup' && !pastSlop(from, { x: at.clientX, y: at.clientY })) click();
+    },
+  );
+}
 
 /** Drawing a line with the Connector tool, and dragging a selected line's ends. */
 export function useLinkDrag({ viewport, board, sizes, heights, view, connecting, canPan, pointing, ...on }: Options) {
@@ -111,6 +127,7 @@ export function useLinkDrag({ viewport, board, sizes, heights, view, connecting,
     if (e.button !== 0 || canPan) return;
     e.stopPropagation();
     on.onSelectLine(id);
+    watchClick(e, () => on.onClickLine(id));
   };
 
   const onHandlePointerDown = (id: string, which: EndName) => (e: PointerEvent<SVGElement>) => {
