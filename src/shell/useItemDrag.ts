@@ -1,9 +1,9 @@
 import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { isTyping } from '../shared/input.ts';
 import type { Board, CanvasItem, Doc, FrameModel } from './board.ts';
-import { pastSlop, viewMoved } from './clickSlop.ts';
+import { pastSlop } from './clickSlop.ts';
 import { type DragKind, heightDrag, moveDrag, widthDrag } from './dragKinds.ts';
-import { type ClientPoint, dragDelta } from './dragPoint.ts';
+import { boardMoved, type ClientPoint, dragDelta, type Spot } from './dragPoint.ts';
 import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { useLatest } from './useLatest.ts';
@@ -37,10 +37,10 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
     for (const follow of following.current) follow();
   }, [view.x, view.y, view.z]);
 
-  /** How far the pointer has gone on the board since `start`, under the view now. */
-  const deltaFrom = (start: { at: ClientPoint; view: View }, at: ClientPoint) => {
+  /** A point of the window with the board as it lies now. */
+  const spotNow = (at: ClientPoint): Spot => {
     const r = viewport.current?.getBoundingClientRect();
-    return dragDelta(start, { at, view: latestView.current }, { left: r?.left ?? 0, top: r?.top ?? 0 });
+    return { at, view: latestView.current, stage: { left: r?.left ?? 0, top: r?.top ?? 0 } };
   };
 
   /**
@@ -51,7 +51,7 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
     e.stopPropagation();
     e.preventDefault();
     onSelect(item);
-    const start = { at: { x: e.clientX, y: e.clientY }, view: latestView.current };
+    const start = spotNow({ x: e.clientX, y: e.clientY });
     let last: Change | null = null;
     let pointer: ClientPoint | null = null;
     // A press is a drag from the start, one Esc or undo cancels, but a pending one until the pointer goes past the click
@@ -59,12 +59,13 @@ export function useItemDrag({ board, view, viewport, canPan, onSelect, onMove, o
     // moved and no step to undo. From then it follows the press, so nothing jumps.
     let pending = true;
     const follow = () => {
-      if (pending && !viewMoved(start.view, latestView.current)) return;
+      const now = spotNow(pointer ?? start.at);
+      if (pending && !boardMoved(start, now)) return;
       if (pending) {
         pending = false;
         setMoving(true);
       }
-      const d = deltaFrom(start, pointer ?? start.at);
+      const d = dragDelta(start, now);
       last = changeAt(d.x, d.y);
       itemDrag.change(latestBoard.current, key, last);
     };

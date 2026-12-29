@@ -7,6 +7,7 @@ import { endAtPoint, spotAtPoint, worldPointOf } from './linkPoints.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { ElementPointer, elementEndOn, type Pointing, type Spot } from './pointing.ts';
 import type { Heights, Point } from './shapes.ts';
+import { useLatest } from './useLatest.ts';
 import type { View } from './viewport.ts';
 
 /** A line following the pointer: being drawn, or (with an id) having an end re-attached. */
@@ -41,14 +42,18 @@ type Press = { clientX: number; clientY: number; altKey: boolean };
 export function useLinkDrag({ viewport, board, sizes, heights, view, connecting, canPan, pointing, ...on }: Options) {
   const [link, setLink] = useState<LinkDrag | null>(null);
 
+  // A drag outlasts the render it began in, and the board may move under it: a wheel, or Claude's panel coming.
+  const latestView = useLatest(view);
+
   /** A screen position on the board, in world px. */
-  const worldAt = (e: Press): Point => worldPointOf(e, viewport.current?.getBoundingClientRect(), view);
+  const worldAt = (e: Press): Point => worldPointOf(e, viewport.current?.getBoundingClientRect(), latestView.current);
 
   /** The end of a line at a point, as things on the board go: attached to what's there, or free. */
   const endAt = (p: Point): ConnectorEnd => endAtPoint(board, p, sizes, heights);
 
   /** Where in a screen's page an end points, when that's worth asking about (linkPoints.ts). */
-  const spotAt = (p: Point, e: Press): Spot | null => spotAtPoint(board, p, e.altKey, view.z, sizes, heights);
+  const spotAt = (p: Point, e: Press): Spot | null =>
+    spotAtPoint(board, p, e.altKey, latestView.current.z, sizes, heights);
 
   /** Follow the pointer with one end of a line; `done` gets the line where it was let go. */
   const track = (e: PointerEvent<Element>, start: LinkDrag, done: (line: LinkDrag) => void) => {

@@ -39,14 +39,20 @@ describe('shiftedView', () => {
     expect(shiftedView(view, 320, [screen(220, 200, -600), screen(220, 200, 900)], room).x).toBe(80);
   });
 
-  it('does not slide for a screen wider than the stage', () => {
-    expect(shiftedView(view, 320, [screen(100, 900)], room).x).toBe(80);
+  it('lines the left edge of a screen wider than the stage up with the stage’s', () => {
+    // 220 px under: what's cut is its right side.
+    expect(shiftedView(view, 320, [screen(100, 900)], room).x).toBe(80 + 220);
   });
 
   it('slides no further than keeps the chosen screen whole on the right', () => {
     // 1150 to 1190 before, so 830 to 870 after: 10 px to spare.
     const chosen = screen(1150, 40);
     expect(shiftedView(view, 320, [screen(220), chosen], { ...room, chosen }).x).toBe(80 + 10);
+  });
+
+  it('is not held back by a chosen screen the right edge already cuts', () => {
+    const chosen = screen(1150, 200);
+    expect(shiftedView(view, 320, [screen(220), chosen], { ...room, chosen }).x).toBe(180);
   });
 
   it('is not held back by a chosen screen out of sight on the right, or wider than the stage', () => {

@@ -37,29 +37,34 @@ function onStage(box: Box, view: View) {
   return { left, top, right: left + box.width * view.z, bottom: top + box.height * view.z };
 }
 
-/** How far the panel covers a screen that was clear of the edge before; 0 for one that can't be uncovered. */
+/**
+ * How far the panel covers a screen that was clear of the edge before. One wider than the stage is slid until its left
+ * edge shows, and it's its right side that is cut.
+ */
 function covered(box: Box, view: View, moved: number, room: Size): number {
   const at = onStage(box, view);
   const inSight = at.bottom > 0 && at.top < room.height;
   const clear = at.left > -0.5;
-  const fits = at.right - at.left <= room.width;
-  return inSight && clear && fits ? Math.max(moved - at.left, 0) : 0;
+  return inSight && clear ? Math.max(moved - at.left, 0) : 0;
 }
 
-/** How far the board can slide before the chosen screen leaves the right side; one that can't stay whole doesn't count. */
+/** How far the board can slide before the chosen screen leaves the right side; one not whole there doesn't count. */
 function spare(chosen: Box | null | undefined, view: View, room: Size): number {
   if (!chosen) return Number.POSITIVE_INFINITY;
   const at = onStage(chosen, view);
-  if (at.left >= room.width || at.right - at.left > room.width) return Number.POSITIVE_INFINITY;
-  return Math.max(room.width - at.right, 0);
+  if (at.right > room.width || at.right - at.left > room.width) return Number.POSITIVE_INFINITY;
+  return room.width - at.right;
 }
+
+/** The view that leaves the board where it was on the window, on a stage whose left edge moved right by `moved` px. */
+export const keptView = (view: View, moved: number): View => ({ ...view, x: view.x - moved });
 
 /**
  * The view for a stage whose left edge moved right by `moved` px (below 0, left): first back by as much, then right by
  * the least that leaves no screen partly under the edge. `view` is in the stage as it was, `room` the stage as it is.
  */
 export function shiftedView(view: View, moved: number, screens: Box[], room: Room): View {
-  const kept = { ...view, x: view.x - moved };
+  const kept = keptView(view, moved);
   if (moved <= 0) return kept;
   const slide = Math.max(0, ...screens.map((s) => covered(s, view, moved, room)));
   return { ...kept, x: kept.x + Math.min(slide, spare(room.chosen, kept, room)) };

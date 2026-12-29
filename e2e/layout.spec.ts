@@ -424,6 +424,78 @@ test('a screen the panel would cover slides into view as it opens', async ({ pag
   await expect.poll(async () => Math.round((await placeOf(page)).x)).toBe(320);
 });
 
+test('a screen wider than the board slides until its left edge shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await open(page);
+  await expect(claude(page)).toBeHidden();
+  await claudeButton(page).click();
+  await expect.poll(async () => Math.round((await placeOf(page)).x)).toBe(320);
+});
+
+/** Holds the first screen by its name while a run's approval opens Claude's closed panel. */
+async function heldAsClaudeAsks(page: Page, moved: number) {
+  // The screen is what's measured: its name's own box settles by a fraction of a pixel as the page loads.
+  const at = () => placeOf(page);
+  const was = await at();
+  const name = await page.locator('.device-label').first().boundingBox();
+  if (!name) throw new Error('nothing to hold');
+  const hold = { x: name.x + 30, y: name.y + name.height / 2 };
+  await page.mouse.move(hold.x, hold.y);
+  await page.mouse.down();
+  if (moved) await page.mouse.move(hold.x + moved, hold.y, { steps: 4 });
+  await run(page, 'change the source');
+  await expect(claude(page).locator('.claude-approval')).toBeVisible();
+  // Still where the pointer has it, and there it lands. A move with the button down follows the panel.
+  await expect.poll(async () => Math.round((await at()).x - was.x)).toBe(moved);
+  await page.mouse.move(hold.x + moved + (moved ? 10 : 0), hold.y);
+  await expect.poll(async () => Math.round((await at()).x - was.x)).toBe(moved ? moved + 10 : 0);
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await at()).x - was.x)).toBe(moved ? moved + 10 : 0);
+  await expect.poll(async () => Math.round((await at()).y - was.y)).toBe(0);
+}
+
+for (const [how, moved] of [
+  ['mid-drag', 60],
+  ['pressed and not moved', 0],
+] as const) {
+  test(`a screen held ${how} as Claude’s panel opens stays under the pointer`, async ({ page }) => {
+    await open(page);
+    await expect(claude(page)).toBeVisible();
+    await close(page);
+    await heldAsClaudeAsks(page, moved);
+  });
+}
+
+test('a line being drawn as Claude’s panel opens ends where it is let go', async ({ page }) => {
+  await open(page);
+  await expect(claude(page)).toBeVisible();
+  await close(page);
+  await page.keyboard.press('l');
+  // Open board under the screen.
+  const box = await placeOf(page);
+  const from = { x: box.x + 40, y: box.y + box.height + 40 };
+  const to = { x: box.x + 340, y: from.y + 40 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await run(page, 'change the source');
+  await expect(claude(page).locator('.claude-approval')).toBeVisible();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  const line = page.locator('.connector-hit');
+  await expect(line).toHaveCount(1);
+  const ends = await line.evaluate((el: SVGPathElement) => {
+    const at = (l: number) => el.getPointAtLength(l).matrixTransform(el.getScreenCTM() as DOMMatrix);
+    return [at(0), at(el.getTotalLength())].map((p) => ({ x: p.x, y: p.y }));
+  });
+  for (const [end, want] of [
+    [ends[0], from],
+    [ends[1], to],
+  ] as const) {
+    expect(Math.abs(end.x - want.x)).toBeLessThan(2);
+    expect(Math.abs(end.y - want.y)).toBeLessThan(2);
+  }
+});
+
 test('step through, then closing it, leaves the camera where it was, the panel open', async ({ page }) => {
   await open(page);
   await expect(claude(page)).toBeVisible();
