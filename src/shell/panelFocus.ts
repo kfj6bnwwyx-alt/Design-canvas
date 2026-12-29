@@ -10,13 +10,21 @@ const DELETES = new Set(['Backspace', 'Delete']);
 const typed = (e: KeyboardEvent): boolean =>
   !(e.metaKey || e.ctrlKey) && (DELETES.has(e.key) || e.key === 'Enter' || e.key.length === 1);
 
+/** The kinds of input that are pressed or slid, never typed in. */
+const PRESSED = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
+
+function takesText(el: Element): boolean {
+  if (el instanceof HTMLInputElement) return !PRESSED.has(el.type);
+  return isTyping(el) && !el.matches('select');
+}
+
 /**
  * Whether what's typed after the focus `had` went may have been meant for it, so that letters are kept from the board
  * too. Someone whose panel went (`gone`) may be about to type, someone whose button went from under the press wasn't.
- * Sent `nowhere` (the interface hidden) only a text field counts: there's no panel to say where the letters went.
+ * Sent `nowhere` (the interface hidden) only a field that takes text counts: there's no panel to say where the letters went.
  */
 export function meantToType(had: Element, to: { nowhere: boolean; gone: boolean }): boolean {
-  if (to.nowhere) return isTyping(had);
+  if (to.nowhere) return takesText(had);
   return to.gone || !had.matches('button');
 }
 

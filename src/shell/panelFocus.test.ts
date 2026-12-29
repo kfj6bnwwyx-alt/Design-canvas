@@ -134,3 +134,19 @@ it('takes what follows a lost focus for typing only where it can have been meant
   expect(meantToType(button, { nowhere: true, gone: true })).toBe(false);
   expect(meantToType(field, { nowhere: true, gone: true })).toBe(true);
 });
+
+it('counts only a field that takes text once the interface is hidden: a checkbox or a radio takes none', () => {
+  const nowhere = { nowhere: true, gone: true };
+  for (const type of ['checkbox', 'radio', 'range', 'color', 'button']) {
+    const box = document.createElement('input');
+    box.type = type;
+    expect(meantToType(box, nowhere), type).toBe(false);
+  }
+  expect(meantToType(document.createElement('select'), nowhere)).toBe(false);
+  for (const type of ['text', 'search', 'number']) {
+    const box = document.createElement('input');
+    box.type = type;
+    expect(meantToType(box, nowhere), type).toBe(true);
+  }
+  expect(meantToType(document.createElement('textarea'), nowhere)).toBe(true);
+});
