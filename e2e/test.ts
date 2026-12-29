@@ -1,5 +1,5 @@
 // Playwright's `test`, with the bar at an element turned off to begin with: it sits over the top of the page the other
-// flows click in. e2e/elementBar.spec.ts is the flow with it on. A context a flow makes for itself calls `barOff`.
+// flows click in. e2e/elementBar.spec.ts is the flow with it on (`test.use({ elementBar: 'on' })`). A context a flow makes for itself calls `barOff`.
 import { type BrowserContext, test as base } from '@playwright/test';
 
 export * from '@playwright/test';
@@ -16,10 +16,11 @@ export const barOff = (context: BrowserContext) =>
     }
   });
 
-export const test = base.extend<{ withoutBar: undefined }>({
-  withoutBar: [
-    async ({ context }, use) => {
-      await barOff(context);
+export const test = base.extend<{ elementBar: 'on' | 'off'; barSetting: undefined }>({
+  elementBar: ['off', { option: true }],
+  barSetting: [
+    async ({ context, elementBar }, use) => {
+      if (elementBar === 'off') await barOff(context);
       await use(undefined);
     },
     { auto: true },
