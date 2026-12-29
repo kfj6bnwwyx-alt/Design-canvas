@@ -2,6 +2,39 @@
 import { isTyping } from '../shared/input.ts';
 import { DELETES, restOn } from './panelFocus.ts';
 
+/** A field of `within` with something typed and not yet applied: a number or alpha field marks itself when it has none. */
+export function holdsDraft(within: Element | null, active: Element | null): boolean {
+  if (!(active instanceof HTMLInputElement) || !within?.contains(active)) return false;
+  return active.type === 'text' && !active.dataset.canvasUndo;
+}
+
+/**
+ * What holds `within`'s fields is about to close: the one with the focus is left first, so that it applies what was
+ * typed, as on any blur. Unmounted with the focus, it would be lost.
+ */
+export function commitDraft(within: Element | null): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && isTyping(active) && within?.contains(active)) active.blur();
+}
+
+/** A press that began on the bar, until the pointer is let go: a label being scrubbed has no focus to say so. */
+export function pressHold() {
+  let held = false;
+  const release = () => {
+    held = false;
+    window.removeEventListener('pointerup', release, true);
+    window.removeEventListener('pointercancel', release, true);
+  };
+  return {
+    press() {
+      held = true;
+      window.addEventListener('pointerup', release, true);
+      window.addEventListener('pointercancel', release, true);
+    },
+    held: () => held,
+  };
+}
+
 /** The bar is going: a focus in it is rested, since on the body ⌫ would delete what's selected. */
 export function handOnFocus(bar: HTMLElement): void {
   const active = document.activeElement;

@@ -103,6 +103,8 @@ export function ColorField({ prop, label, el, changed, onChange, warn, colors = 
 interface ControlProps {
   /** What names it, for the tooltip and the alpha field. */
   prop: string;
+  /** What names the alpha field instead, where `prop` wouldn't read as a name. */
+  alpha?: string;
   label: string;
   value: string;
   token?: string;
@@ -119,7 +121,17 @@ function shownColor(value: string, token: string | undefined): string {
   return isTransparent(value) ? 'None' : (compactRgb(value) ?? value);
 }
 
-export function ColorControl({ prop, label, value, token, changed, warning, colors = [], onValue }: ControlProps) {
+export function ColorControl({
+  prop,
+  alpha,
+  label,
+  value,
+  token,
+  changed,
+  warning,
+  colors = [],
+  onValue,
+}: ControlProps) {
   const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
   return (
     <label
@@ -141,7 +153,7 @@ export function ColorControl({ prop, label, value, token, changed, warning, colo
         onPick={(name) => onValue(`var(${name})`)}
       />
       <AlphaInput
-        prop={prop}
+        prop={alpha ?? prop}
         percent={alphaPercent(value)}
         disabled={!parseColor(value) || isTransparent(value)}
         onChange={(percent) => onValue(withAlpha(value, percent / 100) ?? value)}

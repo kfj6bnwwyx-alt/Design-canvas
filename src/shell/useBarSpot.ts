@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot } from './barFocus.ts';
+import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot, pressHold } from './barFocus.ts';
 import type { BarSize } from './elementBar.ts';
 import type { View } from './viewport.ts';
 
@@ -28,8 +28,8 @@ function useStageSize(stage: HTMLElement): BarSize {
 }
 
 /**
- * Where the bar goes, from its own measured size and the stage's. It stays put while someone is in it, unless the board
- * or the stage moves; its open lists close then, and its focus is handed on as it goes.
+ * Where the bar goes, from its own measured size and the stage's. It stays put while someone is in it or presses on it,
+ * unless the board or the stage moves; its open lists close then, and its focus is handed on as it goes.
  */
 export function useBarSpot(
   stage: HTMLElement,
@@ -57,7 +57,8 @@ export function useBarSpot(
   const at = `${view.x} ${view.y} ${view.z} ${stageSize.width} ${stageSize.height}`;
   const held = useRef<Held | null>(null);
   const wanted = spotFor(stageSize, bar);
-  held.current = wanted && holdSpot(held.current, at, wanted, busy(node.current));
+  const [press] = useState(pressHold);
+  held.current = wanted && holdSpot(held.current, at, wanted, press.held() || busy(node.current));
 
   const last = useRef(at);
   useLayoutEffect(() => {
@@ -68,5 +69,5 @@ export function useBarSpot(
 
   // Not shown until it has been measured: centred on a width of nothing it would be seen to jump.
   const spot = held.current && { ...held.current.spot, placed: bar.width > 0 };
-  return { ref, spot };
+  return { ref, spot, onPress: press.press };
 }

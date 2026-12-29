@@ -38,11 +38,15 @@ function elementBox(selection: ElementSelection, board: Board): Box | null {
   return { x: frame.x + r.x, y: frame.y + r.y, width: r.width, height: r.height };
 }
 
-function frameBox(id: string, board: Board, sizes: Sizes): Box | null {
+/** A screen's page on the board, without the label over it. */
+export function screenBox(id: string, board: Board, sizes: Sizes): Box | null {
   const f = board.frames.find((x) => x.id === id);
-  if (!f) return null;
-  const s = sizeOf(f, sizes);
-  return { x: f.x, y: f.y - LABEL_SPACE, width: s.width, height: s.height + LABEL_SPACE };
+  return f ? { x: f.x, y: f.y, ...sizeOf(f, sizes) } : null;
+}
+
+function frameBox(id: string, board: Board, sizes: Sizes): Box | null {
+  const s = screenBox(id, board, sizes);
+  return s && { ...s, y: s.y - LABEL_SPACE, height: s.height + LABEL_SPACE };
 }
 
 /** The box around a line's whole route. */

@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { busy, closeOpenMenus, handOnFocus, holdSpot, keepsDeletes } from './barFocus.ts';
+import {
+  busy,
+  closeOpenMenus,
+  commitDraft,
+  handOnFocus,
+  holdSpot,
+  holdsDraft,
+  keepsDeletes,
+  pressHold,
+} from './barFocus.ts';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -100,5 +109,41 @@ describe('keepsDeletes', () => {
     expect(keepsDeletes({ key: 'Delete', target: button })).toBe(true);
     expect(keepsDeletes({ key: 'h', target: button })).toBe(false);
     expect(keepsDeletes({ key: 'Backspace', target: node.querySelector('input') })).toBe(false);
+  });
+});
+
+describe('a field being typed in', () => {
+  it('holds a draft when it has no undo of the board’s', () => {
+    const node = bar('<input type="text"><input type="text" data-canvas-undo="true"><input type="search">');
+    const [draft, plain, search] = node.querySelectorAll('input');
+    expect(holdsDraft(node, draft as Element)).toBe(true);
+    expect(holdsDraft(node, plain as Element)).toBe(false);
+    expect(holdsDraft(node, search as Element)).toBe(false);
+    expect(holdsDraft(node, find('#out'))).toBe(false);
+    expect(holdsDraft(null, draft as Element)).toBe(false);
+  });
+
+  it('is left, so that it applies, before what holds it closes', () => {
+    const node = bar('<input type="text"><button>x</button>');
+    find('#bar input').focus();
+    commitDraft(node);
+    expect(document.activeElement).toBe(document.body);
+    find('#bar button').focus();
+    commitDraft(node);
+    expect(document.activeElement).toBe(find('#bar button'));
+  });
+});
+
+describe('pressHold', () => {
+  it('is held from a press until the pointer is let go, wherever that is', () => {
+    const hold = pressHold();
+    expect(hold.held()).toBe(false);
+    hold.press();
+    expect(hold.held()).toBe(true);
+    window.dispatchEvent(new Event('pointerup'));
+    expect(hold.held()).toBe(false);
+    hold.press();
+    window.dispatchEvent(new Event('pointercancel'));
+    expect(hold.held()).toBe(false);
   });
 });

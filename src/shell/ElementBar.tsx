@@ -2,7 +2,7 @@ import type { BarAsk } from './AskBar.tsx';
 import { BarFields } from './BarFields.tsx';
 import { keepsDeletes } from './barFocus.ts';
 import type { EditsDomain } from './domains.ts';
-import { barFields, barSpot } from './elementBar.ts';
+import { barFields, barSpot, shownPart } from './elementBar.ts';
 import { type ElementEdits, elementInput, groupProps } from './elementFields.ts';
 import { turnAndFocus } from './panelFocus.ts';
 import type { ElementSelection } from './selection.ts';
@@ -14,8 +14,9 @@ import './ElementBar.css';
 
 interface Props {
   sel: ElementSelection;
-  /** The element's box on the board, in world px. */
+  /** The element's box on the board, and its screen's, in world px. */
   box: Box;
+  screen: Box;
   view: View;
   stage: HTMLElement;
   edits: ElementEdits & Pick<EditsDomain, 'tokens'>;
@@ -25,10 +26,16 @@ interface Props {
 }
 
 /** The everyday controls at a picked element (SPEC.md, "The bar at the element"). */
-export function ElementBar({ sel, box, view, stage, edits, panels, ask }: Props) {
+export function ElementBar({ sel, box, screen, view, stage, edits, panels, ask }: Props) {
   const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
   const group = groupProps(elementInput(sel, edits, choices));
-  const { ref, spot } = useBarSpot(stage, view, (stageSize, bar) => barSpot(box, view, stageSize, bar));
+  // By the part of the element its screen shows: none of it, no bar.
+  const part = shownPart(box, screen);
+  const { ref, spot, onPress } = useBarSpot(
+    stage,
+    view,
+    (stageSize, bar) => part && barSpot(part, view, stageSize, bar),
+  );
   if (!spot) return null;
   const showControls = () => turnAndFocus(() => panels.showRight('controls'), '.panel-tabs [aria-selected="true"]');
   return (
@@ -38,11 +45,16 @@ export function ElementBar({ sel, box, view, stage, edits, panels, ask }: Props)
       role="toolbar"
       aria-label="Quick controls"
       style={{ left: spot.left, top: spot.top, ...(!spot.placed && { visibility: 'hidden' }) }}
+      // A button or field of the bar keeps the focus through a press on the rest of it (fieldFocus.ts).
+      data-let-go=""
       // Presses here are the bar's: the board behind would pan, or let go of the selection.
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        onPress();
+      }}
       onDoubleClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
-      // A press on a bare part of the bar leaves the focus where it was, rather than on the body.
+      // The browser's own default for a press on a bare part of the bar would drop the focus to the body.
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) e.preventDefault();
       }}

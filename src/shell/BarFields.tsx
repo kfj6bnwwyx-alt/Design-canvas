@@ -48,6 +48,7 @@ function Colour({ group, prop, label }: ColourProps) {
   return (
     <ColorControl
       prop={`${label}, ${prop}`}
+      alpha={label}
       label={label}
       value={group.el.styles[prop]}
       token={group.el.tokens?.[prop]}

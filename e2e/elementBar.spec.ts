@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
-import { expect, type Locator, type Page, test } from './test.ts';
+import { addFromMenu, clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
+import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 // The bar of everyday controls at a picked element, which every other flow runs without (test.ts).
 clearBoardBeforeEach();
@@ -160,29 +160,184 @@ test('Ask opens the box under the element, and Esc brings the bar back on Ask', 
   await expect(bar(page).getByRole('button', { name: 'Ask' })).toBeFocused();
 });
 
-test('⌫ on a button of the bar deletes nothing, nor after the bar has gone with it', async ({ page }) => {
-  await open(page);
-  await page.locator('.device-label').first().click();
-  await page.keyboard.press('ControlOrMeta+d');
-  await expect(page.locator('.device')).toHaveCount(2);
-  await screenSettled(page, 0);
-  await title(page).click();
-
-  const unpicked = async () => {
-    await page.keyboard.press('Backspace');
-    await page.keyboard.press('Delete');
-    await expect(page.locator('.device')).toHaveCount(2);
-    await expect(page.locator('.sel-name')).toContainText('h1');
-  };
+// That ⌫ on the bar deletes nothing is a unit test (elementBarView.test.ts): with an element picked the board has
+// nothing for ⌫ to delete, so a flow couldn't fail on it.
+test('the focus doesn’t fall to the body as the bar goes', async ({ page }) => {
+  await pickTitle(page);
   await bar(page).getByRole('button', { name: 'All controls' }).focus();
-  await unpicked();
-
-  await bar(page).getByRole('button', { name: 'All controls' }).focus();
-  await page.keyboard.press('Shift+1');
   await wheel(page, 3000);
   await expect(bar(page)).toHaveCount(0);
   await expect(page.locator('.focus-rest')).toBeFocused();
-  await unpicked();
+});
+
+/** Pan so that `element`'s middle across, and its top, come to `to` on the window. */
+async function panTo(page: Page, element: Locator, to: { x: number; y: number }) {
+  const at = await box(element);
+  const stage = await box(page.locator('.stage'));
+  await page.mouse.move(stage.x + 20, stage.y + stage.height - 100);
+  const before = await view(page);
+  await page.mouse.wheel(at.x + at.width / 2 - to.x, at.y - to.y);
+  await expect.poll(() => view(page)).not.toBe(before);
+  await screenSettled(page, 0);
+}
+
+const middle = (b: { x: number; y: number; width: number; height: number }) => ({
+  x: b.x + b.width / 2,
+  y: b.y + b.height / 2,
+});
+
+for (const [button, name] of [
+  [/^Add more$/, 'Add'],
+  [/^Show or hide$/, 'Show or hide'],
+  [/^Zoom, /, 'Zoom'],
+] as const) {
+  test(`the ${name} menu is over the bar at an element low on the board`, async ({ page }) => {
+    await pickTitle(page);
+    await page.getByRole('button', { name: button }).click();
+    const menu = page.getByRole('menu', { name, exact: true });
+    const open = await box(menu);
+    // The element goes just under the middle of the menu, so the bar over it lies in the menu.
+    await panTo(page, title(page), { x: middle(open).x, y: middle(open).y + 30 });
+    await expect(menu).toBeVisible();
+    const over = await box(bar(page));
+    const x = Math.max(over.x, open.x) + 4;
+    const y = middle(over).y;
+    expect(x).toBeLessThan(Math.min(over.x + over.width, open.x + open.width));
+    expect(y).toBeGreaterThan(open.y);
+    expect(y).toBeLessThan(open.y + open.height);
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.menu'), [x, y])).toBe(true);
+  });
+}
+
+test('Esc in a field of Space discards what was typed, and a press outside applies it', async ({ page }) => {
+  await pickTitle(page);
+  const space = bar(page).getByRole('button', { name: /^Space/ });
+  const rows = page.getByRole('dialog', { name: 'Space' });
+  const bottom = rows.getByRole('textbox', { name: 'Margin bottom' });
+  await space.click();
+  await bottom.fill('40');
+  await bottom.press('Escape');
+  await expect(bottom).toHaveValue('4');
+  await expect(rows).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(title(page)).toHaveCSS('margin-bottom', '4px');
+
+  await space.click();
+  await bottom.fill('40');
+  await page.locator('aside.panel .sel-name').click();
+  await expect(rows).toHaveCount(0);
+  await expect(title(page)).toHaveCSS('margin-bottom', '40px');
+});
+
+test('a wheel over the Space list pans the board, and the list closes', async ({ page }) => {
+  await pickTitle(page);
+  await bar(page)
+    .getByRole('button', { name: /^Space/ })
+    .click();
+  const rows = page.getByRole('dialog', { name: 'Space' });
+  const at = middle(await box(rows));
+  await page.mouse.move(at.x, at.y);
+  const before = await view(page);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => view(page)).not.toBe(before);
+  await expect(rows).toHaveCount(0);
+});
+
+test('the Space list is inside the window near each of its edges', async ({ page }) => {
+  await pickTitle(page);
+  const stage = await box(page.locator('.stage'));
+  const spots = [
+    { x: stage.x + 30, y: 400 },
+    { x: stage.x + stage.width - 30, y: 400 },
+    { x: stage.x + stage.width / 2, y: 70 },
+    { x: stage.x + stage.width / 2, y: stage.y + stage.height - 90 },
+  ];
+  for (const spot of spots) {
+    await panTo(page, title(page), spot);
+    await bar(page)
+      .getByRole('button', { name: /^Space/ })
+      .click();
+    const rows = await box(page.getByRole('dialog', { name: 'Space' }));
+    expect(rows.x).toBeGreaterThanOrEqual(0);
+    expect(rows.y).toBeGreaterThanOrEqual(0);
+    expect(rows.x + rows.width).toBeLessThanOrEqual(1440);
+    expect(rows.y + rows.height).toBeLessThanOrEqual(900);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('the bar stays put while a label is scrubbed', async ({ page }) => {
+  await pickTitle(page);
+  const before = await box(bar(page));
+  const label = middle(await box(bar(page).locator('.field-label').first()));
+  await page.mouse.move(label.x, label.y);
+  await page.mouse.down();
+  await page.mouse.move(label.x + 60, label.y);
+  await expect(title(page)).not.toHaveCSS('font-size', '28px');
+  await screenSettled(page, 0);
+  expect(await box(bar(page))).toMatchObject({ x: before.x, y: before.y });
+  await page.mouse.up();
+});
+
+test('dragging the panel wider moves the bar in with the stage', async ({ page }) => {
+  await pick(page, '.button');
+  const stage = await box(page.locator('.stage'));
+  await panTo(page, screen(page, 0).locator('.button'), { x: stage.x + stage.width - 220, y: 400 });
+  const before = await box(bar(page));
+  const grabber = middle(await box(page.getByRole('separator', { name: 'Resize the panel' })));
+  await page.mouse.move(grabber.x, grabber.y);
+  await page.mouse.down();
+  await page.mouse.move(grabber.x - 150, grabber.y, { steps: 5 });
+  await expect(async () => {
+    const [after, narrowed] = [await box(bar(page)), await box(page.locator('.stage'))];
+    expect(after.x).toBeLessThan(before.x);
+    expect(after.x + after.width).toBeLessThanOrEqual(narrowed.x + narrowed.width);
+  }).toPass();
+  await page.mouse.up();
+  // Widths are remembered in the browser: put back for the flows after.
+  await page.getByRole('separator', { name: 'Resize the panel' }).dblclick();
+});
+
+test('there is no bar for an element scrolled out of its own screen', async ({ page }) => {
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 's0', path: '/', device: 'Laptop', x: 0, y: 0, height: 200 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await pickTitle(page);
+  const at = middle(await box(page.locator('.device').first()));
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, 600);
+  await expect(bar(page)).toHaveCount(0);
+  await page.mouse.wheel(0, -600);
+  await expect(bar(page)).toBeVisible();
+});
+
+test('there is no bar in Interact, with the interface hidden or while stepping', async ({ page }) => {
+  await pickTitle(page);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(bar(page)).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(bar(page)).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(bar(page)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await pickTitle(page);
+  await page.keyboard.press('i');
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test('a document open lies over the bar', async ({ page }) => {
+  await pickTitle(page);
+  const at = middle(await box(bar(page)));
+  await addFromMenu(page, 'Doc');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const onBar = ([x, y]: number[]) => !!document.elementFromPoint(x, y)?.closest('.element-bar');
+  expect(await page.evaluate(onBar, [at.x, at.y])).toBe(false);
 });
 
 test('turned off in the menu it stays gone, and the ask icon is back', async ({ page }) => {
@@ -251,14 +406,28 @@ test.describe('on a last-seen snapshot', () => {
     site.close();
   }
 
-  test('there is no bar', async ({ page, request }) => {
+  async function saved(page: Page, request: APIRequestContext) {
     test.setTimeout(90_000);
     await page.goto('/__canvas/');
     await expect(title(page)).toHaveText('Saved');
     await page.mouse.move(5, 450);
     const listed = async () => (await (await request.get('/__canvas/api/snapshots')).json()).snapshots.length;
     await expect.poll(listed, { timeout: 60_000 }).toBeGreaterThan(0);
+  }
 
+  test('there is no bar over a snapshot that covers what was picked', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await saved(page, request);
+    await title(page).click();
+    await expect(bar(page)).toBeVisible();
+    stopSite();
+    await expect(page.locator('.device-snapshot').first()).toBeVisible({ timeout: 30_000 });
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  test('there is no bar', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await saved(page, request);
     stopSite();
     await page.reload();
     const shot = page.locator('.device-snapshot').first();

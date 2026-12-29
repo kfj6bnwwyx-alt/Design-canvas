@@ -66,6 +66,20 @@ export function barTarget(
   return selection?.kind === 'element' && !selection.snapshot ? selection : null;
 }
 
+/**
+ * The part of an element's box inside its screen's: one scrolled out of its screen shows nowhere, whatever of the board
+ * its box is over. Null where none of it is in. Both in world px.
+ */
+export function shownPart(box: Box, screen: Box): Box | null {
+  const x = Math.max(box.x, screen.x);
+  const y = Math.max(box.y, screen.y);
+  const width = Math.min(box.x + box.width, screen.x + screen.width) - x;
+  const height = Math.min(box.y + box.height, screen.y + screen.height) - y;
+  // Nothing across is out; a box with no height of its own, inside the screen, is still somewhere to stand by.
+  const out = (size: number, own: number) => size < 0 || (size === 0 && own > 0);
+  return out(width, box.width) || out(height, box.height) ? null : { x, y, width, height };
+}
+
 export interface BarSize {
   width: number;
   height: number;

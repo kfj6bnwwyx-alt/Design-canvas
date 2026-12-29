@@ -1,8 +1,9 @@
 /* The everyday controls at a picked element (ElementBar.tsx). Placed by left and top alone: a transform would make its
    lists, which are placed against the window, be placed against the bar. */
 .element-bar {
+  /* No z-index: over the pins and cards, which are before it in the board, and under the toolbar and its menus, which
+     come after. */
   position: absolute;
-  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

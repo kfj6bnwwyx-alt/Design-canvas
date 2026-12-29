@@ -20,7 +20,7 @@ import { barTarget } from './elementBar.ts';
 import type { ElementEdits } from './elementFields.ts';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
-import { selectionBox } from './selection.ts';
+import { screenBox, selectionBox } from './selection.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
 import { useDismissable } from './useDismissed.ts';
@@ -94,20 +94,23 @@ interface AskProps {
 function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...props }: AskProps) {
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
-  const box = selectionBox(selection.selected, board, useShownSizes(savedSizes));
+  const sizes = useShownSizes(savedSizes);
+  const box = selectionBox(selection.selected, board, sizes);
   const stage = view.viewport.current;
   const at = barTarget(selection.selected, { on: view.elementBar, tool: view.tool, hidden: view.uiHidden });
+  const screen = at && screenBox(at.frameId, board, sizes);
   return (
     <AskBar
       // The bar at a picked element stands where the icon would, and asks for it.
       bar={
-        at && box && stage
+        at && box && screen && stage
           ? (ask) => (
               // Remounted for another element: nothing half typed for one goes to the next.
               <ElementBar
                 key={`${at.frameId}:${at.el.id}`}
                 sel={at}
                 box={box}
+                screen={screen}
                 view={camera}
                 stage={stage}
                 edits={edits}

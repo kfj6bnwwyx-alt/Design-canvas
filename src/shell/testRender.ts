@@ -31,3 +31,11 @@ export function renderHook<T>(useIt: () => T) {
   const view = render(element());
   return { result, rerender: () => view.rerender(element()), unmount: view.unmount };
 }
+
+/** Type into a controlled input: React hears a value only when it was set past its own setter. */
+export function type(input: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}

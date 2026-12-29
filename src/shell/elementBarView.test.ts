@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { ElementBar } from './ElementBar.tsx';
+import { letGoOfButton } from './fieldFocus.ts';
+import { rawCss } from './scaleCore.ts';
+import type { ElementSelection } from './selection.ts';
+import { render, type } from './testRender.ts';
+
+const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, p === 'display' ? 'block' : '16px'])) as Record<
+  StyleProp,
+  string
+>;
+const el: ElementSnapshot = {
+  id: 'e1',
+  tag: 'h1',
+  selector: 'h1',
+  classes: 'title',
+  text: 'Hello',
+  html: '<h1>Hello</h1>',
+  page: '/',
+  styles: { ...styles, 'font-weight': '700', color: 'rgb(0, 0, 0)' },
+  display: 'block',
+  rect: { x: 100, y: 200, width: 100, height: 40 },
+  ancestors: ['body'],
+  overridden: [],
+  similar: 1,
+};
+const sel: ElementSelection = { kind: 'element', frameId: 'f', el };
+
+function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
+  const rest = document.createElement('div');
+  rest.className = 'focus-rest';
+  const stage = document.createElement('div');
+  Object.defineProperties(stage, { clientWidth: { value: 1000 }, clientHeight: { value: 800 } });
+  document.body.replaceChildren(rest, stage);
+  const change = vi.fn();
+  const showRight = vi.fn();
+  const open = vi.fn();
+  const none = () => new Set<string>();
+  const edits = {
+    scale: rawCss,
+    scope: null,
+    changedProps: none,
+    offScaleProps: none,
+    replacedProps: () => new Map<string, string>(),
+    overriddenProps: () => new Map<string, string>(),
+    change,
+    tokens: { rows: [] },
+  };
+  const at = (y: number) =>
+    createElement(ElementBar, {
+      sel,
+      box: { x: 100, y, width: 100, height: 40 },
+      view: { x: 0, y: 0, z: 1 },
+      stage,
+      screen,
+      edits: edits as never,
+      panels: { showRight },
+      ask: ask ? { open, button: { current: null } } : null,
+    });
+  const view = render(at(200));
+  const find = (selector: string) => view.host.querySelector<HTMLElement>(selector);
+  const button = (name: string) =>
+    [...view.host.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === name || b.textContent?.startsWith(name),
+    ) as HTMLButtonElement;
+  return { view, at, find, button, change, open, rest };
+}
+
+const press = (target: Element, key: string) =>
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+
+describe('the bar at an element', () => {
+  it('is a toolbar of the element’s fields, which takes no focus', () => {
+    const { find, view } = bar();
+    expect(find('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Quick controls');
+    expect([...view.host.querySelectorAll('.field')].map((f) => f.getAttribute('title')?.split(',')[0])).toEqual([
+      'Size',
+      'Weight',
+      'Colour',
+    ]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('changes the element through the edits', () => {
+    const { find, change } = bar();
+    press(find('input[aria-label="Font size"]') as Element, 'ArrowUp');
+    expect(change).toHaveBeenCalledWith(sel, 'font-size', '17px', null);
+  });
+
+  it('asks where Claude can run, and has no Ask where it can’t', () => {
+    const { button, open } = bar();
+    act(() => button('Ask').click());
+    expect(open).toHaveBeenCalled();
+    expect(bar(false).button('Ask')).toBeUndefined();
+  });
+
+  it('keeps ⌫ on its buttons from the board', () => {
+    const { button } = bar();
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    press(button('All controls'), 'Backspace');
+    press(button('All controls'), 'h');
+    window.removeEventListener('keydown', heard);
+    expect(heard.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual(['h']);
+  });
+
+  it('keeps its presses from the board', () => {
+    const { button } = bar();
+    const heard = vi.fn();
+    document.body.addEventListener('pointerdown', heard);
+    act(() => {
+      button('All controls').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    document.body.removeEventListener('pointerdown', heard);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('is not there for an element scrolled out of its screen', () => {
+    expect(bar(true, { x: 0, y: 0, width: 800, height: 150 }).find('[role="toolbar"]')).toBeNull();
+    expect(bar(true, { x: 0, y: 0, width: 800, height: 220 }).find('[role="toolbar"]')).not.toBeNull();
+  });
+
+  it('keeps the focus on its button through a press on a bare part of it', () => {
+    const { button, find } = bar();
+    button('All controls').focus();
+    letGoOfButton(find('[role="toolbar"]'), document.activeElement);
+    expect(document.activeElement).toBe(button('All controls'));
+    letGoOfButton(document.body, document.activeElement);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('names a colour’s alpha with the bar’s word', () => {
+    const { view } = bar();
+    expect(view.host.querySelector('.color-alpha')?.getAttribute('aria-label')).toBe('Colour alpha');
+  });
+
+  it('discards what was being typed in a field on Esc', () => {
+    const { find, change } = bar();
+    const input = find('input[aria-label="Font size"]') as HTMLInputElement;
+    input.focus();
+    type(input, '40');
+    press(input, 'Escape');
+    act(() => input.blur());
+    expect(input.value).toBe('16');
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('hands its focus on as it goes with its element out of view', () => {
+    const { view, at, button, find, rest } = bar();
+    button('All controls').focus();
+    view.rerender(at(-500));
+    expect(find('[role="toolbar"]')).toBeNull();
+    expect(document.activeElement).toBe(rest);
+  });
+});
