@@ -10,7 +10,7 @@ export interface DocCommentsProps {
   /** Who can be mentioned in a new one. */
   names: string[];
   onPost: (body: string) => Promise<unknown>;
-  /** Show the document's threads in the Comments panel. */
+  /** Show the document's threads in Comments. */
   onShow: () => void;
 }
 
@@ -51,7 +51,7 @@ export function DocComments({ count, names, onPost, onShow, unposted, selected }
         {posted && !writing ? 'Comment posted' : ''}
       </span>
       {count > 0 && (
-        <button type="button" className="doc-comments-count" onClick={onShow} title="Show them in the Comments panel">
+        <button type="button" className="doc-comments-count" onClick={onShow} title="Show them in Comments">
           {countLabel(count)}
         </button>
       )}
