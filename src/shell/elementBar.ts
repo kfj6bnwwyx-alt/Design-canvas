@@ -1,0 +1,89 @@
+// The small bar at a selected element: which fields it has, what its space reads as, and where it goes on the board.
+import type { ElementSnapshot } from '../shared/protocol.ts';
+import { parseField, showField } from './fieldValue.ts';
+import type { Box, View } from './viewport.ts';
+
+export type BarField = 'font-size' | 'font-weight' | 'color' | 'background-color' | 'border-radius' | 'space';
+
+const OF_TEXT: BarField[] = ['font-size', 'font-weight', 'color', 'space'];
+const OF_BOX: BarField[] = ['background-color', 'border-radius', 'space'];
+
+// A quoted attribute may hold a `>`.
+const OPENING_TAG = /^<[^\s/>]+(?:"[^"]*"|'[^']*'|[^>"'])*>/;
+const BEFORE_CONTENT = /^(?:\s|<!--[\s\S]*?-->)+/;
+
+/** Whether the element starts with words of its own; null where `html` was cut short before it says. */
+function textFirst(html: string): boolean | null {
+  const tag = OPENING_TAG.exec(html);
+  if (!tag) return null;
+  const rest = html.slice(tag[0].length).replace(BEFORE_CONTENT, '');
+  // A lone `…` is where the snapshot stopped, and so is a comment that never ends.
+  if (rest === '…' || rest.startsWith('<!--')) return null;
+  // Nothing at all is a void element, and `<` is a child or the closing tag: text writes its own as `&lt;`.
+  return rest !== '' && !rest.startsWith('<');
+}
+
+/** An element whose own text comes first gets its type; a box has no use for a font size. */
+export function barFields(el: Pick<ElementSnapshot, 'html' | 'text'>): BarField[] {
+  return (textFirst(el.html) ?? el.text !== '') ? OF_TEXT : OF_BOX;
+}
+
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+/** A side as the panel's field shows it: pixels bare, anything else with what it is. */
+function shownSide(value: string): string {
+  const field = parseField(value);
+  return field ? showField(field, 'px') : value;
+}
+
+/** The padding's four sides, or the margin's where there is no padding; one number where all four agree. */
+export function shownSpace(styles: ElementSnapshot['styles']): { of: 'padding' | 'margin'; text: string } {
+  const sides = (of: 'padding' | 'margin') => SIDES.map((side) => shownSide(styles[`${of}-${side}`]));
+  const padding = sides('padding');
+  const of = padding.some((side) => side !== '0') ? 'padding' : 'margin';
+  const shown = of === 'padding' ? padding : sides('margin');
+  return { of, text: new Set(shown).size === 1 ? shown[0] : shown.join(' ') };
+}
+
+export interface BarSize {
+  width: number;
+  height: number;
+}
+
+/** Between the bar and the element's edge. */
+const GAP = 10;
+/** The board's buttons along the top. */
+const TOP_ROOM = 56;
+/** The toolbar along the bottom. */
+const BOTTOM_ROOM = 72;
+const SIDE_ROOM = 12;
+
+/** Centred on `middle`, kept in from the sides; a stage too narrow for that centres it, or shows it from its start. */
+function across(middle: number, bar: number, stage: number): number {
+  const last = stage - SIDE_ROOM - bar;
+  if (last < SIDE_ROOM) return Math.max(0, (stage - bar) / 2);
+  return Math.min(last, Math.max(SIDE_ROOM, middle - bar / 2));
+}
+
+/** Above the element, else below it, else inside the top of what's in view; never over the toolbar. */
+function down(top: number, bottom: number, bar: number, stage: number): number {
+  const last = stage - BOTTOM_ROOM - bar;
+  const above = top - GAP - bar;
+  const below = bottom + GAP;
+  const inside = Math.max(top, 0) + GAP;
+  const wanted = above >= TOP_ROOM ? above : below <= last ? below : inside;
+  return Math.max(0, Math.min(wanted, last));
+}
+
+/** Where the bar goes for an element's box (world px), in stage px; null when none of the element is on the stage. */
+export function barSpot(box: Box, view: View, stage: BarSize, bar: BarSize): { left: number; top: number } | null {
+  const left = view.x + box.x * view.z;
+  const top = view.y + box.y * view.z;
+  const right = left + box.width * view.z;
+  const bottom = top + box.height * view.z;
+  if (right <= 0 || left >= stage.width || bottom <= 0 || top >= stage.height) return null;
+  return {
+    left: across((left + right) / 2, bar.width, stage.width),
+    top: down(top, bottom, bar.height, stage.height),
+  };
+}

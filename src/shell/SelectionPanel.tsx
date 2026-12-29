@@ -1,38 +1,23 @@
-import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { ElementSnapshot } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
 import { placed, type Scope } from './edits.ts';
+import { type GroupInput, groupProps } from './elementFields.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { SimilarSection } from './SimilarSection.tsx';
 import { AppearanceGroup, LayoutGroup, SpacingGroup, TextGroup } from './StyleGroups.tsx';
-import type { CssScale } from './scaleCore.ts';
-import { partOfFont, replacesToken, unreadFields } from './tokenField.ts';
-import type { TokenChoices } from './tokenRows.ts';
+import { unreadFields } from './tokenField.ts';
 import type { SimilarApi } from './useSimilar.ts';
-import { overriddenWarning, passingWarning } from './variantOverride.ts';
 
-interface Props {
-  el: ElementSnapshot;
+interface Props extends GroupInput {
   /** Its readable name, copyable (SPEC.md section 1b). */
   name: string;
   copySignal: number;
-  scale: CssScale;
-  /** Props with a pending change on this element. */
-  changed: Set<string>;
-  /** Changed props whose new value is off the framework's scale. */
-  offScale: Set<string>;
-  /** Changed props whose value was a token's and is now none's, with the token each replaces. */
-  replaced: ReadonlyMap<string, string>;
-  /** Changed props a class under a width variant sets at this screen's width, with that class. */
-  overridden?: ReadonlyMap<string, string>;
-  /** The page's tokens a field can be given: its colours, and its sizes. */
-  tokens: TokenChoices;
   /** Null: edits apply at all widths. Otherwise only at the current device's range. */
   scope: Scope | null;
   /** The current device, which a scoped edit is limited to. */
   device: string;
   onScopeChange: (scoped: boolean) => void;
-  onChange: (prop: StyleProp, value: string) => void;
   onSelectParent: () => void;
   onReset: () => void;
   /** Picked on a last-seen snapshot: its values are shown, and nothing can be changed (SPEC.md, "Last-seen snapshots"). */
@@ -44,28 +29,6 @@ interface Props {
 /** Why a snapshot's values can't be changed. */
 export const READ_ONLY =
   'Last-seen snapshot: its values are shown as they were, and can’t be changed. Edits wait for the app.';
-
-const NONE: ReadonlyMap<string, string> = new Map();
-const OFF_SCALE = 'Off the scale: sent as an arbitrary value. Use ↑/↓ to snap back onto it.';
-
-/** What a field's guardrail says: a token it replaces first, since that is the more particular, else that it is off the scale. */
-function warningFor(
-  prop: string,
-  replaced: ReadonlyMap<string, string>,
-  offScale: Set<string>,
-  overridden: ReadonlyMap<string, string>,
-): string | undefined {
-  const token = replaced.get(prop);
-  if (token) return replacesToken(token);
-  const shadow = overridden.get(prop);
-  if (shadow) return overriddenWarning(shadow);
-  return offScale.has(prop) ? OFF_SCALE : undefined;
-}
-
-/** A field's whole warning: the guardrail's, and on a changed field the class that sets it under the pointer or the focus. */
-function fieldWarning(guard: string | undefined, passing: string | null | undefined): string | undefined {
-  return [guard, passing && passingWarning(passing)].filter(Boolean).join('\n') || undefined;
-}
 
 interface HeadProps {
   el: ElementSnapshot;
@@ -167,7 +130,7 @@ export function SelectionPanel({
   changed,
   offScale,
   replaced,
-  overridden = NONE,
+  overridden,
   tokens,
   scope,
   device,
@@ -178,20 +141,7 @@ export function SelectionPanel({
   readOnly = false,
   similar,
 }: Props) {
-  const group = {
-    el,
-    changed,
-    onChange,
-    warn: (prop: StyleProp) =>
-      fieldWarning(
-        partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
-        changed.has(prop) ? scale.passing?.(prop, el.classes) : null,
-      ),
-    colors: tokens.colors,
-    sizes: tokens.sizes,
-    opacities: tokens.opacities,
-    step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
-  };
+  const group = groupProps({ el, scale, changed, offScale, replaced, overridden, tokens, onChange });
   const unread = unreadFields(el.unreadable ?? []);
   return (
     <section className="selection">
