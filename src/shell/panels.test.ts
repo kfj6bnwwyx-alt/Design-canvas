@@ -17,6 +17,7 @@ import {
   toggleComments,
   toggleList,
   turnPanels,
+  turnView,
 } from './panels.ts';
 
 const both: PanelsState = {
@@ -82,6 +83,14 @@ describe('openSide and showRight', () => {
       view: 'comments',
       listTab: 'layers',
     });
+  });
+});
+
+describe('turnView', () => {
+  it('changes what the right panel holds without opening it', () => {
+    const closed = { ...both, right: false, last: 'claude' as const };
+    expect(turnView(closed, 'comments')).toEqual({ ...closed, view: 'comments' });
+    expect(turnView(closed, 'layers')).toEqual({ ...closed, view: 'layers', tab: 'layers', listTab: 'layers' });
   });
 });
 

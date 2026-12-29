@@ -56,7 +56,7 @@ export function Panel({ shown, ready, view, board, selection, outline, edits, co
   const showing = view.panels.view;
   // Closed, it stays mounted: what's asked of it as it opens (a name to copy, a label to write) finds it there.
   return (
-    <aside className="panel" hidden={!shown}>
+    <aside className="panel" hidden={!shown} aria-label="Board, layers and controls">
       <Grabber kind="panel" label="Resize the panel" />
       <PanelViews panels={view.panels} outline={outline}>
         {showing === 'comments' && (
@@ -72,6 +72,7 @@ export function Panel({ shown, ready, view, board, selection, outline, edits, co
             comments={comments}
             working={claude.runs.working}
             sendAbove={view.panels.shown.claude}
+            onScreen={shown}
           />
         )}
       </PanelViews>

@@ -53,4 +53,42 @@ describe('usePanels', () => {
     expect(hook.result.current.view).toBe('board');
     hook.unmount();
   });
+
+  it('turns the view without opening or saving while the interface is hidden', () => {
+    localStorage.setItem('canvas:panels', '{"right":false}');
+    resize(1600);
+    let hidden = true;
+    const hook = renderHook(() => usePanels(true, hidden));
+    const { showRight } = hook.result.current;
+    act(() => showRight('comments'));
+    expect(hook.result.current.view).toBe('comments');
+    expect(hook.result.current.shown.right).toBe(false);
+    expect(JSON.parse(localStorage.getItem('canvas:panels') ?? '')).toEqual({ right: false });
+    hidden = false;
+    hook.rerender();
+    // The same function, or a tool's effect would ask again as the interface comes back.
+    expect(hook.result.current.showRight).toBe(showRight);
+    act(() => showRight('comments'));
+    expect(hook.result.current.shown.right).toBe(true);
+    hook.unmount();
+  });
+
+  it('draws again only as both panels come to fit, or stop', () => {
+    resize(1600);
+    let drawn = 0;
+    const hook = renderHook(() => {
+      drawn++;
+      return usePanels(true);
+    });
+    const at = drawn;
+    resize(1500);
+    resize(1200);
+    expect(drawn).toBe(at);
+    resize(900);
+    const crossed = drawn;
+    expect(crossed).toBeGreaterThan(at);
+    resize(800);
+    expect(drawn).toBe(crossed);
+    hook.unmount();
+  });
 });

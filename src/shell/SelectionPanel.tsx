@@ -1,6 +1,7 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
+import type { CopyAsk } from './copyAsk.ts';
 import { placed, type Scope } from './edits.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { SimilarSection } from './SimilarSection.tsx';
@@ -15,7 +16,7 @@ interface Props {
   el: ElementSnapshot;
   /** Its readable name, copyable (SPEC.md section 1b). */
   name: string;
-  copySignal: number;
+  copySignal: CopyAsk | null;
   scale: CssScale;
   /** Props with a pending change on this element. */
   changed: Set<string>;

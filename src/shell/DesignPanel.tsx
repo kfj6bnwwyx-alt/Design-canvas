@@ -39,12 +39,26 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   working: boolean;
   /** Claude's panel shows, with what's ready to send above its message box. */
   sendAbove: boolean;
+  /** The panel shows. */
+  onScreen: boolean;
 }
 
 /** The panel's Design view: what's selected, the edits waiting, and what's happened. */
-export function DesignPanel({ ready, view, board, selection, edits, comments, working, sendAbove }: DesignPanelProps) {
+export function DesignPanel({
+  ready,
+  view,
+  board,
+  selection,
+  edits,
+  comments,
+  working,
+  sendAbove,
+  onScreen,
+}: DesignPanelProps) {
   const { selected } = selection;
-  const item = <SelectedItem ready={ready} view={view} board={board} selection={selection} edits={edits} />;
+  const item = (
+    <SelectedItem ready={ready} view={view} board={board} selection={selection} edits={edits} onScreen={onScreen} />
+  );
   const list = (
     <EditsList
       edits={edits.list}

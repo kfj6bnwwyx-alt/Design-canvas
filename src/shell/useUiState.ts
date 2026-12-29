@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { loadAllMotion, saveAllMotion } from './allMotion.ts';
 import type { PointerOver } from './askTarget.ts';
+import { type CopyAsk, newAsk, takeAsk } from './copyAsk.ts';
 import { loadKeepLive, saveKeepLive } from './keepLive.ts';
 import type { Tool } from './Stage.tsx';
 
@@ -42,8 +43,8 @@ export interface UiApi {
   /** Goes up when a line's label should take focus. */
   labelFocus: number;
   focusLabel: () => void;
-  /** Goes up when the selection's name should be copied. */
-  copySignal: number;
+  /** The selection's name was asked to be copied (copyAsk.ts). */
+  copySignal: CopyAsk | null;
   signalCopy: () => void;
   /** Goes up when the box for asking Claude should take focus. */
   askFocus: number;
@@ -66,9 +67,13 @@ export function useUiState(): UiApi {
   const [keepLive, setKeepLive] = useState(loadKeepLive);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [labelFocus, setLabelFocus] = useState(0);
-  const [copySignal, setCopySignal] = useState(0);
+  const [copySignal, setCopySignal] = useState<CopyAsk | null>(null);
   const [askFocus, setAskFocus] = useState(0);
   const [pointerOver, setPointer] = useState<PointerOver | null>(null);
+  // A name that shows has taken it by now (a child's effects run first): one that comes later copies nothing.
+  useEffect(() => {
+    takeAsk(copySignal);
+  }, [copySignal]);
   // Screens report in any order, so leaving one only counts if the pointer hasn't already reached another.
   const setPointerOver = useCallback((frameId: string, page: boolean, selection: boolean) => {
     setPointer((now) => (page ? { frameId, selection } : now?.frameId === frameId ? null : now));
@@ -117,7 +122,7 @@ export function useUiState(): UiApi {
     labelFocus,
     focusLabel: () => setLabelFocus((n) => n + 1),
     copySignal,
-    signalCopy: () => setCopySignal((n) => n + 1),
+    signalCopy: () => setCopySignal(newAsk()),
     askFocus,
     focusAsk: () => setAskFocus((n) => n + 1),
     pointerOver,
