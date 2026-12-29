@@ -40,6 +40,8 @@ function save(panels: Choice): void {
 export interface PanelsApi {
   shown: { claude: boolean; right: boolean };
   view: RightView;
+  /** Claude's panel has opened as it is to begin with, or stayed closed: the server has said whether it can run. */
+  settled: boolean;
   listTab: Exclude<RightTab, 'controls'>;
   openClaude: () => void;
   /** Claude's panel brought up by something Claude does, which isn't the person's choice. */
@@ -88,5 +90,11 @@ export function usePanels(claudeRuns: boolean | null): PanelsApi {
   );
 
   const { panels } = held;
-  return { shown: shownPanels(panels, width), view: panels.view, listTab: panels.listTab, ...actions };
+  return {
+    shown: shownPanels(panels, width),
+    view: panels.view,
+    settled: !held.waiting,
+    listTab: panels.listTab,
+    ...actions,
+  };
 }

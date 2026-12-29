@@ -4,7 +4,7 @@ import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
-import type { FrameModel } from './board.ts';
+import { type FrameModel, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { verifyingScreens } from './busyScreens.ts';
 import { useDocRenaming } from './docRenaming.ts';
@@ -23,6 +23,7 @@ import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { pressListKey } from './panelFocus.ts';
+import { appLayout } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
@@ -63,6 +64,7 @@ import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
+import { usePanelShift } from './usePanelShift.ts';
 import { usePanels } from './usePanels.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
@@ -82,6 +84,7 @@ import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
 import { plan } from './verify.ts';
+import type { Box } from './viewport.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 const NO_TOKEN_FILES: Record<string, string[]> = {};
@@ -369,7 +372,7 @@ export function useShell(): ShellView {
     select: (id) => selection.selectItem({ kind: 'frame', id }),
     ask: claude.ask,
   });
-  useFitOnLoad(drawn, sizes, camera, uiHidden);
+  const { refit } = useFitOnLoad(drawn, sizes, camera, uiHidden);
   const outline = useOutline({
     board,
     docs: docs.bySlug,
@@ -410,6 +413,24 @@ export function useShell(): ShellView {
   };
   // Stepping hides the interface as ⌘\ does, leaving what the person had as it was.
   const hidden = ui.uiHidden || step.open;
+
+  const boxOf = (f: FrameModel): Box => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) });
+  usePanelShift({
+    claude: appLayout(panels.shown, hidden, claude.runs.approvals.length > 0).claude,
+    hidden,
+    stepping: step.open,
+    settled: panels.settled,
+    stage: viewport,
+    drawn: !!drawn,
+    camera,
+    refit,
+    screens: () => (drawn?.frames ?? NO_FRAMES).map(boxOf),
+    chosen: () => {
+      const id = frameOfSelection(selection.selection);
+      const frame = drawn?.frames.find((f) => f.id === id);
+      return frame ? boxOf(frame) : null;
+    },
+  });
 
   // Something hidden lets go of the selection and any open comment.
   const toggleLayer = (layer: keyof Layers) => {

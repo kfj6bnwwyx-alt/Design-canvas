@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, clearComments, open, screen, showComments } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, clearComments, open, screen, showComments, view } from './helpers.ts';
 
 // Claude's panel on the left and the right panel: what shows, and what opens them. `claude` is
 // fixtures/fake-claude.mjs here (see playwright.config.ts).
@@ -344,6 +344,103 @@ test('with the interface hidden, what would change nothing on screen is off', as
   await expect(claude(page).locator('.claude-approval')).toBeVisible();
   await expect(claude(page).getByRole('button', { name: 'Close' })).toBeDisabled();
   await expect(claude(page).getByRole('button', { name: '1 edit ready' })).toBeDisabled();
+});
+
+/** A screen's box on the window. */
+async function placeOf(page: Page) {
+  const box = await page.locator('.device').first().boundingBox();
+  if (!box) throw new Error('no screen');
+  return box;
+}
+
+/** How far a screen is from where `was` says, on the window. */
+const off = async (page: Page, was: { x: number; y: number }) => {
+  const now = await placeOf(page);
+  return Math.max(Math.abs(now.x - was.x), Math.abs(now.y - was.y));
+};
+
+test('the first look is the whole board, clear of the panel that opens a moment later', async ({ page }) => {
+  // The server's word on whether Claude can run, held until the board is drawn: the panel then opens over a fitted one.
+  let answer = () => {};
+  const drawn = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  // It comes by the request and by the event stream alike.
+  await page.route(/\/__canvas\/api\/(claude|events)(\?.*)?$/, async (route) => {
+    await drawn;
+    await route.continue();
+  });
+  await open(page);
+  await expect(claude(page)).toBeHidden();
+  answer();
+  await expect(claude(page)).toBeVisible();
+  // Fitted to the stage as it ends up: the screen is whole on it, and in its middle.
+  const fitted = async () => {
+    const stage = await page.locator('.stage').boundingBox();
+    const box = await placeOf(page);
+    if (!stage) return false;
+    const whole = box.x >= stage.x && box.x + box.width <= stage.x + stage.width;
+    return whole && Math.abs(box.x + box.width / 2 - stage.x - stage.width / 2) < 1;
+  };
+  await expect.poll(fitted).toBe(true);
+});
+
+test('the board stays where it is on the window as Claude’s panel goes and comes', async ({ page }) => {
+  await open(page);
+  await expect(claude(page)).toBeVisible();
+  const was = await placeOf(page);
+  await close(page);
+  expect(await off(page, was)).toBeLessThan(1);
+  await claudeButton(page).click();
+  await expect(claude(page)).toBeVisible();
+  expect(await off(page, was)).toBeLessThan(1);
+
+  // Widened by its grabber, the board follows the edge; closed after that, it stays where it then is.
+  await claude(page).getByRole('separator').press('Shift+ArrowRight');
+  await expect.poll(async () => (await placeOf(page)).x).toBeGreaterThan(was.x + 1);
+  const wider = await placeOf(page);
+  await close(page);
+  expect(await off(page, wider)).toBeLessThan(1);
+
+  // A window too narrow for both shows one at a time: Claude's gives way to the right one.
+  await claudeButton(page).click();
+  const open1440 = await placeOf(page);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(right(page)).toBeHidden();
+  await page.locator('.panel-open.is-right').click();
+  await expect(claude(page)).toBeHidden();
+  expect(await off(page, open1440)).toBeLessThan(1);
+});
+
+test('a screen the panel would cover slides into view as it opens', async ({ page }) => {
+  await open(page);
+  await expect(claude(page)).toBeVisible();
+  await close(page);
+  const was = await placeOf(page);
+  // Panned to 100 px from the window's left edge, under where the panel stands.
+  await page.locator('.stage').dispatchEvent('wheel', { deltaX: was.x - 100, deltaY: 0 });
+  await expect.poll(async () => Math.round((await placeOf(page)).x)).toBe(100);
+  await claudeButton(page).click();
+  await expect.poll(async () => Math.round((await placeOf(page)).x)).toBe(320);
+});
+
+test('step through, then closing it, leaves the camera where it was, the panel open', async ({ page }) => {
+  await open(page);
+  await expect(claude(page)).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(claude(page)).toBeHidden();
+  let last = '';
+  const still = async () => {
+    const now = await view(page);
+    const same = now === last;
+    last = now;
+    return same;
+  };
+  await expect.poll(still, { intervals: [200] }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(claude(page)).toBeVisible();
+  await expect(right(page)).toBeVisible();
+  expect(await view(page)).toBe(last);
 });
 
 const tab = (page: Page, name: string) => right(page).getByRole('tab', { name, exact: true });

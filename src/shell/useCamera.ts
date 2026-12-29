@@ -8,6 +8,8 @@ import { ViewStore } from './viewStore.ts';
 export interface CameraApi {
   store: ViewStore;
   getView: () => View;
+  /** Where a running animation is heading, else the view. */
+  heading: () => View;
   /** Wheel, drag and pinch: immediate, and they take over from any animation. */
   setView: (update: (v: View) => View) => void;
   jumpTo: (to: View) => void;
@@ -137,6 +139,7 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
   return {
     store,
     getView: store.get,
+    heading,
     setView: userSetView,
     jumpTo,
     animateTo,
