@@ -298,7 +298,7 @@ test('⇧C copies the name with the panel on Comments, or closed after that', as
   }
 });
 
-test('a line’s label is ready to type with the panel on Comments', async ({ page }) => {
+test('a line’s label is ready to type with the panel on Layers, or closed', async ({ page }) => {
   const note = (id: string, x: number) => ({ id, x, y: 0, runs: [{ text: id }] });
   await page.request.post('/__canvas/api/board/saved', {
     data: {
@@ -310,7 +310,11 @@ test('a line’s label is ready to type with the panel on Comments', async ({ pa
     },
   });
   await page.goto('/__canvas/');
-  await showComments(page);
+  // The first click of the two turns any other view to Controls; these two it leaves, so the double-click turns them.
+  await tab(page, 'Layers').click();
+  await page.locator('.connector-hit').dblclick();
+  await expect(page.getByLabel('Line label')).toBeFocused();
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
   await page.locator('.connector-hit').dblclick();
   await expect(page.getByLabel('Line label')).toBeFocused();
 });
@@ -810,4 +814,21 @@ test('a click on a screen, a note or a line shows the controls, and a drag does 
   await items[1].click();
   await expect(page.locator('.note.is-selected')).toHaveCount(1);
   await expect(right(page)).toBeHidden();
+});
+
+test('⌫ after stepping from a tab or a corner button deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await page.locator('.device-label').first().click();
+  await close(page);
+  for (const from of [tab(page, 'Controls'), claudeButton(page)]) {
+    await from.focus();
+    await page.keyboard.press('p');
+    await expect(right(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(right(page)).toBeVisible();
+    await expect(page.locator(':focus')).toHaveClass(/panel|claude/);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(screens(page)).toHaveCount(2);
+  }
 });
