@@ -10,6 +10,8 @@ test.beforeEach(async ({ request }) => {
   if (held.length) await request.post('/__canvas/api/edits/withdraw', { data: { ids: held.map((e) => e.id) } });
 });
 
+/** The most events the list shows (`SHOWN` in src/shell/useActivity.ts). */
+const SHOWN = 100;
 const LOG = 'fixtures/vite-react/.canvas/activity.jsonl';
 const toggle = (page: Page) => page.getByRole('button', { name: /^Activity/ });
 const rows = (page: Page) => page.locator('.activity-list li');
@@ -84,7 +86,8 @@ test('Clear hides what is listed and Show earlier brings it back, and the log on
   await expect(rows(page)).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Show earlier' }).click();
-  await expect(rows(page)).toHaveCount(listed + 1);
+  // Earlier runs leave their events in the log, so the list may have been full already.
+  await expect(rows(page)).toHaveCount(Math.min(listed + 1, SHOWN));
   await expect(page.getByRole('button', { name: 'Show earlier' })).toHaveCount(0);
 });
 
