@@ -28,12 +28,13 @@
 |---|---|---|
 | Where do comments go? | The button at the board's top right, with the count of open threads, shows them in the right panel in place of a tab. Any tab leaves them | The list needs a panel's height, and it needs no third panel |
 | Is *Design* renamed? | Yes, to *Controls*, as drawn | |
-| What does picking an element on a page do to the right panel? | It shows *Controls*, except when *Layers* shows, which stays | The tree follows the selection, and leaving it on each click would make it useless |
+| What does picking an element on a page do to the right panel? | It shows *Controls*, except when *Layers* shows, which stays. A click (not a drag) on a screen, note, heading, document card or line on the board does the same, but not with the Comment tool; a pick from the *Board* list stays on *Board* | The tree follows the selection, and leaving it on each click would make it useless |
 | And if the right panel is closed? | It stays closed. Things that ask for it by name (`O`, the Comment tool, *Copy name*, a line's label) open it | The person closed it |
 | What does `O` do? | Shows *Board* or *Layers*, whichever was last, with the focus in its filter. `Esc` in it goes back to *Controls*, as does `O` with the focus back on the board: in the filter, `O` is a letter | The key keeps its meaning. The toolbar's Outline button goes, since the tabs are always there |
 | Is Claude's panel open to begin with? | Yes in a window 1440 px wide or more, where Claude can run. The person's own choice is kept in the browser after that | It was drawn at 1440 px; in less, the board gets too little |
 | What in a narrow window? | Under 1040 px (320 + 240 and 480 for the board) one panel shows at a time, the last one opened. The other comes back when there is room | |
 | Does the board jump as Claude's panel opens? | No. What is on the board stays where it is on the screen, then slides only as far as uncovers a screen the panel covers | As the outline does now |
+| What if closing step through brings the panels back over the screen? | The board brings it in by the least move across; one too wide shows its left edge. A screen that is whole stays put | The panels take width, so a screen fitted to the whole window can be cut |
 | Where is *Send*? | In a line above Claude's message box: *2 edits ready*, which opens *Controls*, and *Send*. With Claude's panel not showing, it stays at the foot of the edits | One Send on the screen at a time |
 | Which fields are in the bar? | An element whose own text comes first: size, weight, text colour, space. Any other: fill, corner radius, space | A box has no use for a font size |
 | What is *Space*? | Four numbers: the padding, or the margin where there is no padding. Pressing it opens both, as in the panel | The drawing's title has `0 0 4 0`, its margin |

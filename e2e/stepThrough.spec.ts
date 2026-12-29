@@ -359,7 +359,7 @@ test('with Claude waiting, the board is out of reach and the step’s keys work 
   const card = page.locator('.claude-approval');
   await expect(card).toBeVisible();
   await page.keyboard.press('o');
-  await expect(page.getByRole('searchbox', { name: 'Filter the outline' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Filter the board' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Step through', exact: true }).click();
   await expect(dialog(page)).toBeFocused();

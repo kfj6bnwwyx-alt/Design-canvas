@@ -83,7 +83,7 @@ test('selects an element covered by another', async ({ page }) => {
   await openFixture(page);
   await selectScreen(page);
   await page.keyboard.press('o');
-  await expect(page.getByRole('searchbox', { name: 'Filter the outline' })).toBeFocused();
+  await expect(page.getByRole('searchbox', { name: 'Filter the board' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('tab', { name: 'Board' })).toBeFocused();
