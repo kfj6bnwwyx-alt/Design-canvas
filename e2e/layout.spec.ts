@@ -305,7 +305,7 @@ test('a line’s label is ready to type with the panel on Comments', async ({ pa
       version: 2,
       // A board with no screen reads as none.
       frames: [{ id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 700 }],
-      notes: [note('n_one', 0), note('n_two', 500)],
+      notes: [note('n_one', 0), { ...note('n_two', 500), y: 120 }],
       connectors: [{ id: 'c_one', from: { item: 'n_one' }, to: { item: 'n_two' } }],
     },
   });
@@ -762,24 +762,36 @@ async function withNotes(page: Page) {
     data: {
       version: 2,
       frames: [{ id: 'f_one', path: '/', device: 'Mobile', x: 0, y: 300 }],
-      notes: [note('n_one', 0), note('n_two', 500)],
+      notes: [note('n_one', 0), { ...note('n_two', 500), y: 120 }],
       connectors: [{ id: 'c_one', from: { item: 'n_one' }, to: { item: 'n_two' } }],
     },
   });
   await page.goto('/__canvas/');
 }
 
+/** A click halfway along the line: the middle of its box may be off it. */
+async function clickLine(page: Page) {
+  const at = await page.locator('.connector-hit').evaluate((el) => {
+    const path = el as SVGPathElement;
+    const m = path.getScreenCTM();
+    if (!m) throw new Error('no matrix');
+    const p = path.getPointAtLength(path.getTotalLength() / 2);
+    return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
+  });
+  await page.mouse.click(at.x, at.y);
+}
+
 test('a click on a screen, a note or a line shows the controls, and a drag does not', async ({ page }) => {
   await withNotes(page);
-  const items = [page.locator('.device-label').first(), page.locator('.note').first(), page.locator('.connector-hit')];
-  for (const item of items) {
+  const items = [page.locator('.device-label').first(), page.locator('.note').first()];
+  for (const click of [() => items[0].click(), () => items[1].click(), () => clickLine(page)]) {
     await tab(page, 'Board').click();
-    await item.click();
+    await click();
     await selectedTab(page, 'Controls');
   }
 
   await tab(page, 'Board').click();
-  for (const item of items.slice(0, 2)) {
+  for (const item of items) {
     const box = await item.boundingBox();
     if (!box) throw new Error('nothing to drag');
     const from = { x: box.x + 20, y: box.y + box.height / 2 };
