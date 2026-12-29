@@ -65,14 +65,17 @@ function across(middle: number, bar: number, stage: number): number {
   return Math.min(last, Math.max(SIDE_ROOM, middle - bar / 2));
 }
 
-/** Above the element, else below it, else inside the top of what's in view; never over the toolbar. */
+/**
+ * Above the element, else below it, else inside the top of what's in view; under the buttons' room wherever the stage
+ * has it, and never over the toolbar.
+ */
 function down(top: number, bottom: number, bar: number, stage: number): number {
   const last = stage - BOTTOM_ROOM - bar;
   const above = top - GAP - bar;
   const below = bottom + GAP;
   const inside = Math.max(top, 0) + GAP;
   const wanted = above >= TOP_ROOM ? above : below <= last ? below : inside;
-  return Math.max(0, Math.min(wanted, last));
+  return Math.max(0, Math.min(Math.max(wanted, TOP_ROOM), last));
 }
 
 /** Where the bar goes for an element's box (world px), in stage px; null when none of the element is on the stage. */

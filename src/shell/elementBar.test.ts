@@ -96,14 +96,19 @@ describe('barSpot', () => {
     expect(spot(400, 0, 100, 50)).toEqual({ left: 350, top: 60 });
   });
 
-  it('goes inside the part in view of an element with room neither side', () => {
-    expect(spot(400, -500, 100, 2000)).toEqual({ left: 350, top: 10 });
-    expect(spot(400, 30, 100, 2000)).toEqual({ left: 350, top: 40 });
+  it('goes inside the part in view of an element with room neither side, under the buttons’ room', () => {
+    expect(spot(400, -500, 100, 2000)).toEqual({ left: 350, top: 56 });
+    expect(spot(400, 30, 100, 2000)).toEqual({ left: 350, top: 56 });
+    expect(spot(400, 60, 100, 2000)).toEqual({ left: 350, top: 70 });
+  });
+
+  it('stays under the buttons’ room beside an element mostly scrolled off the top', () => {
+    expect(spot(400, -30, 100, 50)).toEqual({ left: 350, top: 56 });
   });
 
   it('keeps clear of the toolbar at the bottom', () => {
     expect(spot(400, 790, 100, 50)).toEqual({ left: 350, top: 688 });
-    expect(spot(400, 20, 100, 690)).toEqual({ left: 350, top: 30 });
+    expect(spot(400, 20, 100, 690)).toEqual({ left: 350, top: 56 });
   });
 
   it('is kept in at each side', () => {
