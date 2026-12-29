@@ -851,7 +851,7 @@
   margin: 0 12px 8px;
 }
 
-/* Design | Comments, at the top of the panel. */
+/* Board, Layers and Controls, at the top of the panel. */
 .panel-views {
   display: flex;
   flex: 1;

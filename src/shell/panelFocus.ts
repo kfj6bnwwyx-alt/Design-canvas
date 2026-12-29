@@ -47,9 +47,14 @@ export function restOn(el: HTMLElement, typing = true): void {
 
 /**
  * What `O` does to the panels: into a list, the focus goes to its filter (with no screen to filter, to its tab); back to
- * the controls, to their tab where the focus was in the panel, and is otherwise left where it is.
+ * the controls, to their tab where the focus was in the panel, and is otherwise left where it is. With the interface
+ * hidden there is no panel to turn, and turning one unseen could open and save a closed one.
  */
-export function pressListKey(panels: { shown: { right: boolean }; view: RightView; toggleList: () => void }): void {
+export function pressListKey(
+  panels: { shown: { right: boolean }; view: RightView; toggleList: () => void },
+  hidden = false,
+): void {
+  if (hidden) return;
   const tab = '.panel-tabs [aria-selected="true"]';
   if (!(panels.shown.right && listShows(panels.view))) turnAndFocus(panels.toggleList, '.panel .outline-filter', tab);
   else if (document.activeElement?.closest('.app > .panel')) turnAndFocus(panels.toggleList, tab);

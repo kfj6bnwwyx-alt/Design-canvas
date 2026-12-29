@@ -47,33 +47,33 @@ describe('viewShowing', () => {
   const view = { x: 0, y: 0, z: 0.5 };
 
   it('is null for a box in sight already', () => {
-    expect(viewShowing(view, { x: 700, y: 100, width: 200, height: 200 }, stage, 276)).toBeNull();
+    expect(viewShowing(view, { x: 700, y: 100, width: 200, height: 200 }, stage)).toBeNull();
   });
 
   it('moves only sideways for a box off the right edge', () => {
-    expect(viewShowing(view, { x: 2400, y: 100, width: 200, height: 200 }, stage, 276)).toEqual({
+    expect(viewShowing(view, { x: 2400, y: 100, width: 200, height: 200 }, stage)).toEqual({
       x: -300,
       y: 0,
       z: 0.5,
     });
   });
 
-  it('moves a box under the panel clear of it', () => {
-    expect(viewShowing(view, { x: 100, y: 100, width: 200, height: 200 }, stage, 276)).toEqual({
-      x: 226,
+  it('moves a box off the left edge onto the stage', () => {
+    expect(viewShowing(view, { x: -100, y: 100, width: 200, height: 200 }, stage)).toEqual({
+      x: 50,
       y: 0,
       z: 0.5,
     });
   });
 
   it('moves down for a box above the stage, and up for one below it', () => {
-    expect(viewShowing(view, { x: 700, y: -200, width: 100, height: 100 }, stage, 276)?.y).toBe(100);
-    expect(viewShowing(view, { x: 700, y: 1400, width: 100, height: 100 }, stage, 276)?.y).toBe(-150);
+    expect(viewShowing(view, { x: 700, y: -200, width: 100, height: 100 }, stage)?.y).toBe(100);
+    expect(viewShowing(view, { x: 700, y: 1400, width: 100, height: 100 }, stage)?.y).toBe(-150);
   });
 
   it('lines up the top left of a box larger than the room', () => {
-    expect(viewShowing(view, { x: 1000, y: 400, width: 3000, height: 3000 }, stage, 276)).toEqual({
-      x: -224,
+    expect(viewShowing(view, { x: 1000, y: 400, width: 3000, height: 3000 }, stage)).toEqual({
+      x: -500,
       y: -200,
       z: 0.5,
     });

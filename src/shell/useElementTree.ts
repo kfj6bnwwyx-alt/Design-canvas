@@ -55,7 +55,7 @@ export function useElementTree(options: Options) {
         show: (box: Box) => {
           const { camera, stage } = latest.current;
           const size = stage();
-          const to = size && viewShowing(camera.getView(), box, size, 0);
+          const to = size && viewShowing(camera.getView(), box, size);
           if (to) camera.animateTo(to);
         },
       }),

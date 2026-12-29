@@ -1,4 +1,4 @@
-/* The outline's Layers tab. Only the canvas's outline has tabs; the published viewer's is as Outline.css has it. */
+/* The right panel's Layers tab. The published viewer has no tabs: its outline is as Outline.css has it. */
 
 .outline-body {
   display: flex;

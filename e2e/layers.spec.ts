@@ -374,6 +374,8 @@ async function reloadWhileTyping(page: Page) {
     .evaluate(() => location.reload());
   // The element went with its page.
   await expect(picked(page)).toHaveCount(0);
+  // The tree empties while the page loads: its row back says the new page is read.
+  await expect(row(page, /^The covered card/)).toHaveAttribute('aria-selected', 'false');
 }
 
 test('stays on the screen, and in the filter, when its page loads again under the selected element', async ({

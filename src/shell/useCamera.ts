@@ -118,7 +118,7 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
     return { x: (client.x - r.left - v.x) / v.z, y: (client.y - r.top - v.y) / v.z };
   };
 
-  const insets = (): Insets => ({ left: 0, bottom: bottomInset() });
+  const insets = (): Insets => ({ bottom: bottomInset() });
 
   const safeView = () => {
     const r = rect();

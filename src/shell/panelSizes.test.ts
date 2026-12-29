@@ -40,9 +40,6 @@ describe('keyedSize', () => {
     expect(keyedSize('panel', 'ArrowRight', false, 240, win)).toBe(224);
     expect(keyedSize('panel', 'ArrowLeft', true, 240, win)).toBe(304);
   });
-  it('moves Claude’s panel with its right edge: right widens it', () => {
-    expect(keyedSize('claude', 'ArrowRight', false, 320, win)).toBe(336);
-  });
   it('moves the Claude panel with its right edge: right widens it', () => {
     expect(keyedSize('claude', 'ArrowRight', false, 320, win)).toBe(336);
     expect(draggedSize('claude', 320, 300, 340, win)).toBe(360);

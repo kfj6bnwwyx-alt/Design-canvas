@@ -55,15 +55,14 @@ export interface Box {
   height: number;
 }
 
-/** What floats over the viewport's edges, in screen px: the outline on the left, the toolbar along the bottom. */
+/** What floats over the viewport's edges, in screen px: the toolbar along the bottom. */
 export interface Insets {
-  left: number;
   bottom: number;
 }
 
 /** The part of the viewport that is clear and comfortable to look at, as a box in world px. */
 export function safeWorld(v: View, vw: number, vh: number, insets: Insets, pad = 40): Box {
-  const left = insets.left + pad;
+  const left = pad;
   const top = pad;
   return {
     x: (left - v.x) / v.z,
@@ -78,7 +77,7 @@ export function safeWorld(v: View, vw: number, vh: number, insets: Insets, pad =
  * there already, panned when it isn't, and zoomed out only when it's too big for the space at this zoom.
  */
 export function bringInto(v: View, box: Box, vw: number, vh: number, insets: Insets, pad = 40): View {
-  const left = insets.left + pad;
+  const left = pad;
   const right = vw - pad;
   const top = pad;
   const bottom = vh - insets.bottom - pad;

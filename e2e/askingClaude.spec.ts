@@ -349,6 +349,27 @@ test.describe('the queue', () => {
     await expect(rows(page)).toHaveCount(1);
   }
 
+  test('gives the focus back to the request’s Edit, where ⌫ is harmless', async ({ page }) => {
+    await withOneWaiting(page);
+    await page.locator('.device-label').first().click();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(page.locator('.device')).toHaveCount(2);
+    const edit = queue(page).getByRole('button', { name: /^Edit: / });
+    const field = queue(page).getByLabel('Change this request');
+    const ways = [
+      () => queue(page).getByRole('button', { name: 'Cancel' }).click(),
+      () => field.press('Escape'),
+      () => queue(page).getByRole('button', { name: 'Save' }).click(),
+    ];
+    for (const way of ways) {
+      await edit.click();
+      await way();
+      await expect(edit).toBeFocused();
+      await page.keyboard.press('Backspace');
+      await expect(page.locator('.device')).toHaveCount(2);
+    }
+  });
+
   test('asking while a run goes adds to it; one taken off is gone and the next goes', async ({ page }) => {
     await withOneWaiting(page);
     await expect(box(page)).toHaveValue('');

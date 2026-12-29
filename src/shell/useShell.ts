@@ -500,7 +500,7 @@ export function useShell(): ShellView {
       say: trouble.say,
       show,
       toggleUi: ui.toggleUi,
-      toggleOutline: () => pressListKey(panels),
+      toggleOutline: () => pressListKey(panels, hidden),
       stepping: step.open,
       stepThrough: startStepping,
       // The panel's name control does the copying, with its own feedback.

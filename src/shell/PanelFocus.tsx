@@ -22,8 +22,9 @@ interface Held {
 /**
  * A panel that goes with the focus in it, or a focused control that goes from a panel that stays (the Send above the
  * message box, an Allow), hands the focus on: to the panel, or the one shown in its place, else the button that brings
- * it back, else (the interface hidden) a place of its own. Whatever took it away: a narrow window, a yes Claude waits
- * for, or a press in the panel itself.
+ * it back, else (the interface hidden) a place of its own. It sees only what draws App again (a narrow window, a yes
+ * Claude waits for, a change to the board or a run): a control a child takes away by its own state hands the focus on
+ * itself (QueueSection.tsx).
  *
  * A class, because only `getSnapshotBeforeUpdate` looks before the change is drawn: after it, a focused control that
  * was taken out has left the focus on the body and nothing says where it was.

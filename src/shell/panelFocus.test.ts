@@ -97,6 +97,13 @@ const app = (inPanel: boolean) => {
   if (inPanel) find('aside button').focus();
 };
 
+it('does nothing with the interface hidden, where it would turn panels that aren’t there', () => {
+  app(false);
+  const api = panels('controls');
+  pressListKey(api, true);
+  expect(api.toggleList).not.toHaveBeenCalled();
+});
+
 it('takes the focus to the filter as it goes into a list', () => {
   app(false);
   pressListKey(panels('controls'));
