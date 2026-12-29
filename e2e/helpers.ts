@@ -77,8 +77,13 @@ export async function open(page: Page) {
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
 }
 
-/** Select the card header in screen `i` and bump its font size by 10px. */
+/**
+ * Select the card header in screen `i` and bump its font size by 10px. The screen is left to settle first: adding
+ * another zooms the board out over half a second, and Playwright waits for an element to be still in its own page
+ * only, so a click a few milliseconds late lands on whatever has moved under it.
+ */
 export async function bumpHeaderFont(page: Page, i = 0) {
+  await screenSettled(page, i);
   await screen(page, i).locator('.card-header').click();
   await expect(page.locator('.sel-name')).toHaveText('div.card-header');
   const size = page.locator('.field[title="font-size"] input');
