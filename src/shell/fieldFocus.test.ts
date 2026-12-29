@@ -141,3 +141,15 @@ describe('a panel resting with the focus (panelFocus.ts)', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe('what lets go in a panel’s list (PanelViews.tsx)', () => {
+  it('is blurred by a press outside the list’s wrapper, and not by one inside it', () => {
+    document.body.innerHTML = '<div data-let-go><p>Head</p><ul tabindex="0"></ul></div><main></main>';
+    const list = document.querySelector('ul') as HTMLElement;
+    list.focus();
+    letGoOfButton(document.querySelector('p'), document.activeElement);
+    expect(document.activeElement).toBe(list);
+    letGoOfButton(document.querySelector('main'), document.activeElement);
+    expect(document.activeElement).toBe(document.body);
+  });
+});

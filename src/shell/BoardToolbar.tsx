@@ -1,6 +1,6 @@
 import type { NewScreen } from './addPages.ts';
 import { landingSpot } from './chooserSpot.ts';
-import type { BoardDomain, OutlineDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import type { BoardDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
 import type { StoryScreen } from './storySheet.ts';
 import { Toolbar } from './Toolbar.tsx';
@@ -32,22 +32,13 @@ interface BoardToolbarProps {
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
-  outline: Pick<OutlineDomain, 'open' | 'toggle'>;
   onAddScreens: (screens: NewScreen[]) => void;
   onAddStories: (screens: StoryScreen[]) => void;
   newScreen: BoardDomain['newScreen'];
 }
 
 /** The floating toolbar, which follows the zoom. */
-export function BoardToolbar({
-  ready,
-  view,
-  selection,
-  outline,
-  onAddScreens,
-  onAddStories,
-  newScreen,
-}: BoardToolbarProps) {
+export function BoardToolbar({ ready, view, selection, onAddScreens, onAddStories, newScreen }: BoardToolbarProps) {
   const zoom = useView(view.store).z;
   // Where the screen will land, at the size the form opens on, if that's in view (chooserSpot.ts).
   const spotFor: SpotFor = (form) => {
@@ -86,8 +77,6 @@ export function BoardToolbar({
       onToggleAllMotion={view.toggleAllMotion}
       keepLive={view.keepLive}
       onToggleKeepLive={view.toggleKeepLive}
-      outlineOpen={outline.open}
-      onToggleOutline={outline.toggle}
       run={view.run}
     />
   );

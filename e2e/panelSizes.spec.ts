@@ -85,28 +85,25 @@ test('the panel never takes more than two fifths of a small window', async ({ pa
   expect(await widthOf(page, '.panel')).toBeCloseTo(280, 0);
 });
 
-test('the outline has a grabber too, and the board keeps what is clear of it', async ({ page }) => {
+test('Claude’s panel has a grabber too, and keeps its width', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
-  const outline = grabber(page, 'Resize the outline');
-  await expect(outline).toHaveAttribute('aria-valuenow', '252');
-  expect(await widthOf(page, '.outline')).toBeCloseTo(252, 0);
+  await page.getByRole('button', { name: 'Claude', exact: true }).click();
+  const claude = grabber(page, 'Resize Claude');
+  await expect(claude).toHaveAttribute('aria-valuenow', '320');
 
-  await drag(page, 'Resize the outline', 80);
-  await expect(outline).toHaveAttribute('aria-valuenow', '332');
-  expect(await widthOf(page, '.outline')).toBeCloseTo(332, 0);
+  await drag(page, 'Resize Claude', 80);
+  await expect(claude).toHaveAttribute('aria-valuenow', '400');
+  expect(await widthOf(page, '.claude-side')).toBeCloseTo(400, 0);
 
-  await outline.focus();
+  await claude.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(outline).toHaveAttribute('aria-valuenow', '316');
-  // The outline's own keys didn't take the arrow: the grabber still has the focus and the outline is open.
-  await expect(outline).toBeFocused();
+  await expect(claude).toHaveAttribute('aria-valuenow', '384');
+  await expect(claude).toBeFocused();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
-  await expect(grabber(page, 'Resize the outline')).toHaveAttribute('aria-valuenow', '316');
-  await grabber(page, 'Resize the outline').dblclick();
-  await expect(grabber(page, 'Resize the outline')).toHaveAttribute('aria-valuenow', '252');
+  await expect(grabber(page, 'Resize Claude')).toHaveAttribute('aria-valuenow', '384');
+  await grabber(page, 'Resize Claude').dblclick();
+  await expect(grabber(page, 'Resize Claude')).toHaveAttribute('aria-valuenow', '320');
 });
 
 test('the boundary above Activity resizes its list', async ({ page }) => {

@@ -852,12 +852,47 @@
 }
 
 /* Design | Comments, at the top of the panel. */
+.panel-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Focused only by a click on a bare part of a list, never by Tab. */
+.panel-views:focus {
+  outline: none;
+}
+
+.tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tab-panel .outline-body {
+  flex: 1;
+  padding-top: 6px;
+}
+
+.panel-count {
+  margin: 0;
+  padding: 0 12px 4px;
+  color: var(--faint);
+  font-size: var(--small);
+}
+
 .panel-tabs {
   display: flex;
-  gap: 2px;
   height: 36px;
   padding: 0 8px;
   border-bottom: 1px solid var(--line);
+}
+
+.panel-tabs [role="tablist"] {
+  display: flex;
+  gap: 2px;
 }
 
 .panel-tabs button {
@@ -931,15 +966,18 @@
   background: var(--bg-hover);
 }
 
-.panel-open.is-right {
-  position: absolute;
-  top: 10px;
+.board-corner.is-right {
   right: 12px;
+  left: auto;
 }
 
-/* The safe mode badge makes room for it. */
-.panel-open.is-right ~ .safe-badge {
-  right: 52px;
+.panel-comments[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+/* The safe mode badge sits under the corner's buttons. */
+.board-corner.is-right ~ .safe-badge {
+  top: 42px;
 }
 
 .check-row {

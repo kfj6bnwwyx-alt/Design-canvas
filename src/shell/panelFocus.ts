@@ -1,6 +1,7 @@
 // A panel that goes, or a button that opens or closes one, must not leave the focus on the body: there the board's keys
 // apply, and someone typing would delete what's selected.
 import { flushSync } from 'react-dom';
+import { listShows, type RightView } from './panels.ts';
 
 const DELETES = new Set(['Backspace', 'Delete']);
 
@@ -42,6 +43,17 @@ export function restOn(el: HTMLElement, typing = true): void {
   el.addEventListener('keydown', keep);
   el.addEventListener('blur', done);
   el.focus();
+}
+
+/**
+ * What `O` does to the panels: into a list, the focus goes to its filter (with no screen to filter, to its tab); back to
+ * the controls, to their tab where the focus was in the panel, and is otherwise left where it is.
+ */
+export function pressListKey(panels: { shown: { right: boolean }; view: RightView; toggleList: () => void }): void {
+  const tab = '.panel-tabs [aria-selected="true"]';
+  if (!(panels.shown.right && listShows(panels.view))) turnAndFocus(panels.toggleList, '.panel .outline-filter', tab);
+  else if (document.activeElement?.closest('.app > .panel')) turnAndFocus(panels.toggleList, tab);
+  else panels.toggleList();
 }
 
 /** Make the change, then focus the first of `selectors` that is there. */

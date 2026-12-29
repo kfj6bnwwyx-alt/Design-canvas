@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { openOutline } from './helpers.ts';
 
 // Last-seen snapshots (SPEC.md): a canvas of its own, in front of a small site this file serves and stops, with its
 // .canvas/ in a folder of its own. The site's page has a stylesheet, a picture, a field and a script that adds to it.
@@ -257,12 +258,12 @@ test('says layers need the app running while the app is down', async ({ page }) 
   await page.goto('/__canvas/');
   await expect(page.locator('.device > iframe').first().contentFrame().locator('h1')).toHaveText('Last seen fixture');
   await page.locator('.device-label').first().click();
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('tab', { name: 'Layers' }).click();
   await expect(page.getByRole('treeitem').first()).toBeVisible();
 
   await stopSite();
-  const says = page.getByRole('region', { name: 'Outline' }).getByText('Layers need the app running');
+  const says = page.locator('aside.panel').getByText('Layers need the app running');
   await expect(says).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('tree')).toHaveCount(0);
 

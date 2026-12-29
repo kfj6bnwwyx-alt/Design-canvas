@@ -233,12 +233,6 @@ export const ControlIcon = () => (
   </Icon>
 );
 
-export const OutlineIcon = () => (
-  <Icon>
-    <path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5" />
-  </Icon>
-);
-
 export const PlusIcon = () => (
   <Icon>
     <path d="M8 3.5v9M3.5 8h9" />

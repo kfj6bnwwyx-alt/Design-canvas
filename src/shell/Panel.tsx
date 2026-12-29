@@ -4,13 +4,9 @@ import { DesignPanel } from './DesignPanel.tsx';
 import type { CommentsDomain, EditsDomain, ShellDomains } from './domains.ts';
 import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
-import { RightPanelIcon } from './icons.tsx';
-import { turnAndFocus } from './panelFocus.ts';
+import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';
-import type { PanelsApi } from './usePanels.ts';
 import './Panel.css';
-
-const TAB_NAMES = { controls: 'Controls', comments: 'Comments' };
 
 interface PanelProps extends Omit<ShellDomains, 'config'> {
   ready: Ready;
@@ -55,65 +51,30 @@ function commentsProps(
   };
 }
 
-interface TabsProps {
-  panels: PanelsApi;
-  openCount: number;
-}
-
-const TABS = ['controls', 'comments'] as const;
-
-function Tabs({ panels, openCount }: TabsProps) {
-  const selected = panels.view === 'comments' ? 'comments' : 'controls';
-  return (
-    <div className="panel-tabs" role="tablist" aria-label="Panel">
-      {TABS.map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          aria-selected={selected === v}
-          className={selected === v ? 'on' : ''}
-          onClick={() => panels.showRight(v)}
-        >
-          {TAB_NAMES[v]}
-          {v === 'comments' && openCount > 0 && <span className="count">{openCount}</span>}
-        </button>
-      ))}
-      <button
-        type="button"
-        className="icon"
-        aria-label="Hide panel"
-        title="Hide panel"
-        onClick={() => turnAndFocus(panels.closeRight, '.panel-open.is-right')}
-      >
-        <RightPanelIcon />
-      </button>
-    </div>
-  );
-}
-
-/** The right panel: Controls (the selection's properties, the edits, activity) or Comments. */
-export function Panel({ shown, ready, view, board, selection, edits, comments, claude }: PanelProps) {
-  const openCount = comments.threads.filter((t) => !t.resolved).length;
+/** The right panel: the board's list, the element tree, Controls (properties, edits, activity) or Comments. */
+export function Panel({ shown, ready, view, board, selection, outline, edits, comments, claude }: PanelProps) {
+  const showing = view.panels.view;
   // Closed, it stays mounted: what's asked of it as it opens (a name to copy, a label to write) finds it there.
   return (
     <aside className="panel" hidden={!shown}>
       <Grabber kind="panel" label="Resize the panel" />
-      <Tabs panels={view.panels} openCount={openCount} />
-      {view.panels.view === 'comments' ? (
-        <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
-      ) : (
-        <DesignPanel
-          ready={ready}
-          view={view}
-          board={board}
-          selection={selection}
-          edits={edits}
-          comments={comments}
-          working={claude.runs.working}
-          sendAbove={view.panels.shown.claude}
-        />
-      )}
+      <PanelViews panels={view.panels} outline={outline}>
+        {showing === 'comments' && (
+          <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
+        )}
+        {showing === 'controls' && (
+          <DesignPanel
+            ready={ready}
+            view={view}
+            board={board}
+            selection={selection}
+            edits={edits}
+            comments={comments}
+            working={claude.runs.working}
+            sendAbove={view.panels.shown.claude}
+          />
+        )}
+      </PanelViews>
     </aside>
   );
 }

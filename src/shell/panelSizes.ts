@@ -1,8 +1,8 @@
 // How big the canvas's own panels are. Chrome the person arranges for themselves, so it is saved per browser and
 // changes nothing Claude reads, nothing in the board and nothing undo knows of (as `layers.ts` is).
 
-/** The sizes a grabber can set: the right panel's, outline's and Claude panel's widths and the Activity list's height. */
-export type DockKind = 'panel' | 'outline' | 'claude' | 'activity';
+/** The sizes a grabber can set: the right panel's and Claude panel's widths and the Activity list's height. */
+export type DockKind = 'panel' | 'claude' | 'activity';
 
 export interface Limits {
   min: number;
@@ -19,20 +19,18 @@ export interface WindowSize {
 /** The CSS custom property each size is written to; the stylesheets read it with the initial size as fallback. */
 export const DOCK_VARS: Record<DockKind, string> = {
   panel: '--panel',
-  outline: '--outline-w',
   claude: '--claude-w',
   activity: '--activity-h',
 };
 
 const FIXED = {
   panel: { min: 200, max: 560, initial: 240 },
-  outline: { min: 200, max: 480, initial: 252 },
   claude: { min: 260, max: 560, initial: 320 },
   activity: { min: 80, max: 480, initial: 200 },
 } as const;
 
 /** The share of the window a thing may take, so the board always keeps room. */
-const SHARE = { panel: 0.4, outline: 0.4, claude: 0.4, activity: 0.5 } as const;
+const SHARE = { panel: 0.4, claude: 0.4, activity: 0.5 } as const;
 
 /** What a size may be in a window this big. The window can only lower the top, never below the minimum. */
 export function limitsFor(kind: DockKind, win: WindowSize): Limits {
@@ -63,12 +61,10 @@ const DIRECTION: Record<string, Direction> = {
 
 /**
  * How each size grows with its separator's move on the screen: the right panel and the Activity list grow when
- * their separator moves towards the board (left, up), the outline and Claude's panel when it moves away from their
- * edge (right).
+ * their separator moves towards the board (left, up), Claude's panel when it moves away from its edge (right).
  */
 const GROWS_WITH: Record<DockKind, Direction> = {
   panel: { axis: 'x', sign: -1 },
-  outline: { axis: 'x', sign: 1 },
   claude: { axis: 'x', sign: 1 },
   activity: { axis: 'y', sign: -1 },
 };

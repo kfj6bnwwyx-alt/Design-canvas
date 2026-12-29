@@ -258,7 +258,7 @@ export interface ClaudeDomain
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
-export type OutlineDomain = OutlineApi & DocPlacingApi & { layers: ReturnType<typeof useLayersTab>['layers'] };
+export type OutlineDomain = OutlineApi & DocPlacingApi & { tree: ReturnType<typeof useLayersTab>['tree'] };
 
 export interface ShellDomains {
   config: ConfigDomain;

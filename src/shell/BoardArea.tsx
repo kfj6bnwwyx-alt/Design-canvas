@@ -6,7 +6,6 @@ import { BoardStage } from './BoardStage.tsx';
 import { BoardToolbar } from './BoardToolbar.tsx';
 import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
-import { OutlinePanel } from './OutlinePanel.tsx';
 import { PanelButtons } from './PanelButtons.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
@@ -34,7 +33,7 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 }
 
 /** The canvas fills the whole column; the controls float over it. */
-export function BoardArea({ ready, config, view, board, selection, outline, step, comments, claude }: BoardAreaProps) {
+export function BoardArea({ ready, config, view, board, selection, step, comments, claude }: BoardAreaProps) {
   return (
     <div className="stage-wrap">
       <BoardStage
@@ -57,7 +56,12 @@ export function BoardArea({ ready, config, view, board, selection, outline, step
         />
       </BoardStage>
       {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
-      <PanelButtons panels={view.panels} hidden={view.uiHidden} waiting={claude.runs.approvals.length}>
+      <PanelButtons
+        panels={view.panels}
+        hidden={view.uiHidden}
+        waiting={claude.runs.approvals.length}
+        openThreads={comments.threads.filter((t) => !t.resolved).length}
+      >
         <BoardTitle config={config} />
       </PanelButtons>
       {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
@@ -65,24 +69,10 @@ export function BoardArea({ ready, config, view, board, selection, outline, step
         ready={ready}
         view={view}
         selection={selection}
-        outline={outline}
         onAddScreens={board.addScreens}
         onAddStories={board.addStories}
         newScreen={board.newScreen}
       />
-      {outline.open && (
-        <OutlinePanel
-          entries={outline.entries}
-          selectedId={outline.selectedId}
-          onPick={outline.pick}
-          onClose={outline.close}
-          unplaced={outline.unplaced}
-          onPlace={outline.place}
-          omittedDocs={outline.omitted}
-          layers={outline.layers}
-          resizable
-        />
-      )}
       <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
       {board.openDoc && (
         <DocReader

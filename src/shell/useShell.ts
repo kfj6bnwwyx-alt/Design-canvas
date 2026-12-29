@@ -22,6 +22,7 @@ import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
+import { pressListKey } from './panelFocus.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
@@ -377,8 +378,6 @@ export function useShell(): ShellView {
     selection: selection.selection,
     selectItem: selection.selectItem,
     show,
-    open: ui.outline,
-    setOpen: ui.setOutline,
   });
   const placing = useDocPlacing({
     boards,
@@ -427,7 +426,7 @@ export function useShell(): ShellView {
     selection: selection.selection,
     kept,
     selectItem: selection.selectItem,
-    ui,
+    panels,
     hidden,
     inspectors,
     camera,
@@ -501,7 +500,7 @@ export function useShell(): ShellView {
       say: trouble.say,
       show,
       toggleUi: ui.toggleUi,
-      toggleOutline: outline.toggle,
+      toggleOutline: () => pressListKey(panels),
       stepping: step.open,
       stepThrough: startStepping,
       // The panel's name control does the copying, with its own feedback.
@@ -561,7 +560,7 @@ export function useShell(): ShellView {
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo),
-      outline: { ...outline, ...placing, layers: elementTree.layers },
+      outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),

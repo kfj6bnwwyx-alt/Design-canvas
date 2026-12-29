@@ -39,12 +39,6 @@ export interface UiApi {
   toggleKeepLive: () => void;
   themeChoice: string | null;
   setThemeChoice: (choice: string | null) => void;
-  /** The outline of the board is open. */
-  outline: boolean;
-  setOutline: (open: boolean) => void;
-  /** Which of the outline's tabs shows, kept for the session. */
-  outlineTab: 'board' | 'layers';
-  setOutlineTab: (tab: 'board' | 'layers') => void;
   /** Goes up when a line's label should take focus. */
   labelFocus: number;
   focusLabel: () => void;
@@ -71,8 +65,6 @@ export function useUiState(): UiApi {
   const [allMotion, setAllMotion] = useState(loadAllMotion);
   const [keepLive, setKeepLive] = useState(loadKeepLive);
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
-  const [outline, setOutline] = useState(false);
-  const [outlineTab, setOutlineTab] = useState<UiApi['outlineTab']>('board');
   const [labelFocus, setLabelFocus] = useState(0);
   const [copySignal, setCopySignal] = useState(0);
   const [askFocus, setAskFocus] = useState(0);
@@ -122,10 +114,6 @@ export function useUiState(): UiApi {
     },
     themeChoice,
     setThemeChoice,
-    outline,
-    setOutline,
-    outlineTab,
-    setOutlineTab,
     labelFocus,
     focusLabel: () => setLabelFocus((n) => n + 1),
     copySignal,

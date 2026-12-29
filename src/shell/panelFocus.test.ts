@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { restOn } from './panelFocus.ts';
+import { pressListKey, restOn } from './panelFocus.ts';
+import type { RightView } from './panels.ts';
 
 beforeEach(() => {
   document.body.innerHTML = '<aside><input></aside><button type="button">Claude</button>';
@@ -79,4 +80,39 @@ it('keeps only the keys that delete where no one was typing', () => {
   restOn(panel, false);
   expect(heard(panel, 'Backspace', 'Delete', 'h')).toEqual(['h']);
   expect(panel.hasAttribute('data-resting')).toBe(true);
+});
+
+/** The panels as `O` sees them; turning them swaps what the panel holds, as the drawing would. */
+function panels(view: RightView, right = true) {
+  const toggleList = vi.fn(() => {
+    find('aside').innerHTML =
+      '<div class="panel-tabs"><button type="button" aria-selected="true">Tab</button></div>' +
+      (view === 'controls' ? '<input class="outline-filter">' : '');
+  });
+  return { shown: { right }, view, toggleList };
+}
+
+const app = (inPanel: boolean) => {
+  document.body.innerHTML = '<div class="app"><aside class="panel"><button type="button">x</button></aside></div>';
+  if (inPanel) find('aside button').focus();
+};
+
+it('takes the focus to the filter as it goes into a list', () => {
+  app(false);
+  pressListKey(panels('controls'));
+  expect(document.activeElement).toBe(find('.outline-filter'));
+});
+
+it('takes the focus to the controls tab as it leaves a list the focus was in', () => {
+  app(true);
+  pressListKey(panels('board'));
+  expect(document.activeElement).toBe(find('[aria-selected="true"]'));
+});
+
+it('leaves the focus on the board where it was there', () => {
+  app(false);
+  const api = panels('layers');
+  pressListKey(api);
+  expect(api.toggleList).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(document.body);
 });

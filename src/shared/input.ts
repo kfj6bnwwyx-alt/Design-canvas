@@ -132,7 +132,7 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: '⇧1', label: 'Zoom to fit' },
       { keys: '⇧2', label: 'Zoom to selection' },
       { keys: '⌘ \\', label: 'Show / hide UI' },
-      { keys: 'O', label: 'Open / close the outline and layers' },
+      { keys: 'O', label: 'Board or Layers, and back' },
       { keys: 'P', label: 'Step through the screens, one at a time' },
       { keys: '?', label: 'Keyboard shortcuts' },
     ],

@@ -8,6 +8,7 @@ import {
   renameScreen,
   screen,
   screenSettled,
+  showComments,
   view,
 } from './helpers.ts';
 
@@ -89,7 +90,7 @@ test('shows and hides comments, notes and connectors, and remembers it', async (
   await expect(note).toHaveCount(0);
   await expect(line).toHaveCount(0);
   await expect(pin).toHaveCount(0);
-  await page.getByRole('tab', { name: /Comments/ }).click();
+  await showComments(page);
   await expect(page.getByRole('region', { name: 'Comments' }).getByRole('button', { name: /A comment/ })).toBeVisible();
 
   // Adding a note, or picking a tool, brings its kind back.

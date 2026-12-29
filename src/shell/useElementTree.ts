@@ -3,7 +3,7 @@ import type { TreeRow } from '../shared/elementTree.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
-import { outlineInset, viewShowing } from './outlineFly.ts';
+import { viewShowing } from './outlineFly.ts';
 import { restingScreens } from './restingScreens.ts';
 import { TreeReader, type TreeSelected } from './treeReader.ts';
 import type { CameraApi } from './useCamera.ts';
@@ -55,7 +55,7 @@ export function useElementTree(options: Options) {
         show: (box: Box) => {
           const { camera, stage } = latest.current;
           const size = stage();
-          const to = size && viewShowing(camera.getView(), box, size, outlineInset());
+          const to = size && viewShowing(camera.getView(), box, size, 0);
           if (to) camera.animateTo(to);
         },
       }),

@@ -347,7 +347,7 @@ test('leaves the panel usable while Claude is waiting for a yes', async ({ page 
 });
 
 /** Whether the focus is on the board or its list, behind the step. */
-const onTheBoard = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('main.stage, .outline'));
+const onTheBoard = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('main.stage, .panel'));
 
 test('with Claude waiting, the board is out of reach and the step’s keys work from the panel', async ({ page }) => {
   await openWith(page);
@@ -359,12 +359,12 @@ test('with Claude waiting, the board is out of reach and the step’s keys work 
   const card = page.locator('.claude-approval');
   await expect(card).toBeVisible();
   await page.keyboard.press('o');
-  await expect(page.locator('.outline')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Filter the outline' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Step through', exact: true }).click();
   await expect(dialog(page)).toBeFocused();
   await expect(page.locator('main.stage')).toHaveAttribute('inert');
-  await expect(page.locator('.outline')).toBeHidden();
+  await expect(page.locator('aside.panel')).toHaveCount(0);
   for (const key of ['Shift+Tab', 'Tab']) {
     await dialog(page).focus();
     for (let i = 0; i < 20; i++) {

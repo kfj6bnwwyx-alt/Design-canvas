@@ -9,6 +9,7 @@ import {
   runButton,
   screen,
   screenSettled,
+  showComments,
 } from './helpers.ts';
 
 // What goes with asking Claude from the board: the model and effort, the queue, and the questions it asks back.
@@ -75,7 +76,7 @@ test.describe('the model and effort', () => {
     await bar.getByRole('button', { name: 'Ask Claude' }).click();
     await expect(turn(page, 'from the box').locator('.claude-text')).toHaveText('model sonnet, effort none');
 
-    await page.getByRole('tab', { name: 'Comments' }).click();
+    await showComments(page);
     await page.keyboard.press('c');
     await screen(page, 0).locator('.card-header').click();
     await page.getByRole('textbox', { name: 'Comment' }).fill('@Claude which flags, in a comment');

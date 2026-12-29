@@ -3,7 +3,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { type APIRequestContext, expect, test } from '@playwright/test';
-import { chooseAgent, clearBoardBeforeEach, clearComments, open, openClaude, runButton, screen } from './helpers.ts';
+import {
+  chooseAgent,
+  clearBoardBeforeEach,
+  clearComments,
+  open,
+  openClaude,
+  runButton,
+  screen,
+  showComments,
+} from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -67,7 +76,7 @@ test('the activity log names the agent a thread was handed to', async ({ page })
   await clearComments(page);
   await openClaude(page);
   await chooseAgent(page, 'Codex');
-  await page.getByRole('tab', { name: 'Comments' }).click();
+  await showComments(page);
   await page.keyboard.press('c');
   await screen(page, 0).locator('.card-header').click();
   await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');

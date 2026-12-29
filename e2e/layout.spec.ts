@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, clearComments, open, screen, showComments } from './helpers.ts';
 
 // Claude's panel on the left and the right panel: what shows, and what opens them. `claude` is
 // fixtures/fake-claude.mjs here (see playwright.config.ts).
@@ -60,7 +60,7 @@ test('the right panel closes and opens, and Claude is left as it was', async ({ 
 
 test('selecting an element while a run is going shows the controls and leaves the conversation', async ({ page }) => {
   await open(page);
-  await right(page).getByRole('tab', { name: 'Comments' }).click();
+  await showComments(page);
   await message(page).fill('wait forever');
   await message(page).press('Enter');
   await expect(page.locator('.claude-text')).toHaveText('Waiting.');
@@ -138,7 +138,7 @@ test('an edit is sent from above the message box, and from the edits with the pa
   await expect(send).toHaveCount(1);
   await expect(claude(page).getByRole('button', { name: 'Send 1 edit to Claude' })).toBeVisible();
 
-  await right(page).getByRole('tab', { name: 'Comments' }).click();
+  await showComments(page);
   await claude(page).getByRole('button', { name: '1 edit ready' }).click();
   await expect(right(page).getByRole('tab', { name: 'Controls' })).toHaveAttribute('aria-selected', 'true');
 
@@ -289,7 +289,7 @@ test('⇧C copies the name with the panel on Comments, or closed after that', as
   await open(page);
   await page.locator('.device-label').first().click();
   for (const closed of [false, true]) {
-    await right(page).getByRole('tab', { name: 'Comments' }).click();
+    await showComments(page);
     if (closed) await right(page).getByRole('button', { name: 'Hide panel' }).click();
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.keyboard.press('Shift+C');
@@ -310,7 +310,7 @@ test('a line’s label is ready to type with the panel on Comments', async ({ pa
     },
   });
   await page.goto('/__canvas/');
-  await right(page).getByRole('tab', { name: 'Comments' }).click();
+  await showComments(page);
   await page.locator('.connector-hit').dblclick();
   await expect(page.getByLabel('Line label')).toBeFocused();
 });
@@ -344,6 +344,129 @@ test('with the interface hidden, what would change nothing on screen is off', as
   await expect(claude(page).locator('.claude-approval')).toBeVisible();
   await expect(claude(page).getByRole('button', { name: 'Close' })).toBeDisabled();
   await expect(claude(page).getByRole('button', { name: '1 edit ready' })).toBeDisabled();
+});
+
+const tab = (page: Page, name: string) => right(page).getByRole('tab', { name, exact: true });
+const selectedTab = (page: Page, name: string) => expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+const commentsButton = (page: Page) => page.getByRole('button', { name: /^Comments(, \d+ open)?$/ });
+const filter = (page: Page) => page.getByRole('searchbox', { name: 'Filter the outline' });
+const threads = (page: Page) => page.getByRole('region', { name: 'Comments' });
+/** An element near the top of the first screen's page, picked with a click on it. */
+const pickInPage = (page: Page) => screen(page, 0).locator('.card-header').click();
+const picked = (page: Page) => right(page).locator('[role="treeitem"][aria-selected="true"]');
+
+test('O shows Board with its filter focused, Esc goes back, and O goes to the list used last', async ({ page }) => {
+  await open(page);
+  await selectedTab(page, 'Controls');
+  await page.keyboard.press('o');
+  await selectedTab(page, 'Board');
+  await expect(filter(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await selectedTab(page, 'Controls');
+  await expect(tab(page, 'Controls')).toBeFocused();
+
+  await tab(page, 'Layers').click();
+  await tab(page, 'Controls').click();
+  await page.keyboard.press('o');
+  await selectedTab(page, 'Layers');
+});
+
+test('a click on a tab does not move the focus into a filter', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Board').click();
+  await expect(tab(page, 'Board')).toBeFocused();
+  await expect(filter(page)).toBeVisible();
+});
+
+test('picking on a page leaves Layers and selects the row, and takes Board to the controls', async ({ page }) => {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await tab(page, 'Layers').click();
+  await expect(right(page).getByRole('treeitem').first()).toBeVisible();
+  await pickInPage(page);
+  await expect(picked(page)).toHaveCount(1);
+  await selectedTab(page, 'Layers');
+
+  await tab(page, 'Board').click();
+  await screen(page, 0)
+    .locator('body')
+    .click({ position: { x: 5, y: 200 } });
+  await selectedTab(page, 'Controls');
+});
+
+for (const name of ['Board', 'Layers']) {
+  test(`⌫ after a click on a bare part of ${name} deletes nothing`, async ({ page }) => {
+    await twoScreens(page);
+    await tab(page, name).click();
+    const close = await right(page).getByRole('button', { name: 'Hide panel' }).boundingBox();
+    if (!close) throw new Error('no close button');
+    // The head beside it, which holds nothing to press.
+    await page.mouse.click(close.x - 20, close.y + close.height / 2);
+    await typeOn(page);
+    await expect(screens(page)).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await selectedTab(page, 'Controls');
+    await page.keyboard.press('Backspace');
+    await expect(screens(page)).toHaveCount(2);
+  });
+}
+
+test('a press on the board takes the keys back from the Board list', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('o');
+  await page.keyboard.press('ArrowDown');
+  await expect(right(page).getByRole('listbox')).toBeFocused();
+  await page.locator('.stage').click({ position: { x: 20, y: 600 } });
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+  await expect(filter(page)).toHaveValue('');
+});
+
+test('the Comments button shows the threads and how many are open, and a tab leaves them', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  const posted = await page.request.post('/__canvas/api/comments', {
+    data: { anchor: { kind: 'canvas', x: 40, y: 40 }, body: 'Too small' },
+  });
+  expect(await posted.text()).toContain('Too small');
+  await expect(commentsButton(page)).toHaveAccessibleName('Comments, 1 open');
+  await expect(commentsButton(page)).toContainText('1');
+  await expect(right(page).getByRole('tab', { name: /Comments/ })).toHaveCount(0);
+
+  await tab(page, 'Board').click();
+  await commentsButton(page).click();
+  await expect(threads(page)).toBeVisible();
+  await expect(commentsButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(right(page).locator('[role="tab"][aria-selected="true"]')).toHaveCount(0);
+  // Pressed again, the tab that showed before.
+  await commentsButton(page).click();
+  await selectedTab(page, 'Board');
+  await expect(threads(page)).toHaveCount(0);
+
+  await commentsButton(page).click();
+  await tab(page, 'Controls').click();
+  await expect(threads(page)).toHaveCount(0);
+  await clearComments(page);
+});
+
+test('the Comments button and the Comment tool open a closed panel on the threads', async ({ page }) => {
+  await open(page);
+  const hide = () => right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await hide();
+  await commentsButton(page).click();
+  await expect(threads(page)).toBeVisible();
+  await hide();
+  await page.keyboard.press('c');
+  await expect(threads(page)).toBeVisible();
+});
+
+test('with the panel closed, picking an element leaves it closed', async ({ page }) => {
+  await open(page);
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await pickInPage(page);
+  // The pick reached the board: the ask box's button shows by it.
+  await expect(page.getByRole('button', { name: 'Ask Claude about this' })).toBeVisible();
+  await expect(right(page)).toBeHidden();
 });
 
 test.describe('where Claude cannot run', () => {

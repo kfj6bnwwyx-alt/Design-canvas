@@ -14,6 +14,7 @@ import {
   showRight,
   startPanels,
   summonPanels,
+  toggleComments,
   toggleList,
   turnPanels,
 } from './panels.ts';
@@ -48,6 +49,7 @@ export interface PanelsApi {
   closeRight: () => void;
   pickedInPage: () => void;
   toggleList: () => void;
+  toggleComments: () => void;
 }
 
 /** Which side panels show (`panels.ts`), in this window. `claudeRuns` is null until the server has said. */
@@ -80,6 +82,7 @@ export function usePanels(claudeRuns: boolean | null): PanelsApi {
       closeRight: () => turn((s) => closeSide(s, 'right')),
       pickedInPage: () => turn(pickedInPage),
       toggleList: () => turn((s) => toggleList(s, window.innerWidth)),
+      toggleComments: () => turn((s) => toggleComments(s, window.innerWidth)),
     }),
     [turn],
   );

@@ -38,11 +38,7 @@ export interface CameraApi {
  * `bottomInset` returns the strip to keep clear at the bottom (under the
  * floating toolbar) when fitting.
  */
-export function useCamera(
-  viewport: RefObject<HTMLElement | null>,
-  bottomInset: () => number,
-  leftInset: () => number = () => 0,
-): CameraApi {
+export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: () => number): CameraApi {
   const store = useMemo(() => new ViewStore({ x: 0, y: 0, z: 1 }), []);
   const spring = useMemo(() => new CameraSpring(store.set), [store]);
   useEffect(() => () => spring.cancel(), [spring]);
@@ -96,10 +92,8 @@ export function useCamera(
   const fitting = (box: Box | null, maxZoom: number, pad = 40): View | null => {
     const r = rect();
     if (!r || !box) return null;
-    // In the part of the viewport clear of the outline and the toolbar.
-    const left = leftInset();
-    const fit = fitRect(box, r.width - left, r.height - bottomInset(), pad, maxZoom);
-    return { ...fit, x: fit.x + left };
+    // In the part of the viewport clear of the toolbar.
+    return fitRect(box, r.width, r.height - bottomInset(), pad, maxZoom);
   };
 
   /** Zoom about the viewport centre. Repeated steps build on where a running animation is heading. */
@@ -124,7 +118,7 @@ export function useCamera(
     return { x: (client.x - r.left - v.x) / v.z, y: (client.y - r.top - v.y) / v.z };
   };
 
-  const insets = (): Insets => ({ left: leftInset(), bottom: bottomInset() });
+  const insets = (): Insets => ({ left: 0, bottom: bottomInset() });
 
   const safeView = () => {
     const r = rect();

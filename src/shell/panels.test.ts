@@ -14,11 +14,19 @@ import {
   showRight,
   startPanels,
   summonPanels,
+  toggleComments,
   toggleList,
   turnPanels,
 } from './panels.ts';
 
-const both: PanelsState = { claude: true, right: true, last: 'right', view: 'controls', listTab: 'board' };
+const both: PanelsState = {
+  claude: true,
+  right: true,
+  last: 'right',
+  view: 'controls',
+  tab: 'controls',
+  listTab: 'board',
+};
 
 describe('initialPanels', () => {
   it('opens both in a wide window where Claude can run, the right one last', () => {
@@ -77,11 +85,31 @@ describe('openSide and showRight', () => {
   });
 });
 
+describe('toggleComments', () => {
+  const comments = (s: PanelsState, width = BOTH_FIT) => toggleComments(s, width);
+
+  it('shows the threads, and pressed again the tab that showed before', () => {
+    const threads = comments(showRight(both, 'layers'));
+    expect(threads).toMatchObject({ view: 'comments', tab: 'layers', listTab: 'layers' });
+    expect(comments(threads).view).toBe('layers');
+  });
+  it('opens a closed panel on them, even one left on the threads', () => {
+    expect(comments({ ...both, right: false, view: 'comments' })).toMatchObject({ right: true, view: 'comments' });
+  });
+  it('takes a panel a narrow window hides as closed', () => {
+    const next = comments({ ...both, last: 'claude', view: 'comments' }, BOTH_FIT - 1);
+    expect(next).toMatchObject({ last: 'right', view: 'comments' });
+  });
+});
+
 describe('pickedInPage', () => {
   it('goes to the controls from the board and comments, but leaves layers', () => {
     expect(pickedInPage({ ...both, view: 'board' }).view).toBe('controls');
     expect(pickedInPage({ ...both, view: 'comments' }).view).toBe('controls');
     expect(pickedInPage({ ...both, view: 'layers' }).view).toBe('layers');
+  });
+  it('keeps the tab it shows', () => {
+    expect(pickedInPage({ ...both, view: 'board', tab: 'board' }).tab).toBe('controls');
   });
   it('never opens a closed panel', () => {
     expect(pickedInPage({ ...both, right: false, view: 'board' }).right).toBe(false);

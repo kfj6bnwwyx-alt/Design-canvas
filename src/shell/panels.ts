@@ -11,6 +11,8 @@ export interface PanelsState {
   /** The last one opened, which is the one shown where there's room for one. */
   last: Side;
   view: RightView;
+  /** The tab that shows, or showed before the comments. */
+  tab: RightTab;
   /** What `O` goes to. */
   listTab: 'board' | 'layers';
 }
@@ -39,7 +41,7 @@ export function initialPanels(saved: unknown, width: number, claudeRuns: boolean
   const choice = choiceIn(saved);
   const claude = choice.claude ?? (claudeRuns && width >= CLAUDE_OPENS_FROM);
   const right = choice.right ?? true;
-  return { claude, right, last: right ? 'right' : 'claude', view: 'controls', listTab: 'board' };
+  return { claude, right, last: right ? 'right' : 'claude', view: 'controls', tab: 'controls', listTab: 'board' };
 }
 
 export function shownPanels(s: PanelsState, width: number): { claude: boolean; right: boolean } {
@@ -57,19 +59,29 @@ export function closeSide(s: PanelsState, side: Side): PanelsState {
 
 /** Asked for by name: opens the right panel. */
 export function showRight(s: PanelsState, view: RightView): PanelsState {
+  const tab = view === 'comments' ? s.tab : view;
   const listTab = view === 'board' || view === 'layers' ? view : s.listTab;
-  return { ...openSide(s, 'right'), view, listTab };
+  return { ...openSide(s, 'right'), view, tab, listTab };
 }
 
 /** An element picked in a page: never opens it, and leaves Layers. */
 export function pickedInPage(s: PanelsState): PanelsState {
-  return s.view === 'layers' ? s : { ...s, view: 'controls' };
+  return s.view === 'layers' ? s : { ...s, view: 'controls', tab: 'controls' };
 }
+
+/** Whether the right panel's view is one of its two lists. */
+export const listShows = (view: RightView): boolean => view === 'board' || view === 'layers';
 
 /** What `O` does, by what shows now. */
 export function toggleList(s: PanelsState, width: number): PanelsState {
-  const listed = shownPanels(s, width).right && (s.view === 'board' || s.view === 'layers');
+  const listed = shownPanels(s, width).right && listShows(s.view);
   return showRight(s, listed ? 'controls' : s.listTab);
+}
+
+/** What the Comments button does: shows the threads, and pressed while they show, goes back to the last tab. */
+export function toggleComments(s: PanelsState, width: number): PanelsState {
+  const shows = shownPanels(s, width).right && s.view === 'comments';
+  return showRight(s, shows ? s.tab : 'comments');
 }
 
 /** The panels with what decides when Claude's opens and what is saved. */

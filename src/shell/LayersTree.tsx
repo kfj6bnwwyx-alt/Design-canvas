@@ -1,4 +1,4 @@
-// The outline's Layers tab: one screen's elements as a tree. What it holds is elementTree (useElementTree.ts); *Layers*
+// The right panel's Layers tab: one screen's elements as a tree. What it holds is elementTree (useElementTree.ts); *Layers*
 // is only what the person reads. What a page says of itself is only ever shown as text.
 
 import {
@@ -17,58 +17,6 @@ import { BoxIcon, ChevronIcon, ControlIcon, DraftIcon, FrameIcon, ImageIcon, Tex
 import { cursorIn, type LayersKeyStep, type LayersPlace, type Letters, layersKeyStep } from './layersKeys.ts';
 import type { ElementTreeApi } from './useElementTree.ts';
 import './LayersTree.css';
-
-export type OutlineTab = 'board' | 'layers';
-
-const TABS: { tab: OutlineTab; label: string }[] = [
-  { tab: 'board', label: 'Board' },
-  { tab: 'layers', label: 'Layers' },
-];
-
-/** A tab's id, which the panel it shows is named by. */
-export const tabId = (panel: string, tab: OutlineTab) => `${panel}-${tab}`;
-
-/** The two tabs in the outline's head, one tab stop with the arrows between them. */
-export function OutlineTabs({
-  tab,
-  onTab,
-  panel,
-}: {
-  tab: OutlineTab;
-  onTab: (tab: OutlineTab) => void;
-  panel: string;
-}) {
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    // A tab keeps the focus when it's clicked, so what deletes must not fall through to the board's selection.
-    if (e.key === 'Backspace' || e.key === 'Delete') return e.stopPropagation();
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    e.stopPropagation();
-    const other = tab === 'board' ? 'layers' : 'board';
-    onTab(other);
-    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${other}"]`)?.focus();
-  };
-  return (
-    <div className="outline-tabs" role="tablist" aria-label="Outline views" onKeyDown={onKeyDown}>
-      {TABS.map((t) => (
-        <button
-          key={t.tab}
-          type="button"
-          role="tab"
-          id={tabId(panel, t.tab)}
-          data-tab={t.tab}
-          aria-selected={t.tab === tab}
-          // Only the chosen tab's panel is there to be named.
-          aria-controls={t.tab === tab ? panel : undefined}
-          tabIndex={t.tab === tab ? 0 : -1}
-          onClick={() => onTab(t.tab)}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 const ICONS: Record<TreeKind, () => ReactNode> = {
   box: BoxIcon,
@@ -267,13 +215,14 @@ function LeftOut({ tree }: { tree: ElementTreeApi }) {
 function useFocusKept({ field, list }: LayersRefs) {
   useLayoutEffect(() => {
     const parts: (Element | null)[] = [field.current, list.current];
-    const panel = field.current?.closest('section');
+    const panel = field.current?.closest('.panel');
     return () => {
       if (!parts.includes(document.activeElement)) return;
       const typing = document.activeElement === parts[0];
       // Once they are out of the document: until then they still have the focus.
       queueMicrotask(() => {
-        if (document.activeElement !== document.body) return;
+        // The panel may have taken it already (PanelFocus.tsx), which is no place to leave it either.
+        if (document.activeElement !== document.body && document.activeElement !== panel) return;
         const tab = panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
         tab?.focus();
         if (tab && typing) holdLetters(tab);
@@ -321,17 +270,13 @@ function ScreenTree({ tree, field, list }: { tree: ElementTreeApi } & LayersRefs
   );
 }
 
-export function LayersTree({ tree, id, field, list }: { tree: ElementTreeApi; id: string } & LayersRefs) {
+export function LayersTree({ tree, field, list }: { tree: ElementTreeApi } & LayersRefs) {
   const none = tree.state === 'no-screen' || tree.state === 'app-down';
-  return (
-    <div className="outline-body" id={id} role="tabpanel" aria-labelledby={tabId(id, 'layers')}>
-      {none ? (
-        <p className="outline-empty" role="status">
-          {SAYS[tree.state]}
-        </p>
-      ) : (
-        <ScreenTree tree={tree} field={field} list={list} />
-      )}
-    </div>
+  return none ? (
+    <p className="outline-empty" role="status">
+      {SAYS[tree.state]}
+    </p>
+  ) : (
+    <ScreenTree tree={tree} field={field} list={list} />
   );
 }

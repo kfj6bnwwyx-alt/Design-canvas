@@ -26,7 +26,7 @@ describe('clampSize', () => {
   it('holds a size between the limits and rounds it', () => {
     expect(clampSize('panel', 50, win)).toBe(200);
     expect(clampSize('panel', 9000, wide)).toBe(560);
-    expect(clampSize('outline', 300.6, win)).toBe(301);
+    expect(clampSize('claude', 300.6, win)).toBe(301);
     expect(clampSize('panel', 9000, small)).toBe(240);
   });
   it('falls back to the initial size for a non-number', () => {
@@ -40,8 +40,8 @@ describe('keyedSize', () => {
     expect(keyedSize('panel', 'ArrowRight', false, 240, win)).toBe(224);
     expect(keyedSize('panel', 'ArrowLeft', true, 240, win)).toBe(304);
   });
-  it('moves the outline with its right edge: right widens it', () => {
-    expect(keyedSize('outline', 'ArrowRight', false, 252, win)).toBe(268);
+  it('moves Claude’s panel with its right edge: right widens it', () => {
+    expect(keyedSize('claude', 'ArrowRight', false, 320, win)).toBe(336);
   });
   it('moves the Claude panel with its right edge: right widens it', () => {
     expect(keyedSize('claude', 'ArrowRight', false, 320, win)).toBe(336);
@@ -66,8 +66,8 @@ describe('draggedSize', () => {
     expect(draggedSize('panel', 240, 1000, 940, win)).toBe(300);
     expect(draggedSize('panel', 240, 1000, 1100, win)).toBe(200);
   });
-  it('grows the outline as the pointer goes right, and Activity as it goes up', () => {
-    expect(draggedSize('outline', 252, 300, 340, win)).toBe(292);
+  it('grows Claude’s panel as the pointer goes right, and Activity as it goes up', () => {
+    expect(draggedSize('claude', 320, 300, 340, win)).toBe(360);
     expect(draggedSize('activity', 200, 500, 450, win)).toBe(250);
   });
 });

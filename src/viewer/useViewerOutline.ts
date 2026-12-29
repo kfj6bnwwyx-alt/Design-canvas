@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { PublishedBoard } from '../shared/published.ts';
 import type { Doc } from '../shell/board.ts';
 import { type OutlineEntry, outlineOf } from '../shell/outline.ts';
-import { viewForEntry } from '../shell/outlineFly.ts';
+import { OUTLINE_INSET, viewForEntry } from '../shell/outlineFly.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
 
 /**
@@ -21,7 +21,7 @@ export function useViewerOutline(
 
   const pick = (entry: OutlineEntry) => {
     setPickedId(entry.id);
-    const to = viewForEntry(entry, board, {}, (box) => camera.fitting(box, 1, 64));
+    const to = viewForEntry(entry, board, {}, (box) => camera.fitting(box, 1, 64), OUTLINE_INSET);
     if (to) camera.animateTo(to);
     const card = entry.kind === 'doc' ? board.docs?.find((d) => d.id === entry.id) : undefined;
     if (card && docs[card.slug]) openDoc(card);
