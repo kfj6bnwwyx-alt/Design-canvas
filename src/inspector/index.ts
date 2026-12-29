@@ -71,6 +71,7 @@ function start(shellOrigin: string): void {
     // Whether anything drawn moved: the loop runs every frame only while something does (redraw.ts).
     draw: () => {
       const boxes = picker.draw();
+      picker.tellRect();
       const pinned = pins.update();
       const marked = working.update();
       const outlined = similar.update();

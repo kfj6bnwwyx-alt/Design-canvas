@@ -136,7 +136,8 @@ describe('a field being typed in', () => {
 
 describe('pressHold', () => {
   it('is held from a press until the pointer is let go, wherever that is', () => {
-    const hold = pressHold();
+    const released = vi.fn();
+    const hold = pressHold(released);
     expect(hold.held()).toBe(false);
     hold.press();
     expect(hold.held()).toBe(true);
@@ -145,5 +146,7 @@ describe('pressHold', () => {
     hold.press();
     window.dispatchEvent(new Event('pointercancel'));
     expect(hold.held()).toBe(false);
+    // Once for each press, so that what was held can be drawn where it now belongs.
+    expect(released).toHaveBeenCalledTimes(2);
   });
 });

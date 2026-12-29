@@ -39,6 +39,8 @@ export class Picker {
   private pointer = { page: false, selection: false };
   /** When a real press last reached the page. */
   private heardAt = Number.NEGATIVE_INFINITY;
+  /** The selection's box as the board was last told it. */
+  private toldRect = '';
 
   constructor(
     private readonly send: (msg: InspectorMessage) => void,
@@ -68,11 +70,24 @@ export class Picker {
     const el = this.selected;
     if (!el) return;
     const element = withShown(el, snapshot(el, this.registry.idOf(el), this.previewedProps(el), true));
+    this.toldRect = JSON.stringify(element.rect);
     this.send(
       again
         ? { type: 'selected', element, again }
         : { type: 'selected', element, ...(under && { under }), ...(at && { at }) },
     );
+  }
+
+  /** The selection's box alone, when it isn't where the board was told: cheap enough to ask at every frame drawn. */
+  tellRect(): void {
+    const el = this.selected;
+    if (!el) return;
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const rect = { x, y, width, height };
+    const key = JSON.stringify(rect);
+    if (key === this.toldRect) return;
+    this.toldRect = key;
+    this.send({ type: 'selected-rect', id: this.registry.idOf(el), rect });
   }
 
   /** `under`: the mode a click that picked it was made in, which the board checks against its own; `at`: where. */

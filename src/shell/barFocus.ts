@@ -18,12 +18,13 @@ export function commitDraft(within: Element | null): void {
 }
 
 /** A press that began on the bar, until the pointer is let go: a label being scrubbed has no focus to say so. */
-export function pressHold() {
+export function pressHold(onRelease: () => void = () => {}) {
   let held = false;
   const release = () => {
     held = false;
     window.removeEventListener('pointerup', release, true);
     window.removeEventListener('pointercancel', release, true);
+    onRelease();
   };
   return {
     press() {

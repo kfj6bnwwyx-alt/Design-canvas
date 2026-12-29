@@ -23,6 +23,7 @@ import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { selectionRects } from './selectionRect.ts';
 import { similarCounts } from './similarCounts.ts';
 import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
@@ -291,6 +292,7 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
+  selectionRects.measured(frameId, msg.element.id, msg.element.rect);
   // A row picked in the tree is the person's click too, though its answer says no mode.
   const fromTree = !snapshot && !msg.again && !!ctx.onElementSelected?.(frameId, msg.element.id);
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
@@ -507,6 +509,9 @@ export function handleInspectorMessage(
       break;
     case 'shortcut':
       runFromScreen(frameId, msg.action, ctx);
+      break;
+    case 'selected-rect':
+      selectionRects.moved(frameId, msg.id, msg.rect);
       break;
     case 'pointer-over':
       ctx.setPointerOver(frameId, msg.page, msg.selection);

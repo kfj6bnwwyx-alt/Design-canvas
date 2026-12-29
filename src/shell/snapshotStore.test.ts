@@ -40,6 +40,17 @@ async function ready(store: SnapshotStore, sent: ShellMessage[], frameId = 'f1')
 describe('SnapshotStore', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('says which screens a snapshot covers', () => {
+    const store = new SnapshotStore(fakeServer().fetchFn, () => 0, 0);
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.setShowing('f1', true);
+    expect([store.covers('f1'), store.covers('f2')]).toEqual([true, false]);
+    store.setShowing('f1', false);
+    expect(store.covers('f1')).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
   it('tells a screen to keep snapshots once its page is ready, and saves what it sends', async () => {
     const { state, fetchFn } = fakeServer();
     const store = new SnapshotStore(fetchFn, () => 100_000, 0);

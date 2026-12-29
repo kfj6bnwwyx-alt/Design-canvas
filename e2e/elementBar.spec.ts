@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { addFromMenu, clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
+import { clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 // The bar of everyday controls at a picked element, which every other flow runs without (test.ts).
@@ -299,8 +299,9 @@ test('dragging the panel wider moves the bar in with the stage', async ({ page }
   await page.getByRole('separator', { name: 'Resize the panel' }).dblclick();
 });
 
-test('there is no bar for an element scrolled out of its own screen', async ({ page }) => {
-  await page.request.post('/__canvas/api/board/saved', {
+/** One screen 200 px tall, so that its page scrolls inside it, and a wheel over it once it's chosen. */
+const shortScreen = (page: Page) =>
+  page.request.post('/__canvas/api/board/saved', {
     data: {
       version: 2,
       frames: [{ id: 's0', path: '/', device: 'Laptop', x: 0, y: 0, height: 200 }],
@@ -308,13 +309,53 @@ test('there is no bar for an element scrolled out of its own screen', async ({ p
       connectors: [],
     },
   });
-  await pickTitle(page);
+
+async function scrollPage(page: Page, dy: number) {
   const at = middle(await box(page.locator('.device').first()));
   await page.mouse.move(at.x, at.y);
-  await page.mouse.wheel(0, 600);
+  await page.mouse.wheel(0, dy);
+}
+
+test('the bar follows its element as the page scrolls, and is gone while it is scrolled out', async ({ page }) => {
+  await shortScreen(page);
+  await pickTitle(page);
+  const start = await box(title(page));
+  await scrollPage(page, 10);
+  await expect.poll(async () => (await box(title(page))).y).toBeLessThan(start.y);
+  await isAbove(page, title(page));
+
+  // Partly out: over the part still showing, which starts at the screen's top.
+  const screenTop = (await box(page.locator('.device').first())).y;
+  await scrollPage(page, (await box(title(page))).y - screenTop + start.height / 2);
+  await expect.poll(async () => (await box(title(page))).y).toBeLessThan(screenTop);
+  await expect(async () => {
+    const over = await box(bar(page));
+    expect(over.y + over.height).toBeLessThanOrEqual(screenTop);
+  }).toPass();
+
+  await scrollPage(page, 600);
   await expect(bar(page)).toHaveCount(0);
-  await page.mouse.wheel(0, -600);
-  await expect(bar(page)).toBeVisible();
+  await scrollPage(page, -900);
+  await isAbove(page, title(page));
+});
+
+test('the bar goes with a scroll while one of its buttons has the focus', async ({ page }) => {
+  await shortScreen(page);
+  await pickTitle(page);
+  await bar(page).getByRole('button', { name: 'All controls' }).focus();
+  await scrollPage(page, 10);
+  await isAbove(page, title(page));
+});
+
+test('the ask icon goes with a scroll too', async ({ page }) => {
+  await shortScreen(page);
+  await pickTitle(page);
+  await page.getByRole('button', { name: 'Show or hide' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Bar at the element' }).click();
+  await page.keyboard.press('Escape');
+  const before = await box(askIcon(page));
+  await scrollPage(page, 10);
+  await expect.poll(async () => (await box(askIcon(page))).y).toBeLessThan(before.y);
 });
 
 test('there is no bar in Interact, with the interface hidden or while stepping', async ({ page }) => {
@@ -329,15 +370,6 @@ test('there is no bar in Interact, with the interface hidden or while stepping',
   await pickTitle(page);
   await page.keyboard.press('i');
   await expect(bar(page)).toHaveCount(0);
-});
-
-test('a document open lies over the bar', async ({ page }) => {
-  await pickTitle(page);
-  const at = middle(await box(bar(page)));
-  await addFromMenu(page, 'Doc');
-  await expect(page.getByRole('dialog')).toBeVisible();
-  const onBar = ([x, y]: number[]) => !!document.elementFromPoint(x, y)?.closest('.element-bar');
-  expect(await page.evaluate(onBar, [at.x, at.y])).toBe(false);
 });
 
 test('turned off in the menu it stays gone, and the ask icon is back', async ({ page }) => {

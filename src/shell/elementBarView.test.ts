@@ -56,6 +56,7 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
       view: { x: 0, y: 0, z: 1 },
       stage,
       screen,
+      scrolls: 0,
       edits: edits as never,
       panels: { showRight },
       ask: ask ? { open, button: { current: null } } : null,

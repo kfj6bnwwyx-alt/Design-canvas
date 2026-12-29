@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { withCodexNote } from '../shared/codexNote.ts';
 import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
@@ -21,6 +22,8 @@ import type { ElementEdits } from './elementFields.ts';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
 import { screenBox, selectionBox } from './selection.ts';
+import { selectionRects, withRect } from './selectionRect.ts';
+import { snapshotStore } from './snapshotStore.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
 import { useDismissable } from './useDismissed.ts';
@@ -95,9 +98,15 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
   const sizes = useShownSizes(savedSizes);
-  const box = selectionBox(selection.selected, board, sizes);
+  // The picked element as its page has scrolled it: only this draws again for that.
+  const live = useSyncExternalStore(selectionRects.subscribe, selectionRects.get);
+  const selected = withRect(selection.selected, live);
+  const box = selectionBox(selected, board, sizes);
   const stage = view.viewport.current;
-  const at = barTarget(selection.selected, { on: view.elementBar, tool: view.tool, hidden: view.uiHidden });
+  const target = barTarget(selected, { on: view.elementBar, tool: view.tool, hidden: view.uiHidden });
+  // With the app down the screen's snapshot lies over the page: an edit there would change what nobody sees.
+  const covered = useSyncExternalStore(snapshotStore.subscribe, () => !!target && snapshotStore.covers(target.frameId));
+  const at = covered ? null : target;
   const screen = at && screenBox(at.frameId, board, sizes);
   return (
     <AskBar
@@ -111,6 +120,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
                 sel={at}
                 box={box}
                 screen={screen}
+                scrolls={live?.scrolls ?? 0}
                 view={camera}
                 stage={stage}
                 edits={edits}
@@ -122,8 +132,8 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
       }
       target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}
       box={box}
-      iconBox={askIconBox(selection.selected, box)}
-      pointerOn={pointerOnSelection(selection.selected, selection.pointerOver)}
+      iconBox={askIconBox(selected, box)}
+      pointerOn={pointerOnSelection(selected, selection.pointerOver)}
       view={camera}
       stage={stage}
       unavailable={claude.runs.unavailable}

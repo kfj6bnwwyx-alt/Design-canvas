@@ -18,6 +18,8 @@ interface Props {
   box: Box;
   screen: Box;
   view: View;
+  /** How often the page has scrolled the element (selectionRect.ts): the bar goes with it, in use or not. */
+  scrolls: number;
   stage: HTMLElement;
   edits: ElementEdits & Pick<EditsDomain, 'tokens'>;
   panels: Pick<PanelsApi, 'showRight'>;
@@ -26,7 +28,7 @@ interface Props {
 }
 
 /** The everyday controls at a picked element (SPEC.md, "The bar at the element"). */
-export function ElementBar({ sel, box, screen, view, stage, edits, panels, ask }: Props) {
+export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask }: Props) {
   const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
@@ -34,6 +36,7 @@ export function ElementBar({ sel, box, screen, view, stage, edits, panels, ask }
   const { ref, spot, onPress } = useBarSpot(
     stage,
     view,
+    scrolls,
     (stageSize, bar) => part && barSpot(part, view, stageSize, bar),
   );
   if (!spot) return null;

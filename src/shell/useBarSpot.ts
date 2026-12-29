@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot, pressHold } from './barFocus.ts';
 import type { BarSize } from './elementBar.ts';
 import type { View } from './viewport.ts';
@@ -29,11 +29,12 @@ function useStageSize(stage: HTMLElement): BarSize {
 
 /**
  * Where the bar goes, from its own measured size and the stage's. It stays put while someone is in it or presses on it,
- * unless the board or the stage moves; its open lists close then, and its focus is handed on as it goes.
+ * unless the board or the stage moves or the element is scrolled; its open lists close then, and its focus is handed on as it goes.
  */
 export function useBarSpot(
   stage: HTMLElement,
   view: View,
+  scrolls: number,
   spotFor: (stage: BarSize, bar: BarSize) => Held['spot'] | null,
 ) {
   const stageSize = useStageSize(stage);
@@ -54,10 +55,12 @@ export function useBarSpot(
     };
   }, []);
 
-  const at = `${view.x} ${view.y} ${view.z} ${stageSize.width} ${stageSize.height}`;
+  const at = `${view.x} ${view.y} ${view.z} ${stageSize.width} ${stageSize.height} ${scrolls}`;
   const held = useRef<Held | null>(null);
   const wanted = spotFor(stageSize, bar);
-  const [press] = useState(pressHold);
+  // Drawn again on release: what was held goes to where it now belongs, rather than at the next thing drawn.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [press] = useState(() => pressHold(redraw));
   held.current = wanted && holdSpot(held.current, at, wanted, press.held() || busy(node.current));
 
   const last = useRef(at);
