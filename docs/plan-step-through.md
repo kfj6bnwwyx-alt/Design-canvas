@@ -1,5 +1,7 @@
 # Step Through Implementation Plan
 
+**Status: built.** What it does now is in [SPEC.md](../SPEC.md), "Phase 11", and its limits are in [gaps.md](gaps.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
 **Goal:** Show the board one large screen at a time, with Prev, Next and an outline of the screens, in the canvas and on a published board, where each screen has a link.

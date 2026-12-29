@@ -1,5 +1,7 @@
 # Layers Panel Implementation Plan
 
+**Status: built.** What it does now is in [SPEC.md](../SPEC.md), "Layers", and its limits are in [gaps.md](gaps.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
 **Goal:** A read-only tree of the elements in the selected screen, to find and select one without clicking the page.
