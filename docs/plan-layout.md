@@ -1,6 +1,6 @@
 # Layout E: Claude on the left, controls at the element
 
-**Status: planned, not started.**
+**Status: step 1 is built on the `layout-panels` branch. Step 2 isn't started.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -30,7 +30,7 @@
 | Is *Design* renamed? | Yes, to *Controls*, as drawn | |
 | What does picking an element on a page do to the right panel? | It shows *Controls*, except when *Layers* shows, which stays | The tree follows the selection, and leaving it on each click would make it useless |
 | And if the right panel is closed? | It stays closed. Things that ask for it by name (`O`, the Comment tool, *Copy name*, a line's label) open it | The person closed it |
-| What does `O` do? | Shows *Board* or *Layers*, whichever was last, with the focus in its filter. Again, or `Esc` in it, goes back to *Controls* | The key keeps its meaning. The toolbar's Outline button goes, since the tabs are always there |
+| What does `O` do? | Shows *Board* or *Layers*, whichever was last, with the focus in its filter. `Esc` in it goes back to *Controls*, as does `O` with the focus back on the board: in the filter, `O` is a letter | The key keeps its meaning. The toolbar's Outline button goes, since the tabs are always there |
 | Is Claude's panel open to begin with? | Yes in a window 1440 px wide or more, where Claude can run. The person's own choice is kept in the browser after that | It was drawn at 1440 px; in less, the board gets too little |
 | What in a narrow window? | Under 1040 px (320 + 240 and 480 for the board) one panel shows at a time, the last one opened. The other comes back when there is room | |
 | Does the board jump as Claude's panel opens? | No. What is on the board stays where it is on the screen, then slides only as far as uncovers a screen the panel covers | As the outline does now |
