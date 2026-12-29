@@ -1,6 +1,7 @@
 // A panel that goes, or a button that opens or closes one, must not leave the focus on the body: there the board's keys
 // apply, and someone typing would delete what's selected.
 import { flushSync } from 'react-dom';
+import { isTyping } from '../shared/input.ts';
 import { listShows, type RightView } from './panels.ts';
 
 const DELETES = new Set(['Backspace', 'Delete']);
@@ -8,6 +9,16 @@ const DELETES = new Set(['Backspace', 'Delete']);
 /** What deletes, or what someone typing would hit: a shortcut with ⌘ or Ctrl, an arrow or Tab is neither. */
 const typed = (e: KeyboardEvent): boolean =>
   !(e.metaKey || e.ctrlKey) && (DELETES.has(e.key) || e.key === 'Enter' || e.key.length === 1);
+
+/**
+ * Whether what's typed after the focus `had` went may have been meant for it, so that letters are kept from the board
+ * too. Someone whose panel went (`gone`) may be about to type, someone whose button went from under the press wasn't.
+ * Sent `nowhere` (the interface hidden) only a text field counts: there's no panel to say where the letters went.
+ */
+export function meantToType(had: Element, to: { nowhere: boolean; gone: boolean }): boolean {
+  if (to.nowhere) return isTyping(had);
+  return to.gone || !had.matches('button');
+}
 
 /**
  * Focus `el` and keep from the board, while it stays, what's typed there. A section (or anything that isn't a button or

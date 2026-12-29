@@ -115,6 +115,16 @@ export function QueueSection({ turns, onReword, onRemove, onKeep }: Props) {
     if (to) restOn(to);
   };
 
+  /** The late note's buttons go when pressed: the focus goes to the message box. */
+  const settle = (keep: string | null) => {
+    const box = section.current?.closest('.claude-side')?.querySelector<HTMLElement>('.claude-compose textarea');
+    flushSync(() => {
+      if (keep !== null) onKeep(keep);
+      setEdit(null);
+    });
+    if (box) restOn(box);
+  };
+
   const save = async () => {
     if (edit && (await onReword(edit.id, edit.text.trim()))) done(edit.id);
   };
@@ -122,16 +132,7 @@ export function QueueSection({ turns, onReword, onRemove, onKeep }: Props) {
   return (
     <section ref={section} className="claude-queue" aria-label="Queue">
       {!!queue.length && <p className="claude-queue-count" aria-live="polite">{`${queue.length} in the queue`}</p>}
-      {edit && late && (
-        <LateNote
-          why={late}
-          onDiscard={() => setEdit(null)}
-          onKeep={() => {
-            onKeep(edit.text.trim());
-            setEdit(null);
-          }}
-        />
-      )}
+      {edit && late && <LateNote why={late} onDiscard={() => settle(null)} onKeep={() => settle(edit.text.trim())} />}
       <ol>
         {queue.map((ask) => (
           <li key={ask.id} className="claude-turn" data-turn={ask.id}>

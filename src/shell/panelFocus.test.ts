@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { pressListKey, restOn } from './panelFocus.ts';
+import { meantToType, pressListKey, restOn } from './panelFocus.ts';
 import type { RightView } from './panels.ts';
 
 beforeEach(() => {
@@ -122,4 +122,15 @@ it('leaves the focus on the board where it was there', () => {
   pressListKey(api);
   expect(api.toggleList).toHaveBeenCalledOnce();
   expect(document.activeElement).toBe(document.body);
+});
+
+it('takes what follows a lost focus for typing only where it can have been meant so', () => {
+  const [button, field] = [find('button'), find('input')];
+  // To a panel or a button: someone whose panel went may be about to type, someone whose button went wasn't.
+  expect(meantToType(button, { nowhere: false, gone: true })).toBe(true);
+  expect(meantToType(field, { nowhere: false, gone: false })).toBe(true);
+  expect(meantToType(button, { nowhere: false, gone: false })).toBe(false);
+  // With no panel left, only a text field was being typed in.
+  expect(meantToType(button, { nowhere: true, gone: true })).toBe(false);
+  expect(meantToType(field, { nowhere: true, gone: true })).toBe(true);
 });
