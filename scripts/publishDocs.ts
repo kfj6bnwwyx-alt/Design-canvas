@@ -4,11 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** The site's public home. The code's repo is private, and private repos can't have Pages on this account's plan. */
+/** The site's home: a repo of its own, so that what is published leaves out the plans and the list of gaps. */
 const DOCS_REPO = 'https://github.com/kfj6bnwwyx-alt/Design-canvas-docs.git';
 const BRANCH = 'refs/heads/main';
 
-/** The public repo's commits say this, not the address the private repo's commits use. */
+/** The site's commits say this, never the address in the person's own git settings. */
 const PUBLIC_NAME = 'kfj6bnwwyx-alt';
 const PUBLIC_EMAIL = `${PUBLIC_NAME}@users.noreply.github.com`;
 const IDENTITY = {
