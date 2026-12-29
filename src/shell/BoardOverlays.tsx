@@ -11,9 +11,13 @@ import type {
   ClaudeDomain,
   CommentsDomain,
   ConfigDomain,
+  EditsDomain,
   SelectionDomain,
   ViewDomain,
 } from './domains.ts';
+import { ElementBar } from './ElementBar.tsx';
+import { barTarget } from './elementBar.ts';
+import type { ElementEdits } from './elementFields.ts';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
 import { selectionBox } from './selection.ts';
@@ -80,24 +84,45 @@ function Pins({ board, comments, showing, showingDocs, camera, ...props }: PinsP
 interface AskProps {
   board: Ready['board'];
   sizes: BoardDomain['sizes'];
-  view: Pick<ViewDomain, 'viewport' | 'tool' | 'uiHidden'>;
+  view: Pick<ViewDomain, 'viewport' | 'tool' | 'uiHidden' | 'elementBar' | 'panels'>;
+  edits: ElementEdits & Pick<EditsDomain, 'tokens'>;
   selection: Pick<SelectionDomain, 'selected' | 'pointerOver'>;
   claude: Pick<ClaudeDomain, 'target' | 'askFocus' | 'ask' | 'runs'>;
   camera: View;
 }
 
-function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: AskProps) {
+function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...props }: AskProps) {
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
   const box = selectionBox(selection.selected, board, useShownSizes(savedSizes));
+  const stage = view.viewport.current;
+  const at = barTarget(selection.selected, { on: view.elementBar, tool: view.tool, hidden: view.uiHidden });
   return (
     <AskBar
+      // The bar at a picked element stands where the icon would, and asks for it.
+      bar={
+        at && box && stage
+          ? (ask) => (
+              // Remounted for another element: nothing half typed for one goes to the next.
+              <ElementBar
+                key={`${at.frameId}:${at.el.id}`}
+                sel={at}
+                box={box}
+                view={camera}
+                stage={stage}
+                edits={edits}
+                panels={view.panels}
+                ask={ask}
+              />
+            )
+          : undefined
+      }
       target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}
       box={box}
       iconBox={askIconBox(selection.selected, box)}
       pointerOn={pointerOnSelection(selection.selected, selection.pointerOver)}
       view={camera}
-      stage={view.viewport.current}
+      stage={stage}
       unavailable={claude.runs.unavailable}
       focusSignal={claude.askFocus}
       choosesRun={claude.runs.agent === 'claude'}
@@ -123,12 +148,13 @@ interface BoardOverlaysProps {
       | 'newScreen'
     >;
   selection: AskProps['selection'];
+  edits: AskProps['edits'];
   comments: PinsProps['comments'];
   claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings'>;
 }
 
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
-export function BoardOverlays({ ready, config, view, board, selection, comments, claude }: BoardOverlaysProps) {
+export function BoardOverlays({ ready, config, view, board, selection, edits, comments, claude }: BoardOverlaysProps) {
   const camera = useView(view.store);
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   return (
@@ -174,7 +200,15 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         stage={view.viewport.current}
         newScreen={board.newScreen}
       />
-      <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
+      <Ask
+        board={ready.board}
+        sizes={board.sizes}
+        view={view}
+        selection={selection}
+        edits={edits}
+        claude={claude}
+        camera={camera}
+      />
     </>
   );
 }

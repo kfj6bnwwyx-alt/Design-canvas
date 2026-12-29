@@ -1,6 +1,8 @@
 // The small bar at a selected element: which fields it has, what its space reads as, and where it goes on the board.
-import type { ElementSnapshot } from '../shared/protocol.ts';
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseField, showField } from './fieldValue.ts';
+import type { Tool } from './Stage.tsx';
+import type { ElementSelection, Selection } from './selection.ts';
 import type { Box, View } from './viewport.ts';
 
 export type BarField = 'font-size' | 'font-weight' | 'color' | 'background-color' | 'border-radius' | 'space';
@@ -43,6 +45,25 @@ export function shownSpace(styles: ElementSnapshot['styles']): { of: 'padding' |
   const of = padding.some((side) => side !== '0') ? 'padding' : 'margin';
   const shown = of === 'padding' ? padding : sides('margin');
   return { of, text: new Set(shown).size === 1 ? shown[0] : shown.join(' ') };
+}
+
+/** The space's mark and warning, from the sides it opens: it stands for them all. */
+export function spaceMarks(group: { changed: ReadonlySet<string>; warn: (prop: StyleProp) => string | undefined }): {
+  changed: boolean;
+  warn: string | undefined;
+} {
+  const props = (['padding', 'margin'] as const).flatMap((of) => SIDES.map((side) => `${of}-${side}` as StyleProp));
+  const warnings = new Set(props.map(group.warn).filter(Boolean));
+  return { changed: props.some((p) => group.changed.has(p)), warn: [...warnings].join('\n') || undefined };
+}
+
+/** The element the bar is at: one picked in a live page, in Inspect, with the interface showing. */
+export function barTarget(
+  selection: Selection | null,
+  at: { on: boolean; tool: Tool; hidden: boolean },
+): ElementSelection | null {
+  if (!at.on || at.hidden || at.tool !== 'inspect') return null;
+  return selection?.kind === 'element' && !selection.snapshot ? selection : null;
 }
 
 export interface BarSize {

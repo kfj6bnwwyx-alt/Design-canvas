@@ -69,6 +69,8 @@ interface Props {
   onToggleAllMotion: () => void;
   keepLive: boolean;
   onToggleKeepLive: () => void;
+  elementBar: boolean;
+  onToggleElementBar: () => void;
   run: (action: Action) => void;
 }
 
@@ -108,6 +110,8 @@ export function Toolbar(props: Props) {
         onToggleAllMotion={props.onToggleAllMotion}
         keepLive={props.keepLive}
         onToggleKeepLive={props.onToggleKeepLive}
+        elementBar={props.elementBar}
+        onToggleElementBar={props.onToggleElementBar}
       />
       <ActionButton action="step-through" run={run} Icon={StepIcon} label="Step through" title="Step through  P" />
       {theme && theme.kind !== 'media' && (

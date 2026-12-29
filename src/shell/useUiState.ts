@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { loadAllMotion, saveAllMotion } from './allMotion.ts';
 import type { PointerOver } from './askTarget.ts';
+import { loadBar, saveBar } from './barSetting.ts';
 import { loadKeepLive, saveKeepLive } from './keepLive.ts';
 import type { Tool } from './Stage.tsx';
 
@@ -37,6 +38,9 @@ export interface UiApi {
   /** Every screen stays a live page, though nobody is using it (resting.ts). */
   keepLive: boolean;
   toggleKeepLive: () => void;
+  /** The bar of everyday controls at a picked element shows. */
+  elementBar: boolean;
+  toggleElementBar: () => void;
   themeChoice: string | null;
   setThemeChoice: (choice: string | null) => void;
   /** Goes up when a line's label should take focus. */
@@ -64,6 +68,7 @@ export function useUiState(): UiApi {
   const [scoped, setScoped] = useState(false);
   const [allMotion, setAllMotion] = useState(loadAllMotion);
   const [keepLive, setKeepLive] = useState(loadKeepLive);
+  const [elementBar, setElementBar] = useState(() => loadBar());
   const [themeChoice, setThemeChoice] = useState<string | null>(null);
   const [labelFocus, setLabelFocus] = useState(0);
   const [copySignal, setCopySignal] = useState(0);
@@ -111,6 +116,11 @@ export function useUiState(): UiApi {
     toggleKeepLive: () => {
       saveKeepLive(!keepLive);
       setKeepLive(!keepLive);
+    },
+    elementBar,
+    toggleElementBar: () => {
+      saveBar(!elementBar);
+      setElementBar(!elementBar);
     },
     themeChoice,
     setThemeChoice,

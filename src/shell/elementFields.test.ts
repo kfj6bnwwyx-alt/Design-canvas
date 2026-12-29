@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { groupProps } from './elementFields.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { type ElementEdits as Edits, elementInput, groupProps } from './elementFields.ts';
 
 type Input = Parameters<typeof groupProps>[0];
 
@@ -25,5 +25,43 @@ describe('groupProps', () => {
 
   it('steps on the framework’s scale', () => {
     expect(groupProps(input({})).step('gap')(4, 1)).toBe(5);
+  });
+});
+
+describe('elementInput', () => {
+  const edits = () => {
+    const change = vi.fn();
+    const names = (name: string) => () => new Set([name]);
+    return {
+      change,
+      scale: input({}).scale,
+      scope: { device: 'Laptop' } as unknown as Edits['scope'],
+      changedProps: names('gap'),
+      offScaleProps: names('width'),
+      replacedProps: () => new Map([['color', '--brand']]),
+      overriddenProps: () => new Map([['height', 'xl:h-4']]),
+    } satisfies Edits;
+  };
+  const sel = { kind: 'element', frameId: 'f', el: input({}).el } as const;
+
+  it('gives the element’s marks at the scope the panel has', () => {
+    const given = elementInput(sel, edits(), input({}).tokens);
+    expect(given.el).toBe(sel.el);
+    expect([...given.changed]).toEqual(['gap']);
+    expect([...given.offScale]).toEqual(['width']);
+    expect(given.replaced.get('color')).toBe('--brand');
+    expect(given.overridden?.get('height')).toBe('xl:h-4');
+  });
+
+  it('changes through the edits, at that scope', () => {
+    const e = edits();
+    elementInput(sel, e, input({}).tokens).onChange('gap', '4px');
+    expect(e.change).toHaveBeenCalledWith(sel, 'gap', '4px', e.scope);
+  });
+
+  it('changes nothing for what was picked on a snapshot', () => {
+    const e = edits();
+    elementInput({ ...sel, snapshot: true }, e, input({}).tokens).onChange('gap', '4px');
+    expect(e.change).not.toHaveBeenCalled();
   });
 });

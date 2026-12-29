@@ -11,7 +11,7 @@ import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { StepThroughAt } from './StepThrough.tsx';
 
-interface BoardAreaProps extends Omit<ShellDomains, 'edits'> {
+interface BoardAreaProps extends ShellDomains {
   ready: Ready;
 }
 
@@ -33,7 +33,7 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 }
 
 /** The canvas fills the whole column; the controls float over it. */
-export function BoardArea({ ready, config, view, board, selection, step, comments, claude }: BoardAreaProps) {
+export function BoardArea({ ready, config, view, board, selection, edits, step, comments, claude }: BoardAreaProps) {
   return (
     <div className="stage-wrap">
       <BoardStage
@@ -51,6 +51,7 @@ export function BoardArea({ ready, config, view, board, selection, step, comment
           view={view}
           board={board}
           selection={selection}
+          edits={edits}
           comments={comments}
           claude={claude}
         />

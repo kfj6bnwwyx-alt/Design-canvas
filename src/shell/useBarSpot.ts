@@ -1,0 +1,72 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot } from './barFocus.ts';
+import type { BarSize } from './elementBar.ts';
+import type { View } from './viewport.ts';
+
+const sizeOf = (el: HTMLElement): BarSize => ({ width: el.offsetWidth, height: el.offsetHeight });
+
+const same = (a: BarSize, b: BarSize) => a.width === b.width && a.height === b.height;
+
+/**
+ * The stage's size, watched: dragging a panel's grabber changes it with nothing of the board drawn again, and only the
+ * bar then has to move.
+ */
+function useStageSize(stage: HTMLElement): BarSize {
+  const [size, setSize] = useState<BarSize>(() => ({ width: stage.clientWidth, height: stage.clientHeight }));
+  useLayoutEffect(() => {
+    const measure = () =>
+      setSize((now) => {
+        const next = { width: stage.clientWidth, height: stage.clientHeight };
+        return same(now, next) ? now : next;
+      });
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(stage);
+    return () => watch.disconnect();
+  }, [stage]);
+  return size;
+}
+
+/**
+ * Where the bar goes, from its own measured size and the stage's. It stays put while someone is in it, unless the board
+ * or the stage moves; its open lists close then, and its focus is handed on as it goes.
+ */
+export function useBarSpot(
+  stage: HTMLElement,
+  view: View,
+  spotFor: (stage: BarSize, bar: BarSize) => Held['spot'] | null,
+) {
+  const stageSize = useStageSize(stage);
+  const [bar, setBar] = useState<BarSize>({ width: 0, height: 0 });
+  const node = useRef<HTMLDivElement | null>(null);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    node.current = el;
+    if (!el) return;
+    const measure = () => setBar((now) => (same(now, sizeOf(el)) ? now : sizeOf(el)));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => {
+      // Still in the document here, so the focus can be seen before it falls to the body.
+      handOnFocus(el);
+      watch.disconnect();
+      node.current = null;
+    };
+  }, []);
+
+  const at = `${view.x} ${view.y} ${view.z} ${stageSize.width} ${stageSize.height}`;
+  const held = useRef<Held | null>(null);
+  const wanted = spotFor(stageSize, bar);
+  held.current = wanted && holdSpot(held.current, at, wanted, busy(node.current));
+
+  const last = useRef(at);
+  useLayoutEffect(() => {
+    if (last.current === at) return;
+    last.current = at;
+    if (node.current) closeOpenMenus(node.current);
+  }, [at]);
+
+  // Not shown until it has been measured: centred on a width of nothing it would be seen to jump.
+  const spot = held.current && { ...held.current.spot, placed: bar.width > 0 };
+  return { ref, spot };
+}

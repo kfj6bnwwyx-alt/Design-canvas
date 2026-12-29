@@ -29,6 +29,8 @@ interface BoardToolbarProps {
     | 'toggleAllMotion'
     | 'keepLive'
     | 'toggleKeepLive'
+    | 'elementBar'
+    | 'toggleElementBar'
     | 'run'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
@@ -77,6 +79,8 @@ export function BoardToolbar({ ready, view, selection, onAddScreens, onAddStorie
       onToggleAllMotion={view.toggleAllMotion}
       keepLive={view.keepLive}
       onToggleKeepLive={view.toggleKeepLive}
+      elementBar={view.elementBar}
+      onToggleElementBar={view.toggleElementBar}
       run={view.run}
     />
   );

@@ -1,141 +1,129 @@
-import { describe, expect, it } from 'vitest';
-import type { ElementSnapshot } from '../shared/protocol.ts';
-import { barFields, barSpot, shownSpace } from './elementBar.ts';
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { ElementBar } from './ElementBar.tsx';
+import { rawCss } from './scaleCore.ts';
+import type { ElementSelection } from './selection.ts';
+import { render } from './testRender.ts';
 
-const OF_TEXT = ['font-size', 'font-weight', 'color', 'space'];
-const OF_BOX = ['background-color', 'border-radius', 'space'];
-
-const fields = (html: string, text = '') => barFields({ html, text });
-
-describe('barFields', () => {
-  it('gives an element whose own text comes first its type', () => {
-    expect(fields('<h1>Hello</h1>', 'Hello')).toEqual(OF_TEXT);
-    expect(fields('<a>Go <b>on</b></a>', 'Go on')).toEqual(OF_TEXT);
-  });
-
-  it('gives any other element its box', () => {
-    expect(fields('<div><p>x</p></div>', 'x')).toEqual(OF_BOX);
-    expect(fields('<img src="a.png">')).toEqual(OF_BOX);
-    expect(fields('<input value="a">')).toEqual(OF_BOX);
-    expect(fields('<div class="dot"></div>')).toEqual(OF_BOX);
-  });
-
-  it('looks past comments and whitespace for what comes first', () => {
-    expect(fields('<p><!-- -->Total</p>', 'Total')).toEqual(OF_TEXT);
-    expect(fields('<p> <!--a--> <!--b-->Total</p>', 'Total')).toEqual(OF_TEXT);
-    expect(fields('<div><!-- row --><p>x</p></div>', 'x')).toEqual(OF_BOX);
-    expect(fields('<div><!----></div>')).toEqual(OF_BOX);
-  });
-
-  it('reads an entity as text', () => {
-    expect(fields('<span>&lt;3</span>', '<3')).toEqual(OF_TEXT);
-    expect(fields('<span>&amp; more</span>', '& more')).toEqual(OF_TEXT);
-  });
-
-  it('is not misled by a > in an attribute', () => {
-    expect(fields('<div title="a > b"><p>x</p></div>', 'x')).toEqual(OF_BOX);
-    expect(fields("<p data-if='n>0' title=\"it's > 1\">x</p>", 'x')).toEqual(OF_TEXT);
-  });
-
-  it('goes by the text where the html is cut short before saying', () => {
-    expect(fields('<p class="a b c d…', 'Hello')).toEqual(OF_TEXT);
-    expect(fields('<div class="a b c d…')).toEqual(OF_BOX);
-    expect(fields('<p title="x > y…', 'Hello')).toEqual(OF_TEXT);
-    expect(fields('<p class="a">…', 'Hello')).toEqual(OF_TEXT);
-    expect(fields('<p><!-- a long note…', 'Hello')).toEqual(OF_TEXT);
-  });
-});
-
-const spacing = (padding: string, margin: string) => {
-  const styles: Partial<ElementSnapshot['styles']> = {};
-  const sides = ['top', 'right', 'bottom', 'left'] as const;
-  const [p, m] = [padding.split(' '), margin.split(' ')];
-  sides.forEach((side, i) => {
-    styles[`padding-${side}`] = p[i];
-    styles[`margin-${side}`] = m[i];
-  });
-  return shownSpace(styles as ElementSnapshot['styles']);
+const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, p === 'display' ? 'block' : '16px'])) as Record<
+  StyleProp,
+  string
+>;
+const el: ElementSnapshot = {
+  id: 'e1',
+  tag: 'h1',
+  selector: 'h1',
+  classes: 'title',
+  text: 'Hello',
+  html: '<h1>Hello</h1>',
+  page: '/',
+  styles: { ...styles, 'font-weight': '700', color: 'rgb(0, 0, 0)' },
+  display: 'block',
+  rect: { x: 100, y: 200, width: 100, height: 40 },
+  ancestors: ['body'],
+  overridden: [],
+  similar: 1,
 };
+const sel: ElementSelection = { kind: 'element', frameId: 'f', el };
 
-describe('shownSpace', () => {
-  it('shows the margin where there is no padding', () => {
-    expect(spacing('0px 0px 0px 0px', '0px 0px 4px 0px')).toEqual({ of: 'margin', text: '0 0 4 0' });
+function bar(ask = true) {
+  const rest = document.createElement('div');
+  rest.className = 'focus-rest';
+  const stage = document.createElement('div');
+  Object.defineProperties(stage, { clientWidth: { value: 1000 }, clientHeight: { value: 800 } });
+  document.body.replaceChildren(rest, stage);
+  const change = vi.fn();
+  const showRight = vi.fn();
+  const open = vi.fn();
+  const none = () => new Set<string>();
+  const edits = {
+    scale: rawCss,
+    scope: null,
+    changedProps: none,
+    offScaleProps: none,
+    replacedProps: () => new Map<string, string>(),
+    overriddenProps: () => new Map<string, string>(),
+    change,
+    tokens: { rows: [] },
+  };
+  const at = (y: number) =>
+    createElement(ElementBar, {
+      sel,
+      box: { x: 100, y, width: 100, height: 40 },
+      view: { x: 0, y: 0, z: 1 },
+      stage,
+      edits: edits as never,
+      panels: { showRight },
+      ask: ask ? { open, button: { current: null } } : null,
+    });
+  const view = render(at(200));
+  const find = (selector: string) => view.host.querySelector<HTMLElement>(selector);
+  const button = (name: string) =>
+    [...view.host.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === name || b.textContent?.startsWith(name),
+    ) as HTMLButtonElement;
+  return { view, at, find, button, change, open, rest };
+}
+
+const press = (target: Element, key: string) =>
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
   });
 
-  it('shows the padding where there is some, as one number when the sides agree', () => {
-    expect(spacing('8px 8px 8px 8px', '4px 4px 4px 4px')).toEqual({ of: 'padding', text: '8' });
-    expect(spacing('0px 0px 0px 12px', '4px 4px 4px 4px')).toEqual({ of: 'padding', text: '0 0 0 12' });
+describe('the bar at an element', () => {
+  it('is a toolbar of the element’s fields, which takes no focus', () => {
+    const { find, view } = bar();
+    expect(find('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Quick controls');
+    expect([...view.host.querySelectorAll('.field')].map((f) => f.getAttribute('title')?.split(',')[0])).toEqual([
+      'Size',
+      'Weight',
+      'Colour',
+    ]);
+    expect(document.activeElement).toBe(document.body);
   });
 
-  it('shows what is not a number of pixels as it is', () => {
-    expect(spacing('0px 0px 0px 0px', '0px auto 0px auto')).toEqual({ of: 'margin', text: '0 auto 0 auto' });
-    expect(spacing('5% 5% 5% 5%', '0px 0px 0px 0px')).toEqual({ of: 'padding', text: '5%' });
-    expect(spacing('10.6666667px 2px 2px 2px', '0px 0px 0px 0px').text).toBe('10.67 2 2 2');
-  });
-});
-
-describe('barSpot', () => {
-  const view = { x: 0, y: 0, z: 1 };
-  const stage = { width: 1000, height: 800 };
-  const bar = { width: 200, height: 40 };
-  const spot = (x: number, y: number, width: number, height: number) =>
-    barSpot({ x, y, width, height }, view, stage, bar);
-
-  it('centres the bar above the element', () => {
-    expect(spot(400, 300, 100, 50)).toEqual({ left: 350, top: 250 });
+  it('changes the element through the edits', () => {
+    const { find, change } = bar();
+    press(find('input[aria-label="Font size"]') as Element, 'ArrowUp');
+    expect(change).toHaveBeenCalledWith(sel, 'font-size', '17px', null);
   });
 
-  it('follows the board as it is panned and zoomed', () => {
-    const box = { x: 100, y: 100, width: 50, height: 20 };
-    expect(barSpot(box, { x: 100, y: 50, z: 2 }, stage, bar)).toEqual({ left: 250, top: 200 });
+  it('asks where Claude can run, and has no Ask where it can’t', () => {
+    const { button, open } = bar();
+    act(() => button('Ask').click());
+    expect(open).toHaveBeenCalled();
+    expect(bar(false).button('Ask')).toBeUndefined();
   });
 
-  it('goes above down to the buttons’ room, and below past it', () => {
-    expect(spot(400, 106, 100, 50)).toEqual({ left: 350, top: 56 });
-    expect(spot(400, 105, 100, 50)).toEqual({ left: 350, top: 165 });
-    expect(spot(400, 0, 100, 50)).toEqual({ left: 350, top: 60 });
+  it('keeps ⌫ on its buttons from the board', () => {
+    const { button } = bar();
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    press(button('All controls'), 'Backspace');
+    press(button('All controls'), 'h');
+    window.removeEventListener('keydown', heard);
+    expect(heard.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual(['h']);
   });
 
-  it('goes inside the part in view of an element with room neither side, under the buttons’ room', () => {
-    expect(spot(400, -500, 100, 2000)).toEqual({ left: 350, top: 56 });
-    expect(spot(400, 30, 100, 2000)).toEqual({ left: 350, top: 56 });
-    expect(spot(400, 60, 100, 2000)).toEqual({ left: 350, top: 70 });
+  it('keeps its presses from the board', () => {
+    const { button, view } = bar();
+    const heard = vi.fn();
+    view.host.addEventListener('pointerup', heard);
+    document.body.addEventListener('pointerdown', heard);
+    act(() => {
+      button('All controls').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    document.body.removeEventListener('pointerdown', heard);
+    expect(heard).not.toHaveBeenCalled();
   });
 
-  it('stays under the buttons’ room beside an element mostly scrolled off the top', () => {
-    expect(spot(400, -30, 100, 50)).toEqual({ left: 350, top: 56 });
-  });
-
-  it('keeps clear of the toolbar at the bottom', () => {
-    expect(spot(400, 790, 100, 50)).toEqual({ left: 350, top: 688 });
-    expect(spot(400, 20, 100, 690)).toEqual({ left: 350, top: 56 });
-  });
-
-  it('is kept in at each side', () => {
-    expect(spot(0, 300, 20, 20)?.left).toBe(12);
-    expect(spot(980, 300, 20, 20)?.left).toBe(788);
-  });
-
-  it('takes a thin element like any other', () => {
-    expect(spot(400, 300, 100, 2)).toEqual({ left: 350, top: 250 });
-  });
-
-  it('is not there when none of the element is on the stage', () => {
-    expect(spot(-100, 300, 100, 50)).toBeNull();
-    expect(spot(1000, 300, 100, 50)).toBeNull();
-    expect(spot(400, -50, 100, 50)).toBeNull();
-    expect(spot(400, 800, 100, 50)).toBeNull();
-  });
-
-  it('gives up its side margins, then centring, on a stage too narrow for it', () => {
-    const narrow = (width: number) =>
-      barSpot({ x: 50, y: 300, width: 40, height: 40 }, view, { width, height: 800 }, bar)?.left;
-    expect(narrow(208)).toBe(4);
-    expect(narrow(160)).toBe(0);
-  });
-
-  it('stays on a stage too short for it', () => {
-    const at = barSpot({ x: 400, y: 20, width: 40, height: 40 }, view, { width: 1000, height: 90 }, bar);
-    expect(at?.top).toBe(0);
+  it('hands its focus on as it goes with its element out of view', () => {
+    const { view, at, button, find, rest } = bar();
+    button('All controls').focus();
+    view.rerender(at(-500));
+    expect(find('[role="toolbar"]')).toBeNull();
+    expect(document.activeElement).toBe(rest);
   });
 });

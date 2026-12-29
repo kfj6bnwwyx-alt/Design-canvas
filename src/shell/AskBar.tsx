@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
@@ -28,6 +28,17 @@ interface Props {
   /** Whether the agent takes a model and an effort: only Claude does. */
   choosesRun: boolean;
   onAsk: (request: AskRequest) => Promise<boolean>;
+  /**
+   * The bar at the element, drawn in place of the icon: it is given how to open the box, or null where Claude can't run.
+   * While the box is open it isn't drawn.
+   */
+  bar?: (ask: BarAsk | null) => ReactNode;
+}
+
+export interface BarAsk {
+  open: () => void;
+  /** The bar's Ask, which takes the focus back when Esc closes the box. */
+  button: RefObject<HTMLButtonElement | null>;
 }
 
 /** The box on the board offers Claude's models only: agents are changed in the panel. */
@@ -145,7 +156,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
  * Otherwise nothing here gets in the way of the page.
  */
 export function AskBar(props: Props) {
-  const { target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk } = props;
+  const { target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk, bar } = props;
   const agent = useAgentName();
   const [text, setText] = useState('');
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -160,7 +171,8 @@ export function AskBar(props: Props) {
     if (focusSignal) setOpenFor(latestKey.current);
   }, [focusSignal, latestKey]);
 
-  if (!target || !box || !iconBox || !stage || unavailable) return null;
+  if (!target || !box || !iconBox || !stage) return null;
+  if (unavailable) return bar?.(null) ?? null;
   const size = { width: stage.clientWidth, height: stage.clientHeight };
   const open = openFor === key;
   const iconSpot = askIconSpot(iconBox, view, size);
@@ -168,19 +180,23 @@ export function AskBar(props: Props) {
 
   return (
     <>
-      <button
-        type="button"
-        className={`ask-icon${pointerOn ? ' is-near' : ''}${open ? ' is-open' : ''}`}
-        ref={icon}
-        style={iconSpot}
-        aria-label={`Ask ${agent} about this`}
-        aria-expanded={open}
-        title={`Ask ${agent}`}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => setOpenFor(open ? null : key)}
-      >
-        <AskIcon />
-      </button>
+      {bar ? (
+        !open && bar({ open: () => setOpenFor(key), button: icon })
+      ) : (
+        <button
+          type="button"
+          className={`ask-icon${pointerOn ? ' is-near' : ''}${open ? ' is-open' : ''}`}
+          ref={icon}
+          style={iconSpot}
+          aria-label={`Ask ${agent} about this`}
+          aria-expanded={open}
+          title={`Ask ${agent}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setOpenFor(open ? null : key)}
+        >
+          <AskIcon />
+        </button>
+      )}
       {open && (
         <AskBox
           key={key}

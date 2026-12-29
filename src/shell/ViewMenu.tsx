@@ -17,9 +17,13 @@ interface ViewMenuProps {
   /** Screens nobody is using stay live pages, rather than rest as their snapshots. */
   keepLive: boolean;
   onToggleKeepLive: () => void;
+  /** The bar of everyday controls at a picked element. */
+  elementBar: boolean;
+  onToggleElementBar: () => void;
 }
 
-/** Show or hide comments, notes, headings, documents and lines, and whether idle screens keep moving; it stays open to change several. */
+/** Show or hide comments, notes, headings, documents, lines and the bar at an element, and whether idle screens keep
+ * moving; it stays open to change several. */
 export function ViewMenu({
   layers,
   onToggle,
@@ -27,6 +31,8 @@ export function ViewMenu({
   onToggleAllMotion,
   keepLive,
   onToggleKeepLive,
+  elementBar,
+  onToggleElementBar,
 }: ViewMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
@@ -66,6 +72,18 @@ export function ViewMenu({
               </span>
             </button>
           ))}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={elementBar}
+            title="The everyday controls beside an element you pick"
+            onClick={onToggleElementBar}
+          >
+            <span>Bar at the element</span>
+            <span className="menu-state" aria-hidden="true">
+              {elementBar ? ON : OFF}
+            </span>
+          </button>
           <button
             type="button"
             role="menuitemcheckbox"

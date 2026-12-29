@@ -43,6 +43,14 @@ describe('a wheel on the board’s own page', () => {
     expect(wheel.onBoard($('message'), { ...down, zoom: true }, 1000)).toBe('board');
   });
 
+  it('scrolls a list of the bar at an element, and pans over the rest of the bar', () => {
+    document.body.innerHTML = `<div class="element-bar"><span id="field">Size</span>
+      <div id="list" class="token-choices" style="overflow-y: auto"><button id="row">--a</button></div></div>`;
+    metrics($('list'), { scrollTop: 0, scrollHeight: 600, clientHeight: 200 });
+    expect(wheel.onBoard($('row'), down, 0)).toBe('item');
+    expect(wheel.onBoard($('field'), down, 1000)).toBe('board');
+  });
+
   it('keeps panning when a pan crosses something that would scroll', () => {
     wheel.moved(0);
     expect(wheel.onBoard($('message'), down, 16)).toBe('board');

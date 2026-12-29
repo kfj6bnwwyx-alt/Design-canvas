@@ -1,12 +1,11 @@
-import { useMemo } from 'react';
 import { DEVICE_NAMES } from '../shared/devices.ts';
-import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
 import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotDuplicated } from './duplicates.ts';
+import { elementInput } from './elementFields.ts';
 import { endsInfo, onWholeScreen } from './endNames.ts';
 import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
@@ -19,9 +18,9 @@ import { routeOfScreen, routeSwitch } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
 import { whyNoSizes } from './sizeSets.ts';
 import { TokensPanel } from './TokensPanel.tsx';
-import { choicesOf } from './tokenRows.ts';
 import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
+import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
   selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar'>;
@@ -45,28 +44,16 @@ interface ElementProps {
 
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
-  const { scope } = edits;
-  const parts = elementSel?.el.partTokens;
-  const choices = useMemo(() => choicesOf(edits.tokens.rows, parts), [edits.tokens.rows, parts]);
+  const choices = useTokenChoices(edits.tokens.rows, elementSel?.el.partTokens);
   if (!elementSel) return null;
   return (
     <SelectionPanel
-      el={elementSel.el}
+      {...elementInput(elementSel, edits, choices)}
       name={name}
       copySignal={selection.copySignal}
-      scale={edits.scale}
-      changed={edits.changedProps(elementSel, scope)}
-      offScale={edits.offScaleProps(elementSel, scope)}
-      replaced={edits.replacedProps(elementSel, scope)}
-      overridden={edits.overriddenProps(elementSel, scope)}
-      tokens={choices}
-      scope={scope}
+      scope={edits.scope}
       device={edits.scopeDevice?.name ?? ''}
       onScopeChange={edits.setScoped}
-      // What was picked on a snapshot is read, never edited: a preview would be lost with it, and can't be verified.
-      onChange={(prop: StyleProp, value: string) => {
-        if (!elementSel.snapshot) edits.change(elementSel, prop, value, scope);
-      }}
       onSelectParent={() => run('select-parent')}
       onReset={() => {
         if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);

@@ -187,6 +187,13 @@ export const AskIcon = () => (
   </Icon>
 );
 
+/** Sliders: the rest of an element's controls. */
+export const ControlsIcon = () => (
+  <Icon>
+    <path d="M3 4.5h4.5M10.5 4.5H13M9 3v3M3 11.5h2.5M8.5 11.5H13M7 10v3" />
+  </Icon>
+);
+
 // The other agents' marks, the canvas's own drawings and no one's logo: a prompt for Codex, a D for Devin.
 export const CodexIcon = () => (
   <Icon>

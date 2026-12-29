@@ -3,7 +3,7 @@
 import { flushSync } from 'react-dom';
 import { listShows, type RightView } from './panels.ts';
 
-const DELETES = new Set(['Backspace', 'Delete']);
+export const DELETES: ReadonlySet<string> = new Set(['Backspace', 'Delete']);
 
 /** What deletes, or what someone typing would hit: a shortcut with ⌘ or Ctrl, an arrow or Tab is neither. */
 const typed = (e: KeyboardEvent): boolean =>

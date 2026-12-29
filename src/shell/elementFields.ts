@@ -1,7 +1,9 @@
 // What the panel's groups of fields are given for a selected element, made apart so the bar at it can have it too.
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { EditsDomain } from './domains.ts';
 import type { GroupProps } from './StyleGroups.tsx';
 import type { CssScale } from './scaleCore.ts';
+import type { ElementSelection } from './selection.ts';
 import { partOfFont, replacesToken } from './tokenField.ts';
 import type { TokenChoices } from './tokenRows.ts';
 import { overriddenWarning, passingWarning } from './variantOverride.ts';
@@ -67,5 +69,29 @@ export function groupProps({
     sizes: tokens.sizes,
     opacities: tokens.opacities,
     step: (prop: StyleProp) => (v: number, s: number) => scale.step(prop, v, s),
+  };
+}
+
+/** What of the edits an element's fields read and write. */
+export type ElementEdits = Pick<
+  EditsDomain,
+  'scale' | 'scope' | 'changedProps' | 'offScaleProps' | 'replacedProps' | 'overriddenProps' | 'change'
+>;
+
+/** What the fields of a selected element are given, in the panel and in the bar at it alike. */
+export function elementInput(sel: ElementSelection, edits: ElementEdits, tokens: TokenChoices): GroupInput {
+  const { scope } = edits;
+  return {
+    el: sel.el,
+    scale: edits.scale,
+    changed: edits.changedProps(sel, scope),
+    offScale: edits.offScaleProps(sel, scope),
+    replaced: edits.replacedProps(sel, scope),
+    overridden: edits.overriddenProps(sel, scope),
+    tokens,
+    // What was picked on a snapshot is read, never edited: a preview would be lost with it, and can't be verified.
+    onChange: (prop, value) => {
+      if (!sel.snapshot) edits.change(sel, prop, value, scope);
+    },
   };
 }

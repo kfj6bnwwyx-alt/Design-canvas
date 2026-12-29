@@ -1,0 +1,136 @@
+/* The everyday controls at a picked element (ElementBar.tsx). Placed by left and top alone: a transform would make its
+   lists, which are placed against the window, be placed against the bar. */
+.element-bar {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 4px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.element-bar .field,
+.element-bar .bar-button,
+.element-bar .bar-ask,
+.element-bar .icon {
+  height: 28px;
+}
+
+/* Fields are as narrow as what they hold, and keep that width: a bar that resized would move under the pointer. */
+.element-bar .field input[type="text"]:not(.color-alpha) {
+  flex: none;
+  width: 6ch;
+}
+
+.element-bar .field-word {
+  padding: 0 4px 0 6px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.element-bar .field.color {
+  width: auto;
+  gap: 6px;
+  padding: 0 4px 0 0;
+}
+
+.element-bar .field.color .color-label {
+  width: auto;
+  padding-left: 6px;
+}
+
+.element-bar .field.color .color-value,
+.element-bar .token-menu {
+  flex: none;
+  max-width: 16ch;
+}
+
+.element-bar .size-token {
+  display: flex;
+  visibility: hidden;
+}
+
+.element-bar .field:hover .size-token,
+.element-bar .field:focus-within .size-token,
+.element-bar .field.has-token .size-token,
+.element-bar .size-token:has([aria-expanded="true"]) {
+  visibility: visible;
+}
+
+.element-bar .bar-button,
+.element-bar .bar-ask {
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.element-bar .bar-button {
+  padding: 0 6px 0 0;
+  background: var(--bg-input);
+}
+
+.element-bar .bar-button:hover,
+.element-bar .bar-button[aria-expanded="true"] {
+  border-color: var(--line);
+}
+
+.element-bar .bar-button.is-changed {
+  box-shadow: inset 2px 0 0 var(--changed);
+}
+
+.element-bar .bar-button.is-off-scale {
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+.element-bar .bar-value {
+  font-family: var(--mono);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+
+.element-bar .bar-ask {
+  gap: 4px;
+  padding: 0 10px;
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.element-bar .bar-ask:hover {
+  filter: brightness(1.15);
+}
+
+/* Both rows of sides, placed against the window (menuSpot.ts). */
+.space-menu {
+  position: fixed;
+  z-index: 10;
+  width: 270px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+/* The bar's own field sizes are not for the rows it opens, which are the panel's. */
+.element-bar .space-menu .field {
+  height: 24px;
+}
+
+.element-bar .space-menu .field input[type="text"] {
+  flex: 1;
+  width: 0;
+}
+
+.element-bar .space-menu .icon {
+  height: 22px;
+}
