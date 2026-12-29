@@ -270,7 +270,7 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 
 | Gap | What happens | Way out |
 |---|---|---|
-| *Layers* and *Controls* can't be seen together | They are tabs of one panel, so after picking in *Layers*, *Controls* has to be pressed to change anything | The bar at the element ([plan](plan-layout.md), not built) |
+| *Layers* and *Controls* can't be seen together | They are tabs of one panel, so after picking in *Layers*, *Controls* has to be pressed to change anything | The bar at the element has the everyday controls there while *Layers* is open; the rest are still in *Controls* |
 | A scroll box inside a page doesn't cut off the bar | An element scrolled out of sight in a box inside its page keeps its bar, or its ask icon, where the element would be. Only the screen's own edges are taken into account | Ask the page how much of the element its boxes show |
 | Both panels leave the board less room | At 1440 px with both at their first widths the board gets 880: three phones, but not a laptop beside a phone. With both dragged to their widest in a window near 1040 px it gets little more than 200 | Close a panel, or drag it narrower |
 | A press inside a screen's page isn't seen by the first look | Where Claude's panel opens by itself as the page loads, the board is fitted again unless something was pressed or the board moved. A press inside a screen's page doesn't count, so the board can be fitted again after one | Small |

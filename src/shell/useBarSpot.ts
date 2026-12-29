@@ -70,7 +70,13 @@ export function useBarSpot(
     if (node.current) closeOpenMenus(node.current);
   }, [at]);
 
+  // Drawn again once the focus has left it, so a bar held over nothing goes. A moment later, since the focus has yet
+  // to land, and a bar that goes mustn't be taken out from under the blur.
+  const onLeave = (e: { currentTarget: Element; relatedTarget: EventTarget | null }) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTimeout(redraw);
+  };
+
   // Not shown until it has been measured: centred on a width of nothing it would be seen to jump.
   const spot = held.current && { ...held.current.spot, placed: bar.width > 0 };
-  return { ref, spot, onPress: press.press };
+  return { ref, spot, onPress: press.press, onLeave };
 }

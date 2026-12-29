@@ -32,6 +32,7 @@ const sel: ElementSelection = { kind: 'element', frameId: 'f', el };
 function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
   const rest = document.createElement('div');
   rest.className = 'focus-rest';
+  rest.tabIndex = -1;
   const stage = document.createElement('div');
   Object.defineProperties(stage, { clientWidth: { value: 1000 }, clientHeight: { value: 800 } });
   document.body.replaceChildren(rest, stage);
@@ -191,5 +192,23 @@ describe('the bar at an element', () => {
     const before = top();
     view.rerender(at(260));
     expect(top()).toBe(before + 60);
+  });
+
+  it('goes where it belongs once the focus has left it, its element being gone', () => {
+    vi.useFakeTimers();
+    const { view, at, button, find, rest } = bar();
+    button('All controls').focus();
+    view.rerender(at(-500));
+    act(() => {
+      button('Ask').focus();
+      vi.runAllTimers();
+    });
+    expect(find('[role="toolbar"]')).not.toBeNull();
+    act(() => rest.focus());
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.useRealTimers();
+    expect(find('[role="toolbar"]')).toBeNull();
   });
 });

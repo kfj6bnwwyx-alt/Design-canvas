@@ -372,6 +372,7 @@ test('an open list stays as its element moves by itself, and the bar stays put',
     .click();
   const rows = page.getByRole('dialog', { name: 'Space' });
   const before = await box(bar(page));
+  const start = await box(title(page));
   // Through the page's markup, which the inspector hears: an animation nothing said had started could go unwatched.
   await title(page).evaluate((h1) => {
     const style = h1.ownerDocument.createElement('style');
@@ -379,6 +380,8 @@ test('an open list stays as its element moves by itself, and the bar stays put',
     h1.ownerDocument.head.append(style);
     h1.style.animation = 'sway 400ms infinite alternate';
   });
+  // It does move, or this would show nothing.
+  await expect.poll(async () => (await box(title(page))).x).toBeGreaterThan(start.x + 5);
   // Time for many boxes to have been told.
   await page.waitForTimeout(1200);
   await expect(rows).toBeVisible();

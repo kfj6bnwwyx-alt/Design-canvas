@@ -489,7 +489,7 @@ A board shows pages side by side; it doesn't yet show a journey through them. A 
 - ~~Stack for the shell UI~~: Vite + React + TypeScript (decided in phase 1).
 - Name. (`canvas` is taken on npm, so the package is `visual-canvas` for now.)
 - ~~Multiple frames~~: a board of frames you add, move and resize (decided).
-- ~~Where Claude and the controls sit~~: Claude in a panel on the left, *Board*, *Layers* and *Controls* on the right (decided, [docs/plan-layout.md](docs/plan-layout.md)). Its second step, a bar at the selected element, is planned and not built.
+- ~~Where Claude and the controls sit~~: Claude in a panel on the left, *Board*, *Layers* and *Controls* on the right (decided, [docs/plan-layout.md](docs/plan-layout.md)). Its second step, a bar at the selected element, is built.
 - ~~Component format~~: a contract plus stories (decided, phase 7).
 
 ## Prior art to review

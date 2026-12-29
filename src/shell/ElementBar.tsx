@@ -27,13 +27,13 @@ interface Props {
   ask: BarAsk | null;
 }
 
-/** The everyday controls at a picked element (SPEC.md, "The bar at the element"). */
+/** The everyday controls at a picked element (docs/plan-layout.md). */
 export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask }: Props) {
   const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);
-  const { ref, spot, onPress } = useBarSpot(
+  const { ref, spot, onPress, onLeave } = useBarSpot(
     stage,
     view,
     scrolls,
@@ -55,6 +55,7 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
         e.stopPropagation();
         onPress();
       }}
+      onBlur={onLeave}
       onDoubleClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
       // The browser's own default for a press on a bare part of the bar would drop the focus to the body.

@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom';
 import type { Action } from '../shared/input.ts';
 import { samePage } from '../shared/paths.ts';
-import type { ClickedElement, InspectMode, InspectorMessage } from '../shared/protocol.ts';
+import type { ClickedElement, ElementSnapshot, InspectMode, InspectorMessage } from '../shared/protocol.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
@@ -277,13 +277,19 @@ const runFromScreen = (frameId: string, action: Action, ctx: MessageContext) => 
   ctx.run(action);
 };
 
+/** The selection is this element now, and its box is the one followed until it's measured again. */
+function selectElement(frameId: string, el: ElementSnapshot, snapshot: boolean, ctx: MessageContext): void {
+  ctx.selection.setSelection({ kind: 'element', frameId, el, ...(snapshot && { snapshot }) });
+  selectionRects.measured(frameId, el.id, el.rect);
+}
+
 /** An element picked in a screen: the one selection on the canvas, its properties shown. */
 function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): void {
   const { selection, inspectors, commentFlow } = ctx;
   // One selection on the canvas: picking in another screen clears the old one.
   const { elementSel } = selection;
   if (elementSel && elementSel.frameId !== frameId) inspectors.send(elementSel.frameId, { type: 'deselect' });
-  selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
+  selectElement(frameId, msg.element, snapshot, ctx);
   commentFlow.closeFloating();
   selection.setActiveId(frameId);
   ctx.pickedInPage();
@@ -292,7 +298,6 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */
 function picked(frameId: string, msg: Message<'selected'>, from: string, ctx: MessageContext): void {
   const snapshot = from === SNAPSHOT_FROM;
-  selectionRects.measured(frameId, msg.element.id, msg.element.rect);
   // A row picked in the tree is the person's click too, though its answer says no mode.
   const fromTree = !snapshot && !msg.again && !!ctx.onElementSelected?.(frameId, msg.element.id);
   // A click made just as the mode changed was the screen's old mode's, not what the person meant now: it picks nothing.
@@ -325,7 +330,7 @@ function followed(
   const found = { kind: 'element' as const, frameId, el: msg.element, ...(snapshot && { snapshot }) };
   const ask = followedPick(similarCounts, found, clicked);
   if (!ask) return false;
-  ctx.selection.setSelection(found);
+  selectElement(frameId, msg.element, snapshot, ctx);
   const screens = ask.all ? (ctx.boards.board?.frames.map((f) => f.id) ?? []) : [frameId];
   for (const id of screens) ctx.inspectors.send(id, { type: 'show-similar', ask: similarCounts.ask() });
   return true;
@@ -355,8 +360,7 @@ function staleClick(frameId: string, msg: Message<'selected'>, ctx: MessageConte
  */
 function selectionMeasured(frameId: string, msg: Message<'selected'>, ctx: MessageContext, snapshot: boolean): void {
   const { elementSel } = ctx.selection;
-  if (elementSel?.frameId === frameId)
-    ctx.selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
+  if (elementSel?.frameId === frameId) selectElement(frameId, msg.element, snapshot, ctx);
 }
 
 /** A click that asked for a comment pin: not when the board left Comment as it was made (it picks nothing either). */

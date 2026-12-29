@@ -3,6 +3,7 @@ import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import { frameGate } from './frameShortcuts.ts';
 import { handleInspectorMessage, type MessageContext } from './inspectorMessages.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { selectionRects } from './selectionRect.ts';
 import { similarCounts } from './similarCounts.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { snapshotWindows } from './snapshotWindows.ts';
@@ -478,5 +479,38 @@ describe('a row of the tree picked while Show similar looks for its element agai
     selectedAfterLoad(false);
     expect(ctx.selection.setSelection).toHaveBeenCalledOnce();
     expect(ctx.pickedInPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the box kept of the picked element', () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+  const element = (id: string) => ({ id, tag: 'h1', rect }) as ElementSnapshot;
+  const report = (id: string, more: object) =>
+    handle({ type: 'selected', element: element(id), ...more } as InspectorMessage, origins.app);
+  const measured = () => vi.spyOn(selectionRects, 'measured');
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is of the element a pick selects', () => {
+    const spy = measured();
+    report('e1', {});
+    expect(spy).toHaveBeenCalledExactlyOnceWith('f1', 'e1', rect);
+  });
+
+  it('is of the selected screen’s element as it is measured again', () => {
+    ctx.selection.elementSel = { frameId: 'f1' };
+    const spy = measured();
+    report('e1', { again: true });
+    expect(spy).toHaveBeenCalledExactlyOnceWith('f1', 'e1', rect);
+  });
+
+  it('is left alone by a report that selects nothing', () => {
+    const spy = measured();
+    ctx.selection.elementSel = { frameId: 'f2' };
+    report('e1', { again: true });
+    Object.assign(ctx, { mode: 'comment' });
+    report('e1', { under: 'inspect' });
+    expect(spy).not.toHaveBeenCalled();
   });
 });
