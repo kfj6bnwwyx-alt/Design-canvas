@@ -329,6 +329,8 @@ test('Copy name and Ask Claude in a screen’s menu bring the controls back when
   const hidden = () => expect(page.locator('.app')).toHaveClass(/ui-hidden/);
   const label = page.locator('.device-label').first();
 
+  // Last on the Board tab, where there's no name control until the panel turns for it.
+  await page.getByRole('tab', { name: 'Board' }).click();
   await page.keyboard.press('ControlOrMeta+\\');
   await hidden();
   await label.click({ button: 'right' });

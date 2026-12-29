@@ -50,6 +50,18 @@ describe('handOnFocus', () => {
     expect(reachesBoard('h')).toBe(false);
   });
 
+  // As where a panel's focus goes when the interface is hidden (panelFocus.ts).
+  it('keeps only what deletes from a colour well or a checkbox, which nobody types in', () => {
+    for (const type of ['color', 'checkbox']) {
+      const node = bar(`<input type="${type}">`);
+      find('#bar input').focus();
+      handOnFocus(node);
+      expect(reachesBoard('h')).toBe(true);
+      expect(reachesBoard('Backspace')).toBe(false);
+      rest().blur();
+    }
+  });
+
   it('leaves a focus that is elsewhere', () => {
     const node = bar('<button>Ask</button>');
     find('#out').focus();

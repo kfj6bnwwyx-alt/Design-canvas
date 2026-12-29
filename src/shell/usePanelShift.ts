@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
-import { keptView, type PanelSeen, shiftedView, shiftFor } from './panelShift.ts';
+import { keptView, type PanelSeen, shiftedView, shiftFor, uncoveredView } from './panelShift.ts';
 import { watchPress } from './pressWatch.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
@@ -20,7 +20,8 @@ interface Options extends PanelSeen {
 /**
  * Keeps the board still on the window as Claude's panel comes or goes (panelShift.ts). A drag of its grabber or a
  * resize of the window that keeps the same panels is left alone: the board follows the edge. With a press held, the
- * board only stays still: sliding it would take what's held along.
+ * board only stays still: sliding it would take what's held along. As a step through closes, the screen it was on is
+ * brought in where the panels cut it.
  */
 export function usePanelShift(options: Options): void {
   const { claude, hidden, stepping, settled, stage, drawn } = options;
@@ -63,4 +64,16 @@ export function usePanelShift(options: Options): void {
     camera.jumpTo(kept);
     if (to.x !== kept.x) camera.animateTo(to);
   }, [claude, hidden, stepping, settled, stage, latest]);
+
+  // Not a layout effect: the step's hold on the camera is let go after those (useStepThrough.ts).
+  const stepped = useRef(stepping);
+  useEffect(() => {
+    const closed = stepped.current && !stepping;
+    stepped.current = stepping;
+    const rect = stage.current?.getBoundingClientRect();
+    const { camera, chosen } = latest.current;
+    const box = closed ? chosen() : null;
+    const to = box && rect ? uncoveredView(camera.heading(), box, rect) : null;
+    if (to) camera.animateTo(to);
+  }, [stepping, stage, latest]);
 }

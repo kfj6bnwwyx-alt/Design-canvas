@@ -1,6 +1,6 @@
 // The bar moves with its element and goes with it, which its focus and its menus have to survive.
 import { isTyping } from '../shared/input.ts';
-import { DELETES, restOn } from './panelFocus.ts';
+import { DELETES, meantToType, restOn } from './panelFocus.ts';
 
 /** A field of `within` with something typed and not yet applied: a number or alpha field marks itself when it has none. */
 export function holdsDraft(within: Element | null, active: Element | null): boolean {
@@ -41,7 +41,8 @@ export function handOnFocus(bar: HTMLElement): void {
   const active = document.activeElement;
   if (!active || !bar.contains(active)) return;
   const rest = document.querySelector<HTMLElement>('.focus-rest');
-  if (rest) restOn(rest, isTyping(active));
+  // As a panel's control sent nowhere: only a field that takes text had letters meant for it.
+  if (rest) restOn(rest, meantToType(active, { nowhere: true, gone: true }));
 }
 
 /**

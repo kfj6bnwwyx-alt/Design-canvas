@@ -57,11 +57,16 @@ export function closeSide(s: PanelsState, side: Side): PanelsState {
   return { ...s, [side]: false };
 }
 
-/** Asked for by name: opens the right panel. */
-export function showRight(s: PanelsState, view: RightView): PanelsState {
+/** What the right panel holds, changed where it is: a closed one stays closed. */
+export function turnView(s: PanelsState, view: RightView): PanelsState {
   const tab = view === 'comments' ? s.tab : view;
   const listTab = view === 'board' || view === 'layers' ? view : s.listTab;
-  return { ...openSide(s, 'right'), view, tab, listTab };
+  return { ...s, view, tab, listTab };
+}
+
+/** Asked for by name: opens the right panel. */
+export function showRight(s: PanelsState, view: RightView): PanelsState {
+  return turnView(openSide(s, 'right'), view);
 }
 
 /** An element picked in a page: never opens it, and leaves Layers. */

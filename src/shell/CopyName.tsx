@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAgentName } from './agentName.ts';
+import { type CopyAsk, copyText, takeAsk } from './copyAsk.ts';
 
 interface Props {
   name: string;
-  /** Bumped by the ⇧C shortcut: copy as if clicked. */
-  signal: number;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+  /** Set by the ⇧C shortcut and the menu's Copy name: copy as if clicked. */
+  signal: CopyAsk | null;
 }
 
 /**
@@ -33,10 +25,9 @@ export function CopyName({ name, signal }: Props) {
     if (ok) timer.current = window.setTimeout(() => setState('idle'), 1500);
   };
 
-  const first = useRef(signal);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when the shortcut bumps the signal
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only as a copy is asked for
   useEffect(() => {
-    if (signal !== first.current) copy();
+    if (takeAsk(signal)) copy();
   }, [signal]);
   useEffect(() => () => clearTimeout(timer.current), []);
 

@@ -28,7 +28,8 @@ export const DOC_NOT_MADE = "Couldn't make a new document. The canvas didn't sav
 
 /** Said when the server made no file for a copy, or the copy had no room left by its original. */
 export const DOC_NOT_COPIED = "Couldn't duplicate the document. The canvas didn't save a copy, so nothing was added.";
-export const DOC_COPY_NOT_PLACED = 'The copy was made, but there is no room by the original. The outline can place it.';
+export const DOC_COPY_NOT_PLACED =
+  'The copy was made, but there is no room by the original. The Board tab can place it.';
 
 export interface AddingOptions {
   boards: Pick<

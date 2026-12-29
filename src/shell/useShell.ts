@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
@@ -7,6 +6,7 @@ import { askTarget } from './askTarget.ts';
 import { type FrameModel, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { verifyingScreens } from './busyScreens.ts';
+import { copyNameAsked } from './copyAsk.ts';
 import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
@@ -55,6 +55,7 @@ import { useFrameStatus } from './useFrameStatus.ts';
 import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useKeptScreen } from './useKeptScreen.ts';
+import { useLatest } from './useLatest.ts';
 import { useLayers } from './useLayers.ts';
 import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
@@ -108,6 +109,7 @@ export function useShell(): ShellView {
   const ui = useUiState();
   const [seenPages, setSeenPages] = useState<string[]>([]);
   const { tool, setTool, uiHidden } = ui;
+  const uiHiddenNow = useLatest(uiHidden);
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
   const trouble = useTrouble();
@@ -214,7 +216,7 @@ export function useShell(): ShellView {
   // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
   const summonClaude = useRef(() => {});
   const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
-  const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null);
+  const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null, ui.uiHidden);
   summonClaude.current = panels.summonClaude;
   const direct = useDirectSwaps({
     allowed: config.direct,
@@ -524,14 +526,19 @@ export function useShell(): ShellView {
       toggleOutline: () => pressListKey(panels, hidden),
       stepping: step.open,
       stepThrough: startStepping,
-      // The panel's name control does the copying, with its own feedback.
-      copyName: () => {
-        const kind = selection.selection?.kind;
-        if (kind !== 'element' && kind !== 'frame') return;
-        // Drawn first: the name's button copies when the signal moves, not when it arrives with it already moved.
-        flushSync(() => panels.showRight('controls'));
-        ui.signalCopy();
-      },
+      copyName: () =>
+        copyNameAsked({
+          selection: selection.selection,
+          names,
+          frames: board?.frames ?? NO_FRAMES,
+          // The menu shows the interface and then runs what it was made with, so this is read as it is now.
+          hidden: uiHiddenNow.current,
+          ask: () => {
+            panels.showRight('controls');
+            ui.signalCopy();
+          },
+          failed: trouble.say,
+        }),
     },
   );
 

@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { type Board, deviceOf, sizeOf } from './board.ts';
 import type { Size } from './camera.ts';
 import type { OutlineEntry } from './outline.ts';
+import { restAfterGone } from './panelFocus.ts';
 import { arrowStep, closesStep } from './stepKeys.ts';
 import { type Step, settleStep, startAt, stepBy, stepsOf, stillAt } from './steps.ts';
 import { hasOutlineRoom, hasRoom, heldView, OwnMoves, stepArea, viewOfStep } from './stepView.ts';
@@ -112,10 +113,15 @@ function useOutsideKeys(step: Pick<StepApi, 'open' | 'by' | 'close'>): void {
   }, [step.open, latest]);
 }
 
-/** Gives the focus back to what had it when stepping began, once that can be focused again. */
+/**
+ * Gives the focus back to what had it when stepping began, once that can be focused again. A tab or a button over the
+ * board has been taken out and drawn anew by then: the focus rests instead.
+ */
 function focusAgain(before: Element | null): void {
   requestAnimationFrame(() => {
-    if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus();
+    if (!(before instanceof HTMLElement) || before === document.body) return;
+    if (before.isConnected) before.focus();
+    else restAfterGone(before);
   });
 }
 

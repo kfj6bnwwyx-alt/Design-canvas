@@ -144,7 +144,7 @@ export function BoardList({ board, entries, selectedId, onPlace, omittedDocs = 0
         value={query}
         onChange={(e) => search(e.target.value)}
         placeholder="Filter"
-        aria-label="Filter the outline"
+        aria-label="Filter the board"
         aria-controls={`${prefix}-list`}
         autoComplete="off"
         spellCheck={false}

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
+  BOTH_FIT,
   type Choice,
   closeSide,
   type Held,
   openSide,
   type PanelsState,
   pickedInPage,
-  type RightTab,
   type RightView,
   savedPanels,
   settlePanels,
@@ -17,7 +17,9 @@ import {
   toggleComments,
   toggleList,
   turnPanels,
+  turnView,
 } from './panels.ts';
+import { useLatest } from './useLatest.ts';
 
 const KEY = 'canvas:panels';
 
@@ -42,7 +44,6 @@ export interface PanelsApi {
   view: RightView;
   /** Claude's panel has opened as it is to begin with, or stayed closed: the server has said whether it can run. */
   settled: boolean;
-  listTab: Exclude<RightTab, 'controls'>;
   openClaude: () => void;
   /** Claude's panel brought up by something Claude does, which isn't the person's choice. */
   summonClaude: () => void;
@@ -54,16 +55,21 @@ export interface PanelsApi {
   toggleComments: () => void;
 }
 
-/** Which side panels show (`panels.ts`), in this window. `claudeRuns` is null until the server has said. */
-export function usePanels(claudeRuns: boolean | null): PanelsApi {
-  const [width, setWidth] = useState(() => window.innerWidth);
-  const [held, setHeld] = useState<Held>(() => startPanels(load(), window.innerWidth, claudeRuns));
+const onResize = (changed: () => void) => {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+};
+const bothFit = () => window.innerWidth >= BOTH_FIT;
 
-  useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+/**
+ * Which side panels show (`panels.ts`), in this window. `claudeRuns` is null until the server has said. With the
+ * interface `hidden`, asking for the right panel by name only changes what it will hold.
+ */
+export function usePanels(claudeRuns: boolean | null, hidden = false): PanelsApi {
+  // Only whether both fit is state: a resize that changes nothing else draws nothing.
+  const both = useSyncExternalStore(onResize, bothFit);
+  const unseen = useLatest(hidden);
+  const [held, setHeld] = useState<Held>(() => startPanels(load(), window.innerWidth, claudeRuns));
 
   useEffect(() => {
     if (claudeRuns !== null) setHeld((h) => settlePanels(h, load(), window.innerWidth, claudeRuns));
@@ -80,21 +86,20 @@ export function usePanels(claudeRuns: boolean | null): PanelsApi {
       openClaude: () => turn((s) => openSide(s, 'claude')),
       summonClaude: () => setHeld((h) => summonPanels(h, (s) => openSide(s, 'claude'))),
       closeClaude: () => turn((s) => closeSide(s, 'claude')),
-      showRight: (view: RightView) => turn((s) => showRight(s, view)),
+      showRight: (view: RightView) => turn((s) => (unseen.current ? turnView : showRight)(s, view)),
       closeRight: () => turn((s) => closeSide(s, 'right')),
       pickedInPage: () => turn(pickedInPage),
       toggleList: () => turn((s) => toggleList(s, window.innerWidth)),
       toggleComments: () => turn((s) => toggleComments(s, window.innerWidth)),
     }),
-    [turn],
+    [turn, unseen],
   );
 
   const { panels } = held;
   return {
-    shown: shownPanels(panels, width),
+    shown: shownPanels(panels, both ? BOTH_FIT : 0),
     view: panels.view,
     settled: !held.waiting,
-    listTab: panels.listTab,
     ...actions,
   };
 }

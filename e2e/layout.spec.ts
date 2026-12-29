@@ -298,19 +298,23 @@ test('⇧C copies the name with the panel on Comments, or closed after that', as
   }
 });
 
-test('a line’s label is ready to type with the panel on Comments', async ({ page }) => {
+test('a line’s label is ready to type with the panel on Layers, or closed', async ({ page }) => {
   const note = (id: string, x: number) => ({ id, x, y: 0, runs: [{ text: id }] });
   await page.request.post('/__canvas/api/board/saved', {
     data: {
       version: 2,
       // A board with no screen reads as none.
       frames: [{ id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 700 }],
-      notes: [note('n_one', 0), note('n_two', 500)],
+      notes: [note('n_one', 0), { ...note('n_two', 500), y: 120 }],
       connectors: [{ id: 'c_one', from: { item: 'n_one' }, to: { item: 'n_two' } }],
     },
   });
   await page.goto('/__canvas/');
-  await showComments(page);
+  // The first click of the two turns any other view to Controls; these two it leaves, so the double-click turns them.
+  await tab(page, 'Layers').click();
+  await page.locator('.connector-hit').dblclick();
+  await expect(page.getByLabel('Line label')).toBeFocused();
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
   await page.locator('.connector-hit').dblclick();
   await expect(page.getByLabel('Line label')).toBeFocused();
 });
@@ -496,11 +500,8 @@ test('a line being drawn as Claude’s panel opens ends where it is let go', asy
   }
 });
 
-test('step through, then closing it, leaves the camera where it was, the panel open', async ({ page }) => {
-  await open(page);
-  await expect(claude(page)).toBeVisible();
-  await page.keyboard.press('p');
-  await expect(claude(page)).toBeHidden();
+/** Waits for the camera to stop, and says where it did. */
+async function cameraStill(page: Page) {
   let last = '';
   const still = async () => {
     const now = await view(page);
@@ -509,16 +510,39 @@ test('step through, then closing it, leaves the camera where it was, the panel o
     return same;
   };
   await expect.poll(still, { intervals: [200] }).toBe(true);
+  return last;
+}
+
+test('closing step through brings the screen into view where the panels cut it', async ({ page }) => {
+  await open(page);
+  await expect(claude(page)).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(claude(page)).toBeHidden();
+  await cameraStill(page);
+  const stepped = await placeOf(page);
   await page.keyboard.press('Escape');
   await expect(claude(page)).toBeVisible();
   await expect(right(page)).toBeVisible();
-  expect(await view(page)).toBe(last);
+  // The laptop is wider than the board between the panels, so its left edge shows; it goes neither up nor down.
+  await expect.poll(async () => Math.round((await placeOf(page)).x)).toBe(320);
+  expect(Math.abs((await placeOf(page)).y - stepped.y)).toBeLessThan(1);
+});
+
+test('closing step through moves nothing where the screen is whole', async ({ page }) => {
+  await open(page);
+  await close(page);
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await page.keyboard.press('p');
+  const stepped = await cameraStill(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.panel-open.is-right')).toBeVisible();
+  expect(await cameraStill(page)).toBe(stepped);
 });
 
 const tab = (page: Page, name: string) => right(page).getByRole('tab', { name, exact: true });
 const selectedTab = (page: Page, name: string) => expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
 const commentsButton = (page: Page) => page.getByRole('button', { name: /^Comments(, \d+ open)?$/ });
-const filter = (page: Page) => page.getByRole('searchbox', { name: 'Filter the outline' });
+const filter = (page: Page) => page.getByRole('searchbox', { name: 'Filter the board' });
 const threads = (page: Page) => page.getByRole('region', { name: 'Comments' });
 /** An element near the top of the first screen's page, picked with a click on it. */
 const pickInPage = (page: Page) => screen(page, 0).locator('.card-header').click();
@@ -672,4 +696,139 @@ test.describe('where Claude cannot run', () => {
     await claudeButton(page).click();
     await expect(claude(page)).toContainText('Claude is switched off');
   });
+});
+
+test('after a tab, a hidden interface leaves the board its tools, and Space pans', async ({ page }) => {
+  await twoScreens(page);
+  await tab(page, 'Controls').click();
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await expect(right(page)).toHaveCount(0);
+  await page.keyboard.down('Space');
+  await expect(page.locator('.stage')).toHaveClass(/can-pan/);
+  await page.keyboard.up('Space');
+  await expect(page.locator('.stage')).not.toHaveClass(/can-pan/);
+  await page.keyboard.press('Backspace');
+  await expect(screens(page)).toHaveCount(2);
+  await page.keyboard.press('h');
+  await expect(page.locator('.stage')).toHaveClass(/can-pan/);
+});
+
+test('⌫ after a corner button goes deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await close(page);
+  await expect(claudeButton(page)).toBeFocused();
+  await run(page, 'change the source');
+  await expect(claude(page)).toBeFocused();
+  await typeOn(page);
+  await expect(screens(page)).toHaveCount(2);
+  await clear(page);
+
+  await page.keyboard.press('v');
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await expect(page.locator('.panel-open.is-right')).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(right(page)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await expect(screens(page)).toHaveCount(2);
+});
+
+test('C and ⇧C with the interface hidden open no panel and save no choice', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  const saved = () => page.evaluate(() => localStorage.getItem('canvas:panels'));
+  const was = await saved();
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.keyboard.press('Shift+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/ · \/ · Laptop$/);
+  await page.keyboard.press('c');
+  expect(await saved()).toBe(was);
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await expect(page.locator('.panel-open.is-right')).toBeVisible();
+  await expect(right(page)).toBeHidden();
+  // The view did change: that's what the panel holds as it opens.
+  await page.locator('.panel-open.is-right').click();
+  await expect(threads(page)).toBeVisible();
+});
+
+test('the right panel is named', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('complementary', { name: 'Board, layers and controls' })).toBeVisible();
+});
+
+/** A screen, a note and a line between two notes. */
+async function withNotes(page: Page) {
+  const note = (id: string, x: number) => ({ id, x, y: 0, runs: [{ text: id }] });
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'f_one', path: '/', device: 'Mobile', x: 0, y: 300 }],
+      notes: [note('n_one', 0), { ...note('n_two', 500), y: 120 }],
+      connectors: [{ id: 'c_one', from: { item: 'n_one' }, to: { item: 'n_two' } }],
+    },
+  });
+  await page.goto('/__canvas/');
+}
+
+/** A click halfway along the line: the middle of its box may be off it. */
+async function clickLine(page: Page) {
+  const at = await page.locator('.connector-hit').evaluate((el) => {
+    const path = el as SVGPathElement;
+    const m = path.getScreenCTM();
+    if (!m) throw new Error('no matrix');
+    const p = path.getPointAtLength(path.getTotalLength() / 2);
+    return { x: p.x * m.a + m.e, y: p.y * m.d + m.f };
+  });
+  await page.mouse.click(at.x, at.y);
+}
+
+test('a click on a screen, a note or a line shows the controls, and a drag does not', async ({ page }) => {
+  await withNotes(page);
+  const items = [page.locator('.device-label').first(), page.locator('.note').first()];
+  for (const click of [() => items[0].click(), () => items[1].click(), () => clickLine(page)]) {
+    await tab(page, 'Board').click();
+    await click();
+    await selectedTab(page, 'Controls');
+  }
+
+  await tab(page, 'Board').click();
+  for (const item of items) {
+    const box = await item.boundingBox();
+    if (!box) throw new Error('nothing to drag');
+    const from = { x: box.x + 20, y: box.y + box.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 30, from.y + 30, { steps: 4 });
+    await page.mouse.up();
+    await selectedTab(page, 'Board');
+  }
+
+  await tab(page, 'Layers').click();
+  await items[0].click();
+  await selectedTab(page, 'Layers');
+
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await items[1].click();
+  await expect(page.locator('.note.is-selected')).toHaveCount(1);
+  await expect(right(page)).toBeHidden();
+});
+
+test('⌫ after stepping from a tab or a corner button deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await page.locator('.device-label').first().click();
+  await close(page);
+  for (const from of [tab(page, 'Controls'), claudeButton(page)]) {
+    await from.focus();
+    await page.keyboard.press('p');
+    await expect(right(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(right(page)).toBeVisible();
+    await expect(page.locator(':focus')).toHaveClass(/panel|claude/);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(screens(page)).toHaveCount(2);
+  }
 });

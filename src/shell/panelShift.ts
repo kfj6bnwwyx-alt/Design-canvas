@@ -2,6 +2,7 @@
 // stays where it is on the window, then slides only as far as uncovers a screen the panel covers.
 
 import type { Size } from './camera.ts';
+import { viewShowing } from './outlineFly.ts';
 import type { Box, View } from './viewport.ts';
 
 /** What the shift goes by, as last drawn. */
@@ -68,4 +69,13 @@ export function shiftedView(view: View, moved: number, screens: Box[], room: Roo
   if (moved <= 0) return kept;
   const slide = Math.max(0, ...screens.map((s) => covered(s, view, moved, room)));
   return { ...kept, x: kept.x + Math.min(slide, spare(room.chosen, kept, room)) };
+}
+
+/**
+ * The view that brings `chosen` in where the panels, back from a step through, cut it at a side: across only, by the
+ * least that does it, a screen too wide showing its left edge. Null where no side is cut.
+ */
+export function uncoveredView(view: View, chosen: Box, stage: Size): View | null {
+  const to = viewShowing(view, chosen, stage);
+  return to && to.x !== view.x ? { ...view, x: to.x } : null;
 }

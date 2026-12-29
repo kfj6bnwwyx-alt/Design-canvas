@@ -16,7 +16,7 @@ async function arrange(page: Page) {
 
 const panel = (page: Page) => page.locator('aside.panel');
 const tab = (page: Page, name: string) => panel(page).getByRole('tab', { name, exact: true });
-const field = (page: Page) => page.getByRole('searchbox', { name: 'Filter the outline' });
+const field = (page: Page) => page.getByRole('searchbox', { name: 'Filter the board' });
 const selectedNote = (page: Page) => page.locator('.note.is-selected');
 
 /** The thing's box is on the board, which has nothing floating over it. */
@@ -127,10 +127,10 @@ test('a press on the board takes the focus from the filter, so the board keys wo
   // A screen's label does the same, and ⌘D (a copy) is the board's too.
   await field(page).focus();
   await page.locator('.device-label').first().click();
-  await expect(field(page)).not.toBeFocused();
+  // A click on a screen shows its controls, and the filter is gone with the list.
+  await expect(tab(page, 'Controls')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ControlOrMeta+d');
   await expect(page.locator('.device')).toHaveCount(2);
-  await expect(field(page)).toHaveValue('');
 });
 
 test('a press inside a screen takes the focus from the filter too', async ({ page }) => {

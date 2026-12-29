@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { pressListKey, restOn } from './panelFocus.ts';
+import { meantToType, pressListKey, restAfterGone, restOn } from './panelFocus.ts';
 import type { RightView } from './panels.ts';
 
 beforeEach(() => {
@@ -122,4 +122,48 @@ it('leaves the focus on the board where it was there', () => {
   pressListKey(api);
   expect(api.toggleList).toHaveBeenCalledOnce();
   expect(document.activeElement).toBe(document.body);
+});
+
+it('takes what follows a lost focus for typing only where it can have been meant so', () => {
+  const [button, field] = [find('button'), find('input')];
+  // To a panel or a button: someone whose panel went may be about to type, someone whose button went wasn't.
+  expect(meantToType(button, { nowhere: false, gone: true })).toBe(true);
+  expect(meantToType(field, { nowhere: false, gone: false })).toBe(true);
+  expect(meantToType(button, { nowhere: false, gone: false })).toBe(false);
+  // With no panel left, only a text field was being typed in.
+  expect(meantToType(button, { nowhere: true, gone: true })).toBe(false);
+  expect(meantToType(field, { nowhere: true, gone: true })).toBe(true);
+});
+
+it('counts only a field that takes text once the interface is hidden: a checkbox or a radio takes none', () => {
+  const nowhere = { nowhere: true, gone: true };
+  for (const type of ['checkbox', 'radio', 'range', 'color', 'button']) {
+    const box = document.createElement('input');
+    box.type = type;
+    expect(meantToType(box, nowhere), type).toBe(false);
+  }
+  expect(meantToType(document.createElement('select'), nowhere)).toBe(false);
+  for (const type of ['text', 'search', 'number']) {
+    const box = document.createElement('input');
+    box.type = type;
+    expect(meantToType(box, nowhere), type).toBe(true);
+  }
+  expect(meantToType(document.createElement('textarea'), nowhere)).toBe(true);
+});
+
+it('rests on the panel for a control that has gone from it, keeping only what deletes', () => {
+  document.body.innerHTML =
+    '<div class="app"><aside class="panel"></aside></div><button type="button" class="panel-open is-claude"></button>';
+  const gone = document.createElement('aside');
+  gone.className = 'panel';
+  gone.innerHTML = '<button></button>';
+  restAfterGone(gone.firstElementChild as Element);
+  const panel = document.querySelector('.panel') as HTMLElement;
+  expect(document.activeElement).toBe(panel);
+  panel.blur();
+  // Claude's panel is closed here, so its corner button stands for it.
+  const corner = document.createElement('button');
+  corner.className = 'panel-open is-claude';
+  restAfterGone(corner);
+  expect(document.activeElement).toBe(document.querySelector('.panel-open.is-claude'));
 });

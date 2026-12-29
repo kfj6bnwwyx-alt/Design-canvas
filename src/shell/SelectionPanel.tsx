@@ -1,6 +1,7 @@
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
+import type { CopyAsk } from './copyAsk.ts';
 import { placed, type Scope } from './edits.ts';
 import { type GroupInput, groupProps } from './elementFields.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
@@ -12,7 +13,7 @@ import type { SimilarApi } from './useSimilar.ts';
 interface Props extends GroupInput {
   /** Its readable name, copyable (SPEC.md section 1b). */
   name: string;
-  copySignal: number;
+  copySignal: CopyAsk | null;
   /** Null: edits apply at all widths. Otherwise only at the current device's range. */
   scope: Scope | null;
   /** The current device, which a scoped edit is limited to. */

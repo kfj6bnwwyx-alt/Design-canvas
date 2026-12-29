@@ -80,6 +80,8 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
         comments.placeComment({ kind: 'canvas', x: Math.round(at.x), y: Math.round(at.y) }, at);
       }}
       onSelect={selection.selectItem}
+      // As a pick in a page does (panels.ts). With the Comment tool a pick in a page is a comment, so nothing turns.
+      onClickItem={() => view.tool !== 'comment' && view.panels.pickedInPage()}
       onMove={board.moveItem}
       onContextMenu={(item, at) => view.openMenu({ item, ...at })}
       onRenameFrame={board.renameFrame}

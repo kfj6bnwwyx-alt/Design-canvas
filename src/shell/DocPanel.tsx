@@ -39,7 +39,7 @@ export function DocPanel({ doc, info, onOpen, onWidth, onDelete }: DocProps) {
           }}
         />
         <p className="hint">
-          Removing the card keeps the file. Place it again from the outline, under Not on the board.
+          Removing the card keeps the file. Place it again from the Board tab, under Not on the board.
         </p>
       </div>
       <footer className="panel-foot">
@@ -53,7 +53,7 @@ export function DocPanel({ doc, info, onOpen, onWidth, onDelete }: DocProps) {
           type="button"
           className="text-btn danger"
           onClick={onDelete}
-          title={`Take the card off the board  ⌫\nThe file stays in ${docFile(doc.slug)}, and the outline can place it again.`}
+          title={`Take the card off the board  ⌫\nThe file stays in ${docFile(doc.slug)}, and the Board tab can place it again.`}
         >
           Remove card
         </button>
