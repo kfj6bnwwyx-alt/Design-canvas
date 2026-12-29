@@ -25,9 +25,18 @@ describe('usePanels', () => {
 
     const { closeRight, openClaude } = hook.result.current;
     act(() => closeRight());
-    expect(JSON.parse(localStorage.getItem('canvas:panels') ?? '')).toEqual({ claude: true, right: false });
+    expect(JSON.parse(localStorage.getItem('canvas:panels') ?? '')).toEqual({ right: false });
     expect(hook.result.current.closeRight).toBe(closeRight);
     expect(hook.result.current.openClaude).toBe(openClaude);
+    hook.unmount();
+  });
+
+  it('brings Claude up without saving it as chosen', () => {
+    resize(1200);
+    const hook = renderHook(() => usePanels(true));
+    act(() => hook.result.current.summonClaude());
+    expect(hook.result.current.shown.claude).toBe(true);
+    expect(localStorage.getItem('canvas:panels')).toBeNull();
     hook.unmount();
   });
 

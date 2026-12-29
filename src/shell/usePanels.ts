@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  type Choice,
   closeSide,
   type Held,
   openSide,
@@ -12,6 +13,7 @@ import {
   shownPanels,
   showRight,
   startPanels,
+  summonPanels,
   toggleList,
   turnPanels,
 } from './panels.ts';
@@ -26,7 +28,7 @@ function load(): unknown {
   }
 }
 
-function save(panels: { claude: boolean; right: boolean }): void {
+function save(panels: Choice): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(panels));
   } catch {
@@ -39,6 +41,8 @@ export interface PanelsApi {
   view: RightView;
   listTab: Exclude<RightTab, 'controls'>;
   openClaude: () => void;
+  /** Claude's panel brought up by something Claude does, which isn't the person's choice. */
+  summonClaude: () => void;
   closeClaude: () => void;
   showRight: (view: RightView) => void;
   closeRight: () => void;
@@ -70,6 +74,7 @@ export function usePanels(claudeRuns: boolean | null): PanelsApi {
   const actions = useMemo(
     () => ({
       openClaude: () => turn((s) => openSide(s, 'claude')),
+      summonClaude: () => setHeld((h) => summonPanels(h, (s) => openSide(s, 'claude'))),
       closeClaude: () => turn((s) => closeSide(s, 'claude')),
       showRight: (view: RightView) => turn((s) => showRight(s, view)),
       closeRight: () => turn((s) => closeSide(s, 'right')),

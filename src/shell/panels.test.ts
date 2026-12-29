@@ -12,6 +12,7 @@ import {
   shownPanels,
   showRight,
   startPanels,
+  summonPanels,
   toggleList,
   turnPanels,
 } from './panels.ts';
@@ -94,8 +95,8 @@ describe('toggleList', () => {
     expect(toggleList({ ...both, view: 'board' }, BOTH_FIT).view).toBe('controls');
   });
   it('opens a closed panel on the list', () => {
-    const next = toggleList({ ...both, right: false, view: 'board' }, BOTH_FIT);
-    expect(next).toMatchObject({ right: true, view: 'board' });
+    const next = toggleList({ ...both, right: false, view: 'controls', listTab: 'layers' }, BOTH_FIT);
+    expect(next).toMatchObject({ right: true, view: 'layers' });
   });
   it('takes a panel a narrow window hides as closed', () => {
     const next = toggleList({ ...both, last: 'claude', view: 'board' }, BOTH_FIT - 1);
@@ -117,11 +118,19 @@ describe('waiting to hear whether Claude can run', () => {
     expect(settlePanels(waiting, null, 1600, false).panels.claude).toBe(false);
     const closed = turnPanels(waiting, (s) => closeSide(s, 'right'));
     const settled = settlePanels(closed, null, 1600, true);
-    expect(savedPanels(settled)).toEqual({ claude: true, right: false });
+    expect(savedPanels(settled)).toEqual({ right: false });
     expect(settled.panels.last).toBe('claude');
   });
   it('keeps a Claude panel opened while waiting', () => {
     const held = turnPanels(startPanels(null, 1200, null), open);
+    expect(settlePanels(held, null, 1200, true).panels.claude).toBe(true);
+  });
+  it('opens a saved Claude panel once it hears, whatever the window', () => {
+    const saved = { claude: true };
+    expect(settlePanels(startPanels(saved, 1200, null), saved, 1200, true).panels.claude).toBe(true);
+  });
+  it('keeps a panel brought up while waiting', () => {
+    const held = summonPanels(startPanels(null, 1200, null), open);
     expect(settlePanels(held, null, 1200, true).panels.claude).toBe(true);
   });
   it('is settled from the start when the answer is known', () => {
@@ -136,6 +145,20 @@ describe('savedPanels', () => {
     const fresh = startPanels(null, 1200, true);
     expect(savedPanels(fresh)).toBeNull();
     expect(savedPanels(turnPanels(fresh, pickedInPage))).toBeNull();
-    expect(savedPanels(turnPanels(fresh, open))).toEqual({ claude: true, right: true });
+    expect(savedPanels(turnPanels(fresh, open))).toEqual({ claude: true });
+  });
+  it('saves only the side the person chose', () => {
+    const closed = turnPanels(startPanels(null, 1200, true), (s) => closeSide(s, 'right'));
+    expect(savedPanels(closed)).toEqual({ right: false });
+  });
+  it('keeps what was saved before beside a new choice', () => {
+    const held = turnPanels(startPanels({ claude: false }, 1600, true), (s) => closeSide(s, 'right'));
+    expect(savedPanels(held)).toEqual({ claude: false, right: false });
+  });
+  it('does not take a panel brought up for the person as their choice', () => {
+    expect(savedPanels(summonPanels(startPanels(null, 1200, true), open))).toBeNull();
+    const after = summonPanels(startPanels({ claude: false }, 1600, true), open);
+    expect(after.panels.claude).toBe(true);
+    expect(savedPanels(after)).toEqual({ claude: false });
   });
 });

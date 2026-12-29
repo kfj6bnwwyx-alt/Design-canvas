@@ -20,15 +20,25 @@ export const BOTH_FIT = 1040;
 /** The narrowest window Claude's panel is open in before the person has said. */
 export const CLAUDE_OPENS_FROM = 1440;
 
-const flag = (saved: unknown, side: Side, otherwise: boolean): boolean => {
-  const v = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>)[side] : undefined;
-  return typeof v === 'boolean' ? v : otherwise;
-};
+/** The sides the person has chosen. */
+export type Choice = Partial<Record<Side, boolean>>;
+
+/** What untrusted saved JSON says the person chose. */
+function choiceIn(saved: unknown): Choice {
+  const of = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
+  const choice: Choice = {};
+  for (const side of ['claude', 'right'] as const) {
+    const v = of[side];
+    if (typeof v === 'boolean') choice[side] = v;
+  }
+  return choice;
+}
 
 /** The panels to begin with, from untrusted saved JSON where the person has chosen. */
 export function initialPanels(saved: unknown, width: number, claudeRuns: boolean): PanelsState {
-  const claude = flag(saved, 'claude', claudeRuns && width >= CLAUDE_OPENS_FROM);
-  const right = flag(saved, 'right', true);
+  const choice = choiceIn(saved);
+  const claude = choice.claude ?? (claudeRuns && width >= CLAUDE_OPENS_FROM);
+  const right = choice.right ?? true;
   return { claude, right, last: right ? 'right' : 'claude', view: 'controls', listTab: 'board' };
 }
 
@@ -67,10 +77,10 @@ export interface Held {
   panels: PanelsState;
   /** Still to hear whether Claude can run. */
   waiting: boolean;
-  /** The person opened Claude's panel while waiting, so what it would begin as no longer counts. */
+  /** Claude's panel was opened or closed while waiting, so what it would begin as no longer counts. */
   claudeSet: boolean;
-  /** The person has opened or closed a side. */
-  chosen: boolean;
+  /** What the person chose, which alone is saved: a default, or what Claude brought up, is never frozen into a choice. */
+  choice: Choice;
 }
 
 /** `claudeRuns` is null until the server has said: Claude's panel waits closed. */
@@ -81,16 +91,23 @@ export function startPanels(saved: unknown, width: number, claudeRuns: boolean |
     panels: waiting ? { ...panels, claude: false, last: 'right' } : panels,
     waiting,
     claudeSet: false,
-    chosen: false,
+    choice: choiceIn(saved),
   };
+}
+
+/** A change that isn't the person's: something Claude did brings its panel up. */
+export function summonPanels(held: Held, turn: (s: PanelsState) => PanelsState): Held {
+  const panels = turn(held.panels);
+  return { ...held, panels, claudeSet: held.claudeSet || panels.claude !== held.panels.claude };
 }
 
 /** A change the person made. */
 export function turnPanels(held: Held, turn: (s: PanelsState) => PanelsState): Held {
-  const panels = turn(held.panels);
-  const claude = panels.claude !== held.panels.claude;
-  const chosen = held.chosen || claude || panels.right !== held.panels.right;
-  return { ...held, panels, claudeSet: held.claudeSet || claude, chosen };
+  const next = summonPanels(held, turn);
+  const choice = { ...held.choice };
+  for (const side of ['claude', 'right'] as const)
+    if (next.panels[side] !== held.panels[side]) choice[side] = next.panels[side];
+  return { ...next, choice };
 }
 
 /** The server has said: Claude's panel opens as saved or as the window allows. */
@@ -102,7 +119,7 @@ export function settlePanels(held: Held, saved: unknown, width: number, claudeRu
 }
 
 /** What to keep in the browser, or null while there is nothing the person chose or Claude is unheard from. */
-export function savedPanels(held: Held): { claude: boolean; right: boolean } | null {
-  if (held.waiting || !held.chosen) return null;
-  return { claude: held.panels.claude, right: held.panels.right };
+export function savedPanels(held: Held): Choice | null {
+  if (held.waiting || !Object.keys(held.choice).length) return null;
+  return held.choice;
 }
