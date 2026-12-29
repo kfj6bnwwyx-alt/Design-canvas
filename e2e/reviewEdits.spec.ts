@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { DeployedSite, editState, pictureIsVisitors, sendPadding, useCanvas, waitsForDeploy } from './deployedSite.ts';
+import { expect, test } from './test.ts';
 
 // An edit applied while the screens show a deployed site (SPEC.md, section 6), which can't show a change until it's
 // deployed: the edit stays Applied and says what it waits for, and is checked when the page loads again. The same under

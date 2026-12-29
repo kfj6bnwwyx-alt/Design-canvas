@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, inspectorStarted, middle, open, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 

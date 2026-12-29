@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/static-edit, served by a static file server with no live reload: an edit Claude
 // applies to its stylesheet shows only once the page loads again, so verification reloads the screen once before it fails.

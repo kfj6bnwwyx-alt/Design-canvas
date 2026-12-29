@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { bumpHeaderFont, clearBoardBeforeEach, clearComments, open, screen, showComments, view } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // Claude's panel on the left and the right panel: what shows, and what opens them. `claude` is
 // fixtures/fake-claude.mjs here (see playwright.config.ts).

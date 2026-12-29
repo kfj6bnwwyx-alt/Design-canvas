@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
 import { addFromMenu } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 const PORT = 4415;
 const BASE = `http://localhost:${PORT}/__canvas/`;

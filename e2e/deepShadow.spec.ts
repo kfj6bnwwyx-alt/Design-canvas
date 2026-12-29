@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // An element deep inside two nested components' shadow roots (fixtures/tailwind-html/deep.html).
 test.use({ baseURL: 'http://localhost:4411' });

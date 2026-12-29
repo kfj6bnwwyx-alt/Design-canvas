@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // A site this process serves and "deploys" by changing what it answers, and a canvas of its own in front of it. For the
 // flows of a deployed site (e2e/reviewEdits.spec.ts, e2e/sourceHere.spec.ts).

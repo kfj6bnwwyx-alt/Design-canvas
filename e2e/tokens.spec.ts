@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
 test.use({ baseURL: 'http://localhost:4411' });

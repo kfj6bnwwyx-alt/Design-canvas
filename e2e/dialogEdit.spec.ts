@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, open, renameScreen, screen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // An edit inside a dialog that the app's own update closes: a hot update that draws it again, or a page reload the
 // canvas tab was reloaded after. Either way the edit waits for the dialog to be opened again, and doesn't fail.

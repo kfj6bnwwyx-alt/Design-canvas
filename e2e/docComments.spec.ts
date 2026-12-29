@@ -1,7 +1,7 @@
 // A comment on a document as a whole: left on its card with the Comment tool, following it as it moves or is renamed.
 import fs from 'node:fs/promises';
-import { expect, type Locator, type Page, test } from '@playwright/test';
 import { addFromMenu, clearBoardBeforeEach, clearComments, connectClaude, dragTo, middle, open } from './helpers.ts';
+import { expect, type Locator, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 

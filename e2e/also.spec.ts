@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 // Canvases of their own, in front of a copy of fixtures/also-api: the app on 5195, its API on 5196.
 const PORT = 4590;

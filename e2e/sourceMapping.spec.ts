@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // A project whose dev build marks each element with where it is written (adapters/vite.ts): an edit carries it to
 // Claude, and a class swap in one of two lists that read alike, which only the page can tell apart, is certain.

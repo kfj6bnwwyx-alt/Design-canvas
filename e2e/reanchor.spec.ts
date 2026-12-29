@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html.
 test.use({ baseURL: 'http://localhost:4411' });

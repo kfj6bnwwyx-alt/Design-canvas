@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
 import { inspectorStarted, screen } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 // Safe mode in front of a Vite app whose hot updates have an address of their own: that one socket goes through, read
 // from the config (fixtures/vite-live-path: a `base` and a `server.hmr.path`) or from the dev script

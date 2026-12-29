@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, openClaude } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // Two of Claude's runs going at once (SPEC.md, "Claude from the board"), as a canvas has it with nothing said, and one
 // at a time with `CANVAS_RUNS_AT_ONCE=1`. A canvas of its own for each, in front of a small app this file serves.

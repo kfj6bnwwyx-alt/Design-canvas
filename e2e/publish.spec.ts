@@ -3,7 +3,6 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { INVITATION, readIssueComment } from '../src/shared/issueComment.ts';
 import { spendClock } from './helpers.ts';
 import {
@@ -23,6 +22,7 @@ import {
   waitForInspector,
   waitForMode,
 } from './published.ts';
+import { expect, type Page, test } from './test.ts';
 
 mapFixtureHosts();
 

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen as screenAt, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, which detection reads as a Tailwind 4 project.
 test.use({ baseURL: 'http://localhost:4411' });

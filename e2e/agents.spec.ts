@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, test } from '@playwright/test';
 import {
   chooseAgent,
   clearBoardBeforeEach,
@@ -13,6 +12,7 @@ import {
   screen,
   showComments,
 } from './helpers.ts';
+import { type APIRequestContext, expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 

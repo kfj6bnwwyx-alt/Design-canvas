@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { chooseAgent, clearBoardBeforeEach, open, openClaude } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // A board kept in the system's temporary folder can be lost when the system clears it, and the canvas says so.
 

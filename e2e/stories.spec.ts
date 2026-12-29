@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/storybook, which answers as a Storybook does.
 const ORIGIN = 'http://localhost:4710';

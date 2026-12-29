@@ -1,6 +1,5 @@
 // What a page framed on a published board can't do to it (fixtures/published/serve.mjs publishes the boards).
 
-import { expect, test } from '@playwright/test';
 import {
   boardView,
   boxModel,
@@ -15,6 +14,7 @@ import {
   useTool,
   waitForInspector,
 } from './published.ts';
+import { expect, test } from './test.ts';
 
 mapFixtureHosts();
 

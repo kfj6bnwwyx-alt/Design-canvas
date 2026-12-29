@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 /** The page inside screen `i` (0-based). */
 export const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();

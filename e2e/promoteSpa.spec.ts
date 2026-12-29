@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 // A canvas of its own in front of a server that answers every path with the app, as a single-page app's dev server
 // does (on 5197), over a project whose route files make the pages /, /orders and /pricing.

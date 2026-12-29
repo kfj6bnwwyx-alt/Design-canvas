@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // A last-seen snapshot in a browser that refuses every request from a page with an opaque origin
 // (net::ERR_BLOCKED_BY_CLIENT; a snapshot is sandboxed, so its origin is "null"): its pictures are carried in the page,

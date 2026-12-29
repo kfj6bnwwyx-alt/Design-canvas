@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas writing an edit that only swaps one class for another in the source itself, once someone has turned that
 // on and pressed the button on the edit's row: on a static site that shows a change only when it loads again, and on

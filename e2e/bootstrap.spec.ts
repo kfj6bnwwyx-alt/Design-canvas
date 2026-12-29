@@ -1,5 +1,5 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
 import { inspectorStarted, screenSettled } from './helpers.ts';
+import { expect, type Locator, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/bootstrap-html, which detection reads as a Bootstrap 5 project.
 test.use({ baseURL: 'http://localhost:4418' });

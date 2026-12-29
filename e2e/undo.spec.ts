@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
 import {
   addFromMenu,
   bumpHeaderFont,
@@ -10,6 +9,7 @@ import {
   open,
   screen,
 } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 

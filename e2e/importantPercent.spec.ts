@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
 import { build } from 'esbuild';
 // @ts-expect-error a plain module shared with the fixture
 import { cases } from '../fixtures/important-percent/cases.mjs';
+import { expect, type Page, test } from './test.ts';
 
 // What the inspector works out for a percent length held by an `!important` rule (src/inspector/byHand.ts), against
 // what the browser computes for the same rule without `!important`, in layouts of every kind (fixtures/important-percent).
