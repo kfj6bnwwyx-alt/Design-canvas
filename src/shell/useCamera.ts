@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { takeBrowserScroll } from './browserScroll.ts';
 import { CameraSpring } from './camera.ts';
 import { CameraHold, type Keep } from './cameraHold.ts';
 import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from './viewport.ts';
@@ -62,6 +63,23 @@ export function useCamera(
     },
     [spring, store, holding, heading],
   );
+
+  // Heard on the document, since the stage may be drawn after this runs. A scroll is told of a frame late, and a press
+  // may come first: it's taken back then too, or the move would close the menu that press opens.
+  useEffect(() => {
+    const take = () => {
+      if (viewport.current) takeBrowserScroll(viewport.current, spring.target !== null, userSetView);
+    };
+    const onScroll = (e: Event) => {
+      if (e.target === viewport.current) take();
+    };
+    document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('pointerdown', take, true);
+    return () => {
+      document.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('pointerdown', take, true);
+    };
+  }, [viewport, spring, userSetView]);
 
   const jumpTo = (to: View) => {
     const now = heading();
