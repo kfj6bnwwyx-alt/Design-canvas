@@ -12,6 +12,8 @@ import './Claude.css';
 
 interface Props {
   shown: boolean;
+  /** The interface is out of sight, so only a yes waiting brought this up: closing or turning to edits shows nothing. */
+  alone: boolean;
   panels: PanelsApi;
   claude: ClaudeDomain;
   edits: ComponentProps<typeof ReadyEdits>['edits'] & Pick<EditsDomain, 'list'>;
@@ -50,7 +52,7 @@ function Picker({ runs }: Pick<ClaudeDomain, 'runs'>) {
 }
 
 /** Claude's panel, on the left. It stays mounted while closed, so what's typed and the place in the log are kept. */
-export function ClaudeSide({ shown, panels, claude, edits }: Props) {
+export function ClaudeSide({ shown, alone, panels, claude, edits }: Props) {
   const name = useAgentName();
   return (
     <aside className="claude-side" aria-label={name} hidden={!shown}>
@@ -64,6 +66,7 @@ export function ClaudeSide({ shown, panels, claude, edits }: Props) {
           className="icon claude-close"
           aria-label="Close"
           title="Close"
+          disabled={alone}
           onClick={() => turnAndFocus(panels.closeClaude, '.panel-open.is-claude')}
         >
           <LeftPanelIcon />
@@ -71,7 +74,7 @@ export function ClaudeSide({ shown, panels, claude, edits }: Props) {
       </header>
       <ClaudePanel
         {...claudeProps(claude)}
-        beforeMessage={<ReadyEdits edits={edits} onShow={() => panels.showRight('controls')} />}
+        beforeMessage={<ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />}
       />
     </aside>
   );

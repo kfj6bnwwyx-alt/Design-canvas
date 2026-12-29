@@ -3,6 +3,7 @@ import { AgentNameContext } from './agentName.ts';
 import { BoardArea } from './BoardArea.tsx';
 import { ClaudeSide } from './ClaudeSide.tsx';
 import { Panel } from './Panel.tsx';
+import { PanelFocus } from './PanelFocus.tsx';
 import { appLayout } from './panels.ts';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { SeenPagesContext } from './seenPages.ts';
@@ -19,9 +20,10 @@ export function App() {
     <AgentNameContext.Provider value={agentName(claude.runs)}>
       <SeenPagesContext.Provider value={seenPages}>
         <div className={`${layout.className}${tidying ? ' is-tidying' : ''}`}>
-          <ClaudeSide shown={layout.claude} panels={view.panels} claude={claude} edits={edits} />
+          <ClaudeSide shown={layout.claude} alone={view.uiHidden} panels={view.panels} claude={claude} edits={edits} />
           <BoardArea ready={ready} config={config} {...shared} />
           {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}
+          <PanelFocus claude={layout.claude} right={layout.right} />
           {help && <ShortcutsHelp onClose={closeHelp} />}
         </div>
       </SeenPagesContext.Provider>

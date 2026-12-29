@@ -1492,3 +1492,9 @@
   color: var(--faint);
   font-size: var(--small);
 }
+
+/* Given the focus when the other panel went (PanelFocus.tsx): the ring is drawn inside, clear of the window's edge. */
+.claude-side:focus-visible,
+.panel:focus-visible {
+  outline-offset: -2px;
+}

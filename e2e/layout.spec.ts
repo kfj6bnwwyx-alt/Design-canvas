@@ -151,6 +151,134 @@ test('an edit is sent from above the message box, and from the edits with the pa
   await expect(page.getByRole('button', { name: '1 edit ready' })).toHaveCount(0);
 });
 
+const screens = (page: Page) => page.locator('.device');
+
+/** Two screens, one selected: the only screen on a board can't be deleted. */
+async function twoScreens(page: Page) {
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect(screens(page)).toHaveCount(2);
+}
+const inspect = (page: Page) => page.getByRole('radio', { name: /^Inspect/ });
+
+/** What a key meant for a field would do on the board, had the focus been dropped there. */
+async function typeOn(page: Page) {
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('h');
+}
+
+async function boardUntouched(page: Page) {
+  await expect(inspect(page)).toBeChecked();
+  await expect(screens(page)).toHaveCount(2);
+}
+
+test('a yes that takes a field away from someone typing keeps their keys from the board', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await twoScreens(page);
+  const field = right(page).getByRole('textbox').first();
+  await field.click();
+  await field.pressSequentially('ab');
+  await run(page, 'change the source');
+  await expect(right(page)).toBeHidden();
+  await expect(claude(page)).toBeFocused();
+  await typeOn(page);
+  await boardUntouched(page);
+  // Esc lets go, and the board has its keys again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+});
+
+test('1 edit ready in a narrow window moves the focus to the panel it shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await twoScreens(page);
+  await bumpHeaderFont(page);
+  await page.locator('.device-label').first().click();
+  await claudeButton(page).click();
+  await claude(page).getByRole('button', { name: '1 edit ready' }).click();
+  await expect(claude(page)).toBeHidden();
+  await expect(right(page)).toBeFocused();
+  await typeOn(page);
+  await boardUntouched(page);
+});
+
+test('⌫ on the button that opens a panel just closed deletes nothing', async ({ page }) => {
+  await twoScreens(page);
+  await close(page);
+  await expect(claudeButton(page)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await expect(page.locator('.panel-open.is-right')).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await expect(screens(page)).toHaveCount(2);
+});
+
+test('⇧C copies the name with the panel on Comments, or closed after that', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await page.locator('.device-label').first().click();
+  for (const closed of [false, true]) {
+    await right(page).getByRole('tab', { name: 'Comments' }).click();
+    if (closed) await right(page).getByRole('button', { name: 'Hide panel' }).click();
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.keyboard.press('Shift+C');
+    await expect(page.locator('.copy-name')).toContainText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/ · \/ · Laptop$/);
+  }
+});
+
+test('a line’s label is ready to type with the panel on Comments', async ({ page }) => {
+  const note = (id: string, x: number) => ({ id, x, y: 0, runs: [{ text: id }] });
+  await page.request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      // A board with no screen reads as none.
+      frames: [{ id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 700 }],
+      notes: [note('n_one', 0), note('n_two', 500)],
+      connectors: [{ id: 'c_one', from: { item: 'n_one' }, to: { item: 'n_two' } }],
+    },
+  });
+  await page.goto('/__canvas/');
+  await right(page).getByRole('tab', { name: 'Comments' }).click();
+  await page.locator('.connector-hit').dblclick();
+  await expect(page.getByLabel('Line label')).toBeFocused();
+});
+
+test('a log left at its end has caught up when the panel opens again', async ({ page }) => {
+  await open(page);
+  const say = (i: number) => run(page, `say ${i} ${'and more '.repeat(20)}`);
+  for (let i = 0; i < 8; i++) await say(i);
+  const log = page.locator('.claude-log');
+  // How far the last line is under the bottom of the log.
+  const below = () =>
+    log.evaluate(
+      (el) => (el.lastElementChild as Element).getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+    );
+  await expect(page.locator('.claude-turn')).toHaveCount(8);
+  await expect(page.locator('.claude-note')).toHaveCount(0);
+  await expect.poll(below).toBeLessThan(2);
+  await close(page);
+  for (let i = 8; i < 12; i++) await say(i);
+  await expect(page.locator('.claude-turn')).toHaveCount(12);
+  await expect(page.locator('.claude-note')).toHaveCount(0);
+  await claudeButton(page).click();
+  await expect.poll(below).toBeLessThan(2);
+});
+
+test('with the interface hidden, what would change nothing on screen is off', async ({ page }) => {
+  await open(page);
+  await bumpHeaderFont(page);
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await run(page, 'change the source');
+  await expect(claude(page).locator('.claude-approval')).toBeVisible();
+  await expect(claude(page).getByRole('button', { name: 'Close' })).toBeDisabled();
+  await expect(claude(page).getByRole('button', { name: '1 edit ready' })).toBeDisabled();
+});
+
 test.describe('where Claude cannot run', () => {
   const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
   const PORT = 4750 + 3 * W;

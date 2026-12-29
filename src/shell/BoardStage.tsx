@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { docPinSpot } from '../shared/docPins.ts';
 import { AgentMarkers } from './AgentPresence.tsx';
 import { cardHeights } from './cardHeights.ts';
@@ -114,7 +115,8 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {
-        view.panels.showRight('controls');
+        // Drawn first, so the field is there to hear it (useShell's copyName is the same).
+        flushSync(() => view.panels.showRight('controls'));
         board.focusLabel();
       }}
     >

@@ -171,10 +171,11 @@ export function ClaudePanel(props: Props) {
   const [text, setText] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   // Its words as they arrive, then the line under them saying what it took.
   const lastLines = `${last?.parts.at(-1)?.text.length} ${!!last?.cost}`;
-  const follow = useFollowLog(end, `${turns.length} ${approvals.length}`, lastLines);
+  const follow = useFollowLog(log, end, `${turns.length} ${approvals.length}`, lastLines);
   const rows = runRows(turns, props.sayings);
 
   const send = () => {
@@ -193,7 +194,7 @@ export function ClaudePanel(props: Props) {
         onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
         onStop={props.onStop}
       />
-      <div className="claude-log" role="log" aria-label="Conversation">
+      <div ref={log} className="claude-log" role="log" aria-label="Conversation">
         {!turns.length && (
           <p className="claude-empty">
             {unavailable

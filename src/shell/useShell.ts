@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
@@ -507,7 +508,8 @@ export function useShell(): ShellView {
       copyName: () => {
         const kind = selection.selection?.kind;
         if (kind !== 'element' && kind !== 'frame') return;
-        panels.showRight('controls');
+        // Drawn first: the name's button copies when the signal moves, not when it arrives with it already moved.
+        flushSync(() => panels.showRight('controls'));
         ui.signalCopy();
       },
     },

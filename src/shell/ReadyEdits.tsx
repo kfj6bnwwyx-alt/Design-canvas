@@ -5,8 +5,8 @@ import { readyText, sendLabel } from './sendLabel.ts';
 
 interface Props {
   edits: Pick<EditsDomain, 'list' | 'sent' | 'held' | 'send'>;
-  /** Show the edits themselves. */
-  onShow: () => void;
+  /** Show the edits themselves, where there is somewhere to show them. */
+  onShow?: () => void;
 }
 
 /** The edits waiting to be sent, above the message box. */
@@ -17,7 +17,7 @@ export function ReadyEdits({ edits, onShow }: Props) {
   const label = sendLabel(edits.list, edits.sent, edits.held, agent);
   return (
     <div className="ready-edits">
-      <button type="button" className="link-btn" onClick={onShow}>
+      <button type="button" className="link-btn" disabled={!onShow} onClick={onShow}>
         {readyText(toSend)}
       </button>
       <button type="button" className="claude-allow" aria-label={label} title={label} onClick={edits.send}>
