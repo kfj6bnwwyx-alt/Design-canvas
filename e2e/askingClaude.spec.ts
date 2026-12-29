@@ -350,10 +350,16 @@ test.describe('the queue', () => {
   }
 
   test('gives the focus back to the request’s Edit, where ⌫ is harmless', async ({ page }) => {
-    await withOneWaiting(page);
+    // Two screens, one selected, set up before the panel opens: it covers part of a screen wider than what it leaves.
+    await open(page);
     await page.locator('.device-label').first().click();
     await page.keyboard.press('ControlOrMeta+d');
     await expect(page.locator('.device')).toHaveCount(2);
+    await openClaude(page);
+    await ask(page, 'wait forever');
+    await expect(turn(page, 'wait forever').locator('.claude-text')).toHaveText('Waiting.');
+    await box(page).fill('say hello, first');
+    await compose(page, 'Add to queue').click();
     const edit = queue(page).getByRole('button', { name: /^Edit: / });
     const field = queue(page).getByLabel('Change this request');
     const ways = [
