@@ -199,6 +199,16 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
           </div>
         )}
       </div>
+      {/* Before the pins, so that an open comment card is drawn over the bar at an element. */}
+      <Ask
+        board={ready.board}
+        sizes={board.sizes}
+        view={view}
+        selection={selection}
+        edits={edits}
+        claude={claude}
+        camera={camera}
+      />
       <Pins
         drawn={ready.board}
         board={board}
@@ -212,15 +222,6 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
         view={camera}
         stage={view.viewport.current}
         newScreen={board.newScreen}
-      />
-      <Ask
-        board={ready.board}
-        sizes={board.sizes}
-        view={view}
-        selection={selection}
-        edits={edits}
-        claude={claude}
-        camera={camera}
       />
     </>
   );

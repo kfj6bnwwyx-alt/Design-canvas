@@ -7,7 +7,7 @@ export interface SelectionRect {
   frameId: string;
   id: string;
   rect: Rect;
-  /** How often this element has moved at one size with no one having said why: its page scrolling, as a rule. */
+  /** How often a scroll, of its page or a box in it, has moved this element (rectTelling.ts). */
   scrolls: number;
 }
 
@@ -22,23 +22,30 @@ export class SelectionRectStore {
     return () => this.listeners.delete(listener);
   };
 
-  /** A whole snapshot of the element came: its box is the newest. */
+  /** The picked element's box from its snapshot. */
   measured(frameId: string, id: string, rect: Rect): void {
-    this.hold(frameId, id, rect, false);
+    this.hold(frameId, id, rect, this.of(frameId, id)?.scrolls ?? 0);
   }
 
-  /** Its box alone came: the page moved it, or it changed by itself. */
-  moved(frameId: string, id: string, rect: Rect): void {
-    this.hold(frameId, id, rect, true);
+  /** Its box alone, as the page moved it: taken only for the element measured, and only when it differs. */
+  moved(frameId: string, id: string, rect: Rect, scrolled: boolean): void {
+    const was = this.of(frameId, id);
+    if (!was || sameRect(was.rect, rect)) return;
+    this.hold(frameId, id, rect, was.scrolls + (scrolled ? 1 : 0));
   }
 
-  private hold(frameId: string, id: string, rect: Rect, alone: boolean): void {
-    const was = this.held?.frameId === frameId && this.held.id === id ? this.held : null;
-    const scrolled = alone && !!was && was.rect.width === rect.width && was.rect.height === rect.height;
-    this.held = { frameId, id, rect, scrolls: (was?.scrolls ?? 0) + (scrolled ? 1 : 0) };
+  private of(frameId: string, id: string): SelectionRect | null {
+    return this.held?.frameId === frameId && this.held.id === id ? this.held : null;
+  }
+
+  private hold(frameId: string, id: string, rect: Rect, scrolls: number): void {
+    this.held = { frameId, id, rect, scrolls };
     for (const listener of this.listeners) listener();
   }
 }
+
+const sameRect = (a: Rect, b: Rect): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 export const selectionRects = new SelectionRectStore();
 

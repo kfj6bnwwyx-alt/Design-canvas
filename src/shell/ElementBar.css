@@ -1,8 +1,8 @@
 /* The everyday controls at a picked element (ElementBar.tsx). Placed by left and top alone: a transform would make its
    lists, which are placed against the window, be placed against the bar. */
 .element-bar {
-  /* No z-index: over the pins, which are before it in the board, and under the toolbar and its menus, which come
-     after. An open comment card is over it (Comments.css). */
+  /* No z-index: the pins and an open comment card come after it in the board (BoardOverlays.tsx) and are over it, as
+     are the toolbar and its menus. */
   position: absolute;
   display: flex;
   flex-wrap: wrap;

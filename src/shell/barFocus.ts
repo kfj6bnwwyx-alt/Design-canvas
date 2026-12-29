@@ -65,9 +65,13 @@ export interface Held {
   spot: { left: number; top: number };
 }
 
-/** Where the bar is: where it was while it is busy, unless the board or the stage has moved. */
-export function holdSpot(held: Held | null, view: string, spot: Held['spot'], isBusy: boolean): Held {
-  return isBusy && held?.view === view ? held : { view, spot };
+/**
+ * Where the bar is: where it was while it is busy, even with its element gone from there by itself, unless the board
+ * or the stage has moved or the page has scrolled.
+ */
+export function holdSpot(held: Held | null, view: string, spot: Held['spot'] | null, isBusy: boolean): Held | null {
+  if (isBusy && held?.view === view) return held;
+  return spot && { view, spot };
 }
 
 /** A key on the bar that would delete the selection, pressed where nobody is typing. */

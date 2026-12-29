@@ -96,8 +96,16 @@ describe('holding still', () => {
     const first = holdSpot(null, 'v1', { left: 1, top: 1 }, true);
     expect(first).toEqual({ view: 'v1', spot: { left: 1, top: 1 } });
     expect(holdSpot(first, 'v1', { left: 9, top: 9 }, true)).toEqual(first);
-    expect(holdSpot(first, 'v2', { left: 9, top: 9 }, true).spot).toEqual({ left: 9, top: 9 });
-    expect(holdSpot(first, 'v1', { left: 9, top: 9 }, false).spot).toEqual({ left: 9, top: 9 });
+    expect(holdSpot(first, 'v2', { left: 9, top: 9 }, true)?.spot).toEqual({ left: 9, top: 9 });
+    expect(holdSpot(first, 'v1', { left: 9, top: 9 }, false)?.spot).toEqual({ left: 9, top: 9 });
+  });
+
+  it('keeps a busy bar whose element has gone by itself, and no other', () => {
+    const held = holdSpot(null, 'v1', { left: 1, top: 1 }, false);
+    expect(holdSpot(held, 'v1', null, true)).toEqual(held);
+    expect(holdSpot(held, 'v1', null, false)).toBeNull();
+    expect(holdSpot(held, 'v2', null, true)).toBeNull();
+    expect(holdSpot(null, 'v1', null, true)).toBeNull();
   });
 });
 

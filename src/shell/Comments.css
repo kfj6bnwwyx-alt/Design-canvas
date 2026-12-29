@@ -468,8 +468,6 @@
 /* Open beside its pin, and floating free of the zoom. */
 .comment-float {
   position: absolute;
-  /* Over the bar at an element (ElementBar.css), which comes after it in the board. */
-  z-index: 1;
   width: 330px;
   max-height: calc(100% - 16px);
   pointer-events: auto;

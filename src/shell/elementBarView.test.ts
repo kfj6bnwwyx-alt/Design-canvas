@@ -49,14 +49,14 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
     change,
     tokens: { rows: [] },
   };
-  const at = (y: number) =>
+  const at = (y: number, scrolls = 0) =>
     createElement(ElementBar, {
       sel,
       box: { x: 100, y, width: 100, height: 40 },
       view: { x: 0, y: 0, z: 1 },
       stage,
       screen,
-      scrolls: 0,
+      scrolls,
       edits: edits as never,
       panels: { showRight },
       ask: ask ? { open, button: { current: null } } : null,
@@ -151,11 +151,45 @@ describe('the bar at an element', () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it('hands its focus on as it goes with its element out of view', () => {
+  it('hands its focus on as it goes with its element scrolled out of view', () => {
     const { view, at, button, find, rest } = bar();
     button('All controls').focus();
-    view.rerender(at(-500));
+    view.rerender(at(-500, 1));
     expect(find('[role="toolbar"]')).toBeNull();
     expect(document.activeElement).toBe(rest);
+  });
+
+  it('goes with a scroll while it is in use', () => {
+    const { view, at, button, find } = bar();
+    button('All controls').focus();
+    const top = () => Number.parseFloat((find('[role="toolbar"]') as HTMLElement).style.top);
+    const before = top();
+    view.rerender(at(260, 1));
+    expect(top()).toBe(before + 60);
+    expect(document.activeElement).toBe(button('All controls'));
+  });
+
+  it('stays where it is while in use when the element moves by itself, its draft unapplied', () => {
+    const { view, at, find, change } = bar();
+    const input = find('input[aria-label="Font size"]') as HTMLInputElement;
+    input.focus();
+    type(input, '40');
+    const top = () => (find('[role="toolbar"]') as HTMLElement).style.top;
+    const before = top();
+    view.rerender(at(260));
+    expect(top()).toBe(before);
+    view.rerender(at(-500));
+    expect(top()).toBe(before);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('40');
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('follows the element while nobody is in it', () => {
+    const { view, at, find } = bar();
+    const top = () => Number.parseFloat((find('[role="toolbar"]') as HTMLElement).style.top);
+    const before = top();
+    view.rerender(at(260));
+    expect(top()).toBe(before + 60);
   });
 });

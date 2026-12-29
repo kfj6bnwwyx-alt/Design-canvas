@@ -511,7 +511,7 @@ export function handleInspectorMessage(
       runFromScreen(frameId, msg.action, ctx);
       break;
     case 'selected-rect':
-      selectionRects.moved(frameId, msg.id, msg.rect);
+      selectionRects.moved(frameId, msg.id, msg.rect, msg.scrolled);
       break;
     case 'pointer-over':
       ctx.setPointerOver(frameId, msg.page, msg.selection);

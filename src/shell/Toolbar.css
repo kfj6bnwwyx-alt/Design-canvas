@@ -2,8 +2,6 @@
 
 .toolbar {
   position: absolute;
-  /* Still over an open comment card, which has one. */
-  z-index: 1;
   bottom: 12px;
   left: 50%;
   display: flex;

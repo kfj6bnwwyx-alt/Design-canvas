@@ -5,6 +5,7 @@ import { embedUnder } from './embedShield.ts';
 import { leftWindow } from './leftWindow.ts';
 import type { Overlay } from './overlay.ts';
 import { HEARD_WINDOW, validPoint } from './pressPoint.ts';
+import { BoxTelling, scrolledTo } from './rectTelling.ts';
 import type { ElementRegistry } from './registry.ts';
 import { withShown } from './shownText.ts';
 import { parentOf, snapshot } from './snapshot.ts';
@@ -39,8 +40,9 @@ export class Picker {
   private pointer = { page: false, selection: false };
   /** When a real press last reached the page. */
   private heardAt = Number.NEGATIVE_INFINITY;
-  /** The selection's box as the board was last told it. */
-  private toldRect = '';
+  /** When the board is next told where the selection is (rectTelling.ts), and the asking again that's due. */
+  private readonly telling = new BoxTelling();
+  private tellLater: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly send: (msg: InspectorMessage) => void,
@@ -70,7 +72,7 @@ export class Picker {
     const el = this.selected;
     if (!el) return;
     const element = withShown(el, snapshot(el, this.registry.idOf(el), this.previewedProps(el), true));
-    this.toldRect = JSON.stringify(element.rect);
+    this.telling.told(element.rect, scrolledTo(el), performance.now());
     this.send(
       again
         ? { type: 'selected', element, again }
@@ -80,14 +82,16 @@ export class Picker {
 
   /** The selection's box alone, when it isn't where the board was told: cheap enough to ask at every frame drawn. */
   tellRect(): void {
+    clearTimeout(this.tellLater);
     const el = this.selected;
-    if (!el) return;
+    if (!el?.isConnected) return;
     const { x, y, width, height } = el.getBoundingClientRect();
     const rect = { x, y, width, height };
-    const key = JSON.stringify(rect);
-    if (key === this.toldRect) return;
-    this.toldRect = key;
-    this.send({ type: 'selected-rect', id: this.registry.idOf(el), rect });
+    const says = this.telling.ask(rect, scrolledTo(el), performance.now());
+    if (!says) return;
+    // Asked again when it's due: an element that stops here draws no more frames to ask at.
+    if ('wait' in says) this.tellLater = setTimeout(() => this.tellRect(), says.wait);
+    else this.send({ type: 'selected-rect', id: this.registry.idOf(el), rect, scrolled: says.scrolled });
   }
 
   /** `under`: the mode a click that picked it was made in, which the board checks against its own; `at`: where. */

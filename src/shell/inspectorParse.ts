@@ -161,7 +161,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     under: optional(inspectMode),
     at: optional(shape({ x: num, y: num })),
   },
-  'selected-rect': { id: str, rect },
+  'selected-rect': { id: str, rect, scrolled: bool },
   'pointer-over': { page: bool, selection: bool },
   'context-menu': { x: num, y: num, element: optional(clicked) },
   deselected: { gone: optional(bool) },

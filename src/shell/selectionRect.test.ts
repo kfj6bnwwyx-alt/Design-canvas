@@ -10,21 +10,38 @@ describe('SelectionRectStore', () => {
     const heard = vi.fn();
     store.subscribe(heard);
     store.measured('f', 'e', rect(100));
-    store.moved('f', 'e', rect(40));
+    store.moved('f', 'e', rect(40), false);
     expect(store.get()).toMatchObject({ frameId: 'f', id: 'e', rect: rect(40) });
     store.measured('f', 'e', rect(10));
     expect(store.get()?.rect).toEqual(rect(10));
     expect(heard).toHaveBeenCalledTimes(3);
   });
 
-  it('counts a move that the element didn’t size itself for, as a scroll of its page', () => {
+  it('counts the moves the page says were scrolls, and no others', () => {
     const store = new SelectionRectStore();
     store.measured('f', 'e', rect(100));
-    store.moved('f', 'e', rect(40));
+    store.moved('f', 'e', rect(40), false);
+    expect(store.get()?.scrolls).toBe(0);
+    store.moved('f', 'e', rect(30), true);
+    store.measured('f', 'e', rect(20));
     expect(store.get()?.scrolls).toBe(1);
-    store.moved('f', 'e', rect(40, 30));
-    store.measured('f', 'e', rect(20, 30));
-    expect(store.get()?.scrolls).toBe(1);
+    store.measured('f', 'other', rect(20));
+    expect(store.get()?.scrolls).toBe(0);
+  });
+
+  it('takes no move but of the element measured, and tells nobody of the rest', () => {
+    const store = new SelectionRectStore();
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.moved('f', 'e', rect(40), true);
+    expect(store.get()).toBeNull();
+    store.measured('f', 'e', rect(100));
+    heard.mockClear();
+    store.moved('f', 'other', rect(40), true);
+    store.moved('other', 'e', rect(40), true);
+    store.moved('f', 'e', rect(100), true);
+    expect(store.get()).toEqual({ frameId: 'f', id: 'e', rect: rect(100), scrolls: 0 });
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

@@ -61,7 +61,7 @@ export function useBarSpot(
   // Drawn again on release: what was held goes to where it now belongs, rather than at the next thing drawn.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [press] = useState(() => pressHold(redraw));
-  held.current = wanted && holdSpot(held.current, at, wanted, press.held() || busy(node.current));
+  held.current = holdSpot(held.current, at, wanted, press.held() || busy(node.current));
 
   const last = useRef(at);
   useLayoutEffect(() => {

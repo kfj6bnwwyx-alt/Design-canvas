@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 // The bar of everyday controls at a picked element, which every other flow runs without (test.ts).
@@ -316,13 +316,32 @@ async function scrollPage(page: Page, dy: number) {
   await page.mouse.wheel(0, dy);
 }
 
-test('the bar follows its element as the page scrolls, and is gone while it is scrolled out', async ({ page }) => {
+/**
+ * A scroll of `dy` page px that the bar goes all the way with. It's more than the gap between the two, so that a bar
+ * left where it was would lie over the element.
+ */
+async function followsScroll(page: Page, dy: number) {
+  await isAbove(page, title(page));
+  const [over, at] = [await box(bar(page)), await box(title(page))];
+  await scrollPage(page, dy);
+  await expect(async () => {
+    const moved = at.y - (await box(title(page))).y;
+    expect(moved).toBeGreaterThan(10);
+    expect(Math.abs(over.y - (await box(bar(page))).y - moved)).toBeLessThan(2);
+  }).toPass();
+}
+
+/** The short screen with its title picked, brought down so that there's room above it for the bar as it scrolls. */
+async function pickShortTitle(page: Page) {
   await shortScreen(page);
   await pickTitle(page);
+  await wheel(page, -150);
+}
+
+test('the bar follows its element as the page scrolls, and is gone while it is scrolled out', async ({ page }) => {
+  await pickShortTitle(page);
   const start = await box(title(page));
-  await scrollPage(page, 10);
-  await expect.poll(async () => (await box(title(page))).y).toBeLessThan(start.y);
-  await isAbove(page, title(page));
+  await followsScroll(page, 28);
 
   // Partly out: over the part still showing, which starts at the screen's top.
   const screenTop = (await box(page.locator('.device').first())).y;
@@ -340,11 +359,30 @@ test('the bar follows its element as the page scrolls, and is gone while it is s
 });
 
 test('the bar goes with a scroll while one of its buttons has the focus', async ({ page }) => {
-  await shortScreen(page);
-  await pickTitle(page);
+  await pickShortTitle(page);
   await bar(page).getByRole('button', { name: 'All controls' }).focus();
-  await scrollPage(page, 10);
-  await isAbove(page, title(page));
+  await followsScroll(page, 28);
+  await expect(bar(page).getByRole('button', { name: 'All controls' })).toBeFocused();
+});
+
+test('an open list stays as its element moves by itself, and the bar stays put', async ({ page }) => {
+  await pickTitle(page);
+  await bar(page)
+    .getByRole('button', { name: /^Space/ })
+    .click();
+  const rows = page.getByRole('dialog', { name: 'Space' });
+  const before = await box(bar(page));
+  // Through the page's markup, which the inspector hears: an animation nothing said had started could go unwatched.
+  await title(page).evaluate((h1) => {
+    const style = h1.ownerDocument.createElement('style');
+    style.textContent = '@keyframes sway { to { translate: 80px } }';
+    h1.ownerDocument.head.append(style);
+    h1.style.animation = 'sway 400ms infinite alternate';
+  });
+  // Time for many boxes to have been told.
+  await page.waitForTimeout(1200);
+  await expect(rows).toBeVisible();
+  expect(await box(bar(page))).toEqual(before);
 });
 
 test('the ask icon goes with a scroll too', async ({ page }) => {
@@ -535,4 +573,32 @@ test.describe('on a page with tokens', () => {
     await expect(space).toHaveClass(/is-off-scale/);
     await expect(right(page).locator('.field[title^="padding-top"]')).toHaveClass(/is-off-scale/);
   });
+});
+
+test('an open comment card is over the bar', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await inspectorStarted(page, 0);
+  await screenSettled(page, 0);
+  await page.keyboard.press('c');
+  await title(page).click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Too big');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const card = page.getByRole('region', { name: 'Comment', exact: true });
+  await card.getByRole('textbox', { name: 'Respond' }).press('Escape');
+  await page.keyboard.press('v');
+  await title(page).click();
+  await expect(bar(page)).toBeVisible();
+  await page.locator('.comment-pin[data-thread]').click();
+  await expect(card).toBeVisible();
+  const [one, two] = [await box(card), await box(bar(page))];
+  const x = (Math.max(one.x, two.x) + Math.min(one.x + one.width, two.x + two.width)) / 2;
+  const y = (Math.max(one.y, two.y) + Math.min(one.y + one.height, two.y + two.height)) / 2;
+  // The two do overlap, or this would show nothing.
+  expect(x).toBeGreaterThan(Math.max(one.x, two.x));
+  expect(y).toBeGreaterThan(Math.max(one.y, two.y));
+  expect(
+    await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('.comment-float'), [x, y]),
+  ).toBe(true);
+  await clearComments(page);
 });
