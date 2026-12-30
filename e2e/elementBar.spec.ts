@@ -310,10 +310,17 @@ const shortScreen = (page: Page) =>
     },
   });
 
+const scrollTop = (page: Page) => title(page).evaluate((e) => e.ownerDocument.scrollingElement?.scrollTop ?? 0);
+
+/** A wheel over the screen that scrolls its page and leaves the board where it was, or the flow shows nothing. */
 async function scrollPage(page: Page, dy: number) {
-  const at = middle(await box(page.locator('.device').first()));
+  const device = page.locator('.device').first();
+  const [screenAt, before] = [await box(device), await scrollTop(page)];
+  const at = middle(screenAt);
   await page.mouse.move(at.x, at.y);
   await page.mouse.wheel(0, dy);
+  await expect.poll(() => scrollTop(page)).not.toBe(before);
+  expect(await box(device)).toEqual(screenAt);
 }
 
 /**
@@ -331,11 +338,19 @@ async function followsScroll(page: Page, dy: number) {
   }).toPass();
 }
 
-/** The short screen with its title picked, brought down so that there's room above it for the bar as it scrolls. */
+/**
+ * The short screen with its title picked, brought down first so that there's room above it for the bar as it scrolls:
+ * a wheel over the board just before one over the screen would be taken for the same gesture, and pan.
+ */
 async function pickShortTitle(page: Page) {
   await shortScreen(page);
-  await pickTitle(page);
+  await open(page);
+  await inspectorStarted(page, 0);
+  await screenSettled(page, 0);
   await wheel(page, -150);
+  await screenSettled(page, 0);
+  await title(page).click();
+  await expect(bar(page)).toBeVisible();
 }
 
 test('the bar follows its element as the page scrolls, and is gone while it is scrolled out', async ({ page }) => {
@@ -394,9 +409,11 @@ test('the ask icon goes with a scroll too', async ({ page }) => {
   await page.getByRole('button', { name: 'Show or hide' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Bar at the element' }).click();
   await page.keyboard.press('Escape');
-  const before = await box(askIcon(page));
+  // Looked for by its class: with the pointer elsewhere it's there but not seen.
+  const icon = page.locator('.ask-icon');
+  const before = await box(icon);
   await scrollPage(page, 10);
-  await expect.poll(async () => (await box(askIcon(page))).y).toBeLessThan(before.y);
+  await expect.poll(async () => (await box(icon)).y).toBeLessThan(before.y);
 });
 
 test('there is no bar in Interact, with the interface hidden or while stepping', async ({ page }) => {
@@ -460,19 +477,22 @@ test.describe('on a last-seen snapshot', () => {
   let project: string;
   test.use({ baseURL: `http://localhost:${PORT}` });
 
+  // Before all, not each: the board is cleared before each flow, which needs the canvas up.
+  test.beforeAll(async () => {
+    project = await projectFolder('barsnap-');
+    canvas = await startCanvas(PORT, `http://localhost:${SITE_PORT}`, project);
+  });
+  test.afterAll(async () => {
+    canvas?.kill();
+    await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
   test.beforeEach(async () => {
     site = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>One</title><h1>Saved</h1>');
     });
     await new Promise<void>((resolve) => site.listen(SITE_PORT, '127.0.0.1', resolve));
-    project = await projectFolder('barsnap-');
-    canvas = await startCanvas(PORT, `http://localhost:${SITE_PORT}`, project);
   });
-  test.afterEach(async () => {
-    canvas?.kill();
-    stopSite();
-    await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  });
+  test.afterEach(() => stopSite());
 
   function stopSite() {
     site.closeAllConnections();
@@ -505,7 +525,13 @@ test.describe('on a last-seen snapshot', () => {
     await page.reload();
     const shot = page.locator('.device-snapshot').first();
     await expect(shot).toHaveClass(/is-reading/, { timeout: 30_000 });
-    await shot.locator('iframe').contentFrame().locator('h1').click();
+    // By the heading's near corner: Playwright places a point in a sandboxed frame without the frame's scale, so
+    // the middle of something this wide would be clicked below it.
+    await shot
+      .locator('iframe')
+      .contentFrame()
+      .locator('h1')
+      .click({ position: { x: 5, y: 5 } });
     await expect(page.locator('.sel-readonly')).toContainText('Last-seen snapshot');
     await expect(bar(page)).toHaveCount(0);
   });
@@ -590,7 +616,8 @@ test('an open comment card is over the bar', async ({ page }) => {
   const card = page.getByRole('region', { name: 'Comment', exact: true });
   await card.getByRole('textbox', { name: 'Respond' }).press('Escape');
   await page.keyboard.press('v');
-  await title(page).click();
+  // Clear of the pin, which is where the comment was left: the middle of the title.
+  await title(page).click({ position: { x: 20, y: 10 } });
   await expect(bar(page)).toBeVisible();
   await page.locator('.comment-pin[data-thread]').click();
   await expect(card).toBeVisible();
