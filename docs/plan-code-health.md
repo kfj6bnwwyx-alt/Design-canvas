@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub, and step 2 is built. The later steps are not.**
+**Status: step 1 is written and not yet run on GitHub, and steps 2 and 4 are built. The other steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -21,7 +21,7 @@ Each is a branch of its own.
 | 1. Checks on every change | Nothing tests a pull request. Lint won't start in the main folder | Before the easy install is released |
 | 2. Safe libraries | Three libraries inside the package have known problems | Before the easy install is released |
 | 3. Short instructions | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
-| 4. Crashes stay small | One panel's error takes the whole canvas away | Any time after 1 |
+| 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
 | 5. Split `useShell` | One function calls 66 hooks | Before components step 2 |
 | 6. One list of what a screen forgets | Live state in 23 shared objects, each cleared in its own way | After 5 |
 | 7. Board rules in their own folder | The server imports from the interface's folder | Last, with no other branch open |
@@ -134,7 +134,7 @@ This waits for `tidy-panels` to merge, since that branch changes `CLAUDE.md` too
 **Interfaces:**
 - Produces: `<PartBoundary name="Controls" resetKey={…}>`, which shows `Controls stopped working.` and *Try again*
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - An error in *Controls* leaves the board, Claude's panel and what's typed there as they were.
   - *Try again* draws it again. So does selecting something else, through `resetKey`.
   - Failing three times within ten seconds shows *Reload the canvas* in place of *Try again*.
@@ -142,10 +142,12 @@ This waits for `tidy-panels` to merge, since that branch changes `CLAUDE.md` too
   - An approval waiting in Claude's panel can still be answered after an error in the list of turns.
   - The error is written to the console once, with the part's name.
   - The published viewer has a boundary around the whole. Today it has none.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/PartBoundary.test.ts src/shell/ErrorBoundary.test.ts`
-- [ ] **Step 3: Implement.** Boundaries go around: Claude's panel, each view of the right panel, each card, the overlays over the board, and each dialog. The outermost stays as it is.
-- [ ] **Step 4: See them pass**, with a browser flow that breaks one panel on purpose.
-- [ ] **Step 5: Commit** `feat: a part that fails doesn't take the canvas with it`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/PartBoundary.test.ts src/shell/ErrorBoundary.test.ts`
+- [x] **Step 3: Implement.** Boundaries go around: Claude's panel, each view of the right panel, each card, the overlays over the board, and each dialog. The outermost stays as it is.
+- [x] **Step 4: See them pass**, with a browser flow that breaks one panel on purpose.
+- [x] **Step 5: Commit** `feat: a part that fails doesn't take the canvas with it`
+
+Built with these differences: `PartBoundary` also takes `wrap` and `onClose`, and `ErrorBoundary` takes `words` for the viewer. A card's boundary is `CardBoundary.tsx`, mounted in `Stage.tsx`, not `BoardArea.tsx`. What's typed to Claude is also kept outside its panel (`claudeDraft.ts`), so a panel drawn afresh still has it. What has none is in [gaps.md](gaps.md).
 
 ---
 

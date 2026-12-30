@@ -7,6 +7,7 @@ import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
 import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';
+import { selectionKey } from './selection.ts';
 import './Panel.css';
 
 interface PanelProps extends Omit<ShellDomains, 'config'> {
@@ -59,7 +60,12 @@ export function Panel({ shown, ready, view, board, selection, outline, edits, co
   return (
     <aside className="panel" hidden={!shown} aria-label="Board, layers and controls">
       <Grabber kind="panel" label="Resize the panel" />
-      <PanelViews panels={view.panels} outline={outline} openThreads={openCount(comments.threads)}>
+      <PanelViews
+        panels={view.panels}
+        outline={outline}
+        openThreads={openCount(comments.threads)}
+        resetKey={selectionKey(selection.selected)}
+      >
         {showing === 'comments' && (
           <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
         )}

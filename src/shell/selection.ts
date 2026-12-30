@@ -106,3 +106,9 @@ export function stillDrawn(selection: Selection | null, drawn: Board, sizes: Rec
   const line = drawn.connectors.find((c) => c.id === selection.id);
   return !!line && !!connectorLine(drawn, line, sizes, {});
 }
+
+/** The same for as long as the same thing is selected, however often it's measured again. */
+export function selectionKey(s: Selection | null): string {
+  if (!s) return '';
+  return isElement(s) ? `${s.kind}:${s.frameId}:${s.el.id}` : `${s.kind}:${s.id}`;
+}

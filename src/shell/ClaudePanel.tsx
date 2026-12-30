@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { AgentSaying } from '../shared/agentStatus.ts';
 import {
   type Approval,
@@ -12,7 +12,9 @@ import type { QuestionAnswer } from '../shared/question.ts';
 import { clip } from '../shared/text.ts';
 import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
+import { claudeDraft, useKeptText } from './claudeDraft.ts';
 import { costLine, costTitle, ranLine } from './costLine.ts';
+import { PartBoundary } from './PartBoundary.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import { QueueSection } from './QueueSection.tsx';
 import { hasStarted } from './queueView.ts';
@@ -151,6 +153,28 @@ function ApprovalCard({
   );
 }
 
+/** A turn that can't be drawn is one row saying so, among the others. */
+const asRow = (words: ReactNode) => <li className="claude-turn">{words}</li>;
+
+/** A yes waiting, or a question: a card that fails leaves the rest of the conversation, the queue and Stop. */
+function Waiting({ approval: a, name, ...props }: { approval: Approval; name: string } & Props) {
+  const asked = approvalFor(a, props.turns);
+  if (!a.questions) {
+    const beside = besideNote(a, props.turns);
+    return <ApprovalCard approval={a} asked={asked} beside={beside} name={name} onApprove={props.onApprove} />;
+  }
+  return (
+    <QuestionCard
+      approval={a}
+      questions={a.questions}
+      asked={asked}
+      name={name}
+      onAnswer={props.onAnswer}
+      onSkip={(id) => props.onApprove(id, false)}
+    />
+  );
+}
+
 const OPTION_NAME = /(--[a-z][a-z-]+)/;
 
 /** A message with the command-line options in it kept each on one line, since a narrow panel would break one at its hyphens. */
@@ -170,7 +194,7 @@ const unbroken = (text: string) =>
 export function ClaudePanel(props: Props) {
   const { turns, approvals, unavailable, working, target } = props;
   const name = agentName(props);
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText(claudeDraft);
   const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -192,11 +216,13 @@ export function ClaudePanel(props: Props) {
   return (
     <div className="claude-panel">
       <div hidden={!!props.over}>
-        <RunsStrip
-          rows={rows}
-          onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
-          onStop={props.onStop}
-        />
+        <PartBoundary name="The list of runs" resetKey={turns}>
+          <RunsStrip
+            rows={rows}
+            onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
+            onStop={props.onStop}
+          />
+        </PartBoundary>
       </div>
       {props.over}
       <div ref={log} className="claude-log" role="log" aria-label="Conversation" hidden={!!props.over}>
@@ -209,31 +235,16 @@ export function ClaudePanel(props: Props) {
         )}
         <ul ref={list}>
           {turns.filter(hasStarted).map((t) => (
-            <TurnView key={t.id} turn={t} />
+            <PartBoundary key={t.id} name="This request" resetKey={t} wrap={asRow}>
+              <TurnView turn={t} />
+            </PartBoundary>
           ))}
         </ul>
-        {approvals.map((a) =>
-          a.questions ? (
-            <QuestionCard
-              key={a.id}
-              approval={a}
-              questions={a.questions}
-              asked={approvalFor(a, turns)}
-              name={name}
-              onAnswer={props.onAnswer}
-              onSkip={(id) => props.onApprove(id, false)}
-            />
-          ) : (
-            <ApprovalCard
-              key={a.id}
-              approval={a}
-              asked={approvalFor(a, turns)}
-              beside={besideNote(a, turns)}
-              name={name}
-              onApprove={props.onApprove}
-            />
-          ),
-        )}
+        {approvals.map((a) => (
+          <PartBoundary key={a.id} name="This request for a yes" resetKey={a}>
+            <Waiting {...props} approval={a} name={name} />
+          </PartBoundary>
+        ))}
         {/* With a conversation shown, this is what says why there's no box to write in. */}
         {!!turns.length && unavailable && <p className="claude-note">{unbroken(unavailable)}</p>}
         {props.notice && <p className="claude-note">{props.notice}</p>}
@@ -244,12 +255,14 @@ export function ClaudePanel(props: Props) {
         )}
         <div ref={end} />
       </div>
-      <QueueSection
-        turns={turns}
-        onReword={props.onReword}
-        onRemove={props.onUnqueue}
-        onKeep={(kept) => setText((t) => [t, kept].filter(Boolean).join('\n'))}
-      />
+      <PartBoundary name="The queue" resetKey={turns}>
+        <QueueSection
+          turns={turns}
+          onReword={props.onReword}
+          onRemove={props.onUnqueue}
+          onKeep={(kept) => setText((t) => [t, kept].filter(Boolean).join('\n'))}
+        />
+      </PartBoundary>
       {props.beforeMessage}
       {!unavailable && (
         <ClaudeCompose

@@ -10,6 +10,7 @@ import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { screenPointer, watchFramePointer } from './framePointer.ts';
 import { screenGate, watchOwnInput } from './frameShortcuts.ts';
 import { ProjectImages } from './markdownImages.ts';
+import { reportCaught } from './PartBoundary.tsx';
 import { watchPointerSpot } from './pointerSpot.ts';
 
 watchOwnInput(screenGate);
@@ -18,7 +19,7 @@ watchPointerSpot(shellPointer);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
-createRoot(root).render(
+createRoot(root, { onCaughtError: reportCaught }).render(
   <StrictMode>
     <ErrorBoundary>
       <ProjectImages.Provider value={projectImageUrl}>
