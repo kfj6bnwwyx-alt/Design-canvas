@@ -50,6 +50,14 @@ describe('findInstances', () => {
     expect(count(used(panel))).toMatchObject({ n: 1, unsure: true });
   });
 
+  it('is not certain of one whose parts sit in two places of another component', () => {
+    const panel = `<div ${at('src/Panel.tsx', 2)}><header ${at('src/Panel.tsx', 3)}>${own(3)}</header><footer ${at('src/Panel.tsx', 5)}>${own(5)}</footer></div>`;
+    expect(count(used(panel))).toMatchObject({ unsure: true });
+    // The same place in two of them is two instances.
+    const twice = `<div ${at('src/Panel.tsx', 2)}>${own(3)}</div>`.repeat(2);
+    expect(count(used(twice))).toMatchObject({ n: 2, unsure: false });
+  });
+
   it('counts two roots side by side one, and two of the pair two, not saying it is certain', () => {
     expect(count(used(own(2) + own(3)))).toMatchObject({ n: 1, unsure: true });
     expect(count(used(own(2) + own(3) + own(2) + own(3))).n).toBe(2);
@@ -80,7 +88,7 @@ describe('findInstances', () => {
 describe('InstanceMarks', () => {
   afterEach(() => vi.useRealTimers());
 
-  const marks = () => {
+  const marks = (arrived = () => true) => {
     const sent: InspectorMessage[] = [];
     const drawn: number[] = [];
     const picked: Element[] = [];
@@ -88,7 +96,7 @@ describe('InstanceMarks', () => {
       (msg) => sent.push(msg),
       (rects) => drawn.push(rects.length) > 0,
       (el) => picked.push(el),
-      () => true,
+      arrived,
       () => () => {},
       all,
     );
@@ -127,14 +135,35 @@ describe('InstanceMarks', () => {
     expect([drawn.at(-1), m.active]).toEqual([0, false]);
   });
 
-  it('selects the first one for the board, only for the ask it answered', () => {
+  it('selects the first one for the board, whether or not they are being counted', () => {
     document.body.innerHTML = used(own(2) + own(2));
     const { m, picked } = marks();
-    m.set(ask);
-    m.goTo('other');
+    m.goTo({ requestId: 'x' } as never);
     expect(picked).toEqual([]);
-    m.goTo('i1');
+    m.goTo(ask);
     expect(picked).toEqual([document.querySelectorAll('div')[0]]);
+  });
+
+  it('goes to one a page draws only after it has loaded, though the counting has stopped', () => {
+    vi.useFakeTimers();
+    let there = false;
+    const { m, picked } = marks(() => there);
+    m.set(ask);
+    m.goTo(ask);
+    m.set(null);
+    vi.advanceTimersByTime(400);
+    expect(picked).toEqual([]);
+    document.body.innerHTML = used(own(2));
+    vi.advanceTimersByTime(400);
+    expect(picked).toHaveLength(1);
+    // Nor for ever: a page that has arrived without one has none.
+    document.body.innerHTML = '';
+    m.goTo(ask);
+    there = true;
+    vi.advanceTimersByTime(400);
+    document.body.innerHTML = used(own(2));
+    vi.advanceTimersByTime(5000);
+    expect(picked).toHaveLength(1);
   });
 });
 

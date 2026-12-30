@@ -232,7 +232,7 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       parts.instances?.set(msg.ask);
       break;
     case 'go-to-instance':
-      parts.instances?.goTo(msg.requestId);
+      parts.instances?.goTo(msg.ask);
       break;
     case 'busy':
       parts.use.set(msg.busy);

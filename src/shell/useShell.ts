@@ -24,7 +24,7 @@ import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
-import { appLayout } from './panels.ts';
+import { appLayout, componentInView } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
@@ -231,7 +231,8 @@ export function useShell(): ShellView {
   const components = useComponents(config.componentsOn, panels.view === 'components', () =>
     panels.showRight('components'),
   );
-  const instances = useInstances(inspectors, frames, components.open);
+  const inView = componentInView(components.open, panels, ui.uiHidden);
+  const instances = useInstances(inspectors, frames, inView);
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,

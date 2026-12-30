@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { InstanceCounts, onBoardText } from './instanceCounts.ts';
+import { InstanceCounts, ofCountable, onBoardText } from './instanceCounts.ts';
 import { GIVE_UP } from './similarCounts.ts';
 
 const of = { file: 'src/Card.tsx', from: 1, to: 9, users: ['src/App.tsx'] };
@@ -77,6 +77,54 @@ describe('InstanceCounts', () => {
     expect([counts.wants('a'), counts.holds('a', 1)]).toEqual([false, true]);
     counts.answered('a', found(id, 1));
     expect(counts.holds('a', 1)).toBe(false);
+  });
+
+  it('says there may be more where a screen that answered has no marks', () => {
+    const { counts, id } = started();
+    counts.answered('a', found(id, 0));
+    counts.answered('b', found(id, 0, { marked: false }));
+    const none = counts.summary(frames, standing);
+    expect([none.atLeast, onBoardText(none)]).toEqual([true, 'None found so far']);
+    counts.answered('a', found(id, 2));
+    expect(onBoardText(counts.summary(frames, standing))).toBe('At least 2 on 1 screen');
+  });
+
+  it('while they are outlined, wakes a screen that has some once, and keeps it live', () => {
+    const { counts, id } = started();
+    counts.woke('a', 0);
+    counts.answered('a', found(id, 2));
+    counts.answered('b', found(id, 0));
+    expect([counts.wants('a'), counts.keeps('a')]).toEqual([false, false]);
+    counts.setOutline(true);
+    expect([counts.wants('a'), counts.wants('b')]).toEqual([true, false]);
+    // It isn't one still to say its count, so it takes no other's turn.
+    expect([counts.keeps('a'), counts.keeps('b'), counts.holds('a', 1)]).toEqual([true, false, false]);
+    counts.woke('a', 1);
+    expect([counts.wants('a'), counts.keeps('a')]).toEqual([false, true]);
+    counts.setOutline(false);
+    expect([counts.wants('a'), counts.keeps('a')]).toEqual([false, false]);
+  });
+
+  it('goes on waiting for a screen that was woken as the outlines come on', () => {
+    const { counts } = started();
+    counts.woke('a', 5);
+    counts.setOutline(true);
+    expect([counts.holds('a', 6), counts.wants('a')]).toEqual([true, false]);
+  });
+
+  it('waits for nothing while nothing is counted', () => {
+    const resting = { ...standing, isResting: () => true };
+    expect(new InstanceCounts().summary(frames, resting).waiting).toBe(0);
+  });
+});
+
+describe('ofCountable', () => {
+  const on = { count: 0, screens: 0, waiting: 0, atLeast: false, unsure: false, unmarked: false, first: null };
+  it('never says none of a component whose instances can’t be told, nor that it is all of one with several forms', () => {
+    expect(onBoardText(ofCountable(on, 'no'))).toBe('The canvas can’t count these here');
+    expect(onBoardText(ofCountable(on, 'some'))).toBe('None found so far');
+    expect(onBoardText(ofCountable({ ...on, count: 2, screens: 1 }, 'some'))).toBe('At least 2 on 1 screen');
+    expect(ofCountable(on, 'yes')).toBe(on);
   });
 });
 
