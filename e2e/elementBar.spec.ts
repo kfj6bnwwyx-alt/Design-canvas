@@ -70,6 +70,28 @@ test('a picked title has its bar above it, and a change there is the panel’s',
   await expect(page.locator('.edit-list > li')).toHaveCount(1);
 });
 
+test('a heading at the top of a screen leaves the screen’s name readable', async ({ page }) => {
+  await pickTitle(page);
+  const name = page.locator('.device-label').first().locator('> span:visible');
+  const clear = () =>
+    expect(async () => {
+      const over = await box(bar(page));
+      for (const part of await name.all()) {
+        const at = await box(part);
+        const across = over.x < at.x + at.width && over.x + over.width > at.x;
+        expect(across && over.y < at.y + at.height && over.y + over.height > at.y).toBe(false);
+      }
+    }).toPass({ timeout: 3000 });
+  // At each zoom, out to where the bar is wider than the space beside the heading.
+  for (let step = 0; step < 3; step++) {
+    const before = await view(page);
+    await page.keyboard.press('ControlOrMeta+-');
+    await expect.poll(() => view(page)).not.toBe(before);
+    await screenSettled(page, 0);
+    await clear();
+  }
+});
+
 test('a card gets fill, radius and space, and its margin changes from Space', async ({ page }) => {
   await pick(page, '.card-header');
   await right(page).getByRole('button', { name: 'Select parent' }).click();

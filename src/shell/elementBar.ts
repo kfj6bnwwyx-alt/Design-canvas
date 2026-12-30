@@ -100,6 +100,41 @@ function across(middle: number, bar: number, stage: number): number {
   return Math.min(last, Math.max(SIDE_ROOM, middle - bar / 2));
 }
 
+/** The name over an element's screen, as drawn: the screen's box in world px, and the name's own size in screen px. */
+export interface NameBar {
+  screen: Box;
+  size: BarSize;
+}
+
+/** The name's top, where a bar with its corner at `at` would lie over the name; null where it wouldn't. */
+function nameUnder(name: NameBar, view: View, at: { left: number; top: number }, bar: BarSize): number | null {
+  const left = view.x + name.screen.x * view.z;
+  const bottom = view.y + name.screen.y * view.z;
+  const top = bottom - name.size.height;
+  const across = at.left < left + name.size.width && at.left + bar.width > left;
+  return across && at.top < bottom && at.top + bar.height > top ? top : null;
+}
+
+/**
+ * A bar above its element and over the screen's name goes above the name instead, or below the element; where neither
+ * has room it stays. Each gives way once as the board pans, so a small pan never sends it back and forth.
+ */
+function clearOfName(
+  at: { left: number; top: number },
+  element: { top: number; bottom: number },
+  stage: BarSize,
+  bar: BarSize,
+  name: NameBar,
+  view: View,
+): number {
+  const under = at.top + bar.height <= element.top ? nameUnder(name, view, at, bar) : null;
+  if (under === null) return at.top;
+  const lifted = under - GAP - bar.height;
+  if (lifted >= TOP_ROOM) return lifted;
+  const below = element.bottom + GAP;
+  return below <= stage.height - BOTTOM_ROOM - bar.height ? below : at.top;
+}
+
 /**
  * Above the element, else below it, else inside the top of what's in view; under the buttons' room wherever the stage
  * has it, and never over the toolbar.
@@ -114,14 +149,21 @@ function down(top: number, bottom: number, bar: number, stage: number): number {
 }
 
 /** Where the bar goes for an element's box (world px), in stage px; null when none of the element is on the stage. */
-export function barSpot(box: Box, view: View, stage: BarSize, bar: BarSize): { left: number; top: number } | null {
+export function barSpot(
+  box: Box,
+  view: View,
+  stage: BarSize,
+  bar: BarSize,
+  name?: NameBar,
+): { left: number; top: number } | null {
   const left = view.x + box.x * view.z;
   const top = view.y + box.y * view.z;
   const right = left + box.width * view.z;
   const bottom = top + box.height * view.z;
   if (right <= 0 || left >= stage.width || bottom <= 0 || top >= stage.height) return null;
-  return {
+  const at = {
     left: across((left + right) / 2, bar.width, stage.width),
     top: down(top, bottom, bar.height, stage.height),
   };
+  return name ? { ...at, top: clearOfName(at, { top, bottom }, stage, bar, name, view) } : at;
 }

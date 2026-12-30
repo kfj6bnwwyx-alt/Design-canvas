@@ -6,7 +6,7 @@ import { barFields, barSpot, shownPart } from './elementBar.ts';
 import { type ElementEdits, elementInput, groupProps } from './elementFields.ts';
 import { turnAndFocus } from './panelFocus.ts';
 import type { ElementSelection } from './selection.ts';
-import { useBarSpot } from './useBarSpot.ts';
+import { useBarSpot, useNameSize } from './useBarSpot.ts';
 import type { PanelsApi } from './usePanels.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 import type { Box, View } from './viewport.ts';
@@ -33,11 +33,12 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);
+  const nameSize = useNameSize(stage, sel.frameId);
   const { ref, spot, onPress, onLeave } = useBarSpot(
     stage,
     view,
     scrolls,
-    (stageSize, bar) => part && barSpot(part, view, stageSize, bar),
+    (stageSize, bar) => part && barSpot(part, view, stageSize, bar, nameSize ? { screen, size: nameSize } : undefined),
   );
   if (!spot) return null;
   const showControls = () => turnAndFocus(() => panels.showRight('controls'), '.panel-tabs [aria-selected="true"]');

@@ -141,6 +141,55 @@ describe('barSpot', () => {
   });
 });
 
+describe('barSpot by the screen’s name', () => {
+  const view = { x: 0, y: 0, z: 1 };
+  const stage = { width: 1000, height: 800 };
+  const bar = { width: 200, height: 40 };
+  // A screen at 200 down, its name 150 wide and 20 tall over its left end: 100 to 250 across, 180 to 200 down.
+  const name = { screen: { x: 100, y: 200, width: 600, height: 400 }, size: { width: 150, height: 20 } };
+  const spot = (x: number, y: number, at = name, seen = view, room = stage) =>
+    barSpot({ x, y, width: 100, height: 30 }, seen, room, bar, at);
+
+  it('lifts a bar that would lie over the name to just above it', () => {
+    expect(spot(150, 210)).toEqual({ left: 100, top: 130 });
+  });
+
+  it('leaves it where it is when it is beside the name, or under it', () => {
+    expect(spot(500, 210)).toEqual({ left: 450, top: 160 });
+    expect(spot(150, 300)).toEqual({ left: 100, top: 250 });
+  });
+
+  it('counts only what overlaps the name across, not the screen', () => {
+    // The bar's left edge at the name's right edge, and one px inside it.
+    expect(spot(300, 210)).toEqual({ left: 250, top: 160 });
+    expect(spot(299, 210)).toEqual({ left: 249, top: 130 });
+  });
+
+  it('goes below the element where above the name would be in the buttons’ room', () => {
+    const high = { ...name, screen: { ...name.screen, y: 100 } };
+    expect(spot(150, 110, high)).toEqual({ left: 100, top: 150 });
+  });
+
+  it('keeps the spot over the name where neither fits', () => {
+    const high = { ...name, screen: { ...name.screen, y: 100 } };
+    expect(spot(150, 110, high, view, { width: 1000, height: 240 })).toEqual({ left: 100, top: 60 });
+  });
+
+  it('takes the name at its own size at any zoom, over the screen where the zoom puts it', () => {
+    // Zoomed to half: the screen at 100 down, the name still 20 tall, the element at 105.
+    expect(spot(150, 410, { ...name, screen: { ...name.screen, y: 400 } }, { x: 0, y: 0, z: 0.5 })).toEqual({
+      left: 12,
+      top: 130,
+    });
+  });
+
+  it('changes sides once as the board pans up, and never back', () => {
+    const tops = Array.from({ length: 120 }, (_, i) => spot(150, 210, name, { x: 0, y: -i, z: 1 }) as { top: number });
+    const sides = tops.map((at, i) => at.top > 210 - i);
+    expect(sides.filter((below, i) => i > 0 && below !== sides[i - 1])).toHaveLength(1);
+  });
+});
+
 describe('barTarget', () => {
   const picked = { kind: 'element', frameId: 'f', el: { id: 'e' } } as unknown as Selection;
   const at = { on: true, tool: 'inspect', hidden: false } as const;

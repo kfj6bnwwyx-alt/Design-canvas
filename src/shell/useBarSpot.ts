@@ -28,6 +28,26 @@ function useStageSize(stage: HTMLElement): BarSize {
 }
 
 /**
+ * The size of the name over a screen, as it is drawn: the zoom hides parts of it (zoomStyle.ts), and it keeps its
+ * size on screen, so its layout size is the size it has there.
+ */
+export function useNameSize(stage: HTMLElement, frameId: string): BarSize | null {
+  const [size, setSize] = useState<BarSize | null>(null);
+  useLayoutEffect(() => {
+    const name = stage.querySelector<HTMLElement>(
+      `[data-canvas-item="${CSS.escape(`frame:${frameId}`)}"] .device-label`,
+    );
+    if (!name) return setSize(null);
+    const measure = () => setSize((now) => (now && same(now, sizeOf(name)) ? now : sizeOf(name)));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(name);
+    return () => watch.disconnect();
+  }, [stage, frameId]);
+  return size;
+}
+
+/**
  * Where the bar goes, from its own measured size and the stage's. It stays put while someone is in it or presses on it,
  * unless the board or the stage moves or the element is scrolled; its open lists close then, and its focus is handed on as it goes.
  */
