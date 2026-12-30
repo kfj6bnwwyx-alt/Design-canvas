@@ -76,13 +76,18 @@ export function judged(
   return also ? { why: `another edit changes the same for every ${reach.name}` } : 'one';
 }
 
-export const differs = (want: Wanted, { styles, wanted }: Instance): boolean =>
-  differences(want, styles, wanted).length > 0;
+const propsOf = (want: Wanted) => Object.keys(want) as StyleProp[];
+
+/** The properties an instance doesn't have as the edit asks, each judged by itself. */
+const lacks = (want: Wanted, { styles, wanted }: Instance): StyleProp[] =>
+  propsOf(want).filter((p) => differences({ [p]: want[p] }, styles, wanted).length > 0);
 
 const NONE_FOUND = 'No others were found on the board to compare';
 function others(n: number): string {
   return `${n} other${n === 1 ? '' : 's'}`;
 }
+
+const OWN = 'each has a change of its own';
 
 /** What is said of those not compared, or undefined where all were. */
 export function notCompared({ why, compared }: Tally): string | undefined {
@@ -104,6 +109,10 @@ const joined = (...said: (string | undefined)[]): OthersSay => {
 export interface Differing extends Tally {
   differ: number;
   alike: number;
+  /** The properties they differ in, where some of what was asked for was taken; else null: they have none of it. */
+  partly: StyleProp[] | null;
+  /** How many were left out, having a change of their own. */
+  own: number;
 }
 
 export function differing(
@@ -112,52 +121,77 @@ export function differing(
 ): Differing {
   // One with a change of its own is as that change has it.
   const all = screens.flatMap(({ want, instances }) =>
-    instances.filter((i) => !i.own).map((i) => ({ i, off: differs(want, i) })),
+    instances.filter((i) => !i.own).map((i) => ({ i, off: lacks(want, i), asked: propsOf(want).length })),
   );
-  const off = all.filter((x) => x.off);
-  return { why, compared: all.length, differ: off.length, alike: off.filter((x) => x.i.like).length };
+  const off = all.filter((x) => x.off.length > 0);
+  const took = off.some((x) => x.off.length < x.asked);
+  const inAny = (p: StyleProp) => off.some((x) => x.off.includes(p));
+  return {
+    why,
+    compared: all.length,
+    differ: off.length,
+    alike: off.filter((x) => x.i.like).length,
+    partly: took ? [...new Set(screens.flatMap((s) => propsOf(s.want)))].filter(inAny) : null,
+    own: screens.flatMap((s) => s.instances).filter((i) => i.own).length,
+  };
 }
 
 /** What is said of those that don't have a change made for every one. */
-function notChanged({ compared, differ, alike }: Differing): string | undefined {
+function notChanged({ compared, differ, alike, partly }: Differing): string | undefined {
   if (!differ) return undefined;
-  if (differ === compared && alike) {
+  if (differ === compared && alike && !partly) {
     const none = compared === 1 ? 'The 1 other didn’t change' : `None of the ${others(compared)} changed`;
     return `${none}. It may have been written where this one is used.`;
   }
-  const look = `${differ} of ${compared} others ${differ === 1 ? 'looks' : 'look'} different`;
+  const look = `${differ} of ${compared} others ${differ === 1 ? 'looks' : 'look'} different${partly ? ` in ${partly.join(' and ')}` : ''}`;
   // One of the same kind that differs is no variant: something of its own holds it, or it was missed.
   return alike ? look : `${look}, perhaps a variant`;
 }
 
+/** Why some weren't compared, with the reason none was where each was left out for a change of its own. */
+const whyNone = ({ why, compared, own }: Tally & { own: number }): string[] => (!compared && own ? [...why, OWN] : why);
+
 export function saidOfEvery(d: Differing): OthersSay {
-  if (!d.compared && !d.why.length) return { note: NONE_FOUND };
-  return joined(notChanged(d), notCompared(d));
+  const why = whyNone(d);
+  if (!d.compared && !why.length) return { note: NONE_FOUND };
+  return joined(notChanged(d), notCompared({ why, compared: d.compared }));
 }
 
 /** What became of the others in one screen, under a change to only one. */
 export interface Moves {
   compared: number;
-  /** Where each that took the change is used, as far as the page says. */
-  changed: (string | undefined)[];
+  /** Those that took some of the change: where each is used, as far as the page says, and what it took. */
+  changed: { usedIn?: string; took: StyleProp[]; all: boolean }[];
+  /** What went to some other value than was asked for, of each that has such. */
+  strayed: StyleProp[][];
   /** How many had what was asked for before it was. */
   had: number;
+  /** How many were left out, having a change of their own. */
+  own: number;
 }
 
 /**
- * Which instances took the change that weren't asked to: not as they were before, and now as wanted. Null where there
- * are more or fewer than there were, since which is which can't be told.
+ * What became of the instances that weren't asked to change, a property at a time: one that isn't as it was before took
+ * the change if it is now as wanted (whatever else holds its other properties), and else went to another value. Null
+ * where there are more or fewer than there were, since which is which can't be told.
  */
 export function movesOf(want: Wanted, before: readonly Instance[], after: readonly Instance[]): Moves | null {
   if (before.length !== after.length) return null;
-  const moves: Moves = { compared: 0, changed: [], had: 0 };
+  const moves: Moves = { compared: 0, changed: [], strayed: [], had: 0, own: 0 };
   after.forEach((now, i) => {
     // One with a change of its own has been changed by that.
-    if (now.own || before[i].own) return;
+    if (now.own || before[i].own) {
+      moves.own++;
+      return;
+    }
     moves.compared++;
-    if (!differs(want, before[i])) moves.had++;
-    const moved = Object.keys(want).some((p) => now.styles[p as StyleProp] !== before[i].styles[p as StyleProp]);
-    if (moved && !differs(want, now)) moves.changed.push(now.usedIn);
+    if (!lacks(want, before[i]).length) moves.had++;
+    const moved = propsOf(want).filter((p) => now.styles[p] !== before[i].styles[p]);
+    const off = lacks(want, now);
+    const took = moved.filter((p) => !off.includes(p));
+    const strayed = moved.filter((p) => off.includes(p));
+    if (took.length) moves.changed.push({ usedIn: now.usedIn, took, all: took.length === propsOf(want).length });
+    if (strayed.length) moves.strayed.push(strayed);
   });
   return moves;
 }
@@ -170,24 +204,37 @@ export interface Written {
   only?: string;
 }
 
+const named = (props: StyleProp[]): string => ` (${[...new Set(props)].join(', ')})`;
+
+/** How many took the change, and what of it where none took all; and how many went to some other value. */
+function whatBecame(changed: Moves['changed'], strayed: Moves['strayed']): string[] {
+  const part = changed.some((c) => c.all) ? '' : named(changed.flatMap((c) => c.took));
+  return [
+    ...(changed.length ? [`${others(changed.length)} changed too${part}`] : []),
+    ...(strayed.length ? [`${others(strayed.length)} went to another value${named(strayed.flat())}`] : []),
+  ];
+}
+
 /**
  * What is said of the others after a change to only one. The nearest marked element around an instance doesn't tell
  * one use from another by itself (a component with no element of its own may stand between), so it fails only where
  * nothing but the component was written and one that is used somewhere else changed.
  */
-export function saidOfOne(name: string, moves: Moves, why: string[], { usedIn, only }: Written): OthersSay {
-  const { compared, changed, had } = moves;
-  if (only && usedIn && changed.some((at) => at && at !== usedIn)) {
+export function saidOfOne(name: string, moves: Moves, whyNot: string[], { usedIn, only }: Written): OthersSay {
+  const { compared, changed, strayed, had, own } = moves;
+  if (only && usedIn && changed.some((c) => c.usedIn && c.usedIn !== usedIn)) {
     const n = changed.length;
     return {
       failed: `It changed more than this one: ${n} other ${n === 1 ? 'instance' : 'instances'} changed too.`,
     };
   }
+  const why = whyNone({ why: whyNot, compared, own });
   if (!compared && !why.length) return { note: NONE_FOUND };
-  if (compared && had === compared) {
+  const became = whatBecame(changed, strayed);
+  if (compared && had === compared && !became.length) {
     return joined(notCompared({ why: ['they had this value already', ...why], compared: 0 }));
   }
-  const too = changed.length ? `${others(changed.length)} changed too` : undefined;
   const from = only ? `: the change was written in ${only}, which every ${name} comes from` : ', perhaps the same use';
-  return joined(too && too + from, notCompared({ why, compared }));
+  const [first, ...more] = became;
+  return joined(first && first + from, ...more, notCompared({ why, compared }));
 }

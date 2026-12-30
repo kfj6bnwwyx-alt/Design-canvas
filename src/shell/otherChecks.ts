@@ -2,7 +2,7 @@
 // else changed can be told, and after the check of any change to a component (otherInstances.ts says what it comes to).
 
 import { reachPlace } from '../shared/componentReach.ts';
-import type { ComponentDetail } from '../shared/components.ts';
+import { type ComponentDetail, tagsWritten } from '../shared/components.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { deviceOf, type FrameModel } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
@@ -247,7 +247,7 @@ async function lookAtEvery(l: Looking): Promise<OthersSay> {
 
 /** What became of the others in all the screens, and why some can't be told of. */
 function movesIn(t: TrackedEdit, reads: Read[], before: Map<string, OthersMeasured>) {
-  const all: Moves = { compared: 0, changed: [], had: 0 };
+  const all: Moves = { compared: 0, changed: [], strayed: [], had: 0, own: 0 };
   const why = new Set(whyNot(reads));
   for (const { frame, said } of reads) {
     if (!said || said.lost) continue;
@@ -259,7 +259,9 @@ function movesIn(t: TrackedEdit, reads: Read[], before: Map<string, OthersMeasur
     if (!moves) continue;
     all.compared += moves.compared;
     all.had += moves.had;
+    all.own += moves.own;
     all.changed.push(...moves.changed);
+    all.strayed.push(...moves.strayed);
   }
   return { all, why: [...why] };
 }
@@ -274,7 +276,9 @@ async function writtenFor({ t, deps, detail }: Looking, reads: Read[]): Promise<
     (f) => f === null || f.length > 0,
   );
   const alone = !!files?.length && files.every((f) => f === file);
-  const certain = alone && !!detail && !detail.partial && !detail.usedInside;
+  // Of a component written once in all the code, every other is that same use.
+  const several = !!detail && !detail.partial && !detail.usedInside && tagsWritten(detail) > 1;
+  const certain = alone && several;
   return { ...(usedIn && { usedIn }), ...(certain && { only: file }) };
 }
 
@@ -289,7 +293,7 @@ async function lookAtOne(l: Looking, baselines: Baselines): Promise<OthersSay> {
     },
     (seen) => seen.all.changed.length > 0 || !seen.reads.some((r) => r.said?.instances.length),
   );
-  const written = all.changed.length ? await writtenFor(l, reads) : {};
+  const written = all.changed.length || all.strayed.length ? await writtenFor(l, reads) : {};
   return saidOfOne(t.edit.componentReach?.name ?? '', all, why, written);
 }
 

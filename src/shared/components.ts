@@ -132,6 +132,10 @@ export interface ComponentDetail extends ComponentInfo {
   usedInside?: boolean;
 }
 
+/** How many tags of it the files that were read write. */
+export const tagsWritten = ({ usedIn }: Pick<ComponentDetail, 'usedIn'>): number =>
+  usedIn.reduce((sum, u) => sum + u.count, 0);
+
 /** One row of the list of components. A page is not one, nor is what may be a page. */
 export interface ListedComponent {
   id: string;

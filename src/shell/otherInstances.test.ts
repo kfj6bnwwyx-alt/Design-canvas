@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { StyleProp } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
 import { differing, expectedOn, type Instance, judged, movesOf, saidOfEvery } from './otherInstances.ts';
@@ -48,11 +49,23 @@ describe('the other instances', () => {
     expect(saidOfEvery(differing([{ want, instances: [at('8px')] }]))).toEqual({});
   });
 
+  it('are never said to have stayed as they were where they took some of what was asked', () => {
+    const two = { gap: '8px', 'border-radius': '4px' };
+    const has = (gap: string, radius: string) =>
+      ({ styles: { gap, 'border-radius': radius } as Record<StyleProp, string>, wanted: {}, like: true }) as Instance;
+    const said = (instances: Instance[]) => saidOfEvery(differing([{ want: two, instances }])).note;
+    expect(said([has('8px', '9px'), has('8px', '9px')])).toBe('2 of 2 others look different in border-radius');
+    expect(said([has('8px', '9px'), has('1px', '4px')])).toBe('2 of 2 others look different in gap and border-radius');
+    expect(said([has('8px', '4px'), has('1px', '9px')])).toBe('1 of 2 others looks different');
+    expect(said([has('1px', '9px'), has('1px', '9px')])).toMatch(/^None of the 2 others changed\./);
+  });
+
   it('changed too only where they moved to what was wanted', () => {
     const changed = (before: Instance[], after: Instance[]) => movesOf(want, before, after)?.changed.length;
     expect(changed([at('1px'), at('1px')], [at('8px'), at('1px')])).toBe(1);
     expect(changed([at('8px')], [at('8px')])).toBe(0);
     expect(changed([at('1px')], [at('2px')])).toBe(0);
+    expect(movesOf(want, [at('1px')], [at('2px')])?.strayed).toEqual([['gap']]);
     expect(movesOf(want, [at('1px')], [at('8px'), at('8px')])).toBeNull();
   });
 });

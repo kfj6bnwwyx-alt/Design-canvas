@@ -118,6 +118,15 @@ describe('useVerification of a deployed site', () => {
     expect(site.reload).not.toHaveBeenCalled();
   });
 
+  it('verifies a change to a component saying that the others weren’t compared', async () => {
+    const t = tracked();
+    const componentReach = { name: 'B', file: 'src/B.tsx', line: 3, reach: 'one' as const };
+    const h = setup({ ...t, edit: { ...t.edit, componentReach } } as TrackedEdit, 'applied', WANT, site, true);
+    await run(5000);
+    const note = 'The others weren’t compared: this is a deployed site';
+    expect(h.setStatus).toHaveBeenCalledWith(t.edit.id, 'verified', note);
+  });
+
   it('looks again only once the page has loaded again, and verifies when it shows the change', async () => {
     const h = setup(tracked(), 'applied', '16px', site, true);
     await run(5000);

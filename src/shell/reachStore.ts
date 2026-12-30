@@ -2,7 +2,7 @@
 // is what an edit is given as it is made (`Edit.componentReach`), and what the switch shows. View state only: the choice
 // is saved as part of an edit.
 
-import type { ComponentDetail } from '../shared/components.ts';
+import { type ComponentDetail, tagsWritten } from '../shared/components.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { InstanceCounts } from './instanceCounts.ts';
@@ -95,7 +95,7 @@ export function askingFor(
   elementId: string,
   detail: Pick<ComponentDetail, 'usedIn' | 'partial' | 'countable'>,
 ): number {
-  const written = detail.usedIn.reduce((sum, u) => sum + u.count, 0);
+  const written = tagsWritten(detail);
   asked = { elementId, written: detail.partial || detail.countable !== 'yes' ? null : written };
   return written;
 }

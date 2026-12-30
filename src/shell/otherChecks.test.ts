@@ -237,6 +237,67 @@ describe('the check of the others after a change to only one', () => {
     }
   });
 
+  it('does not fail where the component has one use in all the code: any other is that one', async () => {
+    const answers = (f: string, v: string) =>
+      f === 'o' ? [at(v, { usedIn: ORDERS })] : { usedIn: HOME, instances: [] };
+    const alone: OthersDeps['detail'] = async () => ({ ...known, usedIn: [{ file: 'src/Toolbar.tsx', count: 1 }] });
+    expect(await applied(t, [t], two, answers, { ...wrote('src/B.tsx'), detail: alone })).toEqual({
+      note: '1 other changed too, perhaps the same use',
+    });
+  });
+
+  describe('judged a property at a time', () => {
+    const both2 = (gap: string, radius: string, more: object = {}) =>
+      ({
+        styles: { gap, 'border-radius': radius },
+        wanted: { gap: { value: '8px' }, 'border-radius': { value: '4px' } },
+        ...more,
+      }) as unknown as Instance;
+    const t2 = { ...t, edit: { ...t.edit, changes: [{ prop: 'gap' }, { prop: 'border-radius' }] } } as TrackedEdit;
+    t2.values = { ...t.values, 'border-radius|': { from: '1px', to: '4px' } };
+    /** The one other is as the first of these before, and as the second after. */
+    const went = (was: Instance, is: Instance, more: Partial<OthersDeps> = wrote('src/B.tsx')) =>
+      applied(t2, [t2], two, (f, v) => (f === 'o' ? [v === '1px' ? was : is] : { usedIn: HOME, instances: [] }), more);
+    const on = { usedIn: ORDERS };
+
+    it('fails where another took one of them and kept its own of the other', async () => {
+      expect(await went(both2('1px', '9px', on), both2('8px', '9px', on))).toEqual({
+        failed: 'It changed more than this one: 1 other instance changed too.',
+      });
+    });
+
+    it('says which it took where that fails nothing', async () => {
+      expect(await went(both2('1px', '9px', on), both2('8px', '9px', on), wrote('src/Home.tsx'))).toEqual({
+        note: '1 other changed too (gap), perhaps the same use',
+      });
+    });
+
+    it('says that one went to some other value', async () => {
+      expect(await went(both2('1px', '9px'), both2('6px', '9px'))).toEqual({
+        note: '1 other went to another value (gap): the change was written in src/B.tsx, which every B comes from',
+      });
+      expect(await went(both2('1px', '9px'), both2('8px', '6px'), wrote('src/Home.tsx'))).toEqual({
+        note: '1 other changed too (gap), perhaps the same use. 1 other went to another value (border-radius)',
+      });
+      // One that had all that was asked for and lost it has moved too.
+      expect(await went(both2('8px', '4px'), both2('6px', '4px'), wrote('src/Home.tsx'))).toEqual({
+        note: '1 other went to another value (gap), perhaps the same use',
+      });
+    });
+  });
+
+  it('says that they were left out where each has a change of its own', async () => {
+    const said = await applied(t, [t], one, (_, v) => [at(v, { own: true }), at(v, { own: true })]);
+    expect(said).toEqual({ note: 'The others weren’t compared: each has a change of its own' });
+    const every = await look(
+      mk('a', 'every'),
+      [],
+      new Baselines(),
+      deps(one, both, () => [at('1px', { own: true })]),
+    );
+    expect(every).toEqual(said);
+  });
+
   it('says where it was written if only the component’s file was, though they may be one use', async () => {
     expect(await applied(t, [t], one, (_, v) => [at(v)], wrote('src/B.tsx'))).toEqual({
       note: '1 other changed too: the change was written in src/B.tsx, which every B comes from',
