@@ -89,6 +89,42 @@ test('a hue dragged in the picker shows in every screen, stays in OKLCH, and is 
   await expect(page.locator('.edit-list > li')).toHaveCount(0);
 });
 
+test('a thumb never jumps back to an in-between colour of an element’s own transition', async ({ page }) => {
+  await openOklch(page);
+  const card = screen(page, 1).locator('.oklch-card');
+  await card.evaluate((el) => {
+    (el as HTMLElement).style.transition = 'background-color 2s linear';
+  });
+  await card.click();
+  await expect(page.locator('.sel-name')).toHaveText('div.oklch-card');
+  const fill = page.locator('.field.color[title^="background-color"]');
+  await openPicker(fill);
+  const hue = slider(fill, 'Hue');
+  // Every value the thumb is drawn at, frame by frame.
+  await hue.evaluate((el: HTMLInputElement) => {
+    const seen = [Number(el.value)];
+    (window as { hues?: number[] }).hues = seen;
+    const look = () => {
+      if (Number(el.value) !== seen.at(-1)) seen.push(Number(el.value));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const box = await hue.boundingBox();
+  if (!box) throw new Error('no hue slider');
+  const middle = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.3, middle);
+  await page.mouse.down();
+  for (let step = 1; step <= 40; step++) await page.mouse.move(box.x + box.width * (0.3 + step * 0.01), middle);
+  await page.mouse.up();
+  const end = Number(await hue.inputValue());
+  // The page arrives at the colour, past any transition, with the thumb watched all the way.
+  await expect.poll(() => card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(`oklch(0.72 0.11 ${end})`);
+  const seen = await page.evaluate(() => (window as { hues?: number[] }).hues ?? []);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  await expect(hue).toHaveValue(String(end));
+});
+
 test('alpha set beside the well keeps the notation the colour is written in', async ({ page }) => {
   await openOklch(page);
   for (const [name, wanted] of [
@@ -162,7 +198,15 @@ test('the keyboard opens the picker, picks, undoes and leaves it, deleting nothi
   await expect(slider(sea, 'Lightness')).toBeFocused();
   await page.keyboard.press('Shift+ArrowLeft');
   await expect.poll(() => tokenIn(page, 1, '--sea')).not.toBe('#1f6feb');
+  // Nothing on the board can be selected while its tokens are listed, so what the board does with ⌫ is watched: it
+  // takes the key from the browser whenever it acts on it.
+  await page.evaluate(() =>
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace') document.body.dataset.boardTook = String(e.defaultPrevented);
+    }),
+  );
   await page.keyboard.press('Backspace');
+  await expect(page.locator('body')).toHaveAttribute('data-board-took', 'false');
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => tokenIn(page, 1, '--sea')).toBe('#1f6feb');
   await expect(page.locator('.device')).toHaveCount(2);

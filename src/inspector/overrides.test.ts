@@ -163,3 +163,33 @@ it('gives back a corner the page had set itself when a radius preview is taken o
   expect(el.style.getPropertyValue('border-top-left-radius')).toBe('3px');
   expect(el.style.getPropertyValue('border-top-right-radius')).toBe('');
 });
+
+describe('a preview on an element with a transition', () => {
+  /** An element whose animations are `before`, and `after` once its style has been written. */
+  function animating(before: object[], after: object[]) {
+    const el = make('color: red');
+    el.getAnimations = (() => (el.style.color === 'red' ? before : after)) as unknown as Element['getAnimations'];
+    return el;
+  }
+  const transition = () => ({ transitionProperty: 'color', cancel: vi.fn() });
+
+  it('ends the transition its write starts, so what is measured next is the value itself', () => {
+    const [running, started, keyframes] = [transition(), transition(), { cancel: vi.fn() }];
+    const el = animating([running], [running, started, keyframes]);
+    new Overrides().set(el, 'color', 'blue');
+    expect(started.cancel).toHaveBeenCalledOnce();
+    // What the page had going, and an animation that is no transition, are left alone.
+    expect(running.cancel).not.toHaveBeenCalled();
+    expect(keyframes.cancel).not.toHaveBeenCalled();
+  });
+
+  it('ends the one that taking the preview off starts too', () => {
+    const back = transition();
+    const el = make('color: red');
+    const o = new Overrides();
+    o.set(el, 'color', 'blue');
+    el.getAnimations = (() => (el.style.color === 'blue' ? [] : [back])) as unknown as Element['getAnimations'];
+    o.reset(el);
+    expect(back.cancel).toHaveBeenCalledOnce();
+  });
+});

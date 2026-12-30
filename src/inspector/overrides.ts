@@ -72,9 +72,9 @@ export class Overrides {
 
     if (entry.values.size) {
       props.set(prop, entry);
-      resolve(el, prop, entry);
+      atOnce(el, () => resolve(el, prop, entry));
     } else if (props.delete(prop)) {
-      restore(el, entry.original);
+      atOnce(el, () => restore(el, entry.original));
     }
     if (props.size) this.entries.set(el, props);
     else this.entries.delete(el);
@@ -105,7 +105,7 @@ export class Overrides {
     for (const [el, props] of this.entries) {
       for (const [prop, entry] of props) {
         keepUp(el as HTMLElement, prop, entry);
-        resolve(el as HTMLElement, prop, entry);
+        atOnce(el, () => resolve(el as HTMLElement, prop, entry));
       }
     }
   }
@@ -115,7 +115,7 @@ export class Overrides {
     if (!props) return;
     for (const [prop, entry] of props) {
       keepUp(el as HTMLElement, prop, entry);
-      restore(el as HTMLElement, entry.original);
+      atOnce(el, () => restore(el as HTMLElement, entry.original));
     }
     this.entries.delete(el);
   }
@@ -123,6 +123,16 @@ export class Overrides {
   resetAll(): void {
     for (const el of [...this.entries.keys()]) this.reset(el);
   }
+}
+
+/**
+ * A preview shows at once. A transition the write starts on the element is ended: left to run, what is measured next
+ * is a colour or a size on the way there, which the panel would take for the value.
+ */
+function atOnce(el: Element, write: () => void): void {
+  const before = new Set(el.getAnimations?.());
+  write();
+  for (const a of el.getAnimations?.() ?? []) if ('transitionProperty' in a && !before.has(a)) a.cancel();
 }
 
 /**
