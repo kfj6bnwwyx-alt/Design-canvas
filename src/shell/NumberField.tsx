@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useContext, useRef, useState } from 'react';
 import { fieldKey } from './fieldKeys.ts';
 import {
   type Named,
@@ -10,6 +10,7 @@ import {
   typedWord,
   wordFor,
 } from './fieldValue.ts';
+import { PreferredSide } from './menuSideContext.ts';
 import type { MenuSpot } from './menuSpot.ts';
 import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
 import { SEARCH_FROM } from './sizeTokens.ts';
@@ -91,6 +92,7 @@ export function NumberField({
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const prefer = useContext(PreferredSide);
   const tokens = useFieldToken(choices, token, value, onChange);
   const parsed = parseField(value);
   const unit = parsed?.unit || fieldUnit;
@@ -138,7 +140,8 @@ export function NumberField({
   };
 
   const openMenu = () =>
-    button.current && setSpot(sizeMenuSpot(button.current, rowsTall(choices) + 1, choices.length > SEARCH_FROM));
+    button.current &&
+    setSpot(sizeMenuSpot(button.current, rowsTall(choices) + 1, choices.length > SEARCH_FROM, prefer));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const key = fieldKey(e);

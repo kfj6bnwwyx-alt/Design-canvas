@@ -1,6 +1,8 @@
 // The small bar at a selected element: which fields it has, what its space reads as, and where it goes on the board.
+
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseField, showField } from './fieldValue.ts';
+import type { MenuSide } from './menuSpot.ts';
 import type { Tool } from './Stage.tsx';
 import type { ElementSelection, Selection } from './selection.ts';
 import type { Box, View } from './viewport.ts';
@@ -146,6 +148,13 @@ function down(top: number, bottom: number, bar: number, stage: number): number {
   const inside = Math.max(top, 0) + GAP;
   const wanted = above >= TOP_ROOM ? above : below <= last ? below : inside;
   return Math.max(0, Math.min(Math.max(wanted, TOP_ROOM), last));
+}
+
+/** Which side of its element a bar with its top at `top` is on; neither where it lies over it. */
+export function barSide(top: number, height: number, box: Box, view: View): MenuSide | undefined {
+  const above = view.y + box.y * view.z;
+  if (top + height <= above) return 'above';
+  return top >= above + box.height * view.z ? 'below' : undefined;
 }
 
 /** Where the bar goes for an element's box (world px), in stage px; null when none of the element is on the stage. */

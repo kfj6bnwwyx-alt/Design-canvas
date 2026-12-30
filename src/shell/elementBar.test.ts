@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { barFields, barSpot, barTarget, shownPart, shownSpace, spaceMarks } from './elementBar.ts';
+import { barFields, barSide, barSpot, barTarget, shownPart, shownSpace, spaceMarks } from './elementBar.ts';
 import type { Selection } from './selection.ts';
 
 const OF_TEXT = ['font-size', 'font-weight', 'color', 'space'];
@@ -187,6 +187,19 @@ describe('barSpot by the screen’s name', () => {
     const tops = Array.from({ length: 120 }, (_, i) => spot(150, 210, name, { x: 0, y: -i, z: 1 }) as { top: number });
     const sides = tops.map((at, i) => at.top > 210 - i);
     expect(sides.filter((below, i) => i > 0 && below !== sides[i - 1])).toHaveLength(1);
+  });
+});
+
+describe('barSide', () => {
+  const view = { x: 0, y: 100, z: 2 };
+  // 300 to 340 on the stage.
+  const box = { x: 0, y: 100, width: 50, height: 20 };
+
+  it('says which side of its element the bar is on, if either', () => {
+    expect(barSide(250, 40, box, view)).toBe('above');
+    expect(barSide(350, 40, box, view)).toBe('below');
+    expect(barSide(310, 40, box, view)).toBeUndefined();
+    expect(barSide(261, 40, box, view)).toBeUndefined();
   });
 });
 

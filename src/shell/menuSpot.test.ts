@@ -29,4 +29,20 @@ describe('menuSpot', () => {
     expect(spot).toEqual({ left: 812, top: 224, maxHeight: 368 });
     expect(menuSpot({ left: -20, top: 10, bottom: 30 }, 50, view, 180).left).toBe(8);
   });
+
+  it('opens over its button when that side is preferred and it fits, whatever room is under', () => {
+    expect(menuSpot({ left: 700, top: 300, bottom: 320 }, 80, view, 180, 'above')).toEqual({
+      left: 700,
+      bottom: 304,
+      maxHeight: 288,
+    });
+  });
+
+  it('goes the other way where the preferred side has no room for it', () => {
+    const button = { left: 700, top: 60, bottom: 80 };
+    expect(menuSpot(button, 80, view, 180, 'above')).toEqual(menuSpot(button, 80, view, 180));
+    expect(menuSpot(button, 80, view, 180, 'above').top).toBe(84);
+    const low = { left: 700, top: 540, bottom: 560 };
+    expect(menuSpot(low, 80, view, 180, 'below')).toEqual(menuSpot(low, 80, view, 180));
+  });
 });

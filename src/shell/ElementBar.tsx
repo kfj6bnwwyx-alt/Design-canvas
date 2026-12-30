@@ -2,8 +2,9 @@ import type { BarAsk } from './AskBar.tsx';
 import { BarFields } from './BarFields.tsx';
 import { keepsDeletes } from './barFocus.ts';
 import type { EditsDomain } from './domains.ts';
-import { barFields, barSpot, shownPart } from './elementBar.ts';
+import { barFields, barSide, barSpot, shownPart } from './elementBar.ts';
 import { type ElementEdits, elementInput, groupProps } from './elementFields.ts';
+import { PreferredSide } from './menuSideContext.ts';
 import { turnAndFocus } from './panelFocus.ts';
 import type { ElementSelection } from './selection.ts';
 import { useBarSpot, useNameSize } from './useBarSpot.ts';
@@ -34,13 +35,15 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);
   const nameSize = useNameSize(stage, sel.frameId);
-  const { ref, spot, onPress, onLeave } = useBarSpot(
+  const { ref, spot, height, onPress, onLeave } = useBarSpot(
     stage,
     view,
     scrolls,
     (stageSize, bar) => part && barSpot(part, view, stageSize, bar, nameSize ? { screen, size: nameSize } : undefined),
   );
   if (!spot) return null;
+  // Its lists open away from the element, so that what they change stays in view.
+  const side = part ? barSide(spot.top, height, part, view) : undefined;
   const showControls = () => turnAndFocus(() => panels.showRight('controls'), '.panel-tabs [aria-selected="true"]');
   return (
     <div
@@ -67,7 +70,9 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
         if (keepsDeletes(e)) e.stopPropagation();
       }}
     >
-      <BarFields fields={barFields(sel.el)} group={group} ask={ask} onAllControls={showControls} />
+      <PreferredSide value={side}>
+        <BarFields fields={barFields(sel.el)} group={group} ask={ask} onAllControls={showControls} />
+      </PreferredSide>
     </div>
   );
 }

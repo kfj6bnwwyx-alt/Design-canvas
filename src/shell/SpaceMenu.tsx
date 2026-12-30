@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { commitDraft, holdsDraft } from './barFocus.ts';
-import { type MenuSpot, menuSpot } from './menuSpot.ts';
+import { PreferredSide } from './menuSideContext.ts';
+import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { type GroupProps, Sides } from './StyleGroups.tsx';
 import { useClosedByMoving } from './TokenMenu.tsx';
 import { useOutsideClose } from './useOutsideClose.ts';
@@ -9,8 +10,8 @@ import { useOutsideClose } from './useOutsideClose.ts';
 const WIDTH = 270;
 const HEIGHT = 68;
 
-function spotFor(button: HTMLElement): MenuSpot {
-  return menuSpot(button.getBoundingClientRect(), HEIGHT, { width: innerWidth, height: innerHeight }, WIDTH);
+function spotFor(button: HTMLElement, prefer: MenuSide | undefined): MenuSpot {
+  return menuSpot(button.getBoundingClientRect(), HEIGHT, { width: innerWidth, height: innerHeight }, WIDTH, prefer);
 }
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
 
 /** The space round an element as one button, which opens both of the panel's rows of sides. */
 export function SpaceMenu({ group, shown, marks }: Props) {
+  // Read as it opens: an open list keeps its side, whatever the bar does.
+  const prefer = useContext(PreferredSide);
   const [spot, setSpot] = useState<MenuSpot | null>(null);
   const open = spot !== null;
   const close = () => {
@@ -45,7 +48,7 @@ export function SpaceMenu({ group, shown, marks }: Props) {
         aria-haspopup="dialog"
         aria-expanded={open}
         title={[`Space, ${shown.of}`, marks.warn].filter(Boolean).join('\n')}
-        onClick={(e) => (open ? close() : setSpot(spotFor(e.currentTarget)))}
+        onClick={(e) => (open ? close() : setSpot(spotFor(e.currentTarget, prefer)))}
       >
         <span className="field-word">Space</span> <span className="bar-value">{shown.text}</span>
       </button>

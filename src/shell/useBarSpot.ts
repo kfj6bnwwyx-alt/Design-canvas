@@ -98,5 +98,5 @@ export function useBarSpot(
 
   // Not shown until it has been measured: centred on a width of nothing it would be seen to jump.
   const spot = held.current && { ...held.current.spot, placed: bar.width > 0 };
-  return { ref, spot, onPress: press.press, onLeave };
+  return { ref, spot, height: bar.height, onPress: press.press, onLeave };
 }

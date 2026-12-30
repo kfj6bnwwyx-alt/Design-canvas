@@ -118,6 +118,19 @@ test('a card gets fill, radius and space, and its margin changes from Space', as
   await expect(bar(page)).toBeVisible();
 });
 
+test('Space opens away from a box, and leaves it in view', async ({ page }) => {
+  await pick(page, '.card-header');
+  await right(page).getByRole('button', { name: 'Select parent' }).click();
+  await expect(page.locator('.sel-name')).toHaveText('section.card');
+  const card = screen(page, 0).locator('.card');
+  await isAbove(page, card);
+  await bar(page)
+    .getByRole('button', { name: /^Space/ })
+    .click();
+  const [list, at] = [await box(page.getByRole('dialog', { name: 'Space' })), await box(card)];
+  expect(list.y + list.height).toBeLessThanOrEqual(at.y);
+});
+
 test('it follows the board as it pans, zooms and Claude’s panel goes, and is gone with its element', async ({
   page,
 }) => {
@@ -609,6 +622,9 @@ test.describe('on a page with tokens', () => {
     await bar(page)
       .getByRole('button', { name: /^Colour token,/ })
       .click();
+    // The list opens away from the element whose colour it changes.
+    const [list, at] = [await box(page.locator('.token-choices')), await box(screen(page, 1).locator('.token-card'))];
+    expect(list.y + list.height).toBeLessThanOrEqual(at.y);
     await page
       .locator('.token-choices [role="menuitemradio"]')
       .filter({ has: page.locator('.token-name', { hasText: /^--brand$/ }) })

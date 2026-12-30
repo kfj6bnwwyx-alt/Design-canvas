@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { type MenuSpot, menuSpot } from './menuSpot.ts';
+import { useContext, useEffect, useState } from 'react';
+import { PreferredSide } from './menuSideContext.ts';
+import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
@@ -23,9 +24,10 @@ const WIDTH = 180;
 const TALLEST = 220;
 
 /** Where the list goes for this button now: against the window, since the panel it is in would clip it. */
-function spotFor(button: HTMLElement, rows: number): MenuSpot {
+function spotFor(button: HTMLElement, rows: number, prefer: MenuSide | undefined): MenuSpot {
   const wanted = Math.min(TALLEST, rows * ROW + AROUND);
-  const spot = menuSpot(button.getBoundingClientRect(), wanted, { width: innerWidth, height: innerHeight }, WIDTH);
+  const view = { width: innerWidth, height: innerHeight };
+  const spot = menuSpot(button.getBoundingClientRect(), wanted, view, WIDTH, prefer);
   return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
 }
 
@@ -71,6 +73,7 @@ export function ChoiceName({ name, part }: Pick<TokenChoice, 'name' | 'part'>) {
 
 /** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
 export function TokenMenu({ label, shown, options, current, onPick }: Props) {
+  const prefer = useContext(PreferredSide);
   const [spot, setSpot] = useState<MenuSpot | null>(null);
   const open = spot !== null;
   const close = () => setSpot(null);
@@ -94,7 +97,7 @@ export function TokenMenu({ label, shown, options, current, onPick }: Props) {
         aria-expanded={open}
         aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rowsTall(options)))}
+        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rowsTall(options), prefer))}
       >
         <span className="color-value">{shown}</span>
       </button>
