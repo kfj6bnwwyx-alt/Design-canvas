@@ -66,7 +66,8 @@ test('a comment left on a document card follows it, survives a rename and is Cla
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   await expect(page.locator('.comment-pin.is-selected')).toHaveCount(0);
-  // Leaving the Comment tool leaves the threads too.
+  // Leaving the Comment tool leaves the threads too: not looked for again until the panel has turned back.
+  await expect(page.getByRole('tab', { name: 'Controls' })).toHaveAttribute('aria-selected', 'true');
   await showComments(page);
   const before = await pinFromCard(page);
   const from = await middle(page, '.doc-card .doc-card-head');

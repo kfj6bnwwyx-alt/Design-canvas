@@ -3,16 +3,30 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { bumpHeaderFont, chooseRun, clearBoardBeforeEach, open, openClaude, runButton } from './helpers.ts';
-import { expect, type Page, test } from './test.ts';
+import {
+  bumpHeaderFont,
+  chooseRun,
+  clearBoardBeforeEach,
+  clearComments,
+  connectClaude,
+  open,
+  openClaude,
+  runButton,
+  screen,
+  showComments,
+} from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 
 // Edits sent by an earlier run stay in the canvas's queue and in the list, which these flows count.
-test.beforeEach(async ({ request }) => {
+// Nor are this file's left behind for the flows after it, which take the first edit waiting as their own.
+const withdrawEdits = async ({ request }: { request: APIRequestContext }) => {
   const held: { id: string }[] = await request.get('/__canvas/api/edits').then((r) => r.json());
   if (held.length) await request.post('/__canvas/api/edits/withdraw', { data: { ids: held.map((e) => e.id) } });
-});
+};
+test.beforeEach(withdrawEdits);
+test.afterEach(withdrawEdits);
 
 /** The most events the list shows (`SHOWN` in src/shell/useActivity.ts). */
 const SHOWN = 100;
@@ -276,6 +290,58 @@ test('clearing zeroes the count', async ({ page }) => {
   await expect(page.locator('.activity-new')).toHaveCount(0);
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect(page.locator('.activity-new')).toHaveText('1');
+});
+
+/** Nothing in `el` is wider than it is. */
+const fitsAcross = (el: Element) => el.scrollWidth <= el.clientWidth;
+
+test.describe('a draft with a long name', () => {
+  const DRAFTS = 'fixtures/vite-react/.canvas/drafts';
+  const LONG = 'Orderplacedcelebration'.repeat(3).slice(0, 60);
+  test.afterEach(async ({ page }) => {
+    await clearComments(page);
+    await fsp.rm(DRAFTS, { recursive: true, force: true });
+  });
+
+  test('a draft with a long name fits the panel at its narrowest and widest', async ({ page }) => {
+    await clearComments(page);
+    await openBoth(page);
+    await sendAnEdit(page);
+    const agent = await connectClaude();
+    const html = '<!doctype html><title>Placed</title><h1 class="draft-heading">Placed</h1>';
+    await agent.callTool({ name: 'draft_screen', arguments: { name: LONG, html } });
+    await expect(screen(page, 1).locator('.draft-heading')).toBeVisible();
+    const anchor = { kind: 'screen', page: `/__canvas-draft/${LONG.toLowerCase()}`, offset: { x: 0.5, y: 0.5 } };
+    await page.request.post('/__canvas/api/comments', { data: { anchor, body: 'Roomier, please' } });
+    await page.locator('.device-label', { hasText: LONG }).click();
+    await toggle(page).click();
+
+    for (const key of ['End', 'Home']) {
+      await page.getByRole('separator', { name: "Resize Claude's panel" }).press(key);
+      const tabs = list(page).getByRole('radio');
+      await expect(tabs).toHaveCount(2);
+      for (const tab of await tabs.all()) {
+        expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(
+          true,
+        );
+      }
+      for (const part of [list(page), page.locator('.activity-list')]) {
+        expect(await part.evaluate(fitsAcross)).toBe(true);
+      }
+      await expect(rows(page).first()).toContainText(`Draft · ${LONG}`);
+      await expect(list(page)).not.toContainText('__canvas-draft');
+    }
+
+    await showComments(page);
+    const comments = page.locator('.app > .panel .comments');
+    for (const key of ['Home', 'End']) {
+      await page.getByRole('separator', { name: 'Resize the panel' }).press(key);
+      await expect(comments).toContainText(`Draft · ${LONG}`);
+      expect(await comments.evaluate(fitsAcross)).toBe(true);
+      await expect(comments).not.toContainText('__canvas-draft');
+    }
+    await agent.close();
+  });
 });
 
 test.describe('where Claude cannot run', () => {
