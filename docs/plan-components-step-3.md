@@ -20,7 +20,7 @@
 - Purple (`#b79cf5` on `#2f2a42`) marks components. Blue still means selected.
 - *Every* is what Claude is told today, so it’s the default and nothing changes for someone who never touches the switch.
 - The switch is there only when the component is certain.
-- Exact words: `Every Button`, `Only this one`, `9 on the board, 14 files`, `Every row of this list`, `Edit component`, `Changes every Button`, `Changes only this one`.
+- Exact words: `Every Button`, `Only this one`, `9 found on the board, 14 files`, `Every row of this list`, `Edit component`, `Changes every Button`, `Changes only where this one is used`.
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` pass before the work is called done. Never run browser tests beside the unit suite.
 - Commits end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 
@@ -73,7 +73,7 @@ export interface EditComponent { name: string; file: string; line: number; reach
 - Produces: `set-style` and `reset` take `alsoAt?: string`, a source place: every element with exactly that mark is styled with it.
 
 - [x] **Step 1: Write the failing tests**
-  - A `radiogroup`, like the width switch. The first option says `9 on the board, 14 files`. With no source marks it says only the files, and that the preview is on this one.
+  - A `radiogroup`, like the width switch. The first option says `9 found on the board, 14 files`. With no source marks it says only the files, and that the preview is on this one.
   - `alsoAt` styles every match, in open shadow roots too, and those added later. Taking it off restores each element’s own inline style. A place that isn’t one is ignored.
   - Every connected screen is sent it. A variant’s edit stays in the variant.
   - *Edit component* selects one on the board with *Every* chosen. With none there, it opens *Add pages* on the pages that use it.
@@ -90,12 +90,12 @@ export interface EditComponent { name: string; file: string; line: number; reach
 **Files:** Modify `server/mcp/instructions.ts`, `resources.ts`, `editTools.ts`, `src/shell/verify.ts`, `useVerification.ts`, `verdict.ts`, `EditRow.tsx`, `e2e/components.spec.ts` and tests.
 
 **Interfaces:**
-- Produces: `Outcome.others?: { looked: number; differ: number }`
+- Produces: `OthersSay` (`{ note }` or `{ failed }`) from `lookAtOthers` in `src/shell/otherChecks.ts`; the counts stay inside it (`Outcome` has no `others`)
 
 - [x] **Step 1: Write the failing tests**
   - The guide says: *every* changes the component’s file; *one* changes where it’s used, by a prop or variant it has, else a class passed in, else `mark_failed` with why. Never a copy of the component.
   - The selected element decides verified or failed, as now. Others that differ add *2 of 9 look different, perhaps a variant* and fail nothing.
-  - With *one*, another instance that changed too fails the edit, saying it changed more than this one. Not in a list.
+  - With *one*, which is one use in the code, another instance that changed too fails the edit only where it is certainly another use; otherwise the row says so. Not in a list.
   - Browser: change every Button’s radius and see them all change before sending. Apply it to the fixture’s file, and see it verified. Then only one, applied where it’s used.
 - [x] **Step 2: See them fail.** Run: `npx vitest run server/mcp src/shell/verify.test.ts src/shell/verdict.test.ts`
 - [x] **Step 3: Implement.** Read the others before sending and again after, by the same place. Where the place’s line moved, count by the component’s new lines from a fresh index.

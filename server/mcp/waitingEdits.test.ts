@@ -100,6 +100,13 @@ describe('dressFor on a param route', () => {
 });
 
 describe('wearNote', () => {
+  it('says a change for every instance of a component is only on the element it was made on', () => {
+    const only = { css: '', tokens: [], shadow: [], find: [], unsent: 1, sent: 0, leftOut: 0, everywhere: 1 };
+    const said = wearNote(only as never, true, 0);
+    expect(said).toMatch(/1 goes to every instance of a component and shows only on the element it was made on/);
+    expect(wearNote({ ...only, everywhere: 0 } as never, true, 0)).not.toContain('instance');
+  });
+
   const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
 
   it('says how many the picture wears, that it can’t check source, and how to get the plain page', () => {

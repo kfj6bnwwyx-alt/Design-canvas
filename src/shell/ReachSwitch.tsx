@@ -1,7 +1,7 @@
 import type { ReachSwitchModel } from './useComponentReach.ts';
 import './ReachSwitch.css';
 
-/** Whether a change goes to the component everywhere or only to this one. */
+/** Whether a change goes to the component everywhere or only where this one is used. */
 export function ReachSwitch({ words, reach, note, choose }: ReachSwitchModel) {
   return (
     <>
@@ -24,6 +24,7 @@ export function ReachSwitch({ words, reach, note, choose }: ReachSwitchModel) {
           onClick={() => choose('one')}
         >
           <span>{words.one}</span>
+          {words.oneNote && <span className="reach-note">{words.oneNote}</span>}
         </button>
       </div>
       {note && <p className="reach-said">{note}</p>}

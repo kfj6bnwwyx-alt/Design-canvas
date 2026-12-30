@@ -580,12 +580,18 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
 | Needs the source plugin to reach every instance | Without `data-canvas-source` only the selected element previews, and the others are not checked | More adapters | Medium |
-| *Every row of this list* is told from the page | More elements side by side than tags written is taken as a loop; a list of one, or rows apart, is offered *Only this one*, and Claude then changes the loop's one use | Have the adapter mark a use | Medium |
-| An edit sent before the owner was known | Picked, changed and sent within a moment, it carries no reach and previews on the one element | Hold *Send* until the answer | Small |
+| *Every row of this list* is told from the page | More elements side by side than tags written is taken as a loop; it is offered only where every use was read; a list of one, or rows apart, is offered *Only this one*, and Claude then changes the loop's one use | Have the adapter mark a use | Medium |
+| An edit sent before the owner was known | Picked, changed and sent within a moment, it carries no reach and previews on the one element, until a choice on the switch gives it one (*Changed since sent*) | | |
 | Only the screens on the board are looked at | Instances on other pages, or in states no screen shows, are neither previewed nor checked | | |
-| *Only this one* after a reload of the canvas, or applied before the others were read | How they were before isn't known, so another that changed too isn't noticed | Keep the reading with the edit | Small |
-| Lines that moved | Where the element's line moved, others are found only if the component's lines hold one place with that tag; else none are looked at, and nothing is said | | |
-| At most 50 others to a screen | The rest aren't compared | | |
+| *Only this one* after a reload of the canvas, or applied before the others were read | The reading from before is in memory only, so the row says the others weren't compared | Keep the reading with the edit | Small |
+| *Only this one* that changed another use | Failed only where the canvas heard which files were written and the component's was the only one. On an app elsewhere, or with other files written too, the row says how many changed, *perhaps the same use* | Have the adapter mark a use | Medium |
+| `usedIn` is a guess | It is the nearest marked element around the instance: a component with no element of its own may stand between | Have the adapter mark a use | Medium |
+| Lines that moved | Where the element's line moved, others are found only if the component's lines hold one place with that tag; else the row says they weren't compared. A screen on another page can't tell that the line moved, and previews on what has the same tag and a class in common there | | |
+| At most 50 others to a screen compared, 500 previewed | The row says so | | |
+| Pictures and `--unsent-edits` | `screenshot_page` and a published board show an *every* edit on the one element; the picture's note says so, the publish summary doesn't | Write the rule for the source place | Small |
+| The bar at the element | It has no sign of how far a change goes: the preview, the panel and the edit's row have | A mark on the bar | Small |
+| The switch by keyboard | Each option is a Tab stop and the arrow keys do nothing, as in the width switch | Fix both together | Small |
+| The switch in a narrow panel | At 200 px the counts take three lines, and the chosen option is only slightly lighter | | Small |
 
 ## The component label
 

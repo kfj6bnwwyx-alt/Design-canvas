@@ -9,6 +9,8 @@ export interface ReachWords {
   /** Under "Every …": how many on the board and in how many files. */
   everyNote: string;
   one: string;
+  /** Under it: one place in the code, which may be drawn many times. Null where the option says so itself. */
+  oneNote: string | null;
 }
 
 const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
@@ -19,7 +21,7 @@ function onTheBoard(on: OnBoard | null): string | null {
   if (on.unmarked) return 'can’t count these here';
   if (on.count === 0) return null;
   const hedge = on.atLeast || on.waiting > 0 ? 'at least ' : on.unsure ? 'about ' : '';
-  return `${hedge}${on.count} on the board`;
+  return `${hedge}${on.count} found on the board`;
 }
 
 export function reachWords({
@@ -42,11 +44,12 @@ export function reachWords({
     every: `Every ${name}`,
     everyNote: said.filter((s) => s !== null).join(', '),
     one: inList ? 'Every row of this list' : 'Only this one',
+    oneNote: inList ? null : 'the one place it’s used',
   };
 }
 
-/** What an edit's row says of how far it goes. */
+/** What an edit's row says of how far it goes: where one is used is one place in the code, not one on the screen. */
 export function reachLine({ name, reach, inList }: ComponentReach): string {
   if (reach === 'every') return `Changes every ${name}`;
-  return inList ? 'Changes every row of this list' : 'Changes only this one';
+  return inList ? 'Changes every row of this list' : 'Changes only where this one is used';
 }

@@ -132,7 +132,7 @@ This is the part that answers "can I edit the main component and have it change 
 
 **What the person sees**
 
-- With an element of a component selected, a switch: **Every Button** or **Only this one**. The first says how far it goes: *9 on the board, 14 files*.
+- With an element of a component selected, a switch: **Every Button** or **Only this one**. The first says how far it goes: *9 found on the board, 14 files*.
 - *Edit component* on its page selects one on the board with **Every** chosen. With none on the board, it offers to add a page that uses it.
 - With **Every**, all its instances on the board change as you edit, not only the one selected.
 - The edit's row says which was chosen.

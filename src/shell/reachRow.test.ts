@@ -37,7 +37,7 @@ describe('what a row says of how far its edit goes', () => {
 
   it('names what one keeps while another change goes to every one', () => {
     const t = mk('a', 'one', { gap: ['1px', '1px'], width: ['2px', '3px'] });
-    expect(reachNotes(t, [t], never)).toEqual(['Changes only this one', 'Keeps its own gap']);
+    expect(reachNotes(t, [t], never)).toEqual(['Changes only where this one is used', 'Keeps its own gap']);
   });
 
   it('is nothing of an edit of no component', () => {
