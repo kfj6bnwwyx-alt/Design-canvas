@@ -47,7 +47,7 @@ export function SpaceMenu({ group, shown, marks }: Props) {
         className={classes}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={[`Space, ${shown.of}`, marks.warn].filter(Boolean).join('\n')}
+        title={[`Space, ${shown.of}: ${shown.text}`, marks.warn].filter(Boolean).join('\n')}
         onClick={(e) => (open ? close() : setSpot(spotFor(e.currentTarget, prefer)))}
       >
         <span className="field-word">Space</span> <span className="bar-value">{shown.text}</span>

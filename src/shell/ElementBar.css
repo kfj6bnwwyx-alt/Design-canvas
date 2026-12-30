@@ -93,6 +93,11 @@
 }
 
 .element-bar .bar-value {
+  /* An auto margin reads as long as `0 841.08 0 0`: cut short, whole in the button's title. */
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: var(--small);
   font-variant-numeric: tabular-nums;

@@ -267,4 +267,10 @@ describe('the bar at an element', () => {
     await drawn();
     expect(change).not.toHaveBeenCalled();
   });
+
+  it('says the whole of the space in its title, which a narrow button cuts short', () => {
+    const { button } = bar();
+    expect(button('Space').title).toBe('Space, padding: 16');
+    expect(button('Space').textContent).toBe('Space 16');
+  });
 });
