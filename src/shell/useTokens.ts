@@ -42,6 +42,8 @@ interface Options {
   /** The project's Tailwind, and whether it has Sass variables: what a new token is named by and said of. */
   tailwind?: 3 | 4;
   sass?: boolean;
+  /** The screens show a deployed site, which this project's stylesheets don't describe. */
+  deployed?: boolean;
   /** Where the project's stylesheets declare a token now. */
   stylesheets?: (name: string) => Promise<TokenDeclaration[] | null>;
 }
@@ -69,9 +71,10 @@ export interface TokensApi {
   rootChanged: () => void;
   /**
    * Add a colour token the project doesn't have, as an edit. `then` is called as it is recorded, in the same turn.
-   * The reason when the name can't be used.
+   * Nothing is recorded where `wanted` says no by the time the stylesheets have answered (the form was closed). The
+   * reason when the name can't be used.
    */
-  add: (name: string, value: string, then?: () => void) => Promise<string | null>;
+  add: (name: string, value: string, then?: () => void, wanted?: () => boolean) => Promise<string | null>;
   /** What a new token is named and written by. */
   home: TokenHome;
   /** The tokens with a waiting edit. */
@@ -79,6 +82,13 @@ export interface TokensApi {
 }
 
 const NONE: Record<string, PartReport> = {};
+
+/** Why the name can't be used, going by where the stylesheets declare it. */
+function takenIn(name: string, found: readonly TokenDeclaration[]): string {
+  const [first] = found;
+  if (found.some((d) => !d.where)) return `There is already a token called ${name}.`;
+  return `${name} is already declared in ${first.where} (${first.file}).`;
+}
 
 /**
  * The tokens of the page on the board: read from the live screens when one connects and when a token edit's state
@@ -101,6 +111,7 @@ export function useTokens({
   tailwind,
   sass,
   stylesheets = declaredInFiles,
+  deployed,
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
   const [again, setAgain] = useState(0);
@@ -146,16 +157,18 @@ export function useTokens({
   const shown = rows.map((r) =>
     r.added && verified.has(tokenElementId(r.name)) ? { ...r, added: undefined, uses: undefined } : r,
   );
-  const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass };
+  const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass, parts: partsHere.list };
   const taken = new Set(tokenEdits(edits).flatMap((t) => tokenNameOf(t) ?? []));
   // The answer from the stylesheets takes a moment: what is added then goes by the board as it is by then.
   const latest = useLatest({ home, taken, change });
   return {
-    add: async (name, value, then) => {
+    add: async (name, value, then, wanted = () => true) => {
       const refused = () => tokenValueProblem(value) ?? nameProblem(name, latest.current.home, latest.current.taken);
       const why = refused();
       if (why) return why;
-      if ((await stylesheets(name))?.length) return `There is already a token called ${name}.`;
+      const found = deployed ? null : await stylesheets(name);
+      if (!wanted()) return null;
+      if (found?.length) return takenIn(name, found);
       const late = refused();
       if (late) return late;
       const file = addTo(latest.current.home);

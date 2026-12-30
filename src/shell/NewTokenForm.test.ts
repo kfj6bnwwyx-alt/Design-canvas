@@ -76,7 +76,12 @@ describe('the form for a new colour token', () => {
     const f = form();
     type(f.name, 'clay');
     await f.press('Enter');
-    expect(f.add).toHaveBeenCalledExactlyOnceWith('--clay', 'oklch(0.6 0.15 250)', expect.any(Function));
+    expect(f.add).toHaveBeenCalledExactlyOnceWith(
+      '--clay',
+      'oklch(0.6 0.15 250)',
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(f.onAdded).toHaveBeenCalledExactlyOnceWith('--clay');
     expect(f.onClose).toHaveBeenCalledOnce();
   });
@@ -107,7 +112,12 @@ describe('the form for a new colour token', () => {
     });
     type(f.name, 'clay');
     await f.press('Enter');
-    expect(f.add).toHaveBeenCalledWith('--clay', expect.stringMatching(/^#[\da-f]{6}$/), expect.any(Function));
+    expect(f.add).toHaveBeenCalledWith(
+      '--clay',
+      expect.stringMatching(/^#[\da-f]{6}$/),
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 
   it('says what a name or a setup means for classes', () => {
@@ -119,5 +129,64 @@ describe('the form for a new colour token', () => {
     expect(four.note()).toBeNull();
     expect(form({ tailwind: 3 }).note()).toBe('Added to :root, not to your Tailwind config.');
     expect(form({ sass: true }).note()).toBe('Added to :root, not to your Sass variables.');
+  });
+});
+
+describe('the form while the name is being looked up', () => {
+  /** An `add` that answers when told to, as one waiting on the stylesheets does. */
+  function slow() {
+    let answer = () => {};
+    const add = vi.fn(async (_n: string, _v: string, then?: () => void, wanted?: () => boolean) => {
+      await new Promise<void>((done) => {
+        answer = done;
+      });
+      if (wanted && !wanted()) return null;
+      then?.();
+      return null;
+    });
+    return { add, answer: () => act(async () => answer()) };
+  }
+  const tokens = (add: NewTokens['add']): NewTokens => ({ add, home: { rows: [], files: {} }, taken: new Set() });
+
+  function open(add: NewTokens['add'], onAdded: (name: string) => void) {
+    const onClose = vi.fn();
+    const view = render(createElement(NewTokenForm, { tokens: tokens(add), onAdded, onClose }));
+    views.push(view);
+    const name = view.host.querySelector('.new-token-name input') as HTMLInputElement;
+    const button = view.host.querySelector('.new-token-add') as HTMLButtonElement;
+    type(name, 'clay');
+    return { view, onClose, button, click: () => act(async () => void button.click()) };
+  }
+
+  it('takes no second Add', async () => {
+    const s = slow();
+    const f = open(s.add, vi.fn());
+    await f.click();
+    expect(f.button.disabled).toBe(true);
+    await f.click();
+    await s.answer();
+    expect(s.add).toHaveBeenCalledOnce();
+  });
+
+  it('gives the token to what it was asked for from, whatever is picked by the time it answers', async () => {
+    const s = slow();
+    const [first, later] = [vi.fn(), vi.fn()];
+    const f = open(s.add, first);
+    await f.click();
+    f.view.rerender(createElement(NewTokenForm, { tokens: tokens(s.add), onAdded: later, onClose: f.onClose }));
+    await s.answer();
+    expect(first).toHaveBeenCalledExactlyOnceWith('--clay');
+    expect(later).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing once it has been closed', async () => {
+    const s = slow();
+    const onAdded = vi.fn();
+    const f = open(s.add, onAdded);
+    await f.click();
+    f.view.rerender(null);
+    await s.answer();
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(f.onClose).not.toHaveBeenCalled();
   });
 });

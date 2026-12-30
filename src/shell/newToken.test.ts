@@ -108,6 +108,26 @@ describe('why a name is refused', () => {
     );
   });
 
+  it.each(['--spacing', '--spacing-gutter', '--radius', '--radius-card', '--text-lead', '--leading-tight', '--shadow'])(
+    'refuses %s in Tailwind 4, which reads it as something other than a colour',
+    (name) => {
+      expect(nameProblem(name, home([], { tailwind: 4 }), none)).toMatch(/^Tailwind reads --\w+ names as /);
+      expect(nameProblem(name, home([], { tailwind: 3 }), none)).toBeNull();
+    },
+  );
+
+  it('keeps a name that only starts with the same letters', () => {
+    expect(nameProblem('--textile', home([], { tailwind: 4 }), none)).toBeNull();
+    expect(nameProblem('--color-text', home([], { tailwind: 4 }), none)).toBeNull();
+  });
+
+  it('refuses a name declared on part of the page, saying where', () => {
+    const parts = [{ selector: '.card', name: '--clay', declared: '#111' }];
+    expect(nameProblem('--clay', home([], { parts }), none)).toBe(
+      '--clay is already declared on .card, part of the page.',
+    );
+  });
+
   it('refuses a colour Tailwind 4 has, seen on the page or not', () => {
     const v4 = home([], { tailwind: 4 });
     expect(nameProblem('--color-red-500', v4, none)).toBe('Tailwind already has --color-red-500.');

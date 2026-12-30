@@ -226,7 +226,13 @@ describe('useTokens following the root', () => {
 });
 
 describe('useTokens.add', () => {
-  async function adding(o: { found?: { file: string; value: string }[] | null; edits?: TrackedEdit[] } = {}) {
+  async function adding(
+    o: {
+      found?: { file: string; value: string; where?: string }[] | null;
+      edits?: TrackedEdit[];
+      deployed?: boolean;
+    } = {},
+  ) {
     const change = vi.fn<(c: TokenChange) => void>();
     const stylesheets = vi.fn(async () => (o.found === undefined ? [] : o.found));
     const hook = renderHook(() =>
@@ -243,6 +249,7 @@ describe('useTokens.add', () => {
         stateKey: '',
         tailwind: 4,
         stylesheets,
+        deployed: o.deployed,
       }),
     );
     await act(async () => {});
@@ -269,6 +276,28 @@ describe('useTokens.add', () => {
     expect(await t.api().add('--brand', '#c96442')).toBe('There is already a token called --brand.');
     expect(await t.api().add('--color-clay', '#c96442')).toBe('There is already a token called --color-clay.');
     expect(await t.api().add('--color-red-500', '#c96442')).toBe('Tailwind already has --color-red-500.');
+    expect(t.change).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name a stylesheet declares off the root, saying where', async () => {
+    const t = await adding({ found: [{ file: 'src/app.css', value: 'red', where: '.dark' }] });
+    expect(await t.api().add('--color-clay', '#c96442')).toBe(
+      '--color-clay is already declared in .dark (src/app.css).',
+    );
+    expect(t.change).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t ask this project’s stylesheets about a deployed site', async () => {
+    const t = await adding({ deployed: true, found: [{ file: 'a.css', value: 'red' }] });
+    expect(await t.api().add('--color-clay', '#c96442')).toBeNull();
+    expect(t.stylesheets).not.toHaveBeenCalled();
+  });
+
+  it('records nothing that is no longer wanted by the time the stylesheets answer', async () => {
+    const t = await adding();
+    const then = vi.fn();
+    expect(await t.api().add('--color-clay', '#c96442', then, () => false)).toBeNull();
+    expect(then).not.toHaveBeenCalled();
     expect(t.change).not.toHaveBeenCalled();
   });
 

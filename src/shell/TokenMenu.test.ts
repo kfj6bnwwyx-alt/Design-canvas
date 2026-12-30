@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { NewTokenContext } from './newTokenContext.ts';
 import { TokenMenu } from './TokenMenu.tsx';
-import { render } from './testRender.ts';
+import { render, type } from './testRender.ts';
 
 const options = [
   { name: '--brand', value: '#1f6feb' },
@@ -75,4 +75,32 @@ it('offers no new token for no colour, mixed colours or a saved page', () => {
     const host = making({ ...over, options });
     expect(host.querySelector('.token-new-from')).toBeNull();
   }
+});
+
+it('gives a new token to what Add was pressed for, though the field is another’s by the answer', async () => {
+  let answer = () => {};
+  const add = async (_name: string, _value: string, then?: () => void) => {
+    await new Promise<void>((done) => {
+      answer = done;
+    });
+    then?.();
+    return null;
+  };
+  const [first, later] = [vi.fn(), vi.fn()];
+  const field = (onPick: (name: string) => void) =>
+    createElement(
+      NewTokenContext.Provider,
+      { value: { ...newTokens, add } },
+      createElement(TokenMenu, { label: 'Fill', shown: '#c96442', color: '#c96442', options: [], onPick }),
+    );
+  const view = render(field(first));
+  const click = (selector: string) => act(async () => view.host.querySelector<HTMLElement>(selector)?.click());
+  await click('.token-pick');
+  await click('.token-new-from');
+  type(view.host.querySelector('.new-token-name input') as HTMLInputElement, 'clay');
+  await click('.new-token-add');
+  view.rerender(field(later));
+  await act(async () => answer());
+  expect(first).toHaveBeenCalledExactlyOnceWith('--clay');
+  expect(later).not.toHaveBeenCalled();
 });

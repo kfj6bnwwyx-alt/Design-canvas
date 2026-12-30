@@ -5,7 +5,6 @@ import { holdsColorDraft, NewTokenForm } from './NewTokenForm.tsx';
 import { NewTokenContext } from './newTokenContext.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
 import { type Scoped, scoped } from './tokenScope.ts';
-import { useLatest } from './useLatest.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -167,7 +166,6 @@ export function TokenMenu({ label, shown, options, current, sets, color, onPick 
   const { spot, setSpot, form, setForm, close, ref } = useTokenPopup();
   const open = spot !== null;
   const onKeyDown = useMenuNav(ref, open);
-  const latestPick = useLatest(onPick);
   const canMake = !!tokens && !!color && shown !== 'None' && shown !== 'Mixed';
   if (!options.length && !canMake) return <span className="color-value">{shown}</span>;
   const groups = scoped(options, sets);
@@ -218,7 +216,8 @@ export function TokenMenu({ label, shown, options, current, sets, color, onPick 
           color={color}
           tokens={tokens}
           spot={form}
-          onAdded={(name) => latestPick.current(name)}
+          // This render's: the form keeps the one Add was pressed with, whatever is picked while it waits.
+          onAdded={(name) => onPick(name)}
           onClose={() => {
             button()?.focus({ preventScroll: true });
             close();

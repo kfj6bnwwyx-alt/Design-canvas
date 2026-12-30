@@ -1,7 +1,8 @@
 // What a new colour token is called, how its colour is written and which file Claude is asked to add it to, from the
 // tokens the project has (docs/plan-controls-step-4.md). Plain functions; nothing is read from the page here.
 
-import { TOKEN_NAME } from '../shared/tokens.ts';
+import type { PartToken } from '../shared/partTokens.ts';
+import { THEMED, TOKEN_NAME } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
 import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
 import { isDefaultColor } from './tailwindColors.ts';
@@ -14,6 +15,8 @@ export interface TokenHome {
   tailwind?: 3 | 4;
   /** The project has Sass variables. */
   sass?: boolean;
+  /** The tokens the page declares on part of itself. */
+  parts?: readonly PartToken[];
 }
 
 /**
@@ -71,8 +74,8 @@ export function namePrefix(home: TokenHome): string {
 /** A typed name as a custom property's: two dashes in front, and a dash for each run of spaces. */
 export const cleanName = (typed: string): string => `--${typed.trim().replace(/^-+/, '').replace(/\s+/g, '-')}`;
 
-const isTailwinds = (name: string, home: TokenHome): boolean =>
-  home.tailwind === 4 && name.startsWith('--color-') && isDefaultColor(name.slice('--color-'.length), true);
+const isTailwinds = (name: string): boolean =>
+  name.startsWith('--color-') && isDefaultColor(name.slice('--color-'.length), true);
 
 /** Why a name can't be a new token's, or null. `taken`: the tokens with a waiting edit. */
 export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<string>): string | null {
@@ -82,8 +85,24 @@ export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<st
   if (taken.has(name) || Object.hasOwn(home.files, name) || home.rows.some((r) => r.name === name)) {
     return `There is already a token called ${name}.`;
   }
+  return declaredOnPart(name, home) ?? tailwindsOwn(name, home);
+}
+
+/** A part's own declaration would override the new one there. */
+function declaredOnPart(name: string, { parts }: TokenHome): string | null {
+  const part = parts?.find((p) => p.name === name);
+  return part ? `${name} is already declared on ${part.selector}, part of the page.` : null;
+}
+
+/** Why Tailwind 4 has the name already, or would read it as something other than a colour. */
+function tailwindsOwn(name: string, home: TokenHome): string | null {
+  if (home.tailwind !== 4) return null;
+  const namespace = name.slice(2).split('-')[0];
+  if (namespace !== 'color' && THEMED.has(namespace)) {
+    return `Tailwind reads --${namespace} names as its own, not as colours.`;
+  }
   // Adding it would change every class of that colour, whether or not the page shows one.
-  return isTailwinds(name, home) ? `Tailwind already has ${name}.` : null;
+  return isTailwinds(name) ? `Tailwind already has ${name}.` : null;
 }
 
 /** The file Claude is asked to add a colour token to: the one declaring the most of them, if any does. */

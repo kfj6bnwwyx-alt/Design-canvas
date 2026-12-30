@@ -1,7 +1,7 @@
 // A new colour token: its name and its colour (docs/plan-controls-step-4.md). Under the list's +, it sits in the panel;
 // from a field it takes the place of the field's token list (`spot`).
 
-import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { holdsDraft } from './barFocus.ts';
 import { ColorPicker } from './ColorPicker.tsx';
 import { writeColor } from './colorFormat.ts';
@@ -46,6 +46,32 @@ function useName({ home, taken }: NewTokens) {
   };
 }
 
+/** One question to the canvas at a time; `open` says the form is still there to hear the answer. */
+function useAsking() {
+  const [waiting, setWaiting] = useState(false);
+  const here = useRef(true);
+  const asked = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const send = async (ask: (open: () => boolean) => Promise<void>) => {
+    // The state is a render behind a second press made in the same turn.
+    if (asked.current) return;
+    asked.current = true;
+    setWaiting(true);
+    try {
+      await ask(() => here.current);
+    } finally {
+      asked.current = false;
+      if (here.current) setWaiting(false);
+    }
+  };
+  return { waiting, send };
+}
+
 export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
   const field = useName(tokens);
   const [format] = useState(() => newTokenFormat(tokens.home));
@@ -60,11 +86,15 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
     el?.focus({ preventScroll: true });
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  const submit = async () => {
-    if (!field.ready) return;
-    const why = await tokens.add(field.name, value, () => onAdded?.(field.name));
-    if (why) return field.refuse(why);
-    onClose();
+  const { waiting, send } = useAsking();
+  const submit = () => {
+    if (!field.ready || waiting) return;
+    void send(async (open) => {
+      const why = await tokens.add(field.name, value, () => onAdded?.(field.name), open);
+      if (!open()) return;
+      if (why) return field.refuse(why);
+      onClose();
+    });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Esc in a colour being typed discards that first.
@@ -90,7 +120,7 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            void submit();
+            submit();
           }}
         />
       </label>
@@ -112,7 +142,7 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
         <button type="button" className="new-token-cancel" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="new-token-add" disabled={!field.ready} onClick={() => void submit()}>
+        <button type="button" className="new-token-add" disabled={!field.ready || waiting} onClick={submit}>
           Add token
         </button>
       </div>
