@@ -1,6 +1,6 @@
 # Layout E: Claude on the left, controls at the element
 
-**Status: built. Step 1 is on the `layout-panels` branch, step 2 on `element-bar`, which holds step 1 too.**
+**Status: built, in two pull requests: the panels, then the bar at the element.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
