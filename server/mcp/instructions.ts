@@ -57,6 +57,14 @@ export const GUIDES = {
    that the variant still overrides there.
 4. If the element is rendered from a shared component, change the component unless that would clearly affect
    other places the user didn't mean to change; say which you chose in the note.
+   An edit with "componentReach" is in a component the canvas is certain of (its name, file and starting line), and
+   the user chose how far it goes, so do that rather than judge it yourself. "every": change the component's own file,
+   so that all its uses change. "one": change only where this one is used, by a prop or variant the component already
+   has, else a class passed in, else mark_failed with why it can't be done there. Never copy the component. usedIn is
+   a guess at where this one is used (the nearest element around it in a file that uses the component): open it, and
+   confirm by the element's text which use it is. "inList" means the page draws it as one of several from a single
+   use: the change is for every row of that list, and only there. The canvas checks the other instances too: with
+   "one", another that changes as well fails the edit.
    An edit may carry "similar" (similarOnBoard in canvas://edits/{id}/context): the user had the canvas count the
    elements like this one, by tag, classes and structure, over the pages on the board ("variants" of them differ only by
    one modifier class, such as btn-primary for btn-secondary). "count" includes this one, with

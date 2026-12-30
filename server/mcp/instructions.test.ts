@@ -86,3 +86,20 @@ describe('the guides as resources', () => {
     await client.close();
   });
 });
+
+describe('a change to a component', () => {
+  const guide = GUIDES.edits.replace(/\s+/g, ' ');
+
+  it('is written in the component for every one, and where it is used for one', () => {
+    expect(guide).toContain('"componentReach"');
+    expect(guide).toMatch(/"every": change the component's own file/);
+    expect(guide).toMatch(/"one": change only where this one is used/);
+    expect(guide).toContain('a prop or variant the component already has, else a class passed in, else mark_failed');
+    expect(guide).toContain('Never copy the component');
+  });
+
+  it('says which of what it is told is a guess, and what a list changes', () => {
+    expect(guide).toMatch(/usedIn is a guess/);
+    expect(guide).toContain('every row of that list');
+  });
+});

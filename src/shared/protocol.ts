@@ -312,6 +312,14 @@ export type InspectorMessage =
    * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
    */
   | {
+      type: 'measured-at';
+      requestId: string;
+      instances: {
+        styles: Partial<Record<StyleProp, string>>;
+        wanted: Partial<Record<StyleProp, ResolvedValue>>;
+      }[];
+    }
+  | {
       type: 'reach-counted';
       requestId: string;
       count: number;
@@ -404,6 +412,19 @@ export type ShellMessage =
   | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string; sibling?: true }
   /** Count the instances of the selected element's component; `at` is that element, on the page it was picked on. */
   | { type: 'count-instances'; ask: ReachAsk; at?: { selector: string; text: string; html: string } }
+  /**
+   * Measure the other instances of a component's element: those written at `place` with that tag (measureAt.ts), less
+   * the element `not` anchors.
+   */
+  | {
+      type: 'measure-at';
+      requestId: string;
+      place: string;
+      tag: string;
+      range?: { file: string; from: number; to: number };
+      want: Partial<Record<StyleProp, string>>;
+      not?: { selector: string; text: string; html: string };
+    }
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,

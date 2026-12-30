@@ -182,6 +182,13 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   described: { requestId: str, element: nullOr(snapshot) },
   candidates: { requestId: str, elements: listOf(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
+  'measured-at': {
+    requestId: str,
+    instances: (v) =>
+      Array.isArray(v) &&
+      v.length <= MAX_MATCHES &&
+      v.every((i) => isObject(i) && someProps(str)(i.styles) && someProps(resolved)(i.wanted)),
+  },
   'tokens-read': {
     requestId: str,
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),

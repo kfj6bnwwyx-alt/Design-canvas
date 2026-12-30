@@ -19,6 +19,7 @@ import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
 import { menuPicks } from './menuPicks.ts';
+import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
 import { reachAnswered } from './reachStore.ts';
 import { restingScreens } from './restingScreens.ts';
@@ -553,6 +554,9 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'measured-at':
+      otherReads.answered(msg);
       break;
     case 'reach-counted':
       reachAnswered(frameId, msg);

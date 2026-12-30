@@ -8,6 +8,7 @@ import { findLater } from './findLater.ts';
 import type { InstanceMarks } from './instances.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
+import { instancesAt } from './measureAt.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
@@ -89,6 +90,15 @@ function answerReach(
   if (!countReach || !isInstancesAsk(ask)) return;
   const picked = at ? (resolveAnchor(at)?.el ?? null) : null;
   send({ type: 'reach-counted', requestId: ask.requestId, ...countReach(ask, picked) });
+}
+
+function answerMeasureAt({ send }: InspectorParts, msg: Extract<ShellMessage, { type: 'measure-at' }>): void {
+  const not = msg.not ? (resolveAnchor(msg.not)?.el ?? null) : null;
+  const instances = instancesAt(msg, not).map((el) => {
+    const { styles, wanted } = measureStyles(el, msg.want);
+    return { styles, wanted };
+  });
+  send({ type: 'measured-at', requestId: msg.requestId, instances });
 }
 
 /** Offer the elements most like one that can't be found, for a person to pick from. */
@@ -240,6 +250,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'show-similar':
       parts.similar?.set(msg.ask);
+      break;
+    case 'measure-at':
+      answerMeasureAt(parts, msg);
       break;
     case 'count-instances':
       answerReach(parts, msg);

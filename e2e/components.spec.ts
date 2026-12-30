@@ -11,6 +11,9 @@ const PLAIN = 'http://localhost:4740';
 
 test.afterEach(async ({ request }) => {
   for (const at of [AT, PLAIN]) await request.delete(`${at}/__canvas/api/board/saved`);
+  // Sent edits and the ones kept in the project outlast a flow, and would be on the next one's element.
+  await request.post(`${AT}/__canvas/api/edits/withdraw`, { data: {} });
+  await request.delete(`${AT}/__canvas/api/edits/tracked`);
 });
 
 const label = (page: Page) => page.locator('.component-label');
@@ -147,4 +150,108 @@ test('a panel at its narrowest still shows every tab and the close button, with 
     return Math.min(...[...el.querySelectorAll('button')].map((b) => right - b.getBoundingClientRect().right));
   });
   expect(room).toBeGreaterThanOrEqual(0);
+});
+
+// A change to a component: everywhere, or to this one place (the switch under the component's name). Each flow adds a
+// second button to the page and plays Claude's part in the fixture's files, which it puts back.
+
+const HOME = 'fixtures/components/src/pages/Home.tsx';
+const BUTTON = 'fixtures/components/src/ui/Button.tsx';
+
+async function withTwoButtons(run: (files: { button: string }) => Promise<void>) {
+  const [home, button] = await Promise.all([fs.readFile(HOME, 'utf8'), fs.readFile(BUTTON, 'utf8')]);
+  try {
+    await fs.writeFile(
+      HOME,
+      home.replace('<Button>Save</Button>', '<Button>Save</Button>\n        <Button>Cancel</Button>'),
+    );
+    await run({ button });
+  } finally {
+    await Promise.all([fs.writeFile(HOME, home), fs.writeFile(BUTTON, button)]);
+  }
+}
+
+const radius = (page: Page) => page.locator('.field[title="border-radius"] input');
+const radii = (page: Page) =>
+  screen(page, 0)
+    .locator('.btn')
+    .evaluateAll((all) => all.map((b) => getComputedStyle(b).borderTopLeftRadius));
+const way = (page: Page, named: RegExp) => page.getByRole('radio', { name: named });
+
+async function changeRadius(page: Page, value: string) {
+  await radius(page).fill(value);
+  await radius(page).press('Enter');
+}
+
+/** Claude's part: take the pending edit, write the button's radius into the component, and report it applied. */
+async function applyInButton(page: Page, button: string, value: number, style = `{ borderRadius: ${value} }`) {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${AT}/__canvas/mcp`)));
+  const got = await client.callTool({ name: 'get_pending_edits', arguments: {} });
+  const [held] = await page.request.get(`${AT}/__canvas/api/edits`).then((r) => r.json());
+  await fs.writeFile(BUTTON, button.replace('className="btn"', `className="btn" style={${style}}`));
+  await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'src/ui/Button.tsx:5' } });
+  await client.close();
+  return JSON.stringify(got);
+}
+
+test('a change to every button shows on every one before it is sent, and verifies', async ({ page }) => {
+  await withTwoButtons(async ({ button }) => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await expect(way(page, /^Every Button/)).toBeChecked();
+    await expect(way(page, /^Every Button/)).toContainText('2 on the board, 1 file');
+
+    await changeRadius(page, '12px');
+    await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+    await expect(page.locator('.edit-route')).toHaveText('Changes every Button');
+
+    // Only this one: the other goes back, and the row says so.
+    await way(page, /^Only this one/).click();
+    await expect.poll(() => radii(page)).not.toEqual(['12px', '12px']);
+    await expect.poll(async () => (await radii(page))[0]).toBe('12px');
+    await expect(page.locator('.edit-route')).toHaveText('Changes only this one');
+    await way(page, /^Every Button/).click();
+    await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    const told = await applyInButton(page, button, 12);
+    expect(told).toContain('componentReach');
+    await expect(page.locator('.edit-state')).toContainText('Verified', { timeout: 20_000 });
+    await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+  });
+});
+
+test('a change to only this one fails where it was written for every one', async ({ page }) => {
+  await withTwoButtons(async ({ button }) => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await way(page, /^Only this one/).click();
+    await changeRadius(page, '12px');
+    await expect.poll(async () => (await radii(page))[0]).toBe('12px');
+    await expect.poll(async () => (await radii(page))[1]).not.toBe('12px');
+
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    await applyInButton(page, button, 12);
+    await expect(page.locator('.edit-state')).toContainText('It changed more than this one', { timeout: 20_000 });
+  });
+});
+
+test('after a change to every button, one that looks different is said, and fails nothing', async ({ page }) => {
+  await withTwoButtons(async ({ button }) => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await expect(way(page, /^Every Button/)).toBeChecked();
+    await changeRadius(page, '12px');
+    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
+    // As a variant would: the second keeps its own.
+    await applyInButton(page, button, 12, "children === 'Cancel' ? undefined : { borderRadius: 12 }");
+    await expect(page.locator('.edit-state')).toContainText('Verified', { timeout: 20_000 });
+    await expect(page.locator('.edit-state')).toContainText('1 of 1 look different, perhaps a variant');
+  });
 });
