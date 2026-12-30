@@ -268,16 +268,20 @@ test('the Space list is inside the window near each of its edges', async ({ page
 });
 
 test('the bar stays put while a label is scrubbed', async ({ page }) => {
-  await pickTitle(page);
-  const before = await box(bar(page));
+  // A button is as wide as its words, so a bigger one has its middle elsewhere, where the bar would follow it.
+  await pick(page, '.button');
+  const button = screen(page, 0).locator('.button').first();
+  const [before, narrow] = [await box(bar(page)), await box(button)];
   const label = middle(await box(bar(page).locator('.field-label').first()));
   await page.mouse.move(label.x, label.y);
   await page.mouse.down();
   await page.mouse.move(label.x + 60, label.y);
-  await expect(title(page)).not.toHaveCSS('font-size', '28px');
+  await expect.poll(async () => (await box(button)).width).toBeGreaterThan(narrow.width + 10);
   await screenSettled(page, 0);
   expect(await box(bar(page))).toMatchObject({ x: before.x, y: before.y });
   await page.mouse.up();
+  // Let go, it goes to where it now belongs.
+  await expect.poll(async () => (await box(bar(page))).x).not.toBe(before.x);
 });
 
 test('dragging the panel wider moves the bar in with the stage', async ({ page }) => {
