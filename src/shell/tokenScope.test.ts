@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { colorUses, scoped, sizeUses } from './tokenScope.ts';
 
 it.each([
@@ -94,4 +94,42 @@ it('lists raw values as the ones that fit where nothing else does', () => {
     { name: '--gap', value: '8px' },
   ];
   expect(namesOf(scoped(list, 'border-radius'))).toEqual([['--radius-8'], [], ['--gap']]);
+});
+
+describe('a colour field that no token is named for', () => {
+  const raw = { name: '--clay-500', value: '#cd6f49', usedBy: ['--action'] };
+  const action = { name: '--action', value: '#cd6f49', pointsAt: '--clay-500' };
+  const ink = { name: '--ink', value: '#000' };
+
+  it('lists the raw values last', () => {
+    expect(scoped([raw, action, ink], 'color')).toEqual({
+      title: 'Colours',
+      fits: [action, ink],
+      raw: [raw],
+      otherTitle: 'Other colours',
+      others: [],
+    });
+  });
+
+  it('stays one list with no raw value, or with nothing but them, and for a size field', () => {
+    expect(scoped([action, ink], 'color')).toBeNull();
+    expect(scoped([raw], 'color')).toBeNull();
+    expect(scoped([raw, action, ink], 'padding-top')).toBeNull();
+  });
+});
+
+describe('a token the element’s page doesn’t declare', () => {
+  const near = { name: '--radius-near', value: '4px' };
+  const far = { name: '--radius-far', value: '8px', elsewhere: true as const };
+  const other = { name: '--gap', value: '2px' };
+
+  it('is never among the ones that fit', () => {
+    const groups = scoped([near, other, far], 'border-radius');
+    expect(groups?.fits).toEqual([near]);
+    expect(groups?.others).toEqual([other, far]);
+  });
+
+  it('leaves one list where only such a token would fit', () => {
+    expect(scoped([other, far], 'border-radius')).toBeNull();
+  });
 });

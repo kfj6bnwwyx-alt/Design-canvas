@@ -29,6 +29,8 @@ interface Options {
   unreadable?: string[];
   /** What each screen's page declares on part of itself, by the screen's id. */
   parts?: Record<string, PartReport>;
+  /** Whether a screen's page declares a token, or hasn't said. */
+  declaredOn?: (frameId: string, name: string) => boolean;
   /** Change a token's value: previewed everywhere and recorded as its edit. */
   change: (change: TokenChange) => void;
   /** Discard a token's edit (and take it back from Claude if it was sent). */
@@ -59,6 +61,8 @@ export interface TokensApi {
   parts: PartReport;
   /** The page has been read at least once. */
   loaded: boolean;
+  /** Whether a screen's page declares a token; true of any while that page hasn't said what it declares. */
+  declaredOn: (frameId: string, name: string) => boolean;
   /** Read the page's tokens again. */
   refresh: () => void;
   /** Set a token's value, where a typed `--other` or `var(--other)` makes it point at that token. The reason when that can't be done. */
@@ -112,6 +116,7 @@ export function useTokens({
   sass,
   stylesheets = declaredInFiles,
   deployed,
+  declaredOn = () => true,
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
   const [again, setAgain] = useState(0);
@@ -156,7 +161,7 @@ export function useTokens({
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
   const shown = rows.map((r) =>
     r.added && verified.has(tokenElementId(r.name))
-      ? { ...r, added: undefined, uses: undefined, pointedBy: undefined }
+      ? { ...r, added: undefined, uses: undefined, pointedBy: undefined, previewed: true as const }
       : r,
   );
   const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass, parts: partsHere.list };
@@ -185,6 +190,7 @@ export function useTokens({
     unreadable,
     parts: partsHere,
     loaded: live !== null,
+    declaredOn,
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {
       const row = rows.find((r) => r.name === name);

@@ -35,7 +35,7 @@ interface Props {
 
 /** The everyday controls at a picked element (docs/plan-layout.md). */
 export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask, stays }: Props) {
-  const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
+  const choices = useTokenChoices(edits.tokens, sel.frameId, sel.el.partTokens);
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);

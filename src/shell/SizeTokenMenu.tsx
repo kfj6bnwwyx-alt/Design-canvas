@@ -4,7 +4,7 @@ import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { SizeTokenList } from './SizeTokenList.tsx';
 import { bySize, SEARCH_FROM } from './sizeTokens.ts';
 import { headingsOf, useClosedByMoving } from './TokenMenu.tsx';
-import { rowsTall, type TokenChoice } from './tokenRows.ts';
+import { elsewhereLast, rowsTall, type TokenChoice } from './tokenRows.ts';
 import { scoped } from './tokenScope.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
@@ -119,7 +119,7 @@ export function SizeTokenMenu({ label, options, prop, current, spot, setSpot, in
         <SizeTokenList
           label={label}
           prop={prop}
-          options={bySize(options)}
+          options={elsewhereLast(bySize(options))}
           current={current}
           spot={spot}
           pick={pick}

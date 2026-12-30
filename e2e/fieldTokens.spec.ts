@@ -96,7 +96,9 @@ test('a colour token is chosen from a menu, shown on the page, and sent by name 
 }) => {
   await selectCard(page);
   await page.getByRole('button', { name: /^Fill token,/ }).click();
-  await expect(page.locator('.token-choices .token-name')).toHaveText(['--brand', '--danger', '--link']);
+  // No name here says it is a fill, so the raw value `--brand`, which `--link` points at, is listed last.
+  await expect(page.locator('.token-choices .token-group')).toHaveText(['Colours', 'Raw values']);
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['--danger', '--link', '--brand']);
   await expect(menuRow(page, '--brand')).toHaveAttribute('aria-checked', 'true');
   await menuRow(page, '--danger').click();
 
@@ -468,8 +470,8 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
   const list = page.locator('.token-choices');
   await radius.focus();
   await radius.press('Alt+ArrowDown');
-  // `--card-radius` is the first screen's: a field's list has the tokens of every screen on the board.
-  const radii = ['--radius-sm', '--card-radius', '--radius-lg'];
+  // `--card-radius` is the first screen's, which this page doesn't declare: it is one of the other sizes.
+  const radii = ['--radius-sm', '--radius-lg'];
   await expect(list.locator('[role="menuitemradio"] .token-name')).toHaveText(radii);
 
   await page.getByRole('menuitem', { name: /^Other sizes/ }).click();
@@ -549,4 +551,42 @@ test('the list keeps raw values apart, and a new token can point at another', as
   const sent = await sendOne(page);
   expect(sent.token).toMatchObject({ name: '--action-soft', added: true });
   expect(sent.changes).toEqual([{ prop: '--action-soft', from: '', to: 'var(--clay-500)' }]);
+});
+
+test('a token the element’s page doesn’t declare is listed after those it does, and said so', async ({ page }) => {
+  // scope.html has its own radius and colour tokens; the first screen's `--card-radius` and `--danger` aren't among them.
+  await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
+  await field(page, 'Border radius').press('Alt+ArrowDown');
+  const list = page.locator('.token-choices');
+  await expect(list.locator('[role="menuitemradio"] .token-name')).toHaveText(['--radius-sm', '--radius-lg']);
+  await page.getByRole('menuitem', { name: /^Other sizes/ }).click();
+  await expect(menuRow(page, '--card-radius')).toHaveAttribute('title', /Not on this page$/);
+  await expect(menuRow(page, '--hero')).not.toHaveAttribute('title', /Not on this page/);
+  await expect(list.getByRole('group', { name: 'Other sizes' }).locator('.token-name').last()).toHaveText(
+    /^--card-(pad|radius)$/,
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(menuRow(page, '--danger')).toHaveAttribute('title', /Not on this page$/);
+  await expect(menuRow(page, '--brand')).not.toHaveAttribute('title', /Not on this page/);
+});
+
+test('at the narrowest panel the new token’s two choices each stay on one line', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  await page.keyboard.press('Escape');
+  await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
+  await page.getByRole('region', { name: 'Design tokens' }).getByRole('button', { name: 'New colour token' }).click();
+  const form = page.getByRole('dialog', { name: 'New colour token' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('--action-soft');
+  await expect(form).toBeInViewport();
+  const inside = await form.boundingBox();
+  for (const words of ['A colour', 'Another token']) {
+    const label = form.locator('.new-token-kind label').filter({ hasText: words });
+    const box = await label.boundingBox();
+    // One line of the small type, the radio beside it.
+    expect(box?.height, words).toBeLessThan(22);
+    expect((box?.x ?? 0) + (box?.width ?? 0), words).toBeLessThanOrEqual((inside?.x ?? 0) + (inside?.width ?? 0));
+  }
+  await form.screenshot({ path: 'test-results/shots/7-form-200.png' });
+  await page.locator('.app > .panel').screenshot({ path: 'test-results/shots/8-panel-200.png' });
 });

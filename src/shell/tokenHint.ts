@@ -10,7 +10,7 @@ import { fitsField } from './tokenScope.ts';
 export function betterToken(prop: string, token: string | undefined, choices: readonly TokenChoice[]): string | null {
   const used = choices.find((c) => c.name === token);
   if (!used || !isRaw(used)) return null;
-  const better = choices.filter((c) => c.pointsAt === token && fitsField(prop, c.name));
+  const better = choices.filter((c) => c.pointsAt === token && !c.elsewhere && fitsField(prop, c.name));
   return better.length === 1 ? better[0].name : null;
 }
 

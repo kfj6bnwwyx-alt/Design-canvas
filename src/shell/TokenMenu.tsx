@@ -72,7 +72,7 @@ const noteOf = ({ part, pointsAt }: Pick<TokenChoice, 'part' | 'pointsAt'>): str
 
 export const choiceTitle = (c: TokenChoice): string => {
   const note = noteOf(c);
-  return `${c.name}: ${c.value}${note ? `, ${note}` : ''}`;
+  return `${c.name}: ${c.value}${note ? `, ${note}` : ''}${c.elsewhere ? '. Not on this page' : ''}`;
 };
 
 /** A choice's name, over its second line when it has one. */
@@ -94,13 +94,13 @@ interface RowsProps {
 }
 
 function ColorRows({ rows, current, pick }: RowsProps) {
-  return rows.map(({ name, value, part, pointsAt }) => (
+  return rows.map(({ name, value, part, pointsAt, elsewhere }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={choiceTitle({ name, value, part, pointsAt })}
+      title={choiceTitle({ name, value, part, pointsAt, elsewhere })}
       onClick={() => pick(name)}
     >
       <span className="token-swatch" style={{ background: value }} />

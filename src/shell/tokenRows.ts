@@ -76,6 +76,8 @@ export interface TokenRow {
   pointedBy?: number;
   /** The tokens that point straight at this one. */
   usedBy?: string[];
+  /** One the board added, verified since: every screen is still shown it, declared by its page or not. */
+  previewed?: true;
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -304,6 +306,8 @@ export interface TokenChoice {
   follows?: string;
   /** The tokens that point straight at it. */
   usedBy?: string[];
+  /** The selected element's page doesn't declare it: another screen's does. */
+  elsewhere?: true;
 }
 
 /** What the fields of the Design panel can choose from: the page's colour tokens, and its single-length size tokens. */
@@ -323,29 +327,49 @@ export function opacityPercent(value: string): string | null {
 }
 
 /** A token as the fields sort it: a page's row, or one from the part of the page the element is in. */
-type Choosable = Pick<TokenRow, 'name' | 'value' | 'group' | 'pointsAt' | 'follows' | 'usedBy'> & { part?: string };
+type Choosable = Pick<TokenRow, 'name' | 'value' | 'group' | 'pointsAt' | 'follows' | 'usedBy'> & {
+  part?: string;
+  elsewhere?: true;
+};
 
 /** A part's token by what it is on the selected element: a colour as the browser says it, else by its value. */
 function choosablePart({ name, selector, declared, value = declared, color }: PartToken): Choosable {
   return { name, value: color ?? value, group: color ? 'colors' : groupOf(value), part: selector };
 }
 
+/** A page's row, marked where the element's page doesn't declare it. A new token of the canvas's is shown on every page. */
+const marked = (r: TokenRow, declares: (name: string) => boolean): Choosable =>
+  r.added || r.previewed || declares(r.name) ? r : { ...r, elsewhere: true };
+
+/** The tokens the element's page declares, then the rest, each in the order given. */
+export const elsewhereLast = <T extends { elsewhere?: true }>(list: readonly T[]): T[] => [
+  ...list.filter((c) => !c.elsewhere),
+  ...list.filter((c) => c.elsewhere),
+];
+
 /**
  * The tokens sorted for the fields that take one: a colour field, and a number field. `parts`: those set on the part of
  * the page the selected element is in, as its page says. They come first, and stand in for the page's own of the same
- * name, which the element doesn't have.
+ * name, which the element doesn't have. `declares`: whether the element's page declares a token; those it doesn't
+ * come after those it does, marked.
  */
-export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[] = []): TokenChoices {
+export function choicesOf(
+  rows: readonly TokenRow[],
+  parts: readonly PartToken[] = [],
+  declares: (name: string) => boolean = () => true,
+): TokenChoices {
   const here = parts.map(choosablePart);
   const names = new Set(here.map((p) => p.name));
-  const all: Choosable[] = [...here, ...rows.filter((r) => !names.has(r.name))];
-  const choose = ({ name, value, part, pointsAt, follows, usedBy }: Choosable): TokenChoice => ({
+  const page = rows.filter((r) => !names.has(r.name)).map((r) => marked(r, declares));
+  const all: Choosable[] = [...here, ...elsewhereLast(page)];
+  const choose = ({ name, value, part, pointsAt, follows, usedBy, elsewhere }: Choosable): TokenChoice => ({
     name,
     value,
     ...(part && { part }),
     ...(pointsAt && { pointsAt }),
     ...(follows && { follows }),
     ...(usedBy && { usedBy }),
+    ...(elsewhere && { elsewhere }),
   });
   return {
     colors: all.filter((r) => r.group === 'colors').map(choose),

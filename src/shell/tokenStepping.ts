@@ -14,7 +14,8 @@ export function familyMembers(choices: readonly TokenChoice[], name: string): To
   const family = familyOf(name);
   if (family === null) return [];
   const members = choices
-    .filter((c) => familyOf(c.name) === family && sizeOf(c.value) !== null)
+    // One the element's page doesn't declare would leave it without a value, so the arrows pass it by.
+    .filter((c) => familyOf(c.name) === family && sizeOf(c.value) !== null && (!c.elsewhere || c.name === name))
     .sort((a, b) => (sizeOf(a.value) ?? 0) - (sizeOf(b.value) ?? 0));
   return members.length >= 2 && members.some((m) => m.name === name) ? members : [];
 }

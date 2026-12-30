@@ -13,13 +13,13 @@ interface RowsProps {
 }
 
 function Rows({ rows, current, pick }: RowsProps) {
-  return rows.map(({ name, value, part, pointsAt }) => (
+  return rows.map(({ name, value, part, pointsAt, elsewhere }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={choiceTitle({ name, value, part, pointsAt })}
+      title={choiceTitle({ name, value, part, pointsAt, elsewhere })}
       onClick={() => pick(name)}
     >
       <ChoiceName name={name} part={part} pointsAt={pointsAt} />

@@ -215,6 +215,10 @@ export function useEditing({
     edits: edits.edits,
     declaredIn: tokenFiles,
     read: reads.read,
+    declaredOn: (frameId, name) => {
+      const frame = frames.find((f) => f.id === frameId);
+      return !frame || !reads.knows(frame) || reads.has(frame, name);
+    },
     omitted: reads.omitted,
     unreadable: reads.unreadable,
     parts: reads.parts,

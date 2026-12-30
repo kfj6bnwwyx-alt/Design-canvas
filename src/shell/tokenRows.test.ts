@@ -321,6 +321,23 @@ describe('choicesOf', () => {
     expect(sizes.filter((c) => c.name === '--card-pad')).toEqual([{ name: '--card-pad', value: '2px', part: '.card' }]);
   });
 
+  it('puts the tokens the element’s page doesn’t declare after those it does, marked', () => {
+    const { colors, sizes } = choicesOf(rows, [], (name) => name === '--ink' || name === '--leading');
+    expect(colors).toEqual([
+      { name: '--ink', value: 'rgb(0, 0, 0)' },
+      { name: '--surface', value: '#feffee', elsewhere: true },
+    ]);
+    expect(sizes.map((c) => [c.name, c.elsewhere])).toEqual([
+      ['--leading', undefined],
+      ['--card-pad', true],
+    ]);
+  });
+
+  it('marks none of the canvas’s own new tokens, which every screen is shown', () => {
+    const own = rows.map((r) => ({ ...r, previewed: true as const }));
+    expect(choicesOf(own, [], () => false).colors.some((c) => c.elsewhere)).toBe(false);
+  });
+
   it('offers none when the page has none', () => {
     expect(choicesOf([])).toEqual({ colors: [], sizes: [], opacities: [] });
   });

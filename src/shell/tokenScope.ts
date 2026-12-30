@@ -118,7 +118,16 @@ export const fitsField = (prop: string, name: string): boolean => !!fieldOf(prop
 
 /** Named for the field, or a raw value that a token named for it points at. */
 const isFor = (field: Field, c: TokenChoice): boolean =>
-  field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits));
+  // One the element's page doesn't declare is never put forward.
+  !c.elsewhere && (field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits)));
+
+/** For a colour field no token is named for: the raw values after the rest. Null where there's nothing to part. */
+function rawLast(choices: readonly TokenChoice[], field: Field): Scoped | null {
+  const raw = choices.filter(isRaw);
+  const fits = choices.filter((c) => !isRaw(c));
+  if (field.otherTitle !== 'Other colours' || !raw.length || !fits.length) return null;
+  return { title: 'Colours', fits, raw, otherTitle: field.otherTitle, others: [] };
+}
 
 /** A field's tokens in groups, or null where the list stays as one. Each keeps the order given. */
 export function scoped(choices: readonly TokenChoice[], prop: string | undefined): Scoped | null {
@@ -128,7 +137,8 @@ export function scoped(choices: readonly TokenChoice[], prop: string | undefined
   const meant = named.filter((c) => !isRaw(c));
   // With nothing but raw values to fit the field, they are the ones that fit.
   const fits = meant.length ? meant : named;
-  if (!fits.length || fits.length === choices.length) return null;
+  if (!fits.length) return rawLast(choices, field);
+  if (fits.length === choices.length) return null;
   const raw = meant.length ? named.filter(isRaw) : [];
   const others = choices.filter((c) => !isFor(field, c));
   return { title: field.title, fits, raw, otherTitle: field.otherTitle, others };
