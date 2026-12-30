@@ -273,6 +273,13 @@ describe('tailwindScale colours with alpha', () => {
     );
   });
 
+  it('writes a hex colour’s alpha as the same modifier, and another notation whole', () => {
+    expect(v4.describe('background-color', '#1f6feb80', null)).toBe('bg-[#1f6feb]/50');
+    expect(v3.describe('background-color', '#1f6feb80', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.describe('background-color', 'oklch(0.72 0.11 75 / 0.5)', null)).toBe('bg-[oklch(0.72_0.11_75_/_0.5)]');
+    expect(v4.describe('color', 'hsl(222 47% 11%)', null)).toBe('text-[hsl(222_47%_11%)]');
+  });
+
   it('keeps the name of a palette colour when only its alpha changes', () => {
     const named = tailwindScale({ version: 4, colors: ['brand', 'brand-500'] });
     const was = (cls: string | null, value = 'rgba(31, 111, 235, 0.5)') => ({ cls, value });

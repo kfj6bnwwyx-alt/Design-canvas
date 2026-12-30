@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  alphaPercent,
-  compactRgb,
-  hexToRgb,
-  isTransparent,
-  parseColor,
-  pickedColor,
-  sameColor,
-  wellHex,
-  withAlpha,
-} from './colors.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor, sameColor, wellHex, withAlpha } from './colors.ts';
 
 describe('colours', () => {
   it('shows any colour it can read in the well, which has no alpha', () => {
@@ -26,10 +16,6 @@ describe('colours', () => {
     expect(compactRgb('rgba(0, 0, 0, 0.5)')).toBe('rgba(0,0,0,0.5)');
     expect(compactRgb('oklch(0.5 0.1 200)')).toBeNull();
     expect(compactRgb('#ff0000')).toBeNull();
-  });
-
-  it('writes hex the way a browser reports it, so verification can compare', () => {
-    expect(hexToRgb('#1f6feb')).toBe('rgb(31, 111, 235)');
   });
 
   it('knows an unset background', () => {
@@ -104,11 +90,11 @@ describe('sameColor', () => {
 });
 
 describe('alpha', () => {
-  it('sets the alpha of any colour it can read, in the way a browser reports it', () => {
+  it('sets the alpha of any colour it can read, in the format it has', () => {
     expect(withAlpha('rgb(31, 111, 235)', 0.5)).toBe('rgba(31, 111, 235, 0.5)');
     expect(withAlpha('rgba(31, 111, 235, 0.2)', 1)).toBe('rgb(31, 111, 235)');
-    expect(withAlpha('#1f6feb', 0.333)).toBe('rgba(31, 111, 235, 0.33)');
-    expect(withAlpha('oklch(0.637 0.237 25.331)', 0.5)).toBe('rgba(251, 44, 54, 0.5)');
+    expect(withAlpha('#1f6feb', 0.333)).toBe('#1f6feb55');
+    expect(withAlpha('oklch(0.637 0.237 25.331)', 0.5)).toBe('oklch(0.637 0.237 25.331 / 0.5)');
     expect(withAlpha('red', 0.5)).toBeNull();
   });
 
@@ -117,12 +103,5 @@ describe('alpha', () => {
     expect(alphaPercent('rgb(0, 0, 0)')).toBe(100);
     expect(alphaPercent('rgba(0, 0, 0, 0.375)')).toBe(38);
     expect(alphaPercent('red')).toBe(100);
-  });
-
-  it('keeps the alpha when a colour is picked, but not over nothing', () => {
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0.5)')).toBe('rgba(31, 111, 235, 0.5)');
-    expect(pickedColor('#1f6feb', 'rgb(0, 0, 0)')).toBe('rgb(31, 111, 235)');
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0)')).toBe('rgb(31, 111, 235)');
-    expect(pickedColor('#1f6feb', 'red')).toBe('rgb(31, 111, 235)');
   });
 });

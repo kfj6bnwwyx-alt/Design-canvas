@@ -1,7 +1,8 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { sidesDiffer } from './borderShadow.ts';
-import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
+import { pickedColor } from './colorFormat.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor, wellHex, withAlpha } from './colors.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { tokenTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';

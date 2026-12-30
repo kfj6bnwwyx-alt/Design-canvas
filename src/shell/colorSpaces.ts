@@ -85,3 +85,21 @@ export function linearToByte(channel: number): number {
   const c = Math.max(0, Math.min(1, channel));
   return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 }
+
+export const round = (n: number, places: number): number => {
+  const k = 10 ** places;
+  return Math.round(n * k) / k;
+};
+
+/** sRGB channels (0–255) as `hsl()` has them: hue in degrees, saturation and lightness 0–100. */
+export function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const [x, y, z] = [r, g, b].map((n) => n / 255);
+  const max = Math.max(x, y, z);
+  const min = Math.min(x, y, z);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l * 100];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === x ? ((y - z) / d) % 6 : max === y ? (z - x) / d + 2 : (x - y) / d + 4;
+  return [(h * 60 + 360) % 360, s * 100, l * 100];
+}

@@ -11,6 +11,7 @@ import {
   oklabToRgb,
   p3ToRgb,
   rgbToOklab,
+  round,
   toLinear,
 } from './colorSpaces.ts';
 
@@ -139,7 +140,8 @@ export function linearColor(value: string): { linear: Linear; a: number } | null
   return c && { linear: linearOf(c), a: c.a };
 }
 
-const hexByte = (n: number) =>
+/** A channel, 0–255, as two hex digits. */
+export const hexByte = (n: number) =>
   Math.max(0, Math.min(255, Math.round(n)))
     .toString(16)
     .padStart(2, '0');
@@ -166,17 +168,33 @@ export function compactRgb(value: string): string | null {
     : `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${c.a})`;
 }
 
-/** A colour a browser would report: `rgb(1, 2, 3)` when opaque, `rgba(1, 2, 3, 0.5)` when not. */
-function rgbText({ r, g, b, a }: Srgb): string {
-  const [x, y, z] = [r, g, b].map((n) => Math.max(0, Math.min(255, Math.round(n))));
-  const alpha = Math.round(Math.max(0, Math.min(1, a)) * 100) / 100;
-  return alpha >= 1 ? `rgb(${x}, ${y}, ${z})` : `rgba(${x}, ${y}, ${z}, ${alpha})`;
+/** `#f00` and `#f00a` in full, without their alpha. */
+const opaqueHex = (text: string): string => {
+  const digits = text.slice(1);
+  const long = digits.length < 5 ? [...digits].map((d) => d + d).join('') : digits;
+  return `#${long.slice(0, 6)}`;
+};
+
+/** `name(x y z)` or `name(x, y, z)`, with the alpha where the colour isn't opaque. */
+function functionAt({ name, args }: { name: string; args: string[] }, commas: boolean, alpha: number): string {
+  const channels = args.slice(0, name === 'color' ? 4 : 3);
+  const base = name.replace(/^(rgb|hsl)a$/, '$1');
+  if (alpha >= 1) return `${base}(${channels.join(commas ? ', ' : ' ')})`;
+  if (!commas) return `${base}(${channels.join(' ')} / ${alpha})`;
+  return `${base}a(${[...channels, alpha].join(', ')})`;
 }
 
-/** The colour at another alpha, 0–1; null for what can't be read without the page. */
+/**
+ * The colour at another alpha, 0–1, written as it was: its format and its numbers. Null for what can't be read without
+ * the page.
+ */
 export function withAlpha(value: string, alpha: number): string | null {
-  const c = parseColor(value);
-  return c && rgbText({ ...c, a: alpha });
+  const text = value.trim().toLowerCase();
+  if (!read(text)) return null;
+  const a = round(Math.max(0, Math.min(1, alpha)), 3);
+  if (text.startsWith('#')) return `${opaqueHex(text)}${a >= 1 ? '' : hexByte(a * 255)}`;
+  const fn = functional(text === 'transparent' ? 'rgb(0, 0, 0)' : text);
+  return fn && functionAt(fn, text.includes(',') || text === 'transparent', a);
 }
 
 /** A colour's alpha as a whole percent; 100 for what can't be read. */

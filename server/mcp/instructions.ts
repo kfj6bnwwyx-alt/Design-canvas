@@ -39,10 +39,11 @@ export const GUIDES = {
    order top left, top right, bottom right, bottom left. Take out every class in "from" and write every class in "to".
    You may leave out a rounded-*-none where nothing else rounds that corner. In plain CSS write one border-radius.
    Each var() in "to" is a token the user kept or chose: keep it.
-   Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class
-   (bg-[#1f6feb], text-[#000000]/50) and is never marked offScale. If the project has that same colour under a
-   name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier (bg-primary/50);
-   otherwise keep the arbitrary value, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
+   Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class in the
+   notation the user chose (bg-[#1f6feb], text-[#000000]/50, bg-[oklch(0.5686_0.2023_259.67)]; in plain CSS the value
+   itself) and is never marked offScale. If the project has that same colour
+   under a name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier
+   (bg-primary/50); otherwise keep the arbitrary value and its notation, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
    A change may carry "token" and "fromToken", both design tokens (CSS custom properties such as --surface). "token"
    is the token the user chose for the property: write that token to source, never the value it comes to now. "to"
    already says how (var(--surface) with no framework, bg-surface or bg-(--surface) with Tailwind), and a token is
@@ -224,8 +225,9 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    for all of them, and don't go by the record's own text.
 3. Apply each change. With a CSS framework (edit.css is "tailwind" or "bootstrap"), "from" is the class that sets the
    property today and "to" the class to use: "py-3 → pt-4" keeps py-3's bottom, so write "pt-4 pb-3". Without one they
-   are CSS values. Keep an offScale value. A picked colour arrives as an arbitrary class (bg-[#1f6feb]): use the
-   project's name for that exact colour if it has one (canvas://context), else keep it.
+   are CSS values. Keep an offScale value. A picked colour arrives as an arbitrary class in the notation
+   the user chose (bg-[#1f6feb] or bg-[oklch(0.5686_0.2023_259.67)]): use the project's name for that exact colour if
+   it has one (canvas://context), else write that notation.
 4. A change with "token" names the design token the user chose: write that token ("to" says how), never the value it
    comes to.
 5. If a shared component renders the element, change the component unless that would touch places the user didn't mean

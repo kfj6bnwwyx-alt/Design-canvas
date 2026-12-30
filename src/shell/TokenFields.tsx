@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { tokenValueProblem } from '../shared/tokens.ts';
 import { AlphaInput } from './AlphaInput.tsx';
-import { alphaPercent, compactRgb, isTransparent, parseColor, pickedColor, wellHex, withAlpha } from './colors.ts';
+import { pickedColor } from './colorFormat.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor, wellHex, withAlpha } from './colors.ts';
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
+import { toOklch } from './oklch.ts';
 import { followsNote, type TokenRow, tokenStep } from './tokenRows.ts';
 import { writeTriplet } from './tripletColors.ts';
 
@@ -17,15 +19,14 @@ interface FieldProps {
 const titleOf = (row: TokenRow): string =>
   [`${row.name}: ${row.value}`, row.follows && !row.edited ? followsNote(row.follows) : ''].filter(Boolean).join('\n');
 
-/** A colour as a token writes it: `#rrggbb`, or `rgba()` when it isn't opaque; what can't be written compactly stays as it is. */
-const written = (css: string | null, fallback: string): string => (css && (compactRgb(css) ?? css)) || fallback;
-
-/** What a pick in the well makes of the token: a triplet as three numbers for its function, else a colour written compactly. */
+/**
+ * What a pick in the well makes of the token, in the format its value has: a triplet as three numbers for its function,
+ * else the whole colour.
+ */
 function pickedValue(row: TokenRow, hex: string): string {
-  const current = row.look ?? row.value;
-  const picked = pickedColor(hex, current);
-  const triplet = row.triplet && writeTriplet(row.triplet, picked, row.value);
-  return triplet || written(picked, row.value);
+  const picked = pickedColor(hex, row.look ?? row.value, row.value);
+  const color = row.triplet && toOklch(picked);
+  return row.triplet && color ? writeTriplet(row.triplet, color, row.value) : picked;
 }
 
 /** A colour token: the well, the value beside it, and its alpha, written back in the notation a stylesheet would hold. */
@@ -48,7 +49,7 @@ export function TokenColor({ row, onChange }: FieldProps) {
         prop={name}
         percent={alphaPercent(paint)}
         disabled={!parseColor(paint) || isTransparent(paint) || !!row.triplet}
-        onChange={(percent) => onChange(written(withAlpha(paint, percent / 100), value))}
+        onChange={(percent) => onChange(withAlpha(row.look ? paint : value, percent / 100) ?? value)}
       />
     </label>
   );
