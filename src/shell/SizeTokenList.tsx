@@ -29,11 +29,11 @@ function Rows({ rows, current, pick }: RowsProps) {
   ));
 }
 
+type GroupsProps = { groups: Scoped; others: boolean; setOthers: (open: boolean) => void } & Omit<RowsProps, 'rows'>;
+
 /** The tokens named for the field under a heading, and the rest behind a row that opens them. */
-function Groups({ groups, current, pick }: { groups: Scoped } & Omit<RowsProps, 'rows'>) {
+function Groups({ groups, others, setOthers, current, pick }: GroupsProps) {
   const heading = useId();
-  // Open from the start only when the field's own token is in there.
-  const [others, setOthers] = useState(() => groups.others.some((c) => c.name === current));
   return (
     <>
       <div role="group" aria-labelledby={heading}>
@@ -78,6 +78,8 @@ interface Props {
 /** The open list of size tokens. It is here only while open, so the search and what is opened start afresh. */
 export function SizeTokenList({ label, prop, options, current, spot, pick, onNone }: Props) {
   const [query, setQuery] = useState('');
+  // Open from the start only when the field's own token is in there. Kept here, so a search leaves it as it was.
+  const [others, setOthers] = useState(() => !!scoped(options, prop)?.others.some((c) => c.name === current));
   const searching = options.length > SEARCH_FROM;
   const rows = searching ? matching(options, query) : options;
   // A search looks through every token, as one list.
@@ -100,7 +102,7 @@ export function SizeTokenList({ label, prop, options, current, spot, pick, onNon
         </button>
       )}
       {groups ? (
-        <Groups groups={groups} current={current} pick={pick} />
+        <Groups groups={groups} others={others} setOthers={setOthers} current={current} pick={pick} />
       ) : (
         <Rows rows={rows} current={current} pick={pick} />
       )}

@@ -354,9 +354,11 @@ it('is one list, in the order given, for a field with no use', () => {
 - [x] **Step 1: Say what it does** in `README.md` and `docs/index.html`: a field's list starts with the tokens named for it, the other sizes are under *Other sizes*, other colours follow below, and typing or searching finds any of them. Name `tokenScope.ts` in `SPEC.md` and `CLAUDE.md`.
 - [x] **Step 2: Add the limits** to `docs/gaps.md`: use is read from English words in the name, width and height have no group, and a name can mislead (`--text-gap` counts as a text size, since `--text-*` is Tailwind's).
 - [x] **Step 3: Add the plan files.** `plan-tokens.md` and `plan-tokens-step-1.md` are committed with the branch and added to the list in `scripts/publishDocs.test.ts`.
-- [x] **Step 4: Run everything, one after another.** `npm run lint`, `npm run typecheck`, `npm test`, then `npm run test:e2e`. All pass.
-- [x] **Step 5: Look at it** in the running canvas: a radius list, a padding list in the bar's Space list, and a fill list. Compare the first with frame 9.
+- [ ] **Step 4: Run everything, one after another.** `npm run lint`, `npm run typecheck`, `npm test`, then `npm run test:e2e`. All pass.
+- [ ] **Step 5: Look at it** in the running canvas: a radius list, a padding list in the bar's Space list, and a fill list. Compare the first with frame 9.
 - [x] **Step 6: Commit** `docs: fitting tokens first`.
+
+Steps 4 and 5 are left unticked: the whole browser suite (`npm run test:e2e`) wasn't run, only the specs of the areas touched, and the radius list wasn't compared with the drawing (frame 9).
 
 ## Order
 

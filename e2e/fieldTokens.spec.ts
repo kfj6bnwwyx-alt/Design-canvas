@@ -476,6 +476,14 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
   const last = menuRow(page, '--hero');
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
+  await last.click();
+  await expect(screen(page, 1).locator('.scoped')).toHaveCSS('border-top-left-radius', '90px');
+
+  // Reopened, the list is scrolled to the field's own token, which is at its end.
+  await radius.focus();
+  await radius.press('Alt+ArrowDown');
+  await expect(last).toHaveAttribute('aria-checked', 'true');
+  await expect(last).toBeInViewport();
   await menuRow(page, '--space-2').click();
   await expect(screen(page, 1).locator('.scoped')).toHaveCSS('border-top-left-radius', '10px');
 

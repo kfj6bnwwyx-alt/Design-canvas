@@ -34,6 +34,16 @@ export function sizeMenuSpot(
   return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
 }
 
+/** Scrolls the list, and only the list, so that the field's own token shows. */
+function showTicked(wrapper: HTMLElement | null) {
+  const list = wrapper?.querySelector<HTMLElement>('.size-choices');
+  const row = list?.querySelector('[aria-checked="true"]');
+  if (!list || !row) return;
+  const past =
+    row.getBoundingClientRect().bottom - (list.getBoundingClientRect().top + list.clientTop + list.clientHeight);
+  if (past > 0) list.scrollTop += past;
+}
+
 /** What the keyboard starts on: the search, else the field's own token, else the first row. */
 const firstTarget = (list: HTMLElement | null): HTMLElement | null | undefined =>
   list?.querySelector<HTMLElement>('input[type="search"]') ??
@@ -75,7 +85,10 @@ export function SizeTokenMenu({ label, options, prop, current, spot, setSpot, in
   useEffect(() => {
     // The list opened from the field's keys or the pointer: either way the keyboard starts inside it.
     // The list is fixed against the window: scrolling to it would only close it.
-    if (open && !was.current) firstTarget(ref.current)?.focus({ preventScroll: true });
+    if (open && !was.current) {
+      firstTarget(ref.current)?.focus({ preventScroll: true });
+      showTicked(ref.current);
+    }
     was.current = open;
   }, [open, ref]);
   if (!options.length) return null;
