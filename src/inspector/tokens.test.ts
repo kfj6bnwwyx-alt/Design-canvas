@@ -140,6 +140,31 @@ describe('TokenPreview', () => {
       .flatMap((s) => [...s.cssRules].map((r) => r.cssText))
       .join(' ');
 
+  it('ends the transitions a value starts anywhere on the page', () => {
+    page(':root { --brand: #111 }');
+    const started = { transitionProperty: 'color', cancel: vi.fn() };
+    const running = { transitionProperty: 'color', cancel: vi.fn() };
+    let written = false;
+    const was = document.getAnimations;
+    document.getAnimations = (() => (written ? [running, started] : [running])) as never;
+    const original = CSSStyleDeclaration.prototype.setProperty;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (
+      this: CSSStyleDeclaration,
+      ...args
+    ) {
+      written = true;
+      return original.apply(this, args);
+    });
+    try {
+      new TokenPreview(document).set('--brand', '#222');
+      expect(started.cancel).toHaveBeenCalled();
+      expect(running.cancel).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      document.getAnimations = was;
+    }
+  });
+
   it('adopts a sheet of the canvas’s own while a token is shown, and none once all are taken away', () => {
     const preview = new TokenPreview(document);
     expect(preview.set('--brand', '#ff0000')).toBe(true);

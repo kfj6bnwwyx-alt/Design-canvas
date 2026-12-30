@@ -101,6 +101,16 @@ export function noScreenCanCheck(
   return tokenPlan(frames, connected, (f) => declares(f, name)) === null;
 }
 
+/** Whether a new token's check waits only for one of the board's screens to load: there are some, and none has. */
+export const addedWaitsForAScreen = (
+  t: TrackedEdit,
+  state: SendState,
+  frames: readonly FrameModel[],
+  connected: Record<string, boolean>,
+): boolean => !!t.edit.token?.added && state === 'applied' && frames.length > 0 && !frames.some((f) => connected[f.id]);
+
+export const NO_SCREEN_LOADED = 'No screen has loaded, so it can’t be checked yet.';
+
 /** What the waiting edit says in the list, so it doesn't seem stuck. */
 export const NO_SCREEN_TO_CHECK =
   'No open screen shows a page that declares this token, so it can’t be checked. Open a screen of a page that uses it.';

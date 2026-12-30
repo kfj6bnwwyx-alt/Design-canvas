@@ -183,6 +183,15 @@ describe('a preview on an element with a transition', () => {
     expect(keyframes.cancel).not.toHaveBeenCalled();
   });
 
+  it('ends one a child starts by taking the colour from the element', () => {
+    const childs = transition();
+    const el = make('color: red');
+    el.getAnimations = ((o?: { subtree?: boolean }) =>
+      o?.subtree && el.style.color !== 'red' ? [childs] : []) as unknown as Element['getAnimations'];
+    new Overrides().set(el, 'color', 'blue');
+    expect(childs.cancel).toHaveBeenCalledOnce();
+  });
+
   it('ends the one that taking the preview off starts too', () => {
     const back = transition();
     const el = make('color: red');

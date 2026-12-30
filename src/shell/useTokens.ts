@@ -155,7 +155,9 @@ export function useTokens({
   const partsHere = useMemo(() => mergeParts(ids.split(',').flatMap((id) => parts[id] ?? [])), [ids, parts]);
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
   const shown = rows.map((r) =>
-    r.added && verified.has(tokenElementId(r.name)) ? { ...r, added: undefined, uses: undefined } : r,
+    r.added && verified.has(tokenElementId(r.name))
+      ? { ...r, added: undefined, uses: undefined, usedBy: undefined }
+      : r,
   );
   const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass, parts: partsHere.list };
   const taken = new Set(tokenEdits(edits).flatMap((t) => tokenNameOf(t) ?? []));

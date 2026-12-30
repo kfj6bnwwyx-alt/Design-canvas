@@ -93,8 +93,8 @@ screen whose page declares it and marks it verified, or failed with the differen
 stays applied.
 
 A token edit with "token.added": true is for a token the project doesn't have, and its "from" is empty. Add one
-declaration of it, with "to" as its value, in "token.declaredIn" when that names a file, beside the tokens like it, and
-change no other. With Tailwind 4, a name that starts --color- goes in \`@theme\`: a plain one, made if the file has only
+declaration of it, with "to" as its value, beside the tokens like it, and change no other. "token.declaredIn" is only a
+suggestion here (the file with the most colour tokens): use a better place where the project has one. With Tailwind 4, a name that starts --color- goes in \`@theme\`: a plain one, made if the file has only
 \`@theme inline\`. Any other name goes in \`:root\`. If the token is already there, from an earlier send, change its value.
 An element edit in the same batch may use it as bg-(--color-clay); with the token in \`@theme\`, bg-clay is the same and
 reads better. The order you apply them in doesn't matter.
@@ -243,7 +243,7 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    the running app and marks the edit verified, or failed with the difference.
 An edit with a "token" instead of an "element" changes a design token's own declaration, for the whole app (the @theme
 block in Tailwind 4, else :root; token.declaredIn lists files): touch no element. With token.added true the project
-doesn't have the token: add one declaration (in Tailwind 4 a --color- name goes in a plain @theme, made if there's only
+doesn't have the token (token.declaredIn is then only a suggestion): add one declaration (in Tailwind 4 a --color- name goes in a plain @theme, made if there's only
 @theme inline; else :root), change no other, or change its value if an earlier send already added it. An element edit may
 use it as bg-(--color-clay), or bg-clay once it's in @theme. An edit's "rejected" is context, never to be applied.
 

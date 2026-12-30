@@ -23,7 +23,7 @@ import { siblingLines } from './siblingChecks.ts';
 import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
+import { addedWaitsForAScreen, NO_SCREEN_LOADED, NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
 import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
@@ -238,6 +238,7 @@ export function useEditing({
     if (state !== 'applied') return null;
     if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported, deployed))
       return NO_SCREEN_TO_CHECK;
+    if (addedWaitsForAScreen(t, state, frames, status.connected)) return NO_SCREEN_LOADED;
     const showing = [
       ...showingFrames(t, frames, status.connected),
       ...siblingsShowing(t, frames, status.connected, pages),

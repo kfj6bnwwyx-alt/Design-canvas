@@ -108,5 +108,17 @@ export function valueHolds(el: Element, prop: NameProp | Corner, value: string):
 function readsAs(el: Element, prop: NameProp | Corner, value: string, base: string): boolean {
   const under = (v: string) => readUnder(el, prop, v, () => readStyle(el, prop));
   const held = under(value);
-  return held === base || held === under(base);
+  return held === base || held === heldAs(el, prop, base, under);
+}
+
+/** How `base` reads back under an animation: the same however many names are tried against it, so worked out once. */
+const asHeld = new WeakMap<Element, Map<string, string>>();
+
+function heldAs(el: Element, prop: string, base: string, under: (value: string) => string): string {
+  const known = asHeld.get(el) ?? new Map<string, string>();
+  asHeld.set(el, known);
+  const key = `${prop}\n${base}`;
+  const found = known.get(key) ?? under(base);
+  known.set(key, found);
+  return found;
 }

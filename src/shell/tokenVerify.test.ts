@@ -3,7 +3,7 @@ import type { FrameModel } from './board.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange } from './edits.ts';
 import { recordToken } from './tokenEdits.ts';
-import { noScreenCanCheck, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
+import { addedWaitsForAScreen, noScreenCanCheck, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 
 describe('tokenDifferences', () => {
   const read = [{ name: '--brand', value: 'rgb(255, 0, 0)' }];
@@ -133,6 +133,15 @@ describe('noScreenCanCheck', () => {
     // Where they can't (a deployed site), it waits for a screen as any other.
     const never = () => true;
     expect(noScreenCanCheck(made, 'applied', frames, {}, () => false, never, true)).toBe(true);
+  });
+
+  it('says a new token waits for a screen to load, where there are screens and none has', () => {
+    const [made] = recordToken([], { name: '--clay', from: '', to: '#111111', added: true }, ctx());
+    expect(addedWaitsForAScreen(made, 'applied', frames, {})).toBe(true);
+    expect(addedWaitsForAScreen(made, 'applied', frames, { a: true })).toBe(false);
+    expect(addedWaitsForAScreen(made, 'applied', [], {})).toBe(false);
+    expect(addedWaitsForAScreen(made, 'verified', frames, {})).toBe(false);
+    expect(addedWaitsForAScreen(token, 'applied', frames, {})).toBe(false);
   });
 
   it('asks the screens about this edit’s token', () => {

@@ -186,7 +186,8 @@ test.describe('followed into the source', () => {
   });
 
   test('marked applied with nothing written, it stays applied and says it wasn’t found', async ({ page }) => {
-    const { edits } = await sendNewToken(page);
+    // A name of its own: the flow before wrote --clay, which the canvas may still hold for a few seconds.
+    const { edits } = await sendNewToken(page, '--fog');
     await applied(page, STATIC, edits);
     await expect(page.locator('.edit-unchecked')).toHaveText(
       'Not found in the stylesheets the canvas reads. Open a page that uses it to check it.',
@@ -251,6 +252,27 @@ test.describe('followed into the source', () => {
 
 test.describe('from the bar at the element', () => {
   test.use({ baseURL: TAILWIND, elementBar: 'on', viewport: { width: 1280, height: 700 } });
+
+  test('opened from the list at the narrowest panel, the form is scrolled whole into view', async ({ page }) => {
+    await page.goto('/__canvas/');
+    const grabber = page.getByRole('separator', { name: 'Resize the panel' });
+    await grabber.focus();
+    await page.keyboard.press('Home');
+    await expect(grabber).toHaveAttribute('aria-valuenow', '200');
+    await openWith(page, TAILWIND, '/bare.html', 'p');
+    await page.keyboard.press('Escape');
+    await plus(page).click();
+    await expect(nameBox(page)).toBeFocused();
+    await expect
+      .poll(async () => {
+        const box = await form(page).boundingBox();
+        // A scroll lands on a fraction of a pixel.
+        return !!box && box.y >= 0 && box.y + box.height < 701;
+      })
+      .toBe(true);
+    await expect(form(page).getByRole('button', { name: 'Add token' })).toBeInViewport({ ratio: 1 });
+    await expect(form(page).getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  });
 
   test('is made with the keyboard alone, the whole form on screen beside the narrowest panel', async ({ page }) => {
     await page.goto('/__canvas/');

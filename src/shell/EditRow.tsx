@@ -166,9 +166,9 @@ export const editName = (e: Edit): string =>
       : e.token.name
     : elementLabel(e.element.text, tagOf(e.element.html), e.element.classes);
 
-/** Where a new token is to go. */
+/** Where a new token is to go: the canvas's guess at a file, which Claude may better. */
 const toAddTo = (files: string[] | undefined): string =>
-  `To add to ${files?.length ? files.join(', ') : 'the project'}`;
+  files?.length ? `Suggested: ${files.join(', ')}` : 'To add to the project';
 
 /** What the name's tooltip says: where to find the element in the source, or where the token is declared. */
 const editWhere = (e: Edit): string =>

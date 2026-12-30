@@ -191,6 +191,13 @@ describe('valueHolds', () => {
     expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(false);
   });
 
+  it('works out what the property holds reads as once, however many names are tried', () => {
+    const { el, fake } = fakeElement({ base: { 'background-color': 'rgb(9, 9, 9)' }, compute: tokens });
+    for (const name of ['a', 'b', 'c']) valueHolds(el, 'background-color', `var(--${name})`);
+    // Each name once, and what is held once for them all.
+    expect(fake.animate).toHaveBeenCalledTimes(4);
+  });
+
   it('never leaves an animation behind', () => {
     const { el, playing } = fakeElement({ base: { 'background-color': 'rgb(10, 20, 30)' }, compute: tokens });
     valueHolds(el, 'background-color', 'var(--surface)');

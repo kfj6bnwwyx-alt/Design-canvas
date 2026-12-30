@@ -129,7 +129,8 @@ function withoutUses(t: TrackedEdit, name: string): TrackedEdit | null {
   return { ...t, edit: { ...t.edit, changes }, values } as TrackedEdit;
 }
 
-const pointsOnlyAt = (t: TrackedEdit, name: string): boolean => isTokenTracked(t) && tokenValueOf(t) === `var(${name})`;
+export const pointsOnlyAt = (t: TrackedEdit, name: string): boolean =>
+  isTokenTracked(t) && tokenValueOf(t) === `var(${name})`;
 
 /**
  * The list without this added token, and without what was given it: each change that uses it (an edit left with none

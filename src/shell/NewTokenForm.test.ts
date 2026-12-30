@@ -60,6 +60,27 @@ describe('the form for a new colour token', () => {
     expect(form({ ...hex, color: 'rgb(255, 0, 0)' }).value()).toBe('#ff0000');
   });
 
+  it('says where the colour it was made from can’t be read', () => {
+    expect(form({ color: 'banana' }).note()).toBe(
+      'The canvas can’t read banana, so this starts from a blue of its own.',
+    );
+    expect(form({ color: '#ff0000' }).note()).toBeNull();
+  });
+
+  it('scrolls itself into view where it sits in the panel', () => {
+    const scrolled = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: boolean | ScrollIntoViewOptions) {
+      scrolled(this.className, how);
+    };
+    try {
+      form();
+      expect(scrolled).toHaveBeenCalledWith('new-token', { block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
   it('gives a reason once something is typed, and won’t add while there is one', () => {
     const f = form();
     expect(f.reason()).toBeNull();

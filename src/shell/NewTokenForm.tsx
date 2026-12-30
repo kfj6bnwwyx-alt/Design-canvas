@@ -79,12 +79,17 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
     const from = (color && toOklch(color)) || toOklch(START);
     return from ? writeColor(from, format) : START;
   });
+  const [unread] = useState(() => (color && !toOklch(color) ? color : null));
   const input = useRef<HTMLInputElement>(null);
   const reason = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the form opens; where it sits doesn't change
   useLayoutEffect(() => {
     const el = input.current;
     el?.focus({ preventScroll: true });
     el?.setSelectionRange(el.value.length, el.value.length);
+    // In the list it sits in the panel's own scroll, which may leave its foot off screen.
+    if (!spot) dialog.current?.scrollIntoView?.({ block: 'nearest' });
   }, []);
   const { waiting, send } = useAsking();
   const submit = () => {
@@ -104,7 +109,15 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
     onClose();
   };
   return (
-    <div className="new-token" role="dialog" aria-label="New colour token" title="" style={spot} onKeyDown={onKeyDown}>
+    <div
+      ref={dialog}
+      className="new-token"
+      role="dialog"
+      aria-label="New colour token"
+      title=""
+      style={spot}
+      onKeyDown={onKeyDown}
+    >
       <label className="new-token-name">
         <span>Name</span>
         <input
@@ -128,6 +141,9 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
         <p className="new-token-problem" id={reason} role="alert">
           {field.problem}
         </p>
+      )}
+      {unread && (
+        <p className="new-token-note">The canvas can’t read {unread}, so this starts from a blue of its own.</p>
       )}
       {field.note && <p className="new-token-note">{field.note}</p>}
       <ColorPicker

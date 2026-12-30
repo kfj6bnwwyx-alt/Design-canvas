@@ -89,6 +89,24 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* The panel's buttons, not the browser's. */
+.new-token-foot button,
+.token-remove {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.new-token-foot button {
+  padding: 3px 10px;
+}
+
+.new-token-foot button:not(:disabled):hover,
+.token-remove:hover {
+  background: var(--bg-hover);
+}
+
 .token-remove {
   padding: 2px 6px;
   font-size: var(--small);
@@ -109,10 +127,12 @@
 }
 
 .new-token-foot .new-token-add:not(:disabled) {
+  border-color: var(--accent-fill);
   background: var(--accent-fill);
   color: #fff;
 }
 
 .new-token-foot button:disabled {
   opacity: 0.5;
+  cursor: default;
 }

@@ -32,7 +32,7 @@ describe('the row of an edit that adds a token', () => {
 
   it('says where it is to be added', () => {
     const title = (host: Element) => host.querySelector('.edit-target')?.getAttribute('title');
-    expect(title(row(['src/app.css']))).toBe('To add to src/app.css');
+    expect(title(row(['src/app.css']))).toBe('Suggested: src/app.css');
     expect(title(row())).toBe('To add to the project');
   });
 });

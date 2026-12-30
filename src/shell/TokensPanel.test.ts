@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { TokensPanel } from './TokensPanel.tsx';
-import { render } from './testRender.ts';
+import { render, type } from './testRender.ts';
 
 const NEW = { add: async () => null, home: { rows: [], files: {} }, taken: new Set<string>() };
 
@@ -103,11 +103,34 @@ describe('new colour tokens in the list', () => {
     t.unmount();
   });
 
+  it('counts the tokens that point at an added one among what Remove takes', () => {
+    const t = panel({ rows: [{ ...clay, uses: 1, usedBy: 2 }] });
+    expect(t.at('button[aria-label="Remove --clay"]')?.title).toBe(
+      'Remove, and put back the field and the 2 tokens that use it',
+    );
+    t.unmount();
+  });
+
+  it('keeps the heading and the open form while a search matches no colour', () => {
+    const space = { name: '--space', value: '4px', original: '4px', group: 'sizes', edited: false };
+    const t = panel({ rows: [clay, space] });
+    act(() => t.at('button[aria-label="New colour token"]')?.click());
+    type(t.at('.tokens-search') as HTMLInputElement, 'space');
+    expect(t.at('[role="dialog"]')).not.toBeNull();
+    t.unmount();
+  });
+
   it('has neither once it is in the project', () => {
     const t = panel({ rows: [{ ...clay, added: undefined, uses: undefined }] });
     expect(t.at('.token-new')).toBeNull();
     expect(t.at('button[aria-label="Remove --clay"]')).toBeNull();
     expect((t.at('button[aria-label="Reset --clay"]') as HTMLButtonElement).disabled).toBe(true);
+    t.unmount();
+  });
+
+  it('says Added, not that nothing changed, of one added and verified', () => {
+    const t = panel({ rows: [{ ...clay, added: undefined, uses: undefined }] });
+    expect(t.at('button[aria-label="Reset --clay"]')?.title).toBe('Added');
     t.unmount();
   });
 });

@@ -8,7 +8,7 @@ import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
-import { tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { pointsOnlyAt, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
@@ -71,6 +71,8 @@ export interface TokenRow {
   added?: true;
   /** For an added one, how many changes are given it: removing it puts them back. */
   uses?: number;
+  /** For an added one, how many tokens were pointed at it: removing it takes their edits too. */
+  usedBy?: number;
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -99,6 +101,14 @@ function changeOf(t: TrackedEdit): { from: string; to: string } | null {
   return to !== undefined && from !== undefined ? { from, to } : null;
 }
 
+/** How many changes of the board's edits are given this token. */
+const usesOf = (edits: readonly TrackedEdit[], name: string): number =>
+  edits.reduce((n, t) => n + t.edit.changes.filter((c) => c.token === name).length, 0);
+
+/** How many of the board's token edits point at this one, which removing it takes too. */
+const usedByOf = (edits: readonly TrackedEdit[], name: string): number =>
+  edits.filter((t) => pointsOnlyAt(t, name)).length;
+
 /**
  * The page's tokens with the board's edits laid over, in the order the page declares them. A row shows the declaration
  * in force in the screens, a theme's while it applies, and the edit of that declaration; an edit of another is in the
@@ -106,10 +116,6 @@ function changeOf(t: TrackedEdit): { from: string; to: string } | null {
  * changed the source and renamed it) is still listed, from its edit, so it can be reset. A token that points at another
  * shows that one's value, edited or not.
  */
-/** How many changes of the board's edits are given this token. */
-const usesOf = (edits: readonly TrackedEdit[], name: string): number =>
-  edits.reduce((n, t) => n + t.edit.changes.filter((c) => c.token === name).length, 0);
-
 export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
   const texts = tokenTexts(live, edits);
   const tokens = new Map(live.map((t) => [t.name, t]));
@@ -139,7 +145,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
-      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name) }),
+      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name), usedBy: usedByOf(edits, name) }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;

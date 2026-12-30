@@ -30,13 +30,27 @@ type Props = Pick<
 const noTokens = (parts: number): string =>
   parts > 0 ? 'This page declares no tokens on its root or body.' : 'This page declares no tokens.';
 
-/** A page with no colour token still has the heading, for the way to add one. */
-const withColours = (groups: ReturnType<typeof groupRows>, none: boolean) =>
-  none ? [{ group: 'colors' as const, label: 'Colours', rows: [] }, ...groups] : groups;
+/**
+ * A page with no colour token still has the heading, for the way to add one, and so does a search that matches none
+ * while the form under it is open.
+ */
+function withColours(groups: ReturnType<typeof groupRows>, rows: readonly TokenRow[], adding: boolean) {
+  const none = rows.every((r) => r.group !== 'colors');
+  if (groups.some((g) => g.group === 'colors') || !(none || adding)) return groups;
+  return [{ group: 'colors' as const, label: 'Colours', rows: [] }, ...groups];
+}
+
+interface HeadProps {
+  label: string;
+  tokens: NewTokens;
+  loaded: boolean;
+  /** Whether the form is open: the panel's to hold, since a search can take the heading's rows away. */
+  adding: boolean;
+  setAdding: (adding: boolean) => void;
+}
 
 /** The colours' heading with its +, and the form for a new token under it. */
-function ColoursHead({ label, tokens, loaded }: { label: string; tokens: NewTokens; loaded: boolean }) {
-  const [adding, setAdding] = useState(false);
+function ColoursHead({ label, tokens, loaded, adding, setAdding }: HeadProps) {
   const plus = useRef<HTMLButtonElement>(null);
   const close = () => {
     plus.current?.focus({ preventScroll: true });
@@ -84,17 +98,34 @@ function RowName({ row: { name, added } }: { row: TokenRow }) {
   );
 }
 
+/** What Remove takes with an added token: the fields given it, and the tokens pointed at it. */
+function removes(fields: number, tokens: number): string {
+  const what = [counted(fields, 'field'), counted(tokens, 'token')].filter(Boolean);
+  if (!what.length) return 'Remove';
+  return `Remove, and put back ${what.join(' and ')} that ${fields + tokens === 1 ? 'uses' : 'use'} it`;
+}
+
+function counted(n: number, what: string): string {
+  if (n === 0) return '';
+  return n === 1 ? `the ${what}` : `the ${n} ${what}s`;
+}
+
+/** An added token that is in the project now has nothing to go back to. */
+function resetTitle({ original }: TokenRow, can: boolean): string {
+  if (can) return `Back to ${original}`;
+  return original === '' ? 'Added' : 'Not changed';
+}
+
 /** A token the board added is removed, with what was given it; any other goes back to what the page has. */
 function RowUndo({ row, reset }: { row: TokenRow; reset: (name: string) => void }) {
-  const { name, uses = 0 } = row;
+  const { name, uses = 0, usedBy = 0 } = row;
   if (row.added) {
-    const fields = uses === 1 ? 'the field that uses it' : `the ${uses} fields that use it`;
     return (
       <button
         type="button"
         className="token-reset token-remove"
         onClick={() => reset(name)}
-        title={uses ? `Remove, and put back ${fields}` : 'Remove'}
+        title={removes(uses, usedBy)}
         aria-label={`Remove ${name}`}
       >
         Remove
@@ -109,7 +140,7 @@ function RowUndo({ row, reset }: { row: TokenRow; reset: (name: string) => void 
       className="icon token-reset"
       onClick={() => reset(name)}
       disabled={!can}
-      title={can ? `Back to ${row.original}` : 'Not changed'}
+      title={resetTitle(row, can)}
       aria-label={`Reset ${name}`}
     >
       <ResetIcon />
@@ -168,7 +199,8 @@ export function TokensPanel({
   };
   const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
-  const groups = withColours(groupRows(found), loaded && rows.every((r) => r.group !== 'colors'));
+  const [adding, setAdding] = useState(false);
+  const groups = loaded ? withColours(groupRows(found), rows, adding) : groupRows(found);
   const count = rows.length + parts.list.length + fileValues.length;
   const matches = found.length + searchParts(parts.list, query).length + searchValues(fileValues, query).length;
   return (
@@ -209,7 +241,13 @@ export function TokensPanel({
       {groups.map((g) => (
         <section key={g.group} aria-label={g.label}>
           {g.group === 'colors' ? (
-            <ColoursHead label={g.label} tokens={{ add, home, taken }} loaded={loaded} />
+            <ColoursHead
+              label={g.label}
+              tokens={{ add, home, taken }}
+              loaded={loaded}
+              adding={adding}
+              setAdding={setAdding}
+            />
           ) : (
             <h4 className="tokens-group">{g.label}</h4>
           )}
