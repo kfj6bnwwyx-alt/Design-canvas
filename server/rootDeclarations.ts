@@ -8,6 +8,9 @@ import { isRootSelector } from '../src/shared/tokens.ts';
 
 /** At-rules whose rules hold wherever the page is, so what is inside them counts. */
 const TRANSPARENT = /^@(layer|supports|container|scope)\b/i;
+/** A theme no custom property reaches the page from: Tailwind writes its values into the classes. */
+const INLINE_THEME = /^@theme\b.*\binline\b/is;
+const MAX_WHERE = 80;
 const MAX_BLOCKS = 20_000;
 const MAX_DEPTH = 6;
 
@@ -31,8 +34,11 @@ function withoutNested(body: string): string {
   return out;
 }
 
+/** A name is looked for only where one starts: tried at every dash of a long run, reading one would take for ever. */
+const DECLARATION = /(?<![\w-])(--[\w-]+)\s*:\s*([^;]+);?/g;
+
 function declarations(body: string, into: Map<string, string>): void {
-  for (const [, name, value] of withoutNested(body).matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)) {
+  for (const [, name, value] of withoutNested(body).matchAll(DECLARATION)) {
     into.set(name, value.trim());
   }
 }
@@ -46,7 +52,7 @@ function scan(
   into: Map<string, string>,
   depth: number,
   budget: { blocks: number },
-  onRule: (selector: string) => boolean,
+  counts: (prelude: string) => boolean,
 ): void {
   let at = 0;
   while (at < css.length && budget.blocks-- > 0) {
@@ -56,24 +62,80 @@ function scan(
     const close = closing(css, open);
     const body = css.slice(open + 1, close);
     if (TRANSPARENT.test(prelude)) {
-      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget, onRule);
-    } else if (/^@theme\b/i.test(prelude) || (!prelude.startsWith('@') && onRule(prelude))) {
+      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget, counts);
+    } else if (counts(prelude)) {
       declarations(body, into);
     }
     at = close + 1;
   }
 }
 
-/** The custom properties declared on the root in this CSS, each with the text of its last declaration, in the order first declared. */
-export function rootDeclarations(css: string): Map<string, string> {
+/** Whether a block's own declarations are the root's: a root rule, or Tailwind's `@theme`. */
+const isRootRule = (prelude: string): boolean =>
+  /^@theme\b/i.test(prelude) || (!prelude.startsWith('@') && isRootSelector(prelude));
+
+/**
+ * The custom properties declared on the root in this CSS, each with the text of its last declaration, in the order first
+ * declared. `inlineTheme: false` leaves out `@theme inline`, whose names the page never gets as custom properties.
+ */
+export function rootDeclarations(css: string, { inlineTheme = true } = {}): Map<string, string> {
   const into = new Map<string, string>();
-  scan(css, into, 0, { blocks: MAX_BLOCKS }, isRootSelector);
+  scan(css, into, 0, { blocks: MAX_BLOCKS }, (prelude) =>
+    INLINE_THEME.test(prelude) ? inlineTheme : isRootRule(prelude),
+  );
   return into;
 }
 
 /** The custom properties declared on the root or the body (`body`, `body.night`), for saying which files declare a token. */
 export function pageDeclarations(css: string): Map<string, string> {
   const into = new Map<string, string>();
-  scan(css, into, 0, { blocks: MAX_BLOCKS }, (selector) => isRootSelector(selector) || couldNameBody(selector));
+  scan(
+    css,
+    into,
+    0,
+    { blocks: MAX_BLOCKS },
+    (prelude) => isRootRule(prelude) || (!prelude.startsWith('@') && couldNameBody(prelude)),
+  );
   return into;
 }
+
+/** A declaration the root reading leaves out, and what it is inside of. */
+export interface Elsewhere {
+  value: string;
+  where: string;
+}
+
+/** What a declaration is under, past what holds wherever the page is. */
+function whereOf(chain: readonly string[]): string {
+  const under = chain.filter((p) => INLINE_THEME.test(p) || !(TRANSPARENT.test(p) || isRootRule(p)));
+  return (under.join(' ') || chain.join(' ')).replace(/\s+/g, ' ').slice(0, MAX_WHERE);
+}
+
+/** Whether `rootDeclarations` reads this block: a root rule with nothing but `@layer` and its like around it. */
+const readAsRoot = (chain: readonly string[]): boolean => {
+  const last = chain[chain.length - 1];
+  return isRootRule(last) && !INLINE_THEME.test(last) && chain.slice(0, -1).every((p) => TRANSPARENT.test(p));
+};
+
+function look(css: string, name: string, chain: string[], budget: { blocks: number }): Elsewhere | null {
+  let at = 0;
+  while (at < css.length && budget.blocks-- > 0) {
+    const open = css.indexOf('{', at);
+    if (open < 0) return null;
+    const under = [...chain, preludeOf(css.slice(at, open)).trim()];
+    const close = closing(css, open);
+    const body = css.slice(open + 1, close);
+    const own = new Map<string, string>();
+    if (!readAsRoot(under)) declarations(body, own);
+    const value = own.get(name);
+    if (value !== undefined) return { value, where: whereOf(under) };
+    const inside = under.length <= MAX_DEPTH ? look(body, name, under, budget) : null;
+    if (inside) return inside;
+    at = close + 1;
+  }
+  return null;
+}
+
+/** The first declaration of `name` the root reading leaves out (a theme, part of the page, a media query), or null. */
+export const declaredElsewhere = (css: string, name: string): Elsewhere | null =>
+  look(css, name, [], { blocks: MAX_BLOCKS });

@@ -466,11 +466,11 @@ async function buildServers(parts: Parts) {
 }
 
 /** A token's declarations read now from the folder the context reads; a home or root folder is no project. */
-function declaredNow(project: string, keepsNothing: boolean) {
+function declaredNow(project: string, keepsNothing: boolean, styles: ReturnType<typeof contextCache>['styles']) {
   return async (name: string) => {
     if (keepsNothing) return null;
     const { root } = await detectProject(project);
-    return declaredTokens(root ?? path.resolve(project), name);
+    return declaredTokens(root ?? path.resolve(project), name, styles);
   };
 }
 
@@ -545,7 +545,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
-    declared: declaredNow(opts.project, keepsNothing),
+    declared: declaredNow(opts.project, keepsNothing, context.styles),
     asked,
     opts,
     project,
