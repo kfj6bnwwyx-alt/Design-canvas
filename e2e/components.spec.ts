@@ -378,5 +378,8 @@ test('on another button whose change is the same one, the switch and Reset act o
     await way(page, /^Only this one/).click();
     await expect.poll(async () => (await radii(page))[1]).not.toBe('12px');
     expect((await radii(page))[0]).toBe('12px');
+    // This one has no change of its own now, and stays as chosen for its next.
+    await expect(way(page, /^Only this one/)).toBeChecked();
+    await expect(said).toHaveCount(0);
   });
 });

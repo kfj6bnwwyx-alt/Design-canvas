@@ -174,7 +174,8 @@ export function useComponentReach(o: Options): ReachSwitchModel | null {
     note: switchNote(acts, reach, owner.name),
     madeOn: edit?.elementId ?? null,
     choose: (to) => {
-      reachStore.choose(acts.elsewhere && edit ? edit.elementId : el.id, to);
+      // Of another's change too, this one keeps the choice: its next change may be its own.
+      for (const id of new Set([el.id, edit?.elementId ?? el.id])) reachStore.choose(id, to);
       if (!edit || acts.done) return;
       o.checkpoint();
       edits.setReach(edit.elementId, to, said);
