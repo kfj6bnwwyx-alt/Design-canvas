@@ -199,10 +199,11 @@ test('a panel at its narrowest still shows every tab and the close button, with 
 // puts more buttons on the pages and plays Claude's part in the fixture's files, which it puts back.
 
 const HOME = 'fixtures/components/src/pages/Home.tsx';
+const ORDERS = 'fixtures/components/src/pages/Orders.tsx';
 const APP = 'fixtures/components/src/App.tsx';
 const BUTTON = 'fixtures/components/src/ui/Button.tsx';
 
-type Files = Partial<Record<typeof HOME | typeof APP | typeof BUTTON, (was: string) => string>>;
+type Files = Partial<Record<typeof HOME | typeof ORDERS | typeof APP | typeof BUTTON, (was: string) => string>>;
 
 /** A second button beside the first, inside the same card. */
 const inCard = (home: string) =>
@@ -232,7 +233,7 @@ const write = (files: Files) =>
   );
 
 async function withFiles(files: Files, run: () => Promise<void>, made?: string) {
-  const all = [HOME, APP, BUTTON];
+  const all = [HOME, ORDERS, APP, BUTTON];
   const were = await Promise.all(all.map((file) => fs.readFile(file, 'utf8')));
   try {
     await write(files);
@@ -442,8 +443,9 @@ const offer = (title: string, price: string) =>
 const threeOffers = (home: string) =>
   home.replace(
     '<NameField />',
-    `${[offer('Lamp', '20 euros'), offer('Desk', '90 euros'), offer('Chair', '45 euros')].join('\n      ')}\n      <NameField />`,
+    `${[offer('Lamp', '£20'), offer('Desk', '£90'), offer('Chair', '£45')].join('\n      ')}\n      <NameField />`,
   );
+const oneOffer = (orders: string) => orders.replace('<h1>Orders</h1>', `<h1>Orders</h1>\n      ${offer('Rug', '£15')}`);
 const makeForm = (page: Page) => page.getByRole('dialog', { name: 'Make a component' });
 const places = (page: Page) => makeForm(page).getByRole('group', { name: 'Replace' });
 const notice = (page: Page) => page.locator('.moved');
@@ -458,6 +460,11 @@ const outlined = (page: Page) =>
     .first()
     .getAttribute('data-similar', { timeout: 1000 })
     .catch(() => null);
+
+const TWO_PAGES = [
+  { id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 },
+  { id: 'f_orders', path: '/orders', device: 'Laptop', x: 1600, y: 0 },
+];
 
 async function openForm(page: Page, words = 'Lamp') {
   await screen(page, 0)
@@ -490,6 +497,56 @@ test('three written out alike are made a component, and the canvas sees that not
       await shot(page, 'moved-nothing');
       await pick(page, '.offer', 'div.offer');
       await expect(label(page)).toContainText('Component: OrderCard');
+    },
+    'OrderCard',
+  );
+});
+
+test('one made across two pages is put in both, and both are looked at', async ({ page, request }) => {
+  await withFiles(
+    { [HOME]: threeOffers, [ORDERS]: oneOffer },
+    async () => {
+      await request.post(`${AT}/__canvas/api/board/saved`, { data: { version: 2, frames: TWO_PAGES } });
+      await open(page);
+      await openForm(page);
+      const rug = places(page).getByRole('checkbox', { name: /Rug/ });
+      await expect(rug).toBeChecked();
+      await expect(places(page).getByRole('checkbox')).toHaveCount(4);
+      await makeForm(page).getByRole('textbox', { name: 'Name' }).fill('OrderCard');
+      await shot(page, 'form-two-pages');
+      await makeForm(page).getByRole('button', { name: 'Make component' }).click();
+      await expect(notice(page)).toContainText('Nothing moved', { timeout: 30_000 });
+      await shot(page, 'moved-two-pages');
+      expect(await fs.readFile(ORDERS, 'utf8')).toContain('<OrderCard title="Rug" price="15" />');
+    },
+    'OrderCard',
+  );
+});
+
+test('a form left while its places are being measured asks Claude for nothing', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/claude/ask')) asked.push(r.postData() ?? '');
+  });
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await openForm(page);
+      const form = makeForm(page);
+      await form.getByRole('textbox', { name: 'Name' }).fill('OrderCard');
+      const button = form.getByRole('button', { name: 'Make component' });
+      await expect(button).toBeEnabled();
+      // Pressed and left in one turn of the page, before any screen can have answered.
+      await button.evaluate((el: HTMLButtonElement) => {
+        el.click();
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      await expect(form).toBeHidden();
+      // Another form can be opened and sent: what the first one measured has long been answered by then.
+      await makeOne(page, 'OrderCard');
+      await expect(notice(page).locator('.moved-name')).toHaveText('OrderCard');
+      expect(asked).toHaveLength(1);
     },
     'OrderCard',
   );
@@ -577,6 +634,8 @@ test('one that is a component already is offered in its place', async ({ page })
     await expect(makeForm(page)).toContainText('This looks like Card. Use it instead?');
     await shot(page, 'form-instead');
     await makeForm(page).getByRole('button', { name: 'Use Card' }).click();
+    // Its place is looked at as a new one's are. This Claude changes nothing.
+    await expect(notice(page)).toContainText('The code hasn’t changed since you asked', { timeout: 30_000 });
     await expect(
       page.getByText(/You said: The selected element looks like the project’s component Card/),
     ).toBeVisible();
