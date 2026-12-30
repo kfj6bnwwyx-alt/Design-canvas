@@ -1,6 +1,6 @@
 import type { AskRequest } from '../shared/claude.ts';
 import { draftPage } from '../shared/drafts.ts';
-import { pageName } from './addPages.ts';
+import { newScreenName } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { cardHeights } from './cardHeights.ts';
 import { drawnFrame, whyNotHere } from './drawnLanding.ts';
@@ -136,7 +136,7 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
     noApp: options.noApp,
     unavailable: options.unavailable,
     addPage: (drawn, path) => {
-      if (land(drawn, path, pageName(path))) latest.current.setTool('inspect');
+      if (land(drawn, path, newScreenName(path))) latest.current.setTool('inspect');
     },
     drawHere: (client) => {
       const anchor = latest.current.worldAt(client);
@@ -147,7 +147,7 @@ export function useNewScreen(options: NewScreenOptions): NewScreenApi {
     landing: (size) => beside(size)?.box ?? null,
     addPageAtSize: (size, path) => {
       const drawn = beside(size);
-      const frame = drawn && land(drawn, path, pageName(path));
+      const frame = drawn && land(drawn, path, newScreenName(path));
       if (frame) latest.current.reveal(frame);
     },
     addDraft: async (drawn, prompt) => {

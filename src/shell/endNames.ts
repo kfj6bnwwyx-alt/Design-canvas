@@ -1,11 +1,13 @@
 // What a line's end is on, in words, for its panel.
 
-import type { Board, ConnectorEnd } from './board.ts';
+import { draftSlug } from '../shared/drafts.ts';
+import type { Board, ConnectorEnd, FrameModel } from './board.ts';
 import { isAttached } from './connectors.ts';
 import type { EndBoxes, EndName } from './lineEnds.ts';
 import { END_NAMES } from './lineEnds.ts';
 import { markedText } from './notes.ts';
 import { EMPTY_NOTE, noteLabel, type OutlineDocs } from './outline.ts';
+import { pageName } from './pageName.ts';
 
 const MAX_TEXT = 28;
 
@@ -18,7 +20,7 @@ function elementName(text: string, html: string): string {
 }
 
 export interface EndInfo {
-  /** `“Book a time” on /event-types`, `Screen /cards`, `A note`. */
+  /** `“Book a time” on /event-types`, `Screen /cards`, `Draft · Order placed`, `A note`. */
   name: string;
   /** It's on an element of a screen's page, and could be put on the whole screen instead. */
   onElement: boolean;
@@ -32,6 +34,12 @@ function noteName(text: string): string {
   return first === EMPTY_NOTE ? 'A note' : `Note “${first}”`;
 }
 
+/** A whole screen. A draft's is said once, by this screen's own name before another's, and never by its address. */
+function screenName(frame: FrameModel | undefined, frames: FrameModel[]): string {
+  if (frame && draftSlug(frame.path) !== null) return pageName(frame.path, [frame, ...frames]);
+  return `${frame?.name || 'Screen'} ${frame?.path ?? ''}`.trim();
+}
+
 /** What one end is on. `inView` is whether its element's box is known (lineEnds.ts). */
 export function endInfo(board: Board, end: ConnectorEnd, inView: boolean, docs: OutlineDocs = {}): EndInfo {
   const plain = (name: string): EndInfo => ({ name, onElement: false, lost: false });
@@ -42,10 +50,9 @@ export function endInfo(board: Board, end: ConnectorEnd, inView: boolean, docs: 
   const doc = board.docs?.find((d) => d.id === end.item);
   if (doc) return plain(`Document “${docs[doc.slug]?.title.trim() || doc.slug}”`);
   const frame = board.frames.find((f) => f.id === end.item);
-  const screen = `${frame?.name || 'Screen'} ${frame?.path ?? ''}`.trim();
-  if (!end.element) return plain(screen);
+  if (!end.element) return plain(screenName(frame, board.frames));
   const { text, html, page } = end.element;
-  return { name: `${elementName(text, html)} on ${page}`, onElement: true, lost: !inView };
+  return { name: `${elementName(text, html)} on ${pageName(page, board.frames)}`, onElement: true, lost: !inView };
 }
 
 /** Both ends of a line. */

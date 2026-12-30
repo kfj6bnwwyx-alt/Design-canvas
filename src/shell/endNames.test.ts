@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { draftPage } from '../shared/drafts.ts';
 import type { Board } from './board.ts';
 import { endInfo, endsInfo, onWholeScreen } from './endNames.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
@@ -59,6 +60,38 @@ describe('endInfo', () => {
       onElement: false,
       lost: false,
     });
+  });
+});
+
+describe('a draft’s ends', () => {
+  const path = draftPage('order-placed');
+  const drafted: Board = {
+    ...board,
+    frames: [
+      { id: 'named', path, device: DEFAULT_DEVICE.name, x: 0, y: 0, name: 'Order placed' },
+      { id: 'bare', path, device: 'Mobile', x: 0, y: 0 },
+    ],
+  };
+  it('names an element’s page as the panel does', () => {
+    const end = { item: 'named', element: { ...element, page: path } };
+    expect(endInfo(drafted, end, true).name).toBe('“Freeze card” on Draft · Order placed');
+  });
+
+  it('names a screen once, with no address', () => {
+    expect(endInfo(drafted, { item: 'named' }, false).name).toBe('Draft · Order placed');
+    expect(endInfo(drafted, { item: 'bare' }, false).name).toBe('Draft · Order placed');
+    expect(endInfo({ ...drafted, frames: [drafted.frames[1]] }, { item: 'bare' }, false).name).toBe(
+      'Draft · order-placed',
+    );
+  });
+
+  it('says each screen by its own name first, and never a variant’s', () => {
+    const [named, bare] = drafted.frames;
+    const other = { ...bare, id: 'other', name: 'Empty basket' };
+    const variant = { ...bare, id: 'variant', name: 'Mine', variant: { of: 'named', name: 'Variant A' } };
+    const many: Board = { ...drafted, frames: [named, other, variant] };
+    const info = endsInfo(many, { from: { item: 'other' }, to: { item: 'variant' } }, {});
+    expect([info.from.name, info.to.name]).toEqual(['Draft · Empty basket', 'Draft · Order placed']);
   });
 });
 

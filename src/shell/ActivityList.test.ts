@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ActivityEvent } from '../shared/activity.ts';
 import { draftPage } from '../shared/drafts.ts';
 import { ActivityList } from './ActivityList.tsx';
+import { PageNameContext, pageName } from './pageName.ts';
 import { render } from './testRender.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 
@@ -78,5 +79,18 @@ describe('ActivityList', () => {
     press(thisPage(view.host));
     view.rerender(list('/a', { shown: [], isCleared: true }));
     expect(hint(view.host)).toBe('Nothing since you cleared it.');
+  });
+
+  it('a row on a draft says its name, never its address', () => {
+    const path = draftPage('order-placed');
+    const drafted = { shown: [{ ...event, page: path }] };
+    const where = (host: Element) => host.querySelector('.activity-where')?.textContent;
+    const view = show('/a', drafted);
+    expect(where(view.host)).toBe('h1 · Draft · order-placed');
+    expect(view.host.querySelector('li')?.outerHTML).not.toContain(path);
+    const nameOf = (page: string) => pageName(page, [{ path, name: 'Order placed' }]);
+    view.rerender(createElement(PageNameContext.Provider, { value: nameOf }, list('/a', drafted)));
+    expect(where(view.host)).toBe('h1 · Draft · Order placed');
+    expect(view.host.querySelector('li')?.outerHTML).not.toContain(path);
   });
 });
