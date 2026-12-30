@@ -25,3 +25,12 @@ export function commentsListSays(
   if (counts.all === 0) return 'empty';
   return show === 'resolved' ? 'none-resolved' : 'none-open';
 }
+
+export const openCount = (threads: readonly { resolved?: unknown }[]): number =>
+  threads.filter((t) => !t.resolved).length;
+
+/** What the Comments tab and the button over the board are named. */
+export const commentsLabel = (open: number): string => (open > 0 ? `Comments, ${open} open` : 'Comments');
+
+/** The count as the tab draws it, where there's no room for three figures. */
+export const countShown = (open: number): string => (open > 99 ? '99+' : String(open));

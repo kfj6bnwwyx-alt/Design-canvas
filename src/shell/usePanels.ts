@@ -11,6 +11,7 @@ import {
   type PanelsState,
   pickedInPage,
   type RightView,
+  reopened,
   savedPanels,
   settlePanels,
   shownPanels,
@@ -52,6 +53,8 @@ export interface PanelsApi {
   closeClaude: () => void;
   showRight: (view: RightView) => void;
   closeRight: () => void;
+  /** The closed right panel opened by a button over the board (`panels.ts`). */
+  reopenRight: (view: RightView) => void;
   pickedInPage: () => void;
   toggleList: () => void;
   /** The Comment tool pressed (`panels.ts`). With the interface hidden it only changes what the panel will hold. */
@@ -95,6 +98,7 @@ export function usePanels(claudeRuns: boolean | null, hidden = false): PanelsApi
       closeClaude: () => turn((s) => closeSide(s, 'claude')),
       showRight: (view: RightView) => turn((s) => (unseen.current ? turnView : showRight)(s, view)),
       closeRight: () => turn((s) => closeSide(s, 'right')),
+      reopenRight: (view: RightView) => turn((s) => reopened(s, view)),
       pickedInPage: () => turn(pickedInPage),
       toggleList: () => turn((s) => toggleList(s, window.innerWidth)),
       commentToolOn: () => turn(unseen.current ? commented : commentToolOn),

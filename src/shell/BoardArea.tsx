@@ -4,6 +4,7 @@ import { BoardMenu } from './BoardMenu.tsx';
 import { BoardOverlays } from './BoardOverlays.tsx';
 import { BoardStage } from './BoardStage.tsx';
 import { BoardToolbar } from './BoardToolbar.tsx';
+import { openCount } from './commentsList.ts';
 import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
 import { PanelButtons } from './PanelButtons.tsx';
@@ -61,7 +62,7 @@ export function BoardArea({ ready, config, view, board, selection, edits, step, 
         panels={view.panels}
         hidden={view.uiHidden}
         waiting={claude.runs.approvals.length}
-        openThreads={comments.threads.filter((t) => !t.resolved).length}
+        openThreads={openCount(comments.threads)}
       >
         <BoardTitle config={config} />
       </PanelButtons>

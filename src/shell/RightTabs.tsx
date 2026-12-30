@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { commentsLabel, countShown } from './commentsList.ts';
 import { CommentIcon, RightPanelIcon } from './icons.tsx';
 import type { RightView } from './panels.ts';
 
@@ -29,7 +30,7 @@ export function tabBeside(from: string | undefined, key: string): RightView | nu
 }
 
 const commentsName = (open: number) => ({
-  'aria-label': open > 0 ? `Comments, ${open} open` : 'Comments',
+  'aria-label': commentsLabel(open),
   title: 'Comments',
 });
 
@@ -37,7 +38,7 @@ function CommentsFace({ open }: { open: number }) {
   return (
     <>
       <CommentIcon />
-      {open > 0 && <span className="count">{open}</span>}
+      {open > 0 && <span className="count">{countShown(open)}</span>}
     </>
   );
 }

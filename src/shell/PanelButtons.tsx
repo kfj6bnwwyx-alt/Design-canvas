@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAgentName } from './agentName.ts';
+import { commentsLabel } from './commentsList.ts';
 import { CommentIcon, RightPanelIcon } from './icons.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import type { RightView } from './panels.ts';
@@ -21,13 +22,13 @@ interface Props {
 /** The top right corner while the right panel is closed: the threads, and the way back to it. */
 function RightCorner({ panels, openThreads }: Pick<Props, 'panels' | 'openThreads'>) {
   const open = (view: RightView) =>
-    turnAndFocus(() => panels.showRight(view), '.panel-tabs [aria-selected="true"]', '.panel-tabs [role="tab"]');
+    turnAndFocus(() => panels.reopenRight(view), '.panel-tabs [aria-selected="true"]', '.panel-tabs [role="tab"]');
   return (
     <div className="board-corner is-right">
       <button
         type="button"
         className="panel-open panel-comments"
-        aria-label={openThreads > 0 ? `Comments, ${openThreads} open` : 'Comments'}
+        aria-label={commentsLabel(openThreads)}
         title="Comments"
         onClick={() => open('comments')}
       >

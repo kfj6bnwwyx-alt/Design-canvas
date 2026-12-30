@@ -72,6 +72,11 @@ export function showRight(s: PanelsState, view: RightView): PanelsState {
   return turnView(openSide(s, 'right'), view);
 }
 
+/** A closed panel opened again: on the view it has, nothing has turned it, so the Comment tool's turn still holds. */
+export function reopened(s: PanelsState, view: RightView): PanelsState {
+  return view === s.view ? openSide(s, 'right') : showRight(s, view);
+}
+
 /** An element picked in a page: never opens it, and leaves Layers. */
 export function pickedInPage(s: PanelsState): PanelsState {
   return s.view === 'layers' ? s : turnView(s, 'controls');

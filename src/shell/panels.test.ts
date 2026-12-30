@@ -11,6 +11,7 @@ import {
   openSide,
   type PanelsState,
   pickedInPage,
+  reopened,
   savedPanels,
   settlePanels,
   shownPanels,
@@ -127,6 +128,16 @@ describe('the Comment tool', () => {
   it('takes a panel a narrow window hides as one to open', () => {
     expect(commentToolOn({ ...both, last: 'claude' })).toMatchObject({ last: 'right', view: 'comments' });
     expect(commented({ ...both, last: 'claude' }).last).toBe('claude');
+  });
+  it('still goes back after the panel is closed and opened again on the threads', () => {
+    const again = reopened(closeSide(commentToolOn(layers), 'right'), 'comments');
+    expect(again).toMatchObject({ right: true, last: 'right', view: 'comments' });
+    expect(commentToolOff(again, false).view).toBe('layers');
+  });
+  it('takes a panel opened on another view as that view asked for', () => {
+    expect(reopened(closeSide(commentToolOn(layers), 'right'), 'board')).toEqual(
+      showRight(commentToolOn(layers), 'board'),
+    );
   });
   it('is never saved', () => {
     const held = turnPanels(startPanels({ right: false }, 1600, true), commentToolOn);
