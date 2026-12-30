@@ -311,6 +311,12 @@ describe('omittedNotice', () => {
 });
 
 describe('tokenRows with colours the value does not show', () => {
+  it('paints a value the canvas reads by itself, whatever the browser computes it as', () => {
+    // A computed colour comes back as `oklab()`, which alpha beside the well would then be written from.
+    const live = [{ name: '--clay', value: 'oklch(72% 0.11 75)', color: 'oklab(0.72 0.0284701 0.106252)' }];
+    expect(tokenRows(live, [])[0].look).toBeUndefined();
+  });
+
   it('groups a named colour with the colours and paints it as what the browser says it comes to', () => {
     const [row] = tokenRows([{ name: '--accent', value: 'rebeccapurple', color: 'rgb(102, 51, 153)' }], []);
     expect(row).toMatchObject({ group: 'colors', value: 'rebeccapurple', look: 'rgb(102, 51, 153)' });

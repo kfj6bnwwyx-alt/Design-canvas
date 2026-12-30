@@ -75,7 +75,8 @@ function lookOf(token: LiveToken | undefined, shown: string): Pick<TokenRow, 'lo
     const look = tripletColor(token.triplet, shown);
     return look ? { look, triplet: token.triplet } : {};
   }
-  return token?.color && shown === token.value ? { look: token.color } : {};
+  // Only for a value the canvas can't read itself: the browser's own computed form is another notation of it.
+  return token?.color && shown === token.value && !parseColor(shown) ? { look: token.color } : {};
 }
 
 /** The text of a declaration that follows another property, or nothing for a literal. */

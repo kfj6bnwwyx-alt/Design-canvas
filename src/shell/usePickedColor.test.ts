@@ -13,16 +13,20 @@ afterEach(() => {
 });
 
 function picking(value: string, format: ColorFormat, over: { like?: string; fixed?: boolean } = {}) {
+  let like = over.like;
   const onValue = vi.fn();
   let now = { value, format };
   const options = { fixed: over.fixed, readName: (name: string) => (name === 'rebeccapurple' ? '#663399' : null) };
-  const view = renderHook(() => usePickedColor(now.value, now.format, over.like, onValue, options));
+  const view = renderHook(() => usePickedColor(now.value, now.format, like, onValue, options));
   views.push(view);
   const api = view.result;
   return {
     api,
     onValue,
     change: (part: Parameters<Api['change']>[0]) => act(() => api.current.change(part)),
+    forget: () => {
+      like = undefined;
+    },
     page: (next: string) => {
       now = { ...now, value: next };
       view.rerender();
@@ -125,6 +129,15 @@ describe('what is being picked', () => {
     const view = picking('rgba(0, 0, 0, 0)', 'hex');
     view.type('#1f6feb');
     expect(view.onValue).toHaveBeenLastCalledWith('#1f6feb');
+  });
+
+  it('writes as it opened though the text it came from is gone, as a token’s is once replaced', () => {
+    const view = picking('oklch(0.72 0.11 75)', 'oklch', { like: 'oklch(72% 0.11 75)' });
+    view.change({ h: 76 });
+    view.forget();
+    view.page('oklch(0.72 0.11 76)');
+    view.change({ h: 77 });
+    expect(view.onValue).toHaveBeenLastCalledWith('oklch(72% 0.11 77)');
   });
 
   it('refuses what is no colour', () => {

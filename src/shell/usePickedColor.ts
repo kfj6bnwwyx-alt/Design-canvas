@@ -69,9 +69,12 @@ export function usePickedColor(
     } else sent.current = sent.current.slice(at + 1);
   }, [value, format]);
 
+  // A field forgets where its colour was written once a pick replaces that, so it is kept from the start.
+  const [opened] = useState(like);
+
   /** The text a new value replaces, for how it was written: only where it is in the same format. */
   const likeFor = (as: ColorFormat): string | undefined =>
-    [like, value].find((text) => text !== undefined && formatOf(text) === as);
+    [opened, like, value].find((text) => text !== undefined && formatOf(text) === as);
 
   const send = (next: Picking, as: string | undefined) => {
     setPicking(next);
