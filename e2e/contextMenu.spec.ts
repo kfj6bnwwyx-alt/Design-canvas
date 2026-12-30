@@ -349,7 +349,7 @@ test('Copy name and Ask Claude in a screen’s menu bring the controls back when
   await expect(page.getByLabel('Ask Claude', { exact: true })).toBeFocused();
 });
 
-test('right-clicking an element in a page offers Copy name and Ask Claude for it, above the screen’s own rows', async ({
+test('right-clicking an element in a page offers Copy name, Ask Claude and Make a component for it, above the screen’s own rows', async ({
   page,
   context,
 }) => {
@@ -371,6 +371,7 @@ test('right-clicking an element in a page offers Copy name and Ask Claude for it
   await expect(menu(page, 'Screen').getByRole('menuitem').locator('.menu-label')).toHaveText([
     'Copy name',
     'Ask Claude',
+    'Make a component…',
     'Duplicate',
     'Copy',
     'Paste',
