@@ -48,7 +48,9 @@ describe('previewing a change to a component', () => {
   });
 
   it('shows the rows of one list together, and only this one otherwise', () => {
-    expect(run(tracked('', 'one', { inList: true })).told).toEqual([['a', PLACE, false, true]]);
+    expect(run(tracked('', 'one', { inList: true, end: 9 })).told).toEqual([['a', PLACE, false, true]]);
+    // Without the component's lines a row can't be told from another part of its file.
+    expect(run(tracked('', 'one', { inList: true })).told).toEqual([['a', null, false, false]]);
     expect(run(tracked('', 'one')).told).toEqual([['a', null, false, false]]);
     expect(run(tracked('', null)).told).toEqual([['a', null, false, false]]);
   });

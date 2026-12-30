@@ -4,6 +4,8 @@ import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
+import { askOwner } from './ownerAsk.ts';
+import { reachStore } from './reachStore.ts';
 import { offerable } from './reanchor.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
@@ -31,7 +33,7 @@ export function useReanchor(
   inspectors: Inspectors,
   frames: FrameModel[],
   detached: FrameStatusApi['detached'],
-  edits: Pick<EditsApi, 'edits' | 'reanchor'>,
+  edits: Pick<EditsApi, 'edits' | 'reanchor' | 'stampReach'>,
   pages?: EditPages,
 ): ReanchorApi {
   const requests = useRequests<Candidates>('c', ASK_TIMEOUT);
@@ -49,7 +51,16 @@ export function useReanchor(
 
   return {
     find,
-    pick: (t, match) => edits.reanchor(t.edit.id, match.el, match.frameId),
+    pick: (t, { el, frameId }) => {
+      const reach = t.edit.componentReach?.reach;
+      if (reach) reachStore.choose(el.id, reach);
+      edits.reanchor(t.edit.id, el, frameId);
+      // How far it goes stays as chosen; the component is the new element's own, if it is certain to have one.
+      void askOwner(el).then((o) => {
+        if (o?.kind !== 'component') return;
+        edits.stampReach(el.id, { name: o.name, file: o.file, line: o.declaredAt, reach: reach ?? 'every' });
+      });
+    },
     onCandidates: requests.answered,
   };
 }

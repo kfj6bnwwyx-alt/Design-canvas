@@ -10,6 +10,8 @@ import { createMcpServer } from './server.ts';
 // characters, and the canvas's ran to 13,000, so everything after the middle of "Applying edits" never reached the
 // model (screens, drafts, notes, documents, comment threads). What has to be seen sits in the first 4,096; the rest is
 // in guides the model reads as resources when the task needs them.
+const flat = (text = '') => text.replace(/\s+/g, ' ');
+
 describe('the instructions', () => {
   it('fit what Claude Code keeps of them', () => {
     expect(INSTRUCTIONS.length).toBeLessThanOrEqual(INSTRUCTIONS_LIMIT);
@@ -26,6 +28,22 @@ describe('the instructions', () => {
     for (const word of ['get_pending_edits', 'mark_applied', 'mark_failed', 'token', 'from', 'to']) {
       expect(INSTRUCTIONS).toContain(word);
     }
+  });
+
+  it('say that how far a change to a component goes is the person’s choice, without needing a guide', () => {
+    const step = flat(/\n5\.[\s\S]*?\n6\./.exec(INSTRUCTIONS)?.[0]);
+    expect(step).toMatch(
+      /componentReach[\s\S]*user's choice[\s\S]*"every"[\s\S]*component's file[\s\S]*"one"[\s\S]*only where this one is used/,
+    );
+  });
+
+  it('say in the edits guide that a reach is as old as the edit, its guesses guesses, and promise no check', () => {
+    const step = flat(/\n4\.[\s\S]*?\n5\./.exec(GUIDES.edits)?.[0]);
+    // The choice comes before the rule for an edit without one.
+    expect(step.indexOf('componentReach')).toBeLessThan(step.indexOf('unless that would clearly affect'));
+    expect(step).toMatch(/when the edit was made/);
+    expect(step).toMatch(/"inList" is a guess too/);
+    expect(step).not.toMatch(/fails the edit|the canvas is certain of/);
   });
 
   it('send a thread that asks for a preview to suggest_edits, without needing the comments guide', () => {

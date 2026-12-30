@@ -412,11 +412,11 @@ export type ShellMessage =
       media: string | null;
       /**
        * A source place (sourcePlace.ts): every element written there gets the value too, for as long as the edit is
-       * previewed. With `beside`, only those listed with the element; with `elsewhere`, the screen is on another page
+       * previewed. With `beside`, the component's lines, only those listed with the element; with `elsewhere`, the screen is on another page
        * and the element itself isn't looked for.
        */
       alsoAt?: string;
-      beside?: true;
+      beside?: { from: number; to: number };
       elsewhere?: true;
     }
   /**

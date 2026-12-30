@@ -14,5 +14,7 @@ export function placeFields(t: Pick<TrackedEdit, 'edit'>, onPage: boolean) {
   const reach = t.edit.componentReach;
   if (place === null || !reach) return {};
   if (reach.reach === 'every') return { alsoAt: place, ...(!onPage && { elsewhere: true as const }) };
-  return reach.inList && onPage ? { alsoAt: place, beside: true as const } : {};
+  // A row is told from another part of its file by the component's lines: without them it previews alone.
+  if (!reach.inList || !onPage || reach.end === undefined) return {};
+  return { alsoAt: place, beside: { from: reach.line, to: reach.end } };
 }

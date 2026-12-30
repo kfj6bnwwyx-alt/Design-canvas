@@ -55,16 +55,22 @@ export const GUIDES = {
    base class and keep the variant class as it is, unless the project's code shows the user meant the variant's. The
    canvas verifies it in a screen where the base class applies; if none is open it stays applied. Say in the note
    that the variant still overrides there.
-4. If the element is rendered from a shared component, change the component unless that would clearly affect
-   other places the user didn't mean to change; say which you chose in the note.
-   An edit with "componentReach" is in a component the canvas is certain of (its name, file and starting line), and
-   the user chose how far it goes, so do that rather than judge it yourself. "every": change the component's own file,
-   so that all its uses change. "one": change only where this one is used, by a prop or variant the component already
-   has, else a class passed in, else mark_failed with why it can't be done there. Never copy the component. usedIn is
-   a guess at where this one is used (the nearest element around it in a file that uses the component): open it, and
-   confirm by the element's text which use it is. "inList" means the page draws it as one of several from a single
-   use: the change is for every row of that list, and only there. The canvas checks the other instances too: with
-   "one", another that changes as well fails the edit.
+4. An edit with "componentReach" says how far the change goes, which the user chose: do that rather than judge it
+   yourself. It names the component the element was in when the edit was made (its name, file and starting line); the
+   code may have moved on, so confirm it, and read "componentChanged" in canvas://edits/{id}/context, which is there
+   when the canvas no longer finds the element in that component. "every": change the component's own file, so that all
+   its uses change. "one": change only where this one is used, which is one use in the code, however many times the
+   pages draw it: by a prop or variant the component already has, else a class passed in, else mark_failed with why it
+   can't be done there. Never copy the component. usedIn is a guess at where this one is used (the nearest element
+   around it in a file that uses the component): open it, and confirm by the element's text which use it is. "inList"
+   is a guess too, that a single use draws several side by side: if so, the change is for every row of that list, and
+   only there. A change of a "one" edit whose "from" and "to" are the same keeps this use as it is while another edit
+   changes the component. If two "every" edits give one property of the component different values, they were made on
+   different variants of it: change each in its own variant, or mark_failed the one that can't be told apart. The
+   canvas then tells the user what became of the other instances it could compare, which may be none, so say in the
+   note which uses your change reaches.
+   For an edit without it whose element comes from a shared component, change the component unless that would clearly
+   affect other places the user didn't mean to change; say which you chose in the note.
    An edit may carry "similar" (similarOnBoard in canvas://edits/{id}/context): the user had the canvas count the
    elements like this one, by tag, classes and structure, over the pages on the board ("variants" of them differ only by
    one modifier class, such as btn-primary for btn-secondary). "count" includes this one, with
@@ -237,8 +243,9 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    project's name for that exact colour if it has one (canvas://context), else keep it.
 4. A change with "token" names the design token the user chose: write that token ("to" says how), never the value it
    comes to.
-5. If a shared component renders the element, change the component unless that would touch places the user didn't mean
-   to; say which you chose in the note.
+5. If the edit has componentReach, its reach is the user's choice: "every" = the component's file; "one" = only where
+   this one is used. Else, if a shared component renders the element, change the component unless that would touch places
+   the user didn't mean to; say which you chose in the note.
 6. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason). The canvas then re-measures
    the running app and marks the edit verified, or failed with the difference.
 An edit with a "token" instead of an "element" changes a design token's own declaration, for the whole app (the @theme

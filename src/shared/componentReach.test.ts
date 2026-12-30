@@ -24,7 +24,7 @@ const edit = (more: object = {}): Edit =>
 
 describe('componentReach', () => {
   it('keeps a well-formed one, with where it is used and that it is a list', () => {
-    const full = { ...componentReach, reach: 'one', usedIn: 'src/pages/Home.tsx:4:7', inList: true };
+    const full = { ...componentReach, reach: 'one', usedIn: 'src/pages/Home.tsx:4:7', inList: true, end: 30 };
     expect(withCleanReach(edit({ componentReach: full }))).toEqual(edit({ componentReach: full }));
   });
 
@@ -35,6 +35,8 @@ describe('componentReach', () => {
     ['a name too long', { name: 'x'.repeat(101) }],
     ['no name', { name: '' }],
     ['a used place that is none', { usedIn: 'Home.tsx' }],
+    ['a last line before the first', { end: 1 }],
+    ['a last line that is none', { end: '30' }],
     ['a list that is not one', { inList: 'yes' }],
   ])('drops the field and keeps the edit for %s', (_, wrong) => {
     const kept = withCleanReach(edit({ componentReach: { ...componentReach, ...wrong } }));

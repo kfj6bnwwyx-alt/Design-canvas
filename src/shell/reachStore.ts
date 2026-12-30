@@ -6,7 +6,7 @@ import type { ComponentReach } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { InstanceCounts } from './instanceCounts.ts';
 
-export type ReachSubject = Pick<ComponentReach, 'name' | 'file' | 'line' | 'usedIn' | 'inList'>;
+export type ReachSubject = Pick<ComponentReach, 'name' | 'file' | 'line' | 'end' | 'usedIn' | 'inList'>;
 
 type Counted = Extract<InspectorMessage, { type: 'reach-counted' }>;
 
@@ -20,15 +20,15 @@ export class ReachStore {
   private changes = 0;
 
   /** The component an element is written in, where it is certain; null once it isn't. */
-  note(elementId: string, subject: Pick<ReachSubject, 'name' | 'file' | 'line'> | null): void {
+  note(elementId: string, subject: Pick<ReachSubject, 'name' | 'file' | 'line' | 'end'> | null): void {
     const had = this.subjects.get(elementId);
     if (!subject) {
       if (had) this.subjects.delete(elementId);
       else return;
     } else {
       const same = had && had.name === subject.name && had.file === subject.file && had.line === subject.line;
-      if (same) return;
-      this.subjects.set(elementId, subject);
+      if (same && (subject.end === undefined || had.end === subject.end)) return;
+      this.subjects.set(elementId, same ? { ...had, ...subject } : subject);
       for (const oldest of this.subjects.keys()) {
         if (this.subjects.size <= KEPT) break;
         this.subjects.delete(oldest);
@@ -63,10 +63,10 @@ export class ReachStore {
     return this.choices.get(elementId);
   }
 
-  /** What an edit of the element carries: everywhere, unless the person chose this one. */
-  reachOf = ({ id }: { id: string }): ComponentReach | undefined => {
+  /** What an edit of the element carries: what the person chose, else what it `had`, else everywhere. */
+  reachOf = ({ id }: { id: string }, had?: ComponentReach['reach']): ComponentReach | undefined => {
     const subject = this.subjects.get(id);
-    return subject && { ...subject, reach: this.choices.get(id) ?? 'every' };
+    return subject && { ...subject, reach: this.choices.get(id) ?? had ?? 'every' };
   };
 
   version = (): number => this.changes;
@@ -82,11 +82,14 @@ export class ReachStore {
   }
 }
 
-/** The element the count in hand is for, and how many tags the project writes for its component. */
-let asked: { elementId: string; written: number } | null = null;
+/**
+ * The element the count in hand is for, and how many tags the project writes for its component: no number where not all
+ * the uses were read, since more side by side than were found may then be a use each.
+ */
+let asked: { elementId: string; written: number | null } | null = null;
 
-export const askingFor = (elementId: string, written: number): void => {
-  asked = { elementId, written };
+export const askingFor = (elementId: string, written: number, partial = false): void => {
+  asked = { elementId, written: partial ? null : written };
 };
 
 /** A screen's answer to the count in hand; the selected element's says where its instance is used. */
@@ -96,7 +99,7 @@ export function reachAnswered(frameId: string, msg: Counted): void {
   reachCounts.answered(frameId, { ...found, type: 'instances-found' });
   // More side by side than the project writes tags: at least one of them is drawn over and over, as a list's rows are.
   if (place) {
-    const inList = place.together > asked.written;
+    const inList = asked.written !== null && place.together > asked.written;
     reachStore.place(asked.elementId, { usedIn: place.usedIn, ...(inList && { inList: true }) });
   }
 }

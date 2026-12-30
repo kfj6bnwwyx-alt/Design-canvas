@@ -10,7 +10,7 @@ import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { putBackIfWritten } from './directApi.ts';
 import type { EditPages } from './editPages.ts';
-import { isInSource, isVerified, sendState } from './editSending.ts';
+import { isInSource, isOpen, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
@@ -138,6 +138,7 @@ export function useEditing({
   const standing = {
     verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
     inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    isOpen: (t: TrackedEdit) => isOpen(t, sentEdits.sent),
     isSent: (id: string) => id in sentEdits.sent,
   };
   const edits = useEdits(board, inspectors, scale, project.framework, target, standing, pages);

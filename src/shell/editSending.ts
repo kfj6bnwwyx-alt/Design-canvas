@@ -37,15 +37,15 @@ export const isVerified = (t: TrackedEdit, sent: Record<string, Edit>): boolean 
 export const isInSource = (t: TrackedEdit, sent: Record<string, Edit>): boolean =>
   ['applied', 'verified'].includes(sendState(t, sent[t.edit.id]));
 
+/** Whether what the edit says of its element may still be brought up to date: nobody is at work on it, or done with it. */
+export const isOpen = (t: TrackedEdit, sent: Record<string, Edit>): boolean =>
+  ['unsent', 'changed', 'failed'].includes(sendState(t, sent[t.edit.id]));
+
 /** Edits that need (re)sending: never sent, changed since, or failed; never a version not chosen or not yet picked. */
 export function needsSending(
   edits: TrackedEdit[],
   sent: Record<string, Edit>,
   held: Set<string> = new Set(),
 ): TrackedEdit[] {
-  return edits.filter((t) => {
-    if (t.notChosen || held.has(t.edit.id)) return false;
-    const s = sendState(t, sent[t.edit.id]);
-    return s === 'unsent' || s === 'changed' || s === 'failed';
-  });
+  return edits.filter((t) => !t.notChosen && !held.has(t.edit.id) && isOpen(t, sent));
 }

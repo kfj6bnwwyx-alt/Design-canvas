@@ -16,13 +16,14 @@ const isText = (v: unknown, most: number): v is string =>
 
 export function isComponentReach(v: unknown): v is ComponentReach {
   if (!isObject(v)) return false;
-  const { name, file, line, reach, usedIn, inList } = v;
+  const { name, file, line, end, reach, usedIn, inList } = v;
   return (
     isText(name, MAX_COMPONENT_NAME) &&
     isText(file, 320) &&
     isProjectPath(file) &&
     Number.isSafeInteger(line) &&
     (line as number) > 0 &&
+    (end === undefined || (Number.isSafeInteger(end) && (end as number) >= (line as number))) &&
     (reach === 'every' || reach === 'one') &&
     (usedIn === undefined || isSourcePlace(usedIn)) &&
     (inList === undefined || inList === true)

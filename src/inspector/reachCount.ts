@@ -5,20 +5,16 @@ import type { InstancesAsk } from '../shared/instances.ts';
 import type { ReachAsk, ReachCounted, ReachPlace } from '../shared/reachCount.ts';
 import { isSourcePlace, parseSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { pageArrived } from './arrival.ts';
+import { instanceRoot } from './instanceRoot.ts';
 import { findInstances, type Instances } from './instances.ts';
 
 const fileAt = (el: Element): string | null => parseSourcePlace(el.getAttribute(SOURCE_ATTRIBUTE))?.file ?? null;
 
-/** The outermost element around `el` written in the component's file: the root of the instance it is in. */
-function rootOf(el: Element, file: string): Element {
-  let root = el;
-  while (root.parentElement && fileAt(root.parentElement) === file) root = root.parentElement;
-  return root;
-}
-
 function placeOf(el: Element, ask: InstancesAsk, found: Instances): ReachPlace {
-  const root = rootOf(el, ask.file);
-  const together = found.els.filter((other) => other.parentElement === root.parentElement).length;
+  const root = instanceRoot(el, ask);
+  const beside = found.els.filter((other) => other.parentElement === root.parentElement).length;
+  // The count can miss this one: it is there all the same.
+  const together = Math.max(1, beside);
   for (let up = root.parentElement; up; up = up.parentElement) {
     const mark = up.getAttribute(SOURCE_ATTRIBUTE);
     if (isSourcePlace(mark) && ask.users.includes(fileAt(up) as string)) return { usedIn: mark, together };

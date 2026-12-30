@@ -45,6 +45,15 @@ describe('reanchored', () => {
     expect(sendState(reanchored(tracked(), snap(), 'f1'), sent)).toBe('changed');
   });
 
+  it('leaves behind what it knew of the component it was in', () => {
+    const t = tracked();
+    const componentReach = { name: 'Button', file: 'src/ui/Button.tsx', line: 3, reach: 'one' as const };
+    const inButton = { ...t, edit: { ...t.edit, componentReach } } as TrackedEdit;
+    const moved = reanchored(inButton, snap({ source: 'src/pages/Home.tsx:9:3' }), 'f2');
+    expect(moved.edit.element?.source).toBe('src/pages/Home.tsx:9:3');
+    expect(moved.edit).not.toHaveProperty('componentReach');
+  });
+
   it('is not offered an element another edit is on', () => {
     const t = tracked();
     const other = tracked('e_2', 'main > button.new');

@@ -47,7 +47,7 @@ export interface EditsApi {
   resetAll: () => void;
   /** Say how far an element's change goes: to its component everywhere, or to this one. */
   setReach: (elementId: string, reach: ComponentReach['reach']) => void;
-  /** Put what is now known of an element's component on its edits that weren't sent. */
+  /** Put what is now known of an element's component on its edits that nobody has in hand. */
   stampReach: (elementId: string, said: ComponentReach) => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
@@ -94,6 +94,8 @@ export interface Standing {
   verified: (t: TrackedEdit) => boolean;
   /** Applied or verified: its preview stays off. */
   inSource: IsInSource;
+  /** Not sent, changed since or failed: what it says of its element may be brought up to date. */
+  isOpen: (t: TrackedEdit) => boolean;
   isSent: (id: string) => boolean;
 }
 
@@ -161,7 +163,7 @@ export function useEdits(
     stampReach: (elementId, said) =>
       restoreList(
         work,
-        stampReach(latest.current, elementId, said, (t) => !standing?.isSent(t.edit.id)),
+        stampReach(latest.current, elementId, said, (t) => !standing || standing.isOpen(t)),
         standing?.inSource,
       ),
     restore: (to) => restoreList(work, to),

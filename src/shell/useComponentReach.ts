@@ -83,7 +83,7 @@ function useCount(detail: ComponentDetail | null, selected: ElementSelection | n
     const ask = reachCounts.ask();
     if (!ask) return;
     const written = usedIn.reduce((sum, u) => sum + u.count, 0);
-    askingFor(selected.el.id, written);
+    askingFor(selected.el.id, written, detail.partial);
     const { selector, text, html } = selected.el;
     for (const f of o.frames) {
       const at = f.id === selected.frameId ? { at: { selector, text, html } } : {};
@@ -110,7 +110,8 @@ function editsOf(edits: ReachEdits, selected: ElementSelection | null) {
 
 /** An edit made before the component was known, or before a page said where it is used, is given that. */
 function useStamp(edits: ReachEdits, own: TrackedEdit | undefined, said: ComponentReach | undefined) {
-  const stamp = own && said ? JSON.stringify([own.edit.id, said.name, said.line, said.usedIn, said.inList]) : null;
+  const stamp =
+    own && said ? JSON.stringify([own.edit.id, said.name, said.line, said.end, said.usedIn, said.inList]) : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each thing learnt of an edit, so undo isn't fought
   useEffect(() => {
     if (own && said) edits.stampReach(own.elementId, said);
@@ -124,7 +125,13 @@ export function useComponentReach(o: Options): ReachSwitchModel | null {
   const detail = useDetail(owner);
   const on = useCount(detail, owner ? selected : null, o);
   const el = selected?.el ?? null;
-  const subject = owner && { name: owner.name, file: owner.file, line: owner.declaredAt };
+  const end = owner && detail?.line === owner.declaredAt ? detail.end : undefined;
+  const subject = owner && {
+    name: owner.name,
+    file: owner.file,
+    line: owner.declaredAt,
+    ...(end !== undefined && { end }),
+  };
   // While the answer is coming, what was known stands.
   const unsure = !!o.owner && !o.owner.waiting && !owner;
   useEffect(() => {

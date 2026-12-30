@@ -37,6 +37,18 @@ describe('countReach', () => {
     expect(count('li').place).toEqual({ together: 1 });
   });
 
+  it('climbs by the component’s own lines, where another component of its file is around it', () => {
+    const F = 'src/ui/card.tsx';
+    const title = (n: number) => `<h3 data-canvas-source="${F}:20:5">${n}</h3>`;
+    const card = `<div data-canvas-source="${F}:5:5">${title(1)}${title(2)}</div>`;
+    document.body.innerHTML = `<ul data-canvas-source="src/Home.tsx:3:3">${card.repeat(3)}</ul>`;
+    const titles = { ...ask, file: F, from: 18, to: 24, written: 1 };
+    const { place, count: n } = countReach(titles, document.querySelector('h3'), seen, () => true);
+    expect(n).toBe(6);
+    // Two titles in one card: the cards are no part of the title.
+    expect(place).toEqual({ usedIn: 'src/Home.tsx:3:3', together: 2 });
+  });
+
   it('says nothing of an element written elsewhere', () => {
     document.body.innerHTML = `<p data-canvas-source="src/Home.tsx:2:3">y</p>${row}`;
     expect(count('p').place).toBeUndefined();

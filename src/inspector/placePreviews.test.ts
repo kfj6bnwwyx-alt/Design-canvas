@@ -91,10 +91,20 @@ describe('PlacePreviews', () => {
     const rows = [...document.querySelectorAll<HTMLElement>('li')];
     const buttons = [...document.querySelectorAll<HTMLElement>('button')];
     const { places } = make(() => rows[0]);
-    const row = { alsoAt: 'src/Row.tsx:3:5', beside: true, selector: 'li' };
+    const row = { alsoAt: 'src/Row.tsx:3:5', beside: { from: 1, to: 9 }, selector: 'li' };
     places.set(set('8px', row));
     expect(gaps(rows)).toEqual(['8px', '8px', '']);
     expect(gaps(buttons)).toEqual(['', '', '']);
+  });
+
+  it('with `beside`, goes by the component’s own lines where another of its file is around it', () => {
+    const F = 'src/ui/card.tsx';
+    const card = `<div data-canvas-source="${F}:5:5"><h3 data-canvas-source="${F}:20:5">t</h3></div>`;
+    page(`<ul>${card}${card}</ul>`);
+    const titles = [...document.querySelectorAll<HTMLElement>('h3')];
+    const { places } = make(() => titles[0]);
+    places.set(set('8px', { alsoAt: `${F}:20:5`, beside: { from: 18, to: 24 }, selector: 'h3' }));
+    expect(gaps(titles)).toEqual(['8px', '']);
   });
 
   it('ignores a place that isn’t one, and watches the page only while it has a preview', () => {

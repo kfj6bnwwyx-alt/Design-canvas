@@ -5,6 +5,7 @@
 import type { ShellMessage } from '../shared/protocol.ts';
 import { isSourcePlace, parseSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { nextFrame } from './frames.ts';
+import { instanceRoot } from './instanceRoot.ts';
 import { openRootsIn } from './openRoots.ts';
 import type { Overrides } from './overrides.ts';
 
@@ -20,18 +21,6 @@ interface Place {
   values: Map<string, SetStyle>;
   /** What was styled, to take the preview off those that no longer match. */
   styled: Set<Element>;
-}
-
-const above = (el: Element): Element | null => el.parentElement;
-
-const fileAt = (el: Element): string | null => parseSourcePlace(el.getAttribute(SOURCE_ATTRIBUTE))?.file ?? null;
-
-/** The outermost element around `el` written in the same file: the root of the instance it is in. */
-function rootOf(el: Element): Element {
-  const file = fileAt(el);
-  let root = el;
-  for (let up = above(root); up && fileAt(up) === file; up = above(up)) root = up;
-  return root;
 }
 
 function writtenAt(place: string): Element[] {
@@ -87,10 +76,12 @@ export class PlacePreviews {
 
   private matches({ place, beside }: Place): Element[] {
     const all = writtenAt(place);
-    if (!beside) return all;
+    if (!beside?.beside) return all;
+    const lines = { file: parseSourcePlace(place)?.file ?? '', ...beside.beside };
+    const listOf = (el: Element) => instanceRoot(el, lines).parentElement;
     const picked = this.find(beside);
-    const list = picked && rootOf(picked).parentElement;
-    return list ? all.filter((el) => rootOf(el).parentElement === list) : [];
+    const list = picked && listOf(picked);
+    return list ? all.filter((el) => listOf(el) === list) : [];
   }
 
   private style(at: Place): void {

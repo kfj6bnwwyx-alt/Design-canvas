@@ -81,7 +81,7 @@ export interface EditContext {
   /** Which addresses are one page for edits. Absent: each is its own. */
   pages?: EditPages;
   /** The component an element is written in and how far a change to it goes, where the component is certain. */
-  reachOf?: (el: Pick<ElementSnapshot, 'id'>) => ComponentReach | undefined;
+  reachOf?: (el: Pick<ElementSnapshot, 'id'>, had?: ComponentReach['reach']) => ComponentReach | undefined;
   /** How many elements are like this one, where Show similar has counted them. */
   similarOf?: (el: Pick<ElementSnapshot, 'page' | 'selector'>) => SimilarReach | undefined;
 }

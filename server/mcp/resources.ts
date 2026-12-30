@@ -171,8 +171,13 @@ function sourceHint({ element }: Edit) {
 }
 
 /** Where the element is written, when that is certain; `components` is only a guess by name, and says so. */
-const componentsSaid = (component: ReturnType<typeof componentIn>, guessed: ProjectContext['components']) => ({
+const componentsSaid = (
+  component: ReturnType<typeof componentIn>,
+  guessed: ProjectContext['components'],
+  changed: ReturnType<typeof componentChanged>,
+) => ({
   ...(component && { component }),
+  ...(changed && { componentChanged: changed }),
   components: guessed.map((c) => ({ ...c, guessed: true })),
 });
 
@@ -186,6 +191,18 @@ function componentIn(owner: Owner | null) {
   if (owner?.kind !== 'component') return null;
   const { name, file, declaredAt, uses } = owner;
   return { name, file, line: declaredAt, uses };
+}
+
+const CHANGED =
+  'The canvas no longer finds the element where the edit says its component was when it was made. Open both and go by the source; the reach the user chose still stands.';
+
+/** How the component the edit was made in differs from where the source has the element now; null where it doesn't. */
+function componentChanged({ componentReach: made }: Edit, owner: Owner | null) {
+  if (!made || !owner) return null;
+  if (owner.kind === 'component' && owner.name === made.name && owner.file === made.file) return null;
+  const was = { name: made.name, file: made.file, line: made.line };
+  const page = owner.kind === 'page' ? { file: owner.file, line: owner.line } : null;
+  return { was, now: componentIn(owner) ?? page, note: CHANGED };
 }
 
 /**
@@ -234,7 +251,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [],
     // What Show similar counted over every page on the board, where the person had it look.
     similarOnBoard: e.similar ?? null,
     sharedComponentLikely: (e.element?.similar ?? 1) > 1 || (e.similar?.count ?? 1) > 1,
-    ...componentsSaid(component, components),
+    ...componentsSaid(component, components, componentChanged(e, owner)),
     tokens,
     // Where each token a change uses or replaces is declared, for writing the token rather than its value.
     changeTokens,

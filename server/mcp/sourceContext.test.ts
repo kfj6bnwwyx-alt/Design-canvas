@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
+import type { Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { ElementEdit } from '../../src/shared/edit.ts';
 import { storyPath } from '../../src/shared/stories.ts';
@@ -39,6 +40,26 @@ describe('where the page says an element is written, as Claude is told of it', (
     expect(INSTRUCTIONS).toMatch(/element\.source \(file:line:column\) is a hint/);
     expect(GUIDES.edits).toContain('Both are hints, not facts');
     expect(GUIDES.edits).toContain('element.sourceWithin');
+  });
+});
+
+describe('the component an edit was made in, as Claude is told of it', () => {
+  const button = { name: 'Button', file: 'src/Button.tsx', line: 3, reach: 'every' as const };
+  const made = { ...edit({ source: 'src/Button.tsx:5:5' }), componentReach: button };
+  const owner = { kind: 'component', id: 'x', name: 'Button', file: 'src/Button.tsx', line: 5, uses: 2 } as const;
+  const changed = (now: Owner | null) => editContext(made, ctx, [], now).componentChanged;
+
+  it('is compared with what the source says now, and a disagreement is said', () => {
+    expect(changed({ ...owner, declaredAt: 7 })).toBeUndefined();
+    expect(changed({ ...owner, name: 'Link', declaredAt: 7 })).toMatchObject({
+      was: { name: 'Button', file: 'src/Button.tsx' },
+      now: { name: 'Link', file: 'src/Button.tsx', line: 7 },
+    });
+    expect(changed({ kind: 'page', file: 'src/Home.tsx', line: 4 })).toMatchObject({ now: { file: 'src/Home.tsx' } });
+    expect(changed({ kind: 'unknown', why: 'notFound' })).toMatchObject({ now: null });
+    // Not asked, or no answer: nothing is known to say.
+    expect(changed(null)).toBeUndefined();
+    expect(editContext(edit(), ctx, [], { ...owner, declaredAt: 7 })).not.toHaveProperty('componentChanged');
   });
 });
 

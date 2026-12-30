@@ -150,13 +150,15 @@ export interface ComponentReach {
   file: string;
   /** The line the component starts on. */
   line: number;
+  /** Its last line, where known. Both are as they were when the edit was made. */
+  end?: number;
   reach: 'every' | 'one';
   /**
    * A guess at where this one is used: where the nearest element around the component that is written in a file using it
    * is (`src/pages/Home.tsx:12:5`). The use itself has no mark.
    */
   usedIn?: string;
-  /** It is one of several the page draws from a single use, as the rows of a list are. */
+  /** A guess that it is one of several the page draws from a single use, as the rows of a list are. */
   inList?: true;
 }
 
