@@ -1,0 +1,242 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentNames } from '../shared/components.ts';
+import { MakeComponentForm } from './MakeComponentForm.tsx';
+import { match, part } from './makeForm.testing.ts';
+import {
+  adviceFor,
+  canMake,
+  type MakeForm,
+  matchRows,
+  nameProblem,
+  nameTaken,
+  placesOf,
+  requestOf,
+  uncertainName,
+  variesRows,
+} from './makeForm.ts';
+import { render, type } from './testRender.ts';
+
+const known = (names: string[], more: Partial<ComponentNames> = {}): ComponentNames => ({
+  names,
+  complete: true,
+  folder: null,
+  ...more,
+});
+const own = { page: '/', selector: '.a' };
+
+describe('where a component can be made', () => {
+  it('is on a one-off and on what looks repeated, and nowhere else', () => {
+    expect((['one-off', 'repeated', 'component', 'unsure'] as const).filter(canMake)).toEqual(['one-off', 'repeated']);
+  });
+});
+
+describe('the name', () => {
+  it('is refused when the project has it, whatever its case', () => {
+    expect(nameTaken('orderCard', ['Card', 'OrderCard'])).toBe('OrderCard');
+    expect(nameTaken('ORDERCARD', ['OrderCard'])).toBe('OrderCard');
+    expect(nameTaken('Order', ['OrderCard'])).toBeNull();
+    expect(nameProblem('Ordercard', known(['OrderCard']))).toBe('The project already has OrderCard.');
+  });
+
+  it('says what is wrong with it as it is typed, and nothing before', () => {
+    expect(nameProblem('', known([]))).toBeNull();
+    expect(nameProblem('orderCard', known([]))).toBe('Start with a capital letter.');
+    expect(nameProblem('1Card', known([]))).toBe('Start with a capital letter.');
+    expect(nameProblem('Order card', known([]))).toBe('Use letters and numbers only.');
+    expect(nameProblem('Ördercard', known([]))).toBe('Start with a capital letter.');
+    expect(nameProblem(`A${'b'.repeat(60)}`, known([]))).toBe('Use 60 characters at most.');
+    expect(nameProblem(`A${'b'.repeat(59)}`, known([]))).toBeNull();
+  });
+
+  it('is not said to be free where not everything was read', () => {
+    expect(uncertainName('Card', known([]))).toBeNull();
+    expect(uncertainName('', null)).toBeNull();
+    const said = 'Not all of the project could be read, so it may have a Card already.';
+    expect(uncertainName('Card', known([], { complete: false }))).toBe(said);
+    expect(uncertainName('Card', null)).toBe(said);
+  });
+});
+
+describe('the matches', () => {
+  it('lists each once, those left out too, and holds on to the selected one', () => {
+    const seen = [match('.a', 'Lamp'), match('.b', 'Desk'), match('.c', 'Chair', { page: '/orders' })];
+    const rows = matchRows(
+      seen,
+      [
+        { page: '/', selector: '.b' },
+        { page: '/old', selector: '.gone' },
+      ],
+      own,
+    );
+    expect(rows.map((r) => [r.label, r.page, r.isIn, r.isOwn])).toEqual([
+      ['Lamp', '/', true, true],
+      ['Desk', '/', false, false],
+      ['Chair', '/orders', true, false],
+      ['.gone', '/old', false, false],
+    ]);
+  });
+
+  it('counts one place in the code once, however often a page shows it', () => {
+    const list = (selector: string) => match(selector, 'x', { source: 'src/List.tsx:4:3' });
+    expect(placesOf([list('.a'), list('.b')])).toBe(1);
+    expect(placesOf([list('.a'), match('.c', 'x', { source: 'src/Home.tsx:9:3' })])).toBe(2);
+    // One that doesn't say is a place of its own, as far as can be told.
+    expect(placesOf([list('.a'), match('.c', 'x')])).toBe(2);
+  });
+
+  it('advises under three places, and says nothing from three', () => {
+    expect(adviceFor(1)).toBe('Used in 1 place. A component helps most from three.');
+    expect(adviceFor(2)).toBe('Used in 2 places. A component helps most from three.');
+    expect(adviceFor(3)).toBeNull();
+  });
+});
+
+describe('the request', () => {
+  it('has the name, what varies as it was ticked, and the places left in', () => {
+    const seen = [match('.a', 'Lamp', { source: 'src/Home.tsx:4:3' }), match('.b', 'Desk'), match('.c', 'Chair')];
+    const rows = matchRows(seen, [{ page: '/', selector: '.c' }], own);
+    const varies = variesRows(
+      rows.flatMap((r) => (r.isIn && r.read ? [r.read] : [])),
+      new Map(),
+    );
+    expect(varies).toMatchObject([{ name: 'title', values: ['Lamp', 'Desk'], on: true }]);
+    const off = variesRows(seen, new Map([[varies[0].key, false]]));
+    expect(off).toMatchObject([{ on: false }]);
+    expect(requestOf('OrderCard', varies, rows)).toEqual({
+      name: 'OrderCard',
+      varies: [{ path: '0', kind: 'text', name: 'title', values: ['Lamp', 'Desk'], on: true }],
+      replace: [
+        { page: '/', selector: '.a', source: 'src/Home.tsx:4:3' },
+        { page: '/', selector: '.b' },
+      ],
+    });
+  });
+
+  it('keeps a tick for what it was put on, two colours of one element told apart', () => {
+    const of = (a: string, b: string) =>
+      match(a, 'x', {
+        parts: [part('', a, { kind: 'colour', hint: 'color' }), part('', b, { kind: 'colour', hint: 'background' })],
+      });
+    const rows = variesRows([of('red', 'blue'), of('green', 'pink')], new Map());
+    expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+    const next = variesRows([of('red', 'blue'), of('green', 'pink')], new Map([[rows[1].key, false]]));
+    expect(next.map((r) => r.on)).toEqual([true, false]);
+  });
+});
+
+function shown(more: Partial<MakeForm> = {}) {
+  const seen = [match('.a', 'Lamp'), match('.b', 'Desk', { page: '/orders' })];
+  const form: MakeForm = {
+    name: 'OrderCard',
+    setName: vi.fn(),
+    problem: null,
+    uncertain: null,
+    varies: variesRows(seen, new Map()),
+    setVaries: vi.fn(),
+    rows: matchRows(seen, [], own),
+    setRow: vi.fn(),
+    more: null,
+    waiting: null,
+    advice: adviceFor(2),
+    instead: null,
+    takeInstead: vi.fn(),
+    sending: false,
+    whyNot: null,
+    send: vi.fn(),
+    cancel: vi.fn(),
+    ...more,
+  };
+  const view = render(createElement(MakeComponentForm, { form }));
+  views.push(view.unmount);
+  const button = (name: string) => [...view.host.querySelectorAll('button')].find((b) => b.textContent === name);
+  return { form, host: view.host, button };
+}
+const views: (() => void)[] = [];
+afterEach(() => {
+  for (const unmount of views.splice(0)) unmount();
+});
+
+describe('the form', () => {
+  it('says it in the words agreed, always with the warning, and starts at the name', () => {
+    const { host, button } = shown();
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog?.getAttribute('aria-label')).toBe('Make a component');
+    expect(host.textContent).toContain(
+      'This changes several files, and the canvas can’t undo it. Commit your work first.',
+    );
+    expect(host.textContent).toContain('Used in 2 places. A component helps most from three.');
+    expect([...host.querySelectorAll('h3, legend, .make-label')].map((e) => e.textContent)).toEqual(
+      expect.arrayContaining(['Name', 'What varies', 'Replace']),
+    );
+    expect(document.activeElement).toBe(host.querySelector('input[name="component"]'));
+    expect(button('Make component')?.disabled).toBe(false);
+    expect(button('Cancel')).toBeDefined();
+  });
+
+  it('never blocks for the advice, and does for a name that can’t be used', () => {
+    expect(shown({ advice: adviceFor(1) }).button('Make component')?.disabled).toBe(false);
+    const bad = shown({ problem: 'The project already has OrderCard.' });
+    expect(bad.button('Make component')?.disabled).toBe(true);
+    expect(bad.host.querySelector('[role="alert"], [aria-live]')?.textContent).toContain('already has OrderCard');
+    expect(shown({ name: '' }).button('Make component')?.disabled).toBe(true);
+    expect(shown({ whyNot: 'Claude isn’t here' }).button('Make component')?.disabled).toBe(true);
+    expect(shown({ sending: true }).button('Make component')?.disabled).toBe(true);
+  });
+
+  it('takes the name, the ticks and the matches left out', () => {
+    const { host, form } = shown();
+    type(host.querySelector('input[name="component"]') as HTMLInputElement, 'Tile');
+    expect(form.setName).toHaveBeenCalledWith('Tile');
+    const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    // What varies, the selected one, which stays, and the other.
+    expect(boxes.map((b) => b.disabled)).toEqual([false, true, false]);
+    act(() => boxes[0].click());
+    act(() => boxes[2].click());
+    expect(form.setVaries).toHaveBeenCalledWith(form.varies[0].key, false);
+    expect(form.setRow).toHaveBeenCalledWith(form.rows[1], false);
+  });
+
+  it('never says nothing varies of what it could not read to its end, nor that one alone is the same', () => {
+    const long = [match('.a', 'Lamp', { more: true }), match('.b', 'Lamp', { more: true })];
+    const said = (seen: typeof long) =>
+      shown({ rows: matchRows(seen, [], own), varies: [] }).host.querySelector('fieldset')?.textContent;
+    expect(said(long)).toContain('more may vary');
+    expect(said(long)).not.toContain('the same');
+    expect(said(long.slice(0, 1).map((m) => ({ ...m, more: undefined })))).toBe('What variesNothing found in it.');
+  });
+
+  it('offers what is there already first, by its name', () => {
+    const { host, form, button } = shown({ instead: 'Card' });
+    const first = host.querySelector('[role="dialog"] > *:nth-child(2)');
+    expect(first?.textContent).toContain('This looks like Card. Use it instead?');
+    act(() => button('Use Card')?.click());
+    expect(form.takeInstead).toHaveBeenCalled();
+  });
+
+  it('is left by Esc and by Cancel with nothing sent, and Esc goes no further', () => {
+    const { host, form, button } = shown();
+    const outside = vi.fn();
+    window.addEventListener('keydown', outside);
+    act(
+      () =>
+        void host
+          .querySelector('input')
+          ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+    );
+    window.removeEventListener('keydown', outside);
+    expect(form.cancel).toHaveBeenCalledTimes(1);
+    expect(outside).not.toHaveBeenCalled();
+    act(() => button('Cancel')?.click());
+    expect(form.cancel).toHaveBeenCalledTimes(2);
+    expect(form.send).not.toHaveBeenCalled();
+  });
+
+  it('shows what a page says as text', () => {
+    const seen = [match('.a', '<img src=x onerror=alert(1)>'), match('.b', 'Desk')];
+    const { host } = shown({ rows: matchRows(seen, [], own), varies: variesRows(seen, new Map()) });
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.textContent).toContain('<img src=x');
+  });
+});

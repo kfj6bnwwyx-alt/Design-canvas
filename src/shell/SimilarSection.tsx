@@ -39,7 +39,7 @@ export function SimilarSection({ similar }: { similar: SimilarApi }) {
       {similar.takenOut > 0 && (
         <p className="similar-status">
           {similar.takenOut} taken out{' '}
-          <button type="button" className="link-btn" onClick={similar.putBack}>
+          <button type="button" className="link-btn" onClick={() => similar.putBack()}>
             Put back
           </button>
         </p>

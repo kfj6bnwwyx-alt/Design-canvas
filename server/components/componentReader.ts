@@ -4,14 +4,18 @@
 import type {
   ComponentDetail,
   ComponentList,
+  ComponentNames,
   Contents,
   ElementAsked,
+  MadeBy,
   Owner,
   SlotRow,
 } from '../../src/shared/components.ts';
+import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { LastAnswers } from './lastAnswers.ts';
 import { type ListedParts, listedParts } from './listedParts.ts';
 import { listOf } from './listOf.ts';
+import { namesOf } from './namesOf.ts';
 import { ownerOf } from './ownerOf.ts';
 import { detailOf } from './partsOf.ts';
 import { type ProjectRead, readProject } from './projectRead.ts';
@@ -94,6 +98,26 @@ export class ComponentReader {
   /** The project's components, pages left out. */
   async list(): Promise<ComponentList> {
     return listOf((await this.current().project).index);
+  }
+
+  /** What a new one can't be called. */
+  async names(): Promise<ComponentNames> {
+    return namesOf(await this.current().project);
+  }
+
+  /**
+   * The component an element is the outermost of, so that it is all there is of it: the nearest element around it
+   * (`around`, a source place) is written somewhere else. Null where it isn't, or can't be told.
+   */
+  async madeBy(el: ElementAsked, around: string | null): Promise<MadeBy | null> {
+    const owner = await this.owner(el);
+    if (owner.kind !== 'component') return null;
+    const { index } = await this.current().project;
+    const one = index.components.find((c) => c.id === owner.id);
+    const outer = around === null ? null : parseSourcePlace(around);
+    if (!one || (around !== null && !outer)) return null;
+    const isPart = outer?.file === one.file && one.line <= outer.line && outer.line <= one.end;
+    return isPart ? null : { id: one.id, name: one.name };
   }
 
   /** What one is made of, or null for an id the index hasn't. */

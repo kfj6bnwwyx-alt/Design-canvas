@@ -45,6 +45,14 @@ export interface Standing {
 /** Most matches one thing looked for keeps out. */
 const MAX_TAKEN = 200;
 
+const NONE_OUT: readonly TakenOut[] = [];
+
+type Frames = readonly Pick<FrameModel, 'id' | 'path'>[];
+
+const isSame = (a: TakenOut, b: TakenOut): boolean => a.selector === b.selector && pageKey(a.page) === pageKey(b.page);
+const onPage = (frames: Frames, page: string): string[] =>
+  frames.filter((f) => pageKey(f.path) === pageKey(page)).map((f) => f.id);
+
 type Listener = () => void;
 
 export class SimilarCounts {
@@ -114,24 +122,45 @@ export class SimilarCounts {
   }
 
   /** The person pressed a match's ×: it's left out, and the screens of its page are counted again. */
-  takeOut({ page, selector }: TakenOut, frames: readonly Pick<FrameModel, 'id' | 'path'>[]): void {
+  takeOut({ page, selector }: TakenOut, frames: Frames): void {
     if (!this.asked) return;
     const key = JSON.stringify(this.asked.likeness);
-    const list = [...(this.taken.get(key) ?? []), { page, selector }].slice(-MAX_TAKEN);
-    this.taken.set(key, list);
-    this.recount(frames.filter((f) => pageKey(f.path) === pageKey(page)).map((f) => f.id));
+    const list = [...this.out().filter((t) => !isSame(t, { page, selector })), { page, selector }];
+    this.taken.set(key, list.slice(-MAX_TAKEN));
+    this.recount(onPage(frames, page));
   }
 
-  /** Everything taken out of what's looked for now is counted again. */
-  putBack(frames: readonly Pick<FrameModel, 'id'>[]): void {
+  /** One that was taken out, or everything, is counted again. */
+  putBack(frames: Frames, one?: TakenOut): void {
     if (!this.asked) return;
-    this.taken.delete(JSON.stringify(this.asked.likeness));
-    this.recount(frames.map((f) => f.id));
+    const key = JSON.stringify(this.asked.likeness);
+    const left = one ? this.out().filter((t) => !isSame(t, one)) : [];
+    if (left.length) this.taken.set(key, left);
+    else this.taken.delete(key);
+    this.recount(one ? onPage(frames, one.page) : frames.map((f) => f.id));
+  }
+
+  /** What is taken out of what's looked for now. */
+  out(): readonly TakenOut[] {
+    return this.asked?.except ?? NONE_OUT;
   }
 
   /** How many are taken out of what's looked for now. */
   takenOut(): number {
-    return this.asked?.except?.length ?? 0;
+    return this.out().length;
+  }
+
+  /** What is taken out now, to have again later, whatever was taken out or put back meanwhile. */
+  remember(): (frames: Frames) => void {
+    if (!this.asked) return () => {};
+    const key = JSON.stringify(this.asked.likeness);
+    const list = this.taken.get(key);
+    return (frames) => {
+      if (this.taken.get(key) === list) return;
+      if (list) this.taken.set(key, list);
+      else this.taken.delete(key);
+      if (this.asked && JSON.stringify(this.asked.likeness) === key) this.recount(frames.map((f) => f.id));
+    };
   }
 
   private asking(requestId: string, likeness: Likeness) {

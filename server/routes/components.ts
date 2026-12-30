@@ -46,6 +46,8 @@ export function componentRoutes({ components, root }: RouteOptions): Route[] {
   return [
     answered('components/owner', (body) => components.owner(elementOf(body))),
     answered('components/list', () => components.list()),
+    answered('components/names', () => components.names()),
+    answered('components/made', (body) => components.madeBy(elementOf(body), textOf(body.around) || null)),
     // The id is looked up in the index, and never used as a path.
     answered('components/one', (body) => one(str(body.id) ? body.id : '')),
     answered('components/slots', (body) =>

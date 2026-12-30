@@ -58,7 +58,18 @@ describe('reading what is alike', () => {
     });
     expect(Object.keys(one.styles)).toEqual([...STYLE_PROPS]);
     expect(two.source).toBeUndefined();
+    expect('classes' in two || 'around' in two).toBe(false);
     for (const m of [one, two]) expect(isMatchRead(m)).toBe(true);
+  });
+
+  it('gives what tells whether one is a component, of one whose page says where it is written', () => {
+    const [m] = read(
+      '<main data-canvas-source="src/Home.tsx:2:3"><i><p class="m big" data-canvas-source="src/Card.tsx:3:5">A</p></i></main>',
+    );
+    expect(m).toMatchObject({ classes: 'm big', around: 'src/Home.tsx:2:3' });
+    expect(isMatchRead(m)).toBe(true);
+    expect(isMatchRead({ ...m, around: '/etc/passwd' })).toBe(false);
+    expect(isMatchRead({ ...m, classes: 7 })).toBe(false);
   });
 
   it('reads nothing a person typed, nor what is marked private', () => {

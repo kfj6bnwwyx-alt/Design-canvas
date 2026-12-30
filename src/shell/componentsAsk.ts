@@ -1,6 +1,13 @@
 // Asking the server for the project's components, and for what one is made of.
 
-import type { ComponentDetail, ComponentList, Contents, SlotRow } from '../shared/components.ts';
+import type {
+  ComponentDetail,
+  ComponentList,
+  ComponentNames,
+  Contents,
+  MadeBy,
+  SlotRow,
+} from '../shared/components.ts';
 import { isObject, str } from '../shared/guards.ts';
 
 async function post(name: string, body: object, ask: typeof fetch): Promise<Response | null> {
@@ -41,3 +48,21 @@ const isRows = (v: unknown): v is SlotRow[] =>
 /** What the slots of one instance hold, or null when the server couldn't say. */
 export const askSlots = async (id: string, contents: Contents, ask: typeof fetch = fetch): Promise<SlotRow[] | null> =>
   answer(await post('slots', { id, contents }, ask), isRows);
+
+const isNames = (v: unknown): v is ComponentNames =>
+  isObject(v) && Array.isArray(v.names) && v.names.every(str) && typeof v.complete === 'boolean';
+
+/** What a new component can't be called, or null when the server couldn't say. */
+export const askNames = async (ask: typeof fetch = fetch): Promise<ComponentNames | null> =>
+  answer(await post('names', {}, ask), isNames);
+
+const isMadeBy = (v: unknown): v is MadeBy => isObject(v) && str(v.id) && str(v.name);
+
+/** The component an element is the whole of, or null for none and where that can't be told. */
+export const askMadeBy = async (
+  el: { classes: string; tag: string; source: string; around?: string },
+  ask: typeof fetch = fetch,
+): Promise<MadeBy | null> => {
+  const { classes, tag, source, around } = el;
+  return answer(await post('made', { classes, html: `<${tag}>`, text: '', source, around }, ask), isMadeBy);
+};

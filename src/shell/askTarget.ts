@@ -4,7 +4,7 @@ import type { Selection } from './selection.ts';
 import { type Box, LABEL_SPACE, type View } from './viewport.ts';
 
 /** What a request made now would be about: the selected screen or element. Other things on the board aren't asked about. */
-export function askTarget(selection: Selection | null, board: Board): AskTarget | null {
+export function askTarget(selection: Selection | null, board: Pick<Board, 'frames'>): AskTarget | null {
   if (!selection || (selection.kind !== 'element' && selection.kind !== 'frame')) return null;
   const id = selection.kind === 'element' ? selection.frameId : selection.id;
   const frame = board.frames.find((f) => f.id === id);

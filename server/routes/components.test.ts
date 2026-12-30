@@ -51,6 +51,23 @@ it('says what slots hold for the own page only, and only for contents that are c
   close();
 });
 
+it('says what names are taken and what an element is made by, for the own page only', async () => {
+  const names = { names: ['Card'], complete: true, folder: 'src/ui' };
+  const asked: unknown[] = [];
+  const madeBy = async (el: object, around: string | null) => {
+    asked.push({ ...el, around });
+    return null;
+  };
+  const { post, close } = await served({ names: async () => names, madeBy });
+  expect(await (await post('names', {})).json()).toEqual(names);
+  expect((await post('names', {}, 'http://elsewhere.test')).status).toBe(403);
+  const element = { classes: 'box', html: '<div>', source: 'src/A.tsx:1:1', around: 7 };
+  expect((await post('made', element)).status).toBe(404);
+  expect((await post('made', element, 'http://elsewhere.test')).status).toBe(403);
+  expect(asked).toEqual([{ classes: 'box', html: '<div>', text: '', source: 'src/A.tsx:1:1', around: null }]);
+  close();
+});
+
 it('names no folder of the machine when the source could not be read', async () => {
   const components = { owner: () => Promise.reject(new Error("ENOENT: '/somewhere/private/project'")) };
   const [route] = componentRoutes({ components } as unknown as RouteOptions);

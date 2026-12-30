@@ -4,15 +4,20 @@ import type { MatchRef } from '../shared/makeComponent.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
 import { PageAnswers } from './pageAnswers.ts';
+import { restingScreens } from './restingScreens.ts';
 
 export type MatchesRead = Extract<InspectorMessage, { type: 'matches-read' }>;
 
 export const matchReads = new PageAnswers<MatchesRead>('m');
 
-/** What a screen has now, or with `again` those same ones; null where it doesn't answer. */
-export const askMatches = (
+/** What a screen has now, or with `again` those same ones; null where it doesn't answer. One at rest is woken first. */
+export const askMatches = async (
   inspectors: Pick<Inspectors, 'send'>,
   frameId: string,
   again?: MatchRef[],
-): Promise<MatchesRead | null> =>
-  matchReads.ask((requestId) => inspectors.send(frameId, { type: 'read-matches', requestId, ...(again && { again }) }));
+): Promise<MatchesRead | null> => {
+  await restingScreens.whenLive(frameId);
+  return matchReads.ask((requestId) =>
+    inspectors.send(frameId, { type: 'read-matches', requestId, ...(again && { again }) }),
+  );
+};

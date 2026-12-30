@@ -3,6 +3,7 @@
 // Only what the page shows is read: nothing a person typed in a field, and nothing marked private.
 
 import {
+  MAX_CLASSES,
   MAX_READ_MATCHES,
   MAX_READ_PARTS,
   MAX_READ_VALUE,
@@ -14,6 +15,7 @@ import { type Rect, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
+import { around } from './contents.ts';
 import { inLayer } from './inLayer.ts';
 import { markedPrivate, underPrivate } from './pagePrivate.ts';
 import { selectorFor } from './selectorFor.ts';
@@ -156,9 +158,20 @@ function atPlace(at: string): Element | null {
   return el && real(el, 'localName') === tag ? el : null;
 }
 
+/** What its page says of where it is written, and what the canvas needs to know whether that is a component. */
+function writtenOf(el: Element): Pick<MatchRead, 'source' | 'classes' | 'around'> {
+  const source = real(el, 'getAttribute')(SOURCE_ATTRIBUTE);
+  if (!isSourcePlace(source)) return {};
+  const outer = around(el);
+  return {
+    source,
+    classes: (real(el, 'getAttribute')('class') ?? '').slice(0, MAX_CLASSES),
+    ...(isSourcePlace(outer) && { around: outer }),
+  };
+}
+
 function readMatch(el: Element): MatchRead {
   const cs = getComputedStyle(el);
-  const source = real(el, 'getAttribute')(SOURCE_ATTRIBUTE);
   const selector = selectorFor(el);
   const { parts, more } = partsOf(el);
   return {
@@ -166,7 +179,7 @@ function readMatch(el: Element): MatchRead {
     ...(resolveSelector(selector) !== el && { ambiguous: true }),
     at: placeOf(el),
     page: location.pathname + location.search + location.hash,
-    ...(isSourcePlace(source) && { source }),
+    ...writtenOf(el),
     rect: boxOf(el),
     styles: Object.fromEntries(STYLE_PROPS.map((prop) => [prop, styleValue(cs, prop)])) as Record<StyleProp, string>,
     parts,

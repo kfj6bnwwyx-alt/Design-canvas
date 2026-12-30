@@ -60,11 +60,19 @@ it('shows in Controls for an element picked in a last-seen snapshot, as in a liv
   };
   const none = () => {};
   const selected = { kind: 'element', frameId: 'f1', el, snapshot: true };
+  const make = { offered: false, form: null, back: { current: false }, open: none };
   const props = {
     ready: { board: { frames: [], notes: [], connectors: [] }, active: { id: 'f1' } },
     view: { run: none, setHelp: none },
     board: { names: [] },
-    selection: { selected, elementSel: selected, copySignal: null, similar: { reach: null }, owner: answer(button) },
+    selection: {
+      selected,
+      elementSel: selected,
+      copySignal: null,
+      similar: { reach: null },
+      owner: answer(button),
+      make,
+    },
     edits: {
       scale: rawCss,
       scope: null,
@@ -83,5 +91,10 @@ it('shows in Controls for an element picked in a last-seen snapshot, as in a liv
   const { host, unmount } = render(createElement(SelectedItem, props as never));
   expect(host.querySelector('.sel-readonly')).not.toBeNull();
   expect(host.querySelector('.component-label')?.textContent).toContain('Component: Button');
+  expect(host.querySelector('.make-offer')).toBeNull();
   unmount();
+  make.offered = true;
+  const live = render(createElement(SelectedItem, props as never));
+  expect(live.host.querySelector('.make-offer')?.textContent).toBe('Make a component…');
+  live.unmount();
 });

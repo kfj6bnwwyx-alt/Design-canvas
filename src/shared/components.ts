@@ -153,6 +153,19 @@ export interface ComponentList {
   more: number;
 }
 
+/** What a new component can't be called. */
+export interface ComponentNames {
+  /** Every component's name, whether or not its file exports it, and the files' where most of them are. */
+  names: string[];
+  /** Whether that is all of them. */
+  complete: boolean;
+  /** Where most of the project's components are, relative to it; null when it has none. */
+  folder: string | null;
+}
+
+/** The component an element is the whole of. */
+export type MadeBy = Pick<ComponentInfo, 'id' | 'name'>;
+
 /**
  * Whether a component may be a page. One that no file imports can't be told from a page of a router that isn't read, so
  * it isn't called a component either.

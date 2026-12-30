@@ -314,9 +314,11 @@ export interface ElementMenuActions {
   copyName: () => void;
   /** Absent when Claude can't be asked. */
   askClaude?: () => void;
+  /** Absent where the canvas can't make one of it. */
+  makeComponent?: () => void;
 }
 
-/** A screen's menu opened on an element of its page: the element's name and its two rows, then the menu as it is. */
+/** A screen's menu opened on an element of its page: the element's name and its own rows, then the menu as it is. */
 export function withElement(element: ClickedElement, act: ElementMenuActions, entries: MenuEntry[]): MenuEntry[] {
   const about = elementLabel(shownText(element), element.tag, element.classes);
   return [
@@ -324,6 +326,9 @@ export function withElement(element: ClickedElement, act: ElementMenuActions, en
     SEPARATOR,
     { kind: 'item', label: 'Copy name', about, run: act.copyName },
     { kind: 'item', label: 'Ask Claude', about, disabled: !act.askClaude, run: () => act.askClaude?.() },
+    ...(act.makeComponent
+      ? [{ kind: 'item' as const, label: 'Make a component…', about, run: act.makeComponent }]
+      : []),
     SEPARATOR,
     ...entries,
   ];

@@ -64,6 +64,7 @@ import { useLayers } from './useLayers.ts';
 import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
+import { useMakeComponent } from './useMakeComponent.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
 import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
@@ -365,6 +366,18 @@ export function useShell(): ShellView {
     },
     checkpoint: history.checkpoint,
   });
+  const make = useMakeComponent({
+    selected: elementSel,
+    owner,
+    similar,
+    frames,
+    inspectors,
+    ask: claude.ask,
+    say: trouble.say,
+    showControls: () => panels.showRight('controls'),
+    unavailable: claude.runs.unavailable,
+    componentsOn: config.componentsOn,
+  });
   const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });
   const onDescribed = (msg: Described) => {
     onProposalDescribed(msg);
@@ -617,7 +630,7 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach, make),
       components: { ...components, instances },
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,

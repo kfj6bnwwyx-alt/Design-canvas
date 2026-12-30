@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { NamedThing } from '../shared/names.ts';
+import type { TakenOut } from '../shared/similar.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditPages } from './editPages.ts';
@@ -31,8 +32,12 @@ export interface SimilarApi extends Tally {
   tell: (frameId: string) => void;
   /** How many matches the person has taken out (the × on their outlines). */
   takenOut: number;
-  /** Count them again. */
-  putBack: () => void;
+  /** Which. */
+  out: readonly TakenOut[];
+  /** Leave one out, as its × does. */
+  takeOut: (one: TakenOut) => void;
+  /** Count them again, or only this one. */
+  putBack: (one?: TakenOut) => void;
   /** How many on the board once every screen has said, each page once and the element itself included; else null. */
   reach: number | null;
   /** Changes with every answer, for what looks at the screens when it does (useResting.ts). */
@@ -119,11 +124,11 @@ export function useSimilar(
   }, [left]);
 
   // One taken out or put back: the screens are asked again, with what's left out now.
-  const takenOut = on ? similarCounts.takenOut() : 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the number changes
+  const out = similarCounts.out();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when what is taken out changes
   useEffect(() => {
     if (on) askAll();
-  }, [takenOut]);
+  }, [out]);
 
   const sums = tally(counts);
   // Kept as each screen answers, so an edit sent while some are still to come says what is known.
@@ -144,7 +149,9 @@ export function useSimilar(
     list: counts.map((c) => ({ ...c, name: nameOf(c.frameId) })),
     tell,
     version,
-    takenOut,
-    putBack: () => similarCounts.putBack(frames),
+    takenOut: on ? out.length : 0,
+    out,
+    takeOut: (one) => similarCounts.takeOut(one, frames),
+    putBack: (one) => similarCounts.putBack(frames, one),
   };
 }

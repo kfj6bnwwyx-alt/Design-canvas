@@ -232,6 +232,17 @@ describe('the other menus', () => {
     expect(unasked.kind === 'item' && unasked.disabled).toBe(true);
   });
 
+  it('offers to make a component of the element, where the canvas can', () => {
+    const makeComponent = vi.fn();
+    const buy = { id: 'e1', tag: 'button', selector: '#buy', classes: 'btn', text: '', html: '<button>' };
+    const own: MenuEntry[] = [{ kind: 'item', label: 'Copy name', run: vi.fn() }];
+    const entries = withElement(buy, { copyName: vi.fn(), askClaude: vi.fn(), makeComponent }, own);
+    expect(labels(entries).slice(2, 6)).toEqual(['Copy name', 'Ask Claude', 'Make a component…', '—']);
+    choose(entries, 'Make a component…');
+    expect(makeComponent).toHaveBeenCalledTimes(1);
+    expect(labels(withElement(buy, { copyName: vi.fn(), askClaude: vi.fn() }, own))).not.toContain('Make a component…');
+  });
+
   it("the board's adds things and fits the view", () => {
     const run = vi.fn();
     const entries = boardEntries(run, { run: vi.fn(), why: null }, nowhere);

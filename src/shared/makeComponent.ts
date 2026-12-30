@@ -12,6 +12,7 @@ export const MAX_READ_MATCHES = 50;
 export const MAX_READ_PARTS = 40;
 export const MAX_READ_VALUE = 200;
 const MAX_PAGE = 2000;
+export const MAX_CLASSES = 4000;
 const MAX_STYLE = 2000;
 const MAX_HINT = 80;
 
@@ -34,6 +35,9 @@ export interface MatchRead {
   at: string;
   page: string;
   source?: string;
+  /** With `source`: its classes, and where the nearest element around it that says is written. */
+  classes?: string;
+  around?: string;
   /** Its box in the page, whatever is scrolled. */
   rect: Rect;
   styles: Record<StyleProp, string>;
@@ -85,6 +89,8 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
   AT.test(v.at) &&
   short(v.page, MAX_PAGE) &&
   (v.source === undefined || isSourcePlace(v.source)) &&
+  (v.classes === undefined || short(v.classes, MAX_CLASSES)) &&
+  (v.around === undefined || isSourcePlace(v.around)) &&
   isRect(v.rect) &&
   isObject(v.styles) &&
   STYLE_PROPS.every((prop) => short((v.styles as Record<string, unknown>)[prop], MAX_STYLE)) &&
@@ -98,3 +104,20 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
 /** What a page answers `read-matches` with: null in the place of one it no longer finds. */
 export const isMatchList = (v: unknown): boolean =>
   Array.isArray(v) && v.length <= MAX_READ_MATCHES && v.every((m) => m === null || isMatchRead(m));
+
+/** One place to put the component in, as its page says it. */
+export interface Replaced {
+  page: string;
+  selector: string;
+  source?: string;
+}
+
+/** A component to make out of what was chosen: what it takes, and where it goes. */
+export interface MakeRequest {
+  name: string;
+  varies: Varies[];
+  replace: Replaced[];
+}
+
+/** What a component may be called. */
+export const COMPONENT_NAME = /^[A-Z][A-Za-z0-9]{0,59}$/;

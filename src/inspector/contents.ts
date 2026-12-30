@@ -8,7 +8,8 @@ const MAX_WALKED = 500;
 
 const placeOf = (el: Element) => parseSourcePlace(el.getAttribute(SOURCE_ATTRIBUTE));
 
-function around(el: Element): string | null {
+/** Where the nearest element around one that says is written. */
+export function around(el: Element): string | null {
   for (let up = el.parentElement; up; up = up.parentElement) {
     if (placeOf(up)) return up.getAttribute(SOURCE_ATTRIBUTE);
   }

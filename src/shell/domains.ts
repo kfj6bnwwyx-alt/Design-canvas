@@ -37,6 +37,7 @@ import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
 import type { InstancesApi } from './useInstances.ts';
 import type { useLayersTab } from './useLayersTab.ts';
+import type { MakeApi } from './useMakeComponent.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { OwnerAnswer } from './useOwner.ts';
@@ -172,6 +173,8 @@ export interface SelectionDomain
   openComponent: (id: string) => void;
   /** The selected element's switch between its component everywhere and this one; null where there's no certain one. */
   reach: ReachSwitchModel | null;
+  /** Making a component of the selected element and those like it. */
+  make: MakeApi;
   /** Why Show similar went off, when its element went. */
   similarLetGo: SimilarLetGoApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
@@ -430,6 +433,7 @@ export function selectionDomain(
   owner: OwnerAnswer | null,
   openComponent: (id: string) => void,
   reach: ReachSwitchModel | null,
+  make: MakeApi,
 ): SelectionDomain {
   const doors = {
     send: inspectors.send,
@@ -440,6 +444,7 @@ export function selectionDomain(
     similar,
     similarLetGo,
     owner,
+    make,
     openComponent,
     reach,
     selected: selection.selection,

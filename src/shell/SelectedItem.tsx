@@ -12,6 +12,7 @@ import { endsInfo, onWholeScreen } from './endNames.ts';
 import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
 import { HeadingPanel } from './HeadingPanel.tsx';
+import { MakeButton, MakeComponentForm } from './MakeComponentForm.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import { ReachSwitch } from './ReachSwitch.tsx';
@@ -29,7 +30,10 @@ import type { OwnerAnswer } from './useOwner.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent' | 'reach'>;
+  selection: Pick<
+    SelectionDomain,
+    'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent' | 'reach' | 'make'
+  >;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -68,6 +72,7 @@ function Label({
         reach={selection.similar.reach}
         onOpen={selection.openComponent}
       />
+      {selection.make.offered && <MakeButton make={selection.make} />}
       {selection.reach && <ReachSwitch {...selection.reach} />}
       {owner?.kind === 'component' && contents && !elementSel.snapshot && (
         <SlotRows id={owner.id} name={owner.name} contents={contents} />
@@ -80,6 +85,8 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const choices = useTokenChoices(edits.tokens.rows, elementSel?.el.partTokens);
   if (!elementSel) return null;
+  const { form } = selection.make;
+  if (form) return <MakeComponentForm form={form} />;
   return (
     <SelectionPanel
       {...elementInput(elementSel, edits, choices)}

@@ -1,5 +1,6 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
+import type { MakeRequest } from './makeComponent.ts';
 import { isPath } from './paths.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
@@ -34,6 +35,8 @@ export interface AskRequest {
   thread?: ThreadContext;
   /** The option someone picked, to build. Its name and page come off the board, so the prompt treats them as material. */
   pick?: { name: string; page: string };
+  /** A component to make, as the form asked for it. */
+  make?: MakeRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
