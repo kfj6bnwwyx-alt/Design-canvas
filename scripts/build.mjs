@@ -2,7 +2,15 @@
 // that only reads (copied beside a published board as `inspector.js`), what
 // records a picture's elements when publishing, and the proxy server. The shell UI is built separately by `vite build`.
 import fs from 'node:fs/promises';
-import { build } from 'esbuild';
+import { build as esbuild } from 'esbuild';
+import { writeRecord } from './bundled.mjs';
+
+// What goes into each file built here, for `npm run audit:shipped` (scripts/bundled.mjs).
+const outputs = {};
+async function build(options) {
+  const { metafile } = await esbuild({ ...options, metafile: true });
+  Object.assign(outputs, metafile.outputs);
+}
 
 const EARLY = 'src/inspector/early.ts';
 const inspectors = [
@@ -50,3 +58,4 @@ await build({
   target: 'node20',
 });
 await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
+await writeRecord('scripts', outputs);

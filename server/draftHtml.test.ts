@@ -214,3 +214,11 @@ describe('a draft with <plaintext>', () => {
     expect(text(disarmedDraft('<plaintext>\n\n\n\n\n\nline'))).toEqual(['\n\n\n\n\n\nline']);
   });
 });
+
+describe('a page of lone surrogates', () => {
+  // parse5 7 throws "Invalid code point" on a low surrogate with no high one before it.
+  it('is made safe and served', () => {
+    const lone = '\uDC00'.repeat(50_000);
+    expect(disarmedDraft(`<p>${lone}</p>`)).toContain(`<p>${lone}</p>`);
+  });
+});

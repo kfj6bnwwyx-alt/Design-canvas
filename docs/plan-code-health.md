@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub. The later steps are not built.**
+**Status: step 1 is written and not yet run on GitHub, and step 2 is built. The later steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 

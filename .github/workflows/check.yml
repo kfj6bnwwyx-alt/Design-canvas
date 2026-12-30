@@ -34,6 +34,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # A known problem in a package that ships. `npm ci` built the canvas, which recorded what each bundle holds.
+      - run: npm run audit:shipped
 
   browser:
     runs-on: ubuntu-latest
