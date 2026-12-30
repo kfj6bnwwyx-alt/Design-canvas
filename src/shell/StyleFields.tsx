@@ -160,6 +160,7 @@ export function ColorControl({
         options={colors}
         current={token}
         sets={sets}
+        color={value}
         onPick={(name) => onValue(`var(${name})`)}
       />
       <AlphaInput

@@ -88,7 +88,11 @@ export function usePickedColor(
     ...picking,
     /** The colour as it would be written now. */
     text: writeColor(picking.color, picking.format, likeFor(picking.format)),
-    setFormat: (next: ColorFormat) => setPicking({ ...picking, format: next }),
+    /** Shows the colour in another format, to be written at the next pick; gives it so written. */
+    setFormat: (next: ColorFormat): string => {
+      setPicking({ ...picking, format: next });
+      return writeColor(picking.color, next, likeFor(next));
+    },
     change: (part: Partial<Oklch>) =>
       send({ ...picking, color: { ...picking.color, ...part } }, likeFor(picking.format)),
     /** A colour typed in any notation; the reason it is refused, else null. */

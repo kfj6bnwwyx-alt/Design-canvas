@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { expect, it, vi } from 'vitest';
+import { NewTokenContext } from './newTokenContext.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { render } from './testRender.ts';
 
@@ -31,4 +32,47 @@ it('is one list, in the order given, for a field with no use', () => {
   const host = open({ options });
   expect(headings(host)).toEqual([]);
   expect(names(host)).toEqual(['--brand', '--surface', '--color-text']);
+});
+
+const newTokens = { add: async () => null, home: { rows: [], files: {} }, taken: new Set<string>() };
+
+/** The menu of a field that can make a token, opened where it has a button. */
+function making(over: { shown?: string; options?: typeof options; can?: boolean }) {
+  const onPick = vi.fn();
+  const menu = createElement(TokenMenu, {
+    label: 'Fill',
+    shown: over.shown ?? '#c96442',
+    color: '#c96442',
+    options: over.options ?? [],
+    onPick,
+  });
+  const { host } = render(
+    createElement(NewTokenContext.Provider, { value: over.can === false ? undefined : newTokens }, menu),
+  );
+  act(() => host.querySelector<HTMLElement>('.token-pick')?.click());
+  return host;
+}
+const lastRow = (host: HTMLElement) => [...host.querySelectorAll('[role^="menuitem"]')].at(-1)?.textContent;
+
+it('ends with a line and a new token from the colour, even with no tokens', () => {
+  for (const list of [[], options]) {
+    const host = making({ options: list });
+    expect(lastRow(host)).toBe('New token from this colour…');
+    expect(host.querySelector('[role="menu"] hr') !== null).toBe(list.length > 0);
+  }
+});
+
+it('opens the form in the list’s place', () => {
+  const host = making({});
+  act(() => host.querySelector<HTMLElement>('.token-new-from')?.click());
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+  expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('New colour token');
+});
+
+it('offers no new token for no colour, mixed colours or a saved page', () => {
+  for (const over of [{ shown: 'None' }, { shown: 'Mixed' }, { can: false }]) {
+    expect(making(over).querySelector('.token-pick')).toBeNull();
+    const host = making({ ...over, options });
+    expect(host.querySelector('.token-new-from')).toBeNull();
+  }
 });

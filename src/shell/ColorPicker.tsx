@@ -18,6 +18,8 @@ export interface ColorPickerProps {
   /** The text the value was written as, for how a new one is written. */
   like?: string;
   onValue: (css: string) => void;
+  /** The format was changed: the colour as it now reads, for a form that takes what it shows. */
+  onFormat?: (css: string) => void;
   label: string;
   readName?: (name: string) => string | null;
 }
@@ -138,7 +140,7 @@ function ValueBox({ text, take }: BoxProps) {
   );
 }
 
-export function ColorPicker({ value, format, alpha, like, onValue, label, readName }: ColorPickerProps) {
+export function ColorPicker({ value, format, alpha, like, onValue, onFormat, label, readName }: ColorPickerProps) {
   const picked = usePickedColor(value, format, like, onValue, { fixed: !alpha, readName });
   // A format that can't go past sRGB writes, and so shows, the chroma that fits it.
   const shown = picked.format === 'oklch' ? picked.color : fitted(picked.color);
@@ -169,7 +171,10 @@ export function ColorPicker({ value, format, alpha, like, onValue, label, readNa
             <select
               data-canvas-undo="true"
               value={picked.format}
-              onChange={(e) => picked.setFormat(e.target.value as ColorFormat)}
+              onChange={(e) => {
+                const css = picked.setFormat(e.target.value as ColorFormat);
+                onFormat?.(css);
+              }}
             >
               {Object.entries(FORMATS).map(([key, name]) => (
                 <option key={key} value={key}>

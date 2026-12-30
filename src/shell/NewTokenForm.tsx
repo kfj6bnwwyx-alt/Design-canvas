@@ -1,0 +1,124 @@
+// A new colour token: its name and its colour (docs/plan-controls-step-4.md). Under the list's +, it sits in the panel;
+// from a field it takes the place of the field's token list (`spot`).
+
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { holdsDraft } from './barFocus.ts';
+import { ColorPicker } from './ColorPicker.tsx';
+import { writeColor } from './colorFormat.ts';
+import type { MenuSpot } from './menuSpot.ts';
+import { cleanName, nameNote, namePrefix, nameProblem, newTokenFormat } from './newToken.ts';
+import type { NewTokens } from './newTokenContext.ts';
+import { toOklch } from './oklch.ts';
+import './NewTokenForm.css';
+
+/** Where a new token's colour starts when it isn't made from one. */
+const START = 'oklch(0.6 0.15 250)';
+
+interface Props {
+  /** The colour it is made from. */
+  color?: string;
+  tokens: NewTokens;
+  /** The token is recorded: called in the same turn, so what is done with it is one step of undo. */
+  onAdded?: (name: string) => void;
+  onClose: () => void;
+  spot?: MenuSpot;
+}
+
+/** The name as typed, and why it can't be used: said once something is typed, or as `add` answers. */
+function useName({ home, taken }: NewTokens) {
+  const [prefix] = useState(() => namePrefix(home));
+  const [typed, setTyped] = useState(prefix);
+  const [refused, setRefused] = useState<string | null>(null);
+  const name = cleanName(typed);
+  const touched = typed !== prefix;
+  const problem = (touched ? nameProblem(name, home, taken) : null) ?? refused;
+  return {
+    typed,
+    name,
+    problem,
+    note: problem ? null : nameNote(name, home),
+    ready: touched && !problem,
+    type: (next: string) => {
+      setTyped(next);
+      setRefused(null);
+    },
+    refuse: setRefused,
+  };
+}
+
+export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
+  const field = useName(tokens);
+  const [format] = useState(() => newTokenFormat(tokens.home));
+  const [value, setValue] = useState(() => {
+    const from = (color && toOklch(color)) || toOklch(START);
+    return from ? writeColor(from, format) : START;
+  });
+  const input = useRef<HTMLInputElement>(null);
+  const reason = useId();
+  useLayoutEffect(() => {
+    const el = input.current;
+    el?.focus({ preventScroll: true });
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  const submit = async () => {
+    if (!field.ready) return;
+    const why = await tokens.add(field.name, value, () => onAdded?.(field.name));
+    if (why) return field.refuse(why);
+    onClose();
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Esc in a colour being typed discards that first.
+    if (e.key !== 'Escape' || holdsColorDraft(e.currentTarget, e.target as Element)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose();
+  };
+  return (
+    <div className="new-token" role="dialog" aria-label="New colour token" title="" style={spot} onKeyDown={onKeyDown}>
+      <label className="new-token-name">
+        <span>Name</span>
+        <input
+          ref={input}
+          type="text"
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={field.problem ? true : undefined}
+          aria-describedby={field.problem ? reason : undefined}
+          value={field.typed}
+          onChange={(e) => field.type(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            void submit();
+          }}
+        />
+      </label>
+      {field.problem && (
+        <p className="new-token-problem" id={reason} role="alert">
+          {field.problem}
+        </p>
+      )}
+      {field.note && <p className="new-token-note">{field.note}</p>}
+      <ColorPicker
+        label="New token colour"
+        value={value}
+        format={format}
+        alpha
+        onValue={setValue}
+        onFormat={setValue}
+      />
+      <div className="new-token-foot">
+        <button type="button" className="new-token-cancel" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="new-token-add" disabled={!field.ready} onClick={() => void submit()}>
+          Add token
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Whether `at` is the picker's text box with something typed and not yet taken. */
+export const holdsColorDraft = (within: Element | null, at: Element | null): boolean =>
+  !!at?.classList.contains('picker-text') && holdsDraft(within, at);

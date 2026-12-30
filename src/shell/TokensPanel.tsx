@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { FileValue } from '../shared/context.ts';
 import { FileValues } from './FileValues.tsx';
 import { searchValues } from './fileValueRows.ts';
-import { ReloadIcon, ResetIcon } from './icons.tsx';
+import { PlusIcon, ReloadIcon, ResetIcon } from './icons.tsx';
+import { NewTokenForm } from './NewTokenForm.tsx';
+import type { NewTokens } from './newTokenContext.ts';
 import { PartTokens } from './PartTokens.tsx';
 import { searchParts } from './partRows.ts';
 import { TokenValue } from './TokenFields.tsx';
@@ -10,22 +12,110 @@ import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
 import { TokenScope } from './TokenScope.tsx';
 import { linkChoices, offersLink } from './tokenLinks.ts';
-import { followsNote, groupRows, omittedNotice, searchRows, unreadableNotice } from './tokenRows.ts';
+import { followsNote, groupRows, omittedNotice, searchRows, type TokenRow, unreadableNotice } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
 
 type Props = Pick<
   TokensApi,
   'rows' | 'omitted' | 'unreadable' | 'parts' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'
-> & {
-  /** The panel it is in shows: in a closed one the page is not followed. */
-  onScreen: boolean;
-  /** What the project's files set where the page has no custom property. */
-  fileValues: readonly FileValue[];
-};
+> &
+  NewTokens & {
+    /** The panel it is in shows: in a closed one the page is not followed. */
+    onScreen: boolean;
+    /** What the project's files set where the page has no custom property. */
+    fileValues: readonly FileValue[];
+  };
 
 /** What the panel says when the page declares nothing it can change. */
 const noTokens = (parts: number): string =>
   parts > 0 ? 'This page declares no tokens on its root or body.' : 'This page declares no tokens.';
+
+/** A page with no colour token still has the heading, for the way to add one. */
+const withColours = (groups: ReturnType<typeof groupRows>, none: boolean) =>
+  none ? [{ group: 'colors' as const, label: 'Colours', rows: [] }, ...groups] : groups;
+
+/** The colours' heading with its +, and the form for a new token under it. */
+function ColoursHead({ label, tokens, loaded }: { label: string; tokens: NewTokens; loaded: boolean }) {
+  const [adding, setAdding] = useState(false);
+  const plus = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    plus.current?.focus({ preventScroll: true });
+    setAdding(false);
+  };
+  return (
+    <>
+      <div className="tokens-group-head">
+        <h4 className="tokens-group">{label}</h4>
+        {loaded && (
+          <button
+            ref={plus}
+            type="button"
+            className="icon"
+            title="New colour token"
+            aria-label="New colour token"
+            aria-expanded={adding}
+            onClick={() => setAdding(!adding)}
+          >
+            <PlusIcon />
+          </button>
+        )}
+      </div>
+      {adding && <NewTokenForm tokens={tokens} onClose={close} />}
+    </>
+  );
+}
+
+const rowClass = ({ added, edited }: TokenRow): string | undefined =>
+  [edited && 'is-edited', added && 'is-added'].filter(Boolean).join(' ') || undefined;
+
+/** The token's name, with `New` beside one the board added. */
+function RowName({ row: { name, added } }: { row: TokenRow }) {
+  const named = (
+    <span className="token-name" title={name}>
+      {name}
+    </span>
+  );
+  if (!added) return named;
+  return (
+    <span className="token-title">
+      {named}
+      <span className="token-new">New</span>
+    </span>
+  );
+}
+
+/** A token the board added is removed, with what was given it; any other goes back to what the page has. */
+function RowUndo({ row, reset }: { row: TokenRow; reset: (name: string) => void }) {
+  const { name, uses = 0 } = row;
+  if (row.added) {
+    const fields = uses === 1 ? 'the field that uses it' : `the ${uses} fields that use it`;
+    return (
+      <button
+        type="button"
+        className="token-reset token-remove"
+        onClick={() => reset(name)}
+        title={uses ? `Remove, and put back ${fields}` : 'Remove'}
+        aria-label={`Remove ${name}`}
+      >
+        Remove
+      </button>
+    );
+  }
+  // A token that was added has nothing to go back to, once it is in the project.
+  const can = row.edited && row.original !== '';
+  return (
+    <button
+      type="button"
+      className="icon token-reset"
+      onClick={() => reset(name)}
+      disabled={!can}
+      title={can ? `Back to ${row.original}` : 'Not changed'}
+      aria-label={`Reset ${name}`}
+    >
+      <ResetIcon />
+    </button>
+  );
+}
 
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
@@ -43,6 +133,9 @@ export function TokensPanel({
   follow,
   fileValues,
   onScreen,
+  add,
+  home,
+  taken,
 }: Props) {
   const [query, setQuery] = useState('');
   // While the list shows, a page that changes its own theme is read again (`follow-root`).
@@ -75,7 +168,7 @@ export function TokensPanel({
   };
   const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
-  const groups = groupRows(found);
+  const groups = withColours(groupRows(found), loaded && rows.every((r) => r.group !== 'colors'));
   const count = rows.length + parts.list.length + fileValues.length;
   const matches = found.length + searchParts(parts.list, query).length + searchValues(fileValues, query).length;
   return (
@@ -115,25 +208,18 @@ export function TokensPanel({
       {count > 0 && matches === 0 && <p className="tokens-empty">No tokens match “{query.trim()}”.</p>}
       {groups.map((g) => (
         <section key={g.group} aria-label={g.label}>
-          <h4 className="tokens-group">{g.label}</h4>
+          {g.group === 'colors' ? (
+            <ColoursHead label={g.label} tokens={{ add, home, taken }} loaded={loaded} />
+          ) : (
+            <h4 className="tokens-group">{g.label}</h4>
+          )}
           <ul className="token-list">
             {g.rows.map((row) => (
-              <li key={row.name} className={row.edited ? 'is-edited' : undefined} data-token={row.name}>
-                <span className="token-name" title={row.name}>
-                  {row.name}
-                </span>
+              <li key={row.name} className={rowClass(row)} data-token={row.name}>
+                <RowName row={row} />
                 <TokenScope row={row} />
                 <TokenValue row={row} onChange={(value) => set(row.name, value)} />
-                <button
-                  type="button"
-                  className="icon token-reset"
-                  onClick={() => reset(row.name)}
-                  disabled={!row.edited}
-                  title={row.edited ? `Back to ${row.original}` : 'Not changed'}
-                  aria-label={`Reset ${row.name}`}
-                >
-                  <ResetIcon />
-                </button>
+                <RowUndo row={row} reset={reset} />
                 {offersLink(row) && (
                   <TokenLink row={row} choices={linkChoices(row, rows)} onChange={(value) => set(row.name, value)} />
                 )}

@@ -69,6 +69,8 @@ export interface TokenRow {
   triplet?: TripletFn;
   /** The canvas's own new token, not yet verified in the project. */
   added?: true;
+  /** For an added one, how many changes are given it: removing it puts them back. */
+  uses?: number;
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -104,6 +106,10 @@ function changeOf(t: TrackedEdit): { from: string; to: string } | null {
  * changed the source and renamed it) is still listed, from its edit, so it can be reset. A token that points at another
  * shows that one's value, edited or not.
  */
+/** How many changes of the board's edits are given this token. */
+const usesOf = (edits: readonly TrackedEdit[], name: string): number =>
+  edits.reduce((n, t) => n + t.edit.changes.filter((c) => c.token === name).length, 0);
+
 export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdit[]): TokenRow[] {
   const texts = tokenTexts(live, edits);
   const tokens = new Map(live.map((t) => [t.name, t]));
@@ -133,7 +139,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
-      ...(edit?.added && { added: edit.added }),
+      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name) }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;

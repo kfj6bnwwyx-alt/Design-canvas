@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { TokensPanel } from './TokensPanel.tsx';
 import { render } from './testRender.ts';
+
+const NEW = { add: async () => null, home: { rows: [], files: {} }, taken: new Set<string>() };
 
 function setup(onScreen: boolean) {
   const stop = vi.fn();
@@ -21,6 +23,7 @@ function setup(onScreen: boolean) {
       follow,
       fileValues: [],
       onScreen: shown,
+      ...NEW,
     });
   const view = render(panel(onScreen));
   return { follow, stop, refresh, show: (shown: boolean) => view.rerender(panel(shown)), unmount: view.unmount };
@@ -43,6 +46,68 @@ describe('following the page’s tokens', () => {
   it('does not begin in a closed panel', () => {
     const t = setup(false);
     expect(t.follow).not.toHaveBeenCalled();
+    t.unmount();
+  });
+});
+
+describe('new colour tokens in the list', () => {
+  const clay = { name: '--clay', value: '#c96442', original: '', group: 'colors', edited: true, added: true, uses: 2 };
+
+  function panel(over: Record<string, unknown> = {}) {
+    const reset = vi.fn();
+    const view = render(
+      createElement(TokensPanel, {
+        rows: [],
+        omitted: 0,
+        unreadable: [],
+        parts: { list: [], omitted: 0 } as never,
+        loaded: true,
+        refresh: () => {},
+        set: () => null,
+        reset,
+        follow: () => () => {},
+        fileValues: [],
+        onScreen: true,
+        ...NEW,
+        ...over,
+      }),
+    );
+    const at = (selector: string) => view.host.querySelector<HTMLElement>(selector);
+    return { ...view, at, reset };
+  }
+
+  it('has a + beside Colours, which opens the form, also with no colour token', () => {
+    const t = panel();
+    const plus = t.at('button[aria-label="New colour token"]');
+    expect(t.host.querySelector('.tokens-group')?.textContent).toBe('Colours');
+    act(() => plus?.click());
+    expect(t.at('[role="dialog"]')).not.toBeNull();
+    t.unmount();
+  });
+
+  it('has none before the page has been read', () => {
+    const t = panel({ loaded: false });
+    expect(t.at('button[aria-label="New colour token"]')).toBeNull();
+    t.unmount();
+  });
+
+  it('tags an added token New and removes it, saying what goes with it', () => {
+    const t = panel({ rows: [clay] });
+    expect(t.at('.token-new')?.textContent).toBe('New');
+    const remove = t.at('button[aria-label="Remove --clay"]');
+    expect(remove?.textContent).toBe('Remove');
+    expect(remove?.title).toBe('Remove, and put back the 2 fields that use it');
+    expect(t.at('button[aria-label="Reset --clay"]')).toBeNull();
+    act(() => remove?.click());
+    expect(t.reset).toHaveBeenCalledWith('--clay');
+    t.unmount();
+  });
+
+  it('has neither once it is in the project', () => {
+    const t = panel({ rows: [{ ...clay, added: undefined, uses: undefined }] });
+    expect(t.at('.token-new')).toBeNull();
+    expect(t.at('button[aria-label="Remove --clay"]')).toBeNull();
+    expect((t.at('button[aria-label="Reset --clay"]') as HTMLButtonElement).disabled).toBe(true);
     t.unmount();
   });
 });

@@ -201,6 +201,8 @@ export function useEditing({
     },
   });
   const tokens = useTokens({
+    tailwind: project.tailwind?.version,
+    sass: !!context?.fileValues?.some((v) => v.from === 'sass'),
     frames,
     connected: status.connected,
     edits: edits.edits,

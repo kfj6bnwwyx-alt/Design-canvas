@@ -1,8 +1,11 @@
 import { useContext, useEffect, useId, useState } from 'react';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
+import { holdsColorDraft, NewTokenForm } from './NewTokenForm.tsx';
+import { NewTokenContext } from './newTokenContext.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
 import { type Scoped, scoped } from './tokenScope.ts';
+import { useLatest } from './useLatest.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -17,6 +20,8 @@ interface Props {
   current?: string;
   /** The CSS property the field sets, which says which colours come first. */
   sets?: string;
+  /** The field's colour, to make a new token from. */
+  color?: string;
   onPick: (name: string) => void;
 }
 
@@ -114,40 +119,87 @@ function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsPr
   ));
 }
 
-/** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
-export function TokenMenu({ label, shown, options, current, sets, onPick }: Props) {
-  const prefer = useContext(PreferredSide);
+/** The list, or the form for a new token that takes its place. */
+function useTokenPopup() {
   const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const [form, setForm] = useState<MenuSpot | null>(null);
+  const close = () => {
+    setSpot(null);
+    setForm(null);
+  };
+  const open = spot !== null || form !== null;
+  // Esc goes first to a colour being typed in the form, which it discards.
+  const ref = useOutsideClose(open, close, undefined, () => holdsColorDraft(ref.current, document.activeElement));
+  // The panel scrolled under it: focus that was in the form rests on the field's button, not on the body.
+  useClosedByMoving(open, ref, () => {
+    const within = form && ref.current?.contains(document.activeElement);
+    close();
+    if (within) ref.current?.querySelector('button')?.focus({ preventScroll: true });
+  });
+  return { spot, setSpot, form, setForm, close, ref };
+}
+
+/** The last row of a field's list: a line, and the way to make a token of the field's colour. */
+function NewRow({ lined, onClick }: { lined: boolean; onClick: () => void }) {
+  return (
+    <>
+      {lined && <hr />}
+      <button type="button" role="menuitem" className="token-new-from" onClick={onClick}>
+        New token from this colour…
+      </button>
+    </>
+  );
+}
+
+/** The form's size, as its stylesheet gives it: its width, and about what it comes to with a reason showing. */
+const FORM_WIDTH = 260;
+const FORM_HEIGHT = 360;
+
+function formSpot(button: Element | null | undefined, prefer: MenuSide | undefined): MenuSpot | null {
+  const view = { width: innerWidth, height: innerHeight };
+  return button ? menuSpot(button.getBoundingClientRect(), FORM_HEIGHT, view, FORM_WIDTH, prefer) : null;
+}
+
+/** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
+export function TokenMenu({ label, shown, options, current, sets, color, onPick }: Props) {
+  const prefer = useContext(PreferredSide);
+  const tokens = useContext(NewTokenContext);
+  const { spot, setSpot, form, setForm, close, ref } = useTokenPopup();
   const open = spot !== null;
-  const close = () => setSpot(null);
-  const ref = useOutsideClose(open, close);
-  useClosedByMoving(open, ref, close);
   const onKeyDown = useMenuNav(ref, open);
-  if (!options.length) return <span className="color-value">{shown}</span>;
+  const latestPick = useLatest(onPick);
+  const canMake = !!tokens && !!color && shown !== 'None' && shown !== 'Mixed';
+  if (!options.length && !canMake) return <span className="color-value">{shown}</span>;
   const groups = scoped(options, sets);
-  // A row for each of the two headings, where there are two groups.
-  const rows = rowsTall(options) + (groups ? 2 : 0);
+  // A row for each of the two headings, where there are two groups, and one for a new token.
+  const rows = rowsTall(options) + (groups ? 2 : 0) + (canMake ? 1 : 0);
   const pick = (name: string) => {
     close();
     if (name !== current) onPick(name);
+  };
+  const button = () => ref.current?.querySelector('button');
+  const startNew = () => {
+    setForm(formSpot(button(), prefer));
+    setSpot(null);
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
     <div
       className="token-menu"
       ref={ref}
-      onKeyDown={onKeyDown}
+      // The form has its own keys, and its own clicks.
+      onKeyDown={form ? undefined : onKeyDown}
       // Inside a field's label, whose click would otherwise open the colour well.
-      onClick={(e) => e.preventDefault()}
+      onClick={form ? undefined : (e) => e.preventDefault()}
     >
       <button
         type="button"
         className="token-pick"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open || !!form}
         aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rows, prefer))}
+        onClick={(e) => (open || form ? close() : setSpot(spotFor(e.currentTarget, rows, prefer)))}
       >
         <span className="color-value">{shown}</span>
       </button>
@@ -158,7 +210,20 @@ export function TokenMenu({ label, shown, options, current, sets, onPick }: Prop
           ) : (
             <ColorRows rows={options} current={current} pick={pick} />
           )}
+          {canMake && <NewRow lined={options.length > 0} onClick={startNew} />}
         </div>
+      )}
+      {form && tokens && (
+        <NewTokenForm
+          color={color}
+          tokens={tokens}
+          spot={form}
+          onAdded={(name) => latestPick.current(name)}
+          onClose={() => {
+            button()?.focus({ preventScroll: true });
+            close();
+          }}
+        />
       )}
     </div>
   );

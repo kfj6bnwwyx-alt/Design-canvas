@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PartReport } from '../shared/partTokens.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import { tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
+import { type TokenDeclaration, tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
+import { declaredInFiles } from './declaredApi.ts';
 import type { TrackedEdit } from './edits.ts';
+import { addTo, nameProblem, type TokenHome } from './newToken.ts';
 import { mergeParts } from './partRows.ts';
 import { ReadPacer } from './readPacer.ts';
-import { type TokenChange, tokenEdit, tokenValueOf } from './tokenEdits.ts';
+import { type TokenChange, tokenEdit, tokenEdits, tokenNameOf, tokenValueOf } from './tokenEdits.ts';
 import { tokenTexts, typedValue } from './tokenRefs.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
 import { declaredInForce, scopeOf } from './tokenScopes.ts';
 import { tokenStart } from './tokenStart.ts';
+import { useLatest } from './useLatest.ts';
 
 interface Options {
   frames: FrameModel[];
@@ -36,6 +39,11 @@ interface Options {
   stateKey: string;
   /** Ask a screen to say, or stop saying, when its page's root changes its class or attributes (`follow-root`). */
   followRoot?: (frameId: string, on: boolean) => void;
+  /** The project's Tailwind, and whether it has Sass variables: what a new token is named by and said of. */
+  tailwind?: 3 | 4;
+  sass?: boolean;
+  /** Where the project's stylesheets declare a token now. */
+  stylesheets?: (name: string) => Promise<TokenDeclaration[] | null>;
 }
 
 export interface TokensApi {
@@ -59,6 +67,15 @@ export interface TokensApi {
   follow: () => () => void;
   /** A screen said its page's root changed: read again, paced, while the panel follows. */
   rootChanged: () => void;
+  /**
+   * Add a colour token the project doesn't have, as an edit. `then` is called as it is recorded, in the same turn.
+   * The reason when the name can't be used.
+   */
+  add: (name: string, value: string, then?: () => void) => Promise<string | null>;
+  /** What a new token is named and written by. */
+  home: TokenHome;
+  /** The tokens with a waiting edit. */
+  taken: ReadonlySet<string>;
 }
 
 const NONE: Record<string, PartReport> = {};
@@ -81,6 +98,9 @@ export function useTokens({
   verified,
   stateKey,
   followRoot = () => {},
+  tailwind,
+  sass,
+  stylesheets = declaredInFiles,
 }: Options): TokensApi {
   const [live, setLive] = useState<LiveToken[] | null>(null);
   const [again, setAgain] = useState(0);
@@ -123,8 +143,29 @@ export function useTokens({
   // Of the screens the list is read from, so one taken off the board, or only checked for an edit, leaves nothing behind.
   const partsHere = useMemo(() => mergeParts(ids.split(',').flatMap((id) => parts[id] ?? [])), [ids, parts]);
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
+  const shown = rows.map((r) =>
+    r.added && verified.has(tokenElementId(r.name)) ? { ...r, added: undefined, uses: undefined } : r,
+  );
+  const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass };
+  const taken = new Set(tokenEdits(edits).flatMap((t) => tokenNameOf(t) ?? []));
+  // The answer from the stylesheets takes a moment: what is added then goes by the board as it is by then.
+  const latest = useLatest({ home, taken, change });
   return {
-    rows,
+    add: async (name, value, then) => {
+      const refused = () => tokenValueProblem(value) ?? nameProblem(name, latest.current.home, latest.current.taken);
+      const why = refused();
+      if (why) return why;
+      if ((await stylesheets(name))?.length) return `There is already a token called ${name}.`;
+      const late = refused();
+      if (late) return late;
+      const file = addTo(latest.current.home);
+      latest.current.change({ name, from: '', to: value, added: true, ...(file && { declaredIn: [file] }) });
+      then?.();
+      return null;
+    },
+    home,
+    taken,
+    rows: shown,
     omitted,
     unreadable,
     parts: partsHere,

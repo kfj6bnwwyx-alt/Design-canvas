@@ -12,6 +12,8 @@ export interface TokenHome {
   /** Where each token is declared in the project (the context's `tokenFiles`). */
   files: Record<string, string[]>;
   tailwind?: 3 | 4;
+  /** The project has Sass variables. */
+  sass?: boolean;
 }
 
 /**
@@ -87,4 +89,14 @@ export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<st
 /** The file Claude is asked to add a colour token to: the one declaring the most of them, if any does. */
 export function addTo(home: TokenHome): string | undefined {
   return mostOf(colorTokens(home).flatMap((r) => home.files[r.name] ?? []));
+}
+
+/** What a usable name, or the project's setup, means for the token once added; null when there's nothing to say. */
+export function nameNote(name: string, { tailwind, sass }: TokenHome): string | null {
+  if (tailwind === 4) {
+    if (name.startsWith('--color-')) return null;
+    return `Start it with --color- to get classes such as bg-${name.slice(2)}.`;
+  }
+  if (tailwind === 3) return 'Added to :root, not to your Tailwind config.';
+  return sass ? 'Added to :root, not to your Sass variables.' : null;
 }
