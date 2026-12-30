@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useContext, useRef, useState } from 'react';
+import { useDraftCommit } from './draftCommit.ts';
 import { fieldKey } from './fieldKeys.ts';
 import {
   type Named,
@@ -138,6 +139,8 @@ export function NumberField({
       send(css, Number.parseFloat(css));
     }
   };
+
+  useDraftCommit(input, commit);
 
   const openMenu = () =>
     button.current &&

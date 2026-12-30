@@ -28,6 +28,7 @@ import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
 import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
+import { useLatest } from './useLatest.ts';
 import type { View } from './viewport.ts';
 
 interface PinsProps {
@@ -94,6 +95,15 @@ interface AskProps {
   camera: View;
 }
 
+/**
+ * For a bar that has gone with something typed in it: whether its screen is still on the board and something is still
+ * picked. An element that left its page is picked no more, and there the panel's field drops what was typed too.
+ */
+function useStillThere(selected: AskProps['selection']['selected'], board: AskProps['board']) {
+  const latest = useLatest({ selected, board });
+  return (frameId: string) => !!latest.current.selected && latest.current.board.frames.some((f) => f.id === frameId);
+}
+
 function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...props }: AskProps) {
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
@@ -108,6 +118,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
   const covered = useSyncExternalStore(snapshotStore.subscribe, () => !!target && snapshotStore.covers(target.frameId));
   const at = covered ? null : target;
   const screen = at && screenBox(at.frameId, board, sizes);
+  const stays = useStillThere(selection.selected, props.board);
   return (
     <AskBar
       // The bar at a picked element stands where the icon would, and asks for it.
@@ -126,6 +137,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
                 edits={edits}
                 panels={view.panels}
                 ask={ask}
+                stays={() => stays(at.frameId)}
               />
             )
           : undefined

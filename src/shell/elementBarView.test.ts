@@ -29,7 +29,7 @@ const el: ElementSnapshot = {
 };
 const sel: ElementSelection = { kind: 'element', frameId: 'f', el };
 
-function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
+function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }, stays = () => true) {
   const rest = document.createElement('div');
   rest.className = 'focus-rest';
   rest.tabIndex = -1;
@@ -50,9 +50,12 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
     change,
     tokens: { rows: [] },
   };
-  const at = (y: number, scrolls = 0) =>
+  const at = (y: number, scrolls = 0, of: ElementSelection = sel) =>
     createElement(ElementBar, {
-      sel,
+      // As the board keys it: another element is another bar.
+      key: of.el.id,
+      sel: of,
+      stays,
       box: { x: 100, y, width: 100, height: 40 },
       view: { x: 0, y: 0, z: 1 },
       stage,
@@ -68,7 +71,12 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }) {
     [...view.host.querySelectorAll('button')].find(
       (b) => b.getAttribute('aria-label') === name || b.textContent?.startsWith(name),
     ) as HTMLButtonElement;
-  return { view, at, find, button, change, open, rest };
+  const draft = (label: string, value: string) => {
+    const input = find(`input[aria-label="${label}"]`) as HTMLInputElement;
+    act(() => input.focus());
+    type(input, value);
+  };
+  return { view, at, find, button, change, open, rest, draft };
 }
 
 const press = (target: Element, key: string) =>
@@ -210,5 +218,53 @@ describe('the bar at an element', () => {
     });
     vi.useRealTimers();
     expect(find('[role="toolbar"]')).toBeNull();
+  });
+
+  // What leaves with the bar is written once the change that takes it has been drawn.
+  const drawn = () => act(async () => {});
+
+  it('applies what was typed as it goes with its element scrolled out of view', async () => {
+    const { view, at, find, change, draft, rest } = bar();
+    draft('Font size', '40');
+    view.rerender(at(-500, 1));
+    await drawn();
+    expect(change.mock.calls).toEqual([[sel, 'font-size', '40px', null]]);
+    expect(find('.element-bar')).toBeNull();
+    expect(document.activeElement).toBe(rest);
+  });
+
+  it('applies what was typed in Space where the board jumps the element away in one step', async () => {
+    const { view, at, find, button, change, draft } = bar();
+    act(() => button('Space').click());
+    draft('Margin bottom', '40');
+    view.rerender(at(-500, 1));
+    await drawn();
+    expect(change.mock.calls).toEqual([[sel, 'margin-bottom', '40px', null]]);
+    expect(find('.element-bar')).toBeNull();
+  });
+
+  it('applies a typed alpha as it goes', async () => {
+    const { view, at, change, draft } = bar();
+    draft('Colour alpha', '50');
+    view.rerender(at(-500, 1));
+    await drawn();
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.calls[0]?.slice(0, 2)).toEqual([sel, 'color']);
+  });
+
+  it('applies what was typed to the element it was typed for, when another is picked', async () => {
+    const { view, at, change, draft } = bar();
+    draft('Font size', '40');
+    view.rerender(at(200, 0, { ...sel, el: { ...el, id: 'e2' } }));
+    await drawn();
+    expect(change.mock.calls).toEqual([[sel, 'font-size', '40px', null]]);
+  });
+
+  it('drops what was typed where what it was typed for is gone', async () => {
+    const { view, change, draft } = bar(true, undefined, () => false);
+    draft('Font size', '40');
+    view.unmount();
+    await drawn();
+    expect(change).not.toHaveBeenCalled();
   });
 });

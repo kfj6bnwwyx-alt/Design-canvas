@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot, pressHold } from './barFocus.ts';
+import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot, leaveDraft, pressHold } from './barFocus.ts';
 import type { BarSize } from './elementBar.ts';
+import { useLatest } from './useLatest.ts';
 import type { View } from './viewport.ts';
 
 const sizeOf = (el: HTMLElement): BarSize => ({ width: el.offsetWidth, height: el.offsetHeight });
@@ -56,24 +57,30 @@ export function useBarSpot(
   view: View,
   scrolls: number,
   spotFor: (stage: BarSize, bar: BarSize) => Held['spot'] | null,
+  stays: () => boolean,
 ) {
   const stageSize = useStageSize(stage);
   const [bar, setBar] = useState<BarSize>({ width: 0, height: 0 });
   const node = useRef<HTMLDivElement | null>(null);
-  const ref = useCallback((el: HTMLDivElement | null) => {
-    node.current = el;
-    if (!el) return;
-    const measure = () => setBar((now) => (same(now, sizeOf(el)) ? now : sizeOf(el)));
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => {
-      // Still in the document here, so the focus can be seen before it falls to the body.
-      handOnFocus(el);
-      watch.disconnect();
-      node.current = null;
-    };
-  }, []);
+  const latestStays = useLatest(stays);
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      node.current = el;
+      if (!el) return;
+      const measure = () => setBar((now) => (same(now, sizeOf(el)) ? now : sizeOf(el)));
+      measure();
+      const watch = new ResizeObserver(measure);
+      watch.observe(el);
+      return () => {
+        // Still in the document here, so the focus can be seen before it falls to the body.
+        leaveDraft(el, () => latestStays.current());
+        handOnFocus(el);
+        watch.disconnect();
+        node.current = null;
+      };
+    },
+    [latestStays],
+  );
 
   const at = `${view.x} ${view.y} ${view.z} ${stageSize.width} ${stageSize.height} ${scrolls}`;
   const held = useRef<Held | null>(null);

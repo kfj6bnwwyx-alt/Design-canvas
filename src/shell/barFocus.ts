@@ -1,5 +1,6 @@
 // The bar moves with its element and goes with it, which its focus and its menus have to survive.
 import { isTyping } from '../shared/input.ts';
+import { draftCommitOf } from './draftCommit.ts';
 import { DELETES, meantToType, restOn } from './panelFocus.ts';
 
 /** A field of `within` with something typed and not yet applied: a number or alpha field marks itself when it has none. */
@@ -15,6 +16,16 @@ export function holdsDraft(within: Element | null, active: Element | null): bool
 export function commitDraft(within: Element | null): void {
   const active = document.activeElement;
   if (active instanceof HTMLElement && isTyping(active) && within?.contains(active)) active.blur();
+}
+
+/**
+ * The bar is going, however it goes, with something typed in it: that is applied once the change that takes the bar has
+ * been drawn, to what it was typed for. `stays` says then whether that is still there to be written to.
+ */
+export function leaveDraft(bar: HTMLElement, stays: () => boolean): void {
+  const active = document.activeElement;
+  const commit = active && holdsDraft(bar, active) && draftCommitOf(active);
+  if (commit) queueMicrotask(() => stays() && commit());
 }
 
 /** A press that began on the bar, until the pointer is let go: a label being scrubbed has no focus to say so. */

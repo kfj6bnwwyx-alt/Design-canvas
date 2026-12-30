@@ -26,10 +26,12 @@ interface Props {
   panels: Pick<PanelsApi, 'showRight'>;
   /** How to open the box for asking Claude; null where Claude can't run. */
   ask: BarAsk | null;
+  /** Whether what was picked is still there to be written to, asked after the bar has gone. */
+  stays: () => boolean;
 }
 
 /** The everyday controls at a picked element (docs/plan-layout.md). */
-export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask }: Props) {
+export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask, stays }: Props) {
   const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
@@ -40,6 +42,7 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
     view,
     scrolls,
     (stageSize, bar) => part && barSpot(part, view, stageSize, bar, nameSize ? { screen, size: nameSize } : undefined),
+    stays,
   );
   if (!spot) return null;
   // Its lists open away from the element, so that what they change stays in view.

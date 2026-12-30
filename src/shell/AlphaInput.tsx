@@ -1,5 +1,6 @@
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { stepAlpha, typedAlpha } from './alpha.ts';
+import { useDraftCommit } from './draftCommit.ts';
 import { useSentValue } from './useSentValue.ts';
 
 interface Props {
@@ -34,6 +35,9 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     if (typed !== null && typed !== percent) send(typed);
   };
 
+  const input = useRef<HTMLInputElement>(null);
+  useDraftCommit(input, commit);
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') return commit();
     if (e.key === 'Escape') return setDraft(null);
@@ -45,6 +49,7 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
 
   return (
     <input
+      ref={input}
       type="text"
       className="color-alpha"
       inputMode="numeric"

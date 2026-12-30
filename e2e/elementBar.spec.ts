@@ -154,6 +154,15 @@ test('it follows the board as it pans, zooms and Claude’s panel goes, and is g
   await isAbove(page, title(page));
 });
 
+test('a size typed in the bar is applied as the board takes its element off', async ({ page }) => {
+  await pickTitle(page);
+  await barSize(page).fill('40');
+  await wheel(page, 2000);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(title(page)).toHaveCSS('font-size', '40px');
+  await expect(page.locator('.edit-list > li')).toHaveCount(1);
+});
+
 test('a list open in the bar closes as the board moves', async ({ page }) => {
   await pickTitle(page);
   await bar(page)
