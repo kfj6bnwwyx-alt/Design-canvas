@@ -42,3 +42,16 @@ describe('stepToken', () => {
     expect(stepToken(all, '--unknown-1', 1)).toEqual({ steps: false });
   });
 });
+
+describe('a member the element’s page doesn’t declare', () => {
+  const far = { ...c('--space-3', '12px'), elsewhere: true as const };
+  const list = [c('--space-2', '8px'), far, c('--space-4', '16px')];
+
+  it('is passed over by the arrows', () => {
+    expect(stepToken(list, '--space-2', 1)).toEqual({ steps: true, to: list[2] });
+  });
+
+  it('can still be stepped away from', () => {
+    expect(stepToken(list, '--space-3', -1)).toEqual({ steps: true, to: list[0] });
+  });
+});

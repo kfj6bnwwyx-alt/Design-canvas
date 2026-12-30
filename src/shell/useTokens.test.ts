@@ -3,8 +3,8 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
-import { ctx } from './editFixtures.ts';
-import type { TrackedEdit } from './edits.ts';
+import { ctx, el, same } from './editFixtures.ts';
+import { recordChange, type TrackedEdit } from './edits.ts';
 import { renderHook } from './testRender.ts';
 import { recordToken, type TokenChange } from './tokenEdits.ts';
 import { useTokens } from './useTokens.ts';
@@ -222,5 +222,139 @@ describe('useTokens following the root', () => {
     expect(read).toHaveBeenCalledTimes(2);
     await act(async () => stop());
     expect(followRoot).toHaveBeenLastCalledWith('f1', false);
+  });
+});
+
+describe('useTokens.add', () => {
+  async function adding(
+    o: {
+      found?: { file: string; value: string; where?: string }[] | null;
+      edits?: TrackedEdit[];
+      deployed?: boolean;
+    } = {},
+  ) {
+    const change = vi.fn<(c: TokenChange) => void>();
+    const stylesheets = vi.fn(async () => (o.found === undefined ? [] : o.found));
+    const hook = renderHook(() =>
+      useTokens({
+        frames: [frame],
+        connected: { f1: true },
+        edits: o.edits ?? [],
+        declaredIn: { '--brand': ['tokens.css'] },
+        read: async () => [{ name: '--brand', value: '#3b82f6' }],
+        omitted: 0,
+        change,
+        discard: vi.fn(),
+        verified: new Set<string>(),
+        stateKey: '',
+        tailwind: 4,
+        stylesheets,
+        deployed: o.deployed,
+      }),
+    );
+    await act(async () => {});
+    return { change, stylesheets, api: () => hook.result.current };
+  }
+
+  it('records the token with nothing before it, in the file the colours are in', async () => {
+    const t = await adding();
+    const then = vi.fn(() => expect(t.change).toHaveBeenCalledOnce());
+    expect(await t.api().add('--color-clay', '#c96442', then)).toBeNull();
+    expect(then).toHaveBeenCalledOnce();
+    expect(t.stylesheets).toHaveBeenCalledWith('--color-clay');
+    expect(t.change).toHaveBeenCalledExactlyOnceWith({
+      name: '--color-clay',
+      from: '',
+      to: '#c96442',
+      added: true,
+      declaredIn: ['tokens.css'],
+    });
+  });
+
+  it('refuses a name that is taken, on the page or by now in a stylesheet, and records nothing', async () => {
+    const t = await adding({ found: [{ file: 'a.css', value: 'red' }] });
+    expect(await t.api().add('--brand', '#c96442')).toBe('There is already a token called --brand.');
+    expect(await t.api().add('--color-clay', '#c96442')).toBe('There is already a token called --color-clay.');
+    expect(await t.api().add('--color-red-500', '#c96442')).toBe('Tailwind already has --color-red-500.');
+    expect(t.change).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name a stylesheet declares off the root, saying where', async () => {
+    const t = await adding({ found: [{ file: 'src/app.css', value: 'red', where: '.dark' }] });
+    expect(await t.api().add('--color-clay', '#c96442')).toBe(
+      '--color-clay is already declared in .dark (src/app.css).',
+    );
+    expect(t.change).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t ask this project’s stylesheets about a deployed site', async () => {
+    const t = await adding({ deployed: true, found: [{ file: 'a.css', value: 'red' }] });
+    expect(await t.api().add('--color-clay', '#c96442')).toBeNull();
+    expect(t.stylesheets).not.toHaveBeenCalled();
+  });
+
+  it('records nothing that is no longer wanted by the time the stylesheets answer', async () => {
+    const t = await adding();
+    const then = vi.fn();
+    expect(await t.api().add('--color-clay', '#c96442', then, () => false)).toBeNull();
+    expect(then).not.toHaveBeenCalled();
+    expect(t.change).not.toHaveBeenCalled();
+  });
+
+  it('adds where the stylesheets can’t be asked', async () => {
+    const t = await adding({ found: null });
+    expect(await t.api().add('--color-clay', '#c96442')).toBeNull();
+    expect(t.change).toHaveBeenCalledOnce();
+  });
+
+  it('counts the changes that use a new token, until it is verified', async () => {
+    const made = recordToken([], { name: '--clay', from: '', to: '#c96442', added: true }, ctx());
+    const used = recordChange(
+      made,
+      el('a'),
+      'color',
+      same('#000', 'var(--clay)'),
+      { from: '#000', to: 'var(--clay)', token: '--clay' },
+      ctx(),
+    );
+    const t = await adding({ edits: used });
+    expect(t.api().rows.find((r) => r.name === '--clay')).toMatchObject({ added: true, uses: 1 });
+    expect(t.api().taken.has('--clay')).toBe(true);
+  });
+});
+
+describe('useTokens.set across triplets and colours', () => {
+  const live: LiveToken[] = [
+    { name: '--t', value: '222 47% 11%', triplet: 'hsl' },
+    { name: '--u', value: '222 47% 11%', declared: 'var(--t)' },
+    { name: '--s', value: '0 0% 0%', triplet: 'hsl' },
+    { name: '--ok', value: '#ffffff' },
+    { name: '--ink', value: '#000000' },
+  ];
+
+  it.each([
+    ['--ok', '--t', '--t holds numbers, not a colour.'],
+    ['--ok', 'var(--u)', '--u holds numbers, not a colour.'],
+    ['--t', '--ok', '--ok is a whole colour, and --t holds numbers.'],
+    ['--u', 'var(--ink)', '--ink is a whole colour, and --u holds numbers.'],
+  ])('refuses to point %s at %s', async (name, typed, why) => {
+    const { change, hook } = await setup(live);
+    let said: string | null = null;
+    act(() => {
+      said = hook.result.current.set(name, typed);
+    });
+    expect(said).toBe(why);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['--t', '--s'],
+    ['--ok', '--ink'],
+  ])('points %s at %s, of its own kind', async (name, typed) => {
+    const { change, hook } = await setup(live);
+    act(() => {
+      hook.result.current.set(name, typed);
+    });
+    expect(change).toHaveBeenCalledWith(expect.objectContaining({ name, to: `var(${typed})` }));
   });
 });

@@ -151,7 +151,7 @@ describe('valueHolds', () => {
   beforeEach(() => {
     vi.stubGlobal('CSS', {
       supports: (prop: string, value: string) =>
-        /color/.test(prop) ? /^(rgb|#|var)/.test(value) : !/^rgb/.test(value),
+        /color/.test(prop) ? /^(rgb|oklch|#|var)/.test(value) : !/^rgb/.test(value),
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -168,6 +168,20 @@ describe('valueHolds', () => {
     expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(false);
   });
 
+  // Chrome animates a colour outside sRGB in OKLab, and reads it back that way while the animation holds it.
+  const inOklab = (_prop: string, value: string) =>
+    value === 'var(--clay)' || value === 'oklch(0.72 0.11 75)' ? 'oklab(0.72 0.0284701 0.106252)' : value;
+
+  it('is true where the browser reads the same colour back in another notation under an animation', () => {
+    const { el } = fakeElement({ base: { 'background-color': 'oklch(0.72 0.11 75)' }, compute: inOklab });
+    expect(valueHolds(el, 'background-color', 'var(--clay)')).toBe(true);
+  });
+
+  it('is false for another colour read back that way', () => {
+    const { el } = fakeElement({ base: { 'background-color': 'oklch(0.5 0.2 120)' }, compute: inOklab });
+    expect(valueHolds(el, 'background-color', 'var(--clay)')).toBe(false);
+  });
+
   it('is false where an !important rule holds the property, since anything would seem to hold', () => {
     const { el } = fakeElement({
       base: { 'background-color': 'rgb(10, 20, 30)' },
@@ -175,6 +189,13 @@ describe('valueHolds', () => {
       locked: ['background-color'],
     });
     expect(valueHolds(el, 'background-color', 'var(--surface)')).toBe(false);
+  });
+
+  it('works out what the property holds reads as once, however many names are tried', () => {
+    const { el, fake } = fakeElement({ base: { 'background-color': 'rgb(9, 9, 9)' }, compute: tokens });
+    for (const name of ['a', 'b', 'c']) valueHolds(el, 'background-color', `var(--${name})`);
+    // Each name once, and what is held once for them all.
+    expect(fake.animate).toHaveBeenCalledTimes(4);
   });
 
   it('never leaves an animation behind', () => {

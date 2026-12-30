@@ -20,7 +20,7 @@ import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
 import { reanchored } from './reanchor.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
-import { recordToken, type TokenChange, tokenEdit } from './tokenEdits.ts';
+import { recordToken, type TokenChange, tokenEdit, withoutToken } from './tokenEdits.ts';
 
 export type IsInSource = (t: TrackedEdit) => boolean;
 
@@ -86,11 +86,20 @@ export function applyToken({ latest, frames, inspectors, changeEdits, context }:
   for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown, ...selector });
 }
 
-/** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-export function resetElement({ latest, previews, changeEdits }: EditWork, elementId: string) {
-  const t = latest.current.find((e) => e.elementId === elementId);
-  if (t) previews.resetIn(t);
-  changeEdits((list) => list.filter((e) => e.elementId !== elementId));
+/** Discard an edit, its previews with it. Gives the ids of the edits that left the list, which is more than one for a new token. */
+export function resetElement(work: EditWork, elementId: string): string[] {
+  const { latest, previews, changeEdits, context } = work;
+  const before = latest.current;
+  const t = before.find((e) => e.elementId === elementId);
+  // A new token takes what was given it along, unless it is in the source by now.
+  if (t?.edit.token?.added && !context.verified?.(t)) {
+    restoreList(work, withoutToken(before, t.edit.token.name));
+  } else {
+    if (t) previews.resetIn(t);
+    changeEdits((list) => list.filter((e) => e.elementId !== elementId));
+  }
+  const stayed = new Set(latest.current.map((e) => e.edit.id));
+  return before.map((e) => e.edit.id).filter((id) => !stayed.has(id));
 }
 
 /**
@@ -154,6 +163,9 @@ export function reopenPage({ latest, previews, changeEdits, context }: EditWork,
   for (const t of back) previews.restorePreview(t);
 }
 
+/** An edit `skip` leaves out, unless nothing but its preview shows what it put in the source. */
+const leftOut = (t: TrackedEdit, skip: IsInSource, context: EditContext) => skip(t) && !context.unshown?.(t);
+
 const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
 
 /**
@@ -161,7 +173,7 @@ const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.valu
  * list's own come back, less those `skip` leaves out.
  */
 export function restoreList(
-  { latest, previews, changeEdits }: EditWork,
+  { latest, previews, changeEdits, context }: EditWork,
   to: TrackedEdit[],
   skip: IsInSource = () => false,
 ) {
@@ -169,7 +181,8 @@ export function restoreList(
   const after = new Set(to.map(shownAs));
   for (const t of latest.current) if (!after.has(shownAs(t))) previews.resetIn(t);
   changeEdits(() => to);
-  for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen && !skip(t)) previews.restorePreview(t);
+  for (const t of to)
+    if (!before.has(shownAs(t)) && !t.notChosen && !leftOut(t, skip, context)) previews.restorePreview(t);
 }
 
 /** Move an edit onto the element picked for it: its old previews go, and it previews on the new one. */
@@ -211,7 +224,7 @@ export function replayIn(
   for (const t of latest.current) {
     // A token's edit shows in every screen, whatever its page or version.
     const shows = isTokenTracked(t) || (t.group === group && onPage(t, page, context.pages));
-    if (shows && !skip(t)) previews.previewIn(frameId, t, { page, ...(moved && { moved }) });
+    if (shows && !leftOut(t, skip, context)) previews.previewIn(frameId, t, { page, ...(moved && { moved }) });
   }
 }
 

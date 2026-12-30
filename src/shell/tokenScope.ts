@@ -1,6 +1,7 @@
 // What a token's name says it's for, and a field's tokens split by it: the ones named for the field, and the rest. It
 // only orders a list. Names are read by their words, so a token with a name of no known use is simply one of the rest.
 
+import { isRaw } from './tokenLayers.ts';
 import type { TokenChoice } from './tokenRows.ts';
 
 export type SizeUse = 'radius' | 'space' | 'text' | 'leading' | 'border';
@@ -71,6 +72,8 @@ export interface Scoped {
   /** The heading over the tokens that fit: `Radius`. */
   title: string;
   fits: TokenChoice[];
+  /** Those that fit but are raw values, which others point at: after the ones that say what they are for. */
+  raw: TokenChoice[];
   /** `Other sizes` or `Other colours`. */
   otherTitle: string;
   others: TokenChoice[];
@@ -108,12 +111,51 @@ const FIELDS: readonly Field[] = [
   colorField('border-color', 'border', 'Border colours'),
 ];
 
-/** A field's tokens in two groups, or null where the list stays as one. Both keep the order given. */
+const fieldOf = (prop: string | undefined) => (prop === undefined ? undefined : FIELDS.find((f) => f.is(prop)));
+
+/** Whether a token is named for what this property's field takes. */
+export const fitsField = (prop: string, name: string): boolean => !!fieldOf(prop)?.fits(name);
+
+/** Named for the field, or a raw value that a token named for it points at. */
+const isFor = (field: Field, c: TokenChoice): boolean =>
+  // One the element's page doesn't declare is never put forward.
+  !c.elsewhere && (field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits)));
+
+export interface Section {
+  title: string;
+  rows: TokenChoice[];
+}
+
+/** The headings of a colour list, those with rows: another page's tokens come after all of this one's. */
+export function colorSections({ title, fits, otherTitle, others, raw }: Scoped): Section[] {
+  const sections = [
+    { title, rows: fits },
+    { title: otherTitle, rows: others },
+    { title: 'Raw values', rows: raw },
+  ].map((s) => ({ title: s.title, rows: s.rows.filter((c) => !c.elsewhere) }));
+  const elsewhere = [...fits, ...others, ...raw].filter((c) => c.elsewhere);
+  return [...sections, { title: 'Other pages', rows: elsewhere }].filter((s) => s.rows.length > 0);
+}
+
+/** For a colour field no token is named for: the raw values after the rest. Null where there's nothing to part. */
+function rawLast(choices: readonly TokenChoice[], field: Field): Scoped | null {
+  const raw = choices.filter((c) => isRaw(c) && !c.elsewhere);
+  const fits = choices.filter((c) => !raw.includes(c));
+  if (field.otherTitle !== 'Other colours' || !raw.length || !fits.length) return null;
+  return { title: 'Colours', fits, raw, otherTitle: field.otherTitle, others: [] };
+}
+
+/** A field's tokens in groups, or null where the list stays as one. Each keeps the order given. */
 export function scoped(choices: readonly TokenChoice[], prop: string | undefined): Scoped | null {
-  const field = prop === undefined ? undefined : FIELDS.find((f) => f.is(prop));
+  const field = fieldOf(prop);
   if (!field) return null;
-  const fits = choices.filter((c) => field.fits(c.name));
-  if (!fits.length || fits.length === choices.length) return null;
-  const others = choices.filter((c) => !field.fits(c.name));
-  return { title: field.title, fits, otherTitle: field.otherTitle, others };
+  const named = choices.filter((c) => isFor(field, c));
+  const meant = named.filter((c) => !isRaw(c));
+  // With nothing but raw values to fit the field, they are the ones that fit.
+  const fits = meant.length ? meant : named;
+  if (!fits.length) return rawLast(choices, field);
+  if (fits.length === choices.length) return null;
+  const raw = meant.length ? named.filter(isRaw) : [];
+  const others = choices.filter((c) => !isFor(field, c));
+  return { title: field.title, fits, raw, otherTitle: field.otherTitle, others };
 }

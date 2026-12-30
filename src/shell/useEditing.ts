@@ -3,6 +3,7 @@ import type { FileValue, ProjectContext } from '../shared/context.ts';
 import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { shownByPreview } from './addedCheck.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
@@ -22,7 +23,7 @@ import { siblingLines } from './siblingChecks.ts';
 import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
 import { themesEdited, tokenEdits } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
+import { addedWaitsForAScreen, NO_SCREEN_LOADED, NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
 import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
@@ -36,6 +37,7 @@ import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import type { Trouble } from './useTrouble.ts';
+import { useUnshownTokens } from './useUnshownTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames, siblingsShowing } from './verify.ts';
@@ -135,9 +137,12 @@ export function useEditing({
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
   const { pages, change: changeRoute } = useRoutes(trouble);
+  // Asked only as a screen loads or an effect runs, by when the reads below exist.
+  const declared = (name: string) => frames.some((f) => reads.has(f, name));
   const standing = {
     verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
     inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    unshown: (t: TrackedEdit) => shownByPreview(t, sentEdits.sent[t.edit.id], declared),
     isSent: (id: string) => id in sentEdits.sent,
   };
   const edits = useEdits(board, inspectors, scale, project.framework, target, standing, pages);
@@ -168,6 +173,7 @@ export function useEditing({
     if (taken && status === 'failed') await putBackIfWritten(written);
     return taken;
   };
+  useUnshownTokens(edits, sentEdits.sent, declared, reads.learned);
   const verification = useVerification({
     shadowed,
     routes: pages,
@@ -201,11 +207,18 @@ export function useEditing({
     },
   });
   const tokens = useTokens({
+    deployed,
+    tailwind: project.tailwind?.version,
+    sass: !!context?.fileValues?.some((v) => v.from === 'sass'),
     frames,
     connected: status.connected,
     edits: edits.edits,
     declaredIn: tokenFiles,
     read: reads.read,
+    declaredOn: (frameId, name) => {
+      const frame = frames.find((f) => f.id === frameId);
+      return !frame || reads.declaredOn(frame, name);
+    },
     omitted: reads.omitted,
     unreadable: reads.unreadable,
     parts: reads.parts,
@@ -227,7 +240,9 @@ export function useEditing({
   const uncheckable = (t: TrackedEdit): string | null => {
     const state = sendState(t, sentEdits.sent[t.edit.id]);
     if (state !== 'applied') return null;
-    if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
+    if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported, deployed))
+      return NO_SCREEN_TO_CHECK;
+    if (addedWaitsForAScreen(t, state, frames, status.connected)) return NO_SCREEN_LOADED;
     const showing = [
       ...showingFrames(t, frames, status.connected),
       ...siblingsShowing(t, frames, status.connected, pages),

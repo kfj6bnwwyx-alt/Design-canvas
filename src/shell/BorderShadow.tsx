@@ -4,6 +4,7 @@ import { NumberField } from './NumberField.tsx';
 import { ColorControl, ColorField } from './StyleFields.tsx';
 import type { GroupProps } from './StyleGroups.tsx';
 import { firstLayer, type LayerField, type NamedShadow, withLayerField } from './shadows.ts';
+import { TokenHint } from './TokenHint.tsx';
 
 /** A border's width and colour, all four sides at once; sides that differ say so and are left until a value is set. */
 export function BorderGroup(props: GroupProps) {
@@ -34,6 +35,7 @@ export function BorderGroup(props: GroupProps) {
         />
         <ColorField {...props} prop="border-color" label="Colour" />
       </div>
+      <TokenHint group={props} props={['border-width', 'border-color']} />
     </div>
   );
 }

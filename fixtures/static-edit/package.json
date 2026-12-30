@@ -1,0 +1,5 @@
+{
+  "name": "canvas-fixture-static-edit",
+  "private": true,
+  "description": "A project of its own, so that its stylesheets are the ones read (e2e/newTokens.spec.ts)."
+}

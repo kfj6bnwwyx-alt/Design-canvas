@@ -233,6 +233,29 @@ describe('NumberField’s list, with the tokens that fit the field first', () =>
     expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
   });
 
+  const layered = [
+    { name: '--radius-control', value: '8px', pointsAt: '--radius-8' },
+    { name: '--radius-8', value: '8px', usedBy: ['--radius-control'] },
+    { name: '--gap', value: '8px' },
+  ];
+  const folds = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.token-others')];
+
+  it('keeps the raw values closed and counted, above the other sizes', () => {
+    const { input, view } = field('4px', { choices: layered, prop: 'border-radius' });
+    openList(input);
+    expect(names(view.host)).toEqual(['--radius-control']);
+    expect(folds(view.host).map((f) => f.textContent)).toEqual(['Raw values1', 'Other sizes1']);
+    act(() => folds(view.host)[0].click());
+    expect(names(view.host)).toEqual(['--radius-control', '--radius-8']);
+  });
+
+  it('opens the raw values from the start when the field’s token is one', () => {
+    const { input, view } = field('8px', { choices: layered, prop: 'border-radius', token: '--radius-8' });
+    openList(input);
+    expect(folds(view.host).map((f) => f.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('has no headings where the field has no use or nothing fits', () => {
     for (const over of [{ prop: 'width' }, {}, { prop: 'font-size' }]) {
       const { input, view } = field('4px', { choices: mixed, ...over });

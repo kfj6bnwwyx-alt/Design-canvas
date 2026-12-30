@@ -1,8 +1,10 @@
 import { useContext, useEffect, useId, useState } from 'react';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
+import { holdsColorDraft, NewTokenForm } from './NewTokenForm.tsx';
+import { NewTokenContext } from './newTokenContext.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
-import { type Scoped, scoped } from './tokenScope.ts';
+import { colorSections, type Scoped, scoped } from './tokenScope.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -17,6 +19,8 @@ interface Props {
   current?: string;
   /** The CSS property the field sets, which says which colours come first. */
   sets?: string;
+  /** The field's colour, to make a new token from. */
+  color?: string;
   onPick: (name: string) => void;
 }
 
@@ -60,16 +64,30 @@ export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | n
   });
 }
 
-export const choiceTitle = ({ name, value, part }: TokenChoice): string =>
-  `${name}: ${value}${part ? `, ${partNote(part)}` : ''}`;
+/** What a choice says of itself besides its value: the part of the page it's set on, or the token it points at. */
+const noteOf = ({ part, pointsAt }: Pick<TokenChoice, 'part' | 'pointsAt'>): string | null => {
+  if (part) return partNote(part);
+  return pointsAt ? `→ ${pointsAt}` : null;
+};
 
-/** A choice's name, over the part of the page it's set on when it's one only elements there have. */
-export function ChoiceName({ name, part }: Pick<TokenChoice, 'name' | 'part'>) {
-  if (!part) return <span className="token-name">{name}</span>;
+export const choiceTitle = (c: TokenChoice): string => {
+  const note = noteOf(c);
+  return `${c.name}: ${c.value}${note ? `, ${note}` : ''}${c.elsewhere ? '. Not on this page' : ''}`;
+};
+
+/** A choice's name, over its second line when it has one. That it is another page's comes first: the line may be cut. */
+export function ChoiceName({
+  name,
+  part,
+  pointsAt,
+  elsewhere,
+}: Pick<TokenChoice, 'name' | 'part' | 'pointsAt' | 'elsewhere'>) {
+  const note = [elsewhere && 'Not on this page', noteOf({ part, pointsAt })].filter(Boolean).join(' · ');
+  if (!note) return <span className="token-name">{name}</span>;
   return (
     <span className="token-of-part">
       <span className="token-name">{name}</span>
-      <span className="token-part">{partNote(part)}</span>
+      <span className="token-part">{note}</span>
     </span>
   );
 }
@@ -81,30 +99,26 @@ interface RowsProps {
 }
 
 function ColorRows({ rows, current, pick }: RowsProps) {
-  return rows.map(({ name, value, part }) => (
+  return rows.map(({ name, value, part, pointsAt, elsewhere }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={choiceTitle({ name, value, part })}
+      title={choiceTitle({ name, value, part, pointsAt, elsewhere })}
       onClick={() => pick(name)}
     >
       <span className="token-swatch" style={{ background: value }} />
-      <ChoiceName name={name} part={part} />
+      <ChoiceName name={name} part={part} pointsAt={pointsAt} elsewhere={elsewhere} />
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>
   ));
 }
 
-/** The colours named for the field under one heading, and every other one under a second, both open. */
+/** The colours named for the field under one heading, every other under a second, then the raw and another page's. */
 function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsProps, 'rows'>) {
   const id = useId();
-  const parts = [
-    { title: groups.title, rows: groups.fits },
-    { title: groups.otherTitle, rows: groups.others },
-  ];
-  return parts.map(({ title, rows }, i) => (
+  return colorSections(groups).map(({ title, rows }, i) => (
     <div role="group" key={title} aria-labelledby={`${id}${i}`}>
       <p className="token-group" id={`${id}${i}`}>
         {title}
@@ -114,40 +128,92 @@ function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsPr
   ));
 }
 
-/** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
-export function TokenMenu({ label, shown, options, current, sets, onPick }: Props) {
-  const prefer = useContext(PreferredSide);
+/** The list, or the form for a new token that takes its place. */
+function useTokenPopup() {
   const [spot, setSpot] = useState<MenuSpot | null>(null);
+  const [form, setForm] = useState<MenuSpot | null>(null);
+  const close = () => {
+    setSpot(null);
+    setForm(null);
+  };
+  const open = spot !== null || form !== null;
+  // Esc goes first to a colour being typed in the form, which it discards.
+  const ref = useOutsideClose(open, close, undefined, () => holdsColorDraft(ref.current, document.activeElement));
+  // The panel scrolled under it: focus that was in the form rests on the field's button, not on the body.
+  useClosedByMoving(open, ref, () => {
+    const within = form && ref.current?.contains(document.activeElement);
+    close();
+    if (within) ref.current?.querySelector('button')?.focus({ preventScroll: true });
+  });
+  return { spot, setSpot, form, setForm, close, ref };
+}
+
+/** The last row of a field's list: a line, and the way to make a token of the field's colour. */
+function NewRow({ lined, onClick }: { lined: boolean; onClick: () => void }) {
+  return (
+    <>
+      {lined && <hr />}
+      <button type="button" role="menuitem" className="token-new-from" onClick={onClick}>
+        New token from this colour…
+      </button>
+    </>
+  );
+}
+
+/** The form's size, as its stylesheet gives it: its width, and about what it comes to with a reason showing. */
+const FORM_WIDTH = 260;
+const FORM_HEIGHT = 360;
+
+function formSpot(button: Element | null | undefined, prefer: MenuSide | undefined): MenuSpot | null {
+  const view = { width: innerWidth, height: innerHeight };
+  return button ? menuSpot(button.getBoundingClientRect(), FORM_HEIGHT, view, FORM_WIDTH, prefer) : null;
+}
+
+/** How many rows the headings of a list in groups take; none for a list in one. */
+export function headingsOf(groups: Scoped | null): number {
+  if (!groups) return 0;
+  return [groups.fits, groups.raw, groups.others].filter((list) => list.length > 0).length;
+}
+
+/** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
+export function TokenMenu({ label, shown, options, current, sets, color, onPick }: Props) {
+  const prefer = useContext(PreferredSide);
+  const tokens = useContext(NewTokenContext);
+  const { spot, setSpot, form, setForm, close, ref } = useTokenPopup();
   const open = spot !== null;
-  const close = () => setSpot(null);
-  const ref = useOutsideClose(open, close);
-  useClosedByMoving(open, ref, close);
   const onKeyDown = useMenuNav(ref, open);
-  if (!options.length) return <span className="color-value">{shown}</span>;
+  const canMake = !!tokens && !!color && shown !== 'None' && shown !== 'Mixed';
+  if (!options.length && !canMake) return <span className="color-value">{shown}</span>;
   const groups = scoped(options, sets);
-  // A row for each of the two headings, where there are two groups.
-  const rows = rowsTall(options) + (groups ? 2 : 0);
+  // A row for each heading, where the list is in groups, and one for a new token.
+  const rows = rowsTall(options) + (groups ? colorSections(groups).length : 0) + (canMake ? 1 : 0);
   const pick = (name: string) => {
     close();
     if (name !== current) onPick(name);
+  };
+  const button = () => ref.current?.querySelector('button');
+  const startNew = () => {
+    setForm(formSpot(button(), prefer));
+    setSpot(null);
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
     <div
       className="token-menu"
       ref={ref}
-      onKeyDown={onKeyDown}
+      // The form has its own keys, and its own clicks.
+      onKeyDown={form ? undefined : onKeyDown}
       // Inside a field's label, whose click would otherwise open the colour well.
-      onClick={(e) => e.preventDefault()}
+      onClick={form ? undefined : (e) => e.preventDefault()}
     >
       <button
         type="button"
         className="token-pick"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open || !!form}
         aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rows, prefer))}
+        onClick={(e) => (open || form ? close() : setSpot(spotFor(e.currentTarget, rows, prefer)))}
       >
         <span className="color-value">{shown}</span>
       </button>
@@ -158,7 +224,21 @@ export function TokenMenu({ label, shown, options, current, sets, onPick }: Prop
           ) : (
             <ColorRows rows={options} current={current} pick={pick} />
           )}
+          {canMake && <NewRow lined={options.length > 0} onClick={startNew} />}
         </div>
+      )}
+      {form && tokens && (
+        <NewTokenForm
+          color={color}
+          tokens={tokens}
+          spot={form}
+          // This render's: the form keeps the one Add was pressed with, whatever is picked while it waits.
+          onAdded={(name) => onPick(name)}
+          onClose={() => {
+            button()?.focus({ preventScroll: true });
+            close();
+          }}
+        />
       )}
     </div>
   );

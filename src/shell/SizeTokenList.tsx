@@ -13,51 +13,76 @@ interface RowsProps {
 }
 
 function Rows({ rows, current, pick }: RowsProps) {
-  return rows.map(({ name, value, part }) => (
+  return rows.map(({ name, value, part, pointsAt, elsewhere }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={choiceTitle({ name, value, part })}
+      title={choiceTitle({ name, value, part, pointsAt, elsewhere })}
       onClick={() => pick(name)}
     >
-      <ChoiceName name={name} part={part} />
+      <ChoiceName name={name} part={part} pointsAt={pointsAt} elsewhere={elsewhere} />
       <span className="token-size">{value}</span>
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>
   ));
 }
 
-type GroupsProps = { groups: Scoped; others: boolean; setOthers: (open: boolean) => void } & Omit<RowsProps, 'rows'>;
+type ListProps = Omit<RowsProps, 'rows'>;
 
-/** The tokens named for the field under a heading, and the rest behind a row that opens them. */
-function Groups({ groups, others, setOthers, current, pick }: GroupsProps) {
+interface FoldProps extends ListProps {
+  title: string;
+  rows: readonly TokenChoice[];
+}
+
+/** A group behind a row that opens it, open from the start only when the field's own token is in it. */
+function Fold({ title, rows, open, toggle, current, pick }: FoldProps & { open: boolean; toggle: () => void }) {
+  if (!rows.length) return null;
+  return (
+    <>
+      <button type="button" role="menuitem" className="token-others" aria-expanded={open} onClick={toggle}>
+        <ChevronIcon />
+        <span className="token-others-words">{title}</span>
+        <span className="token-count">{rows.length}</span>
+      </button>
+      {open && (
+        <div role="group" aria-label={title}>
+          <Rows rows={rows} current={current} pick={pick} />
+        </div>
+      )}
+    </>
+  );
+}
+
+const RAW = 'Raw values';
+
+/** Which closed groups are open. Held by the list, so a search leaves them as they were. */
+function useFolds(options: readonly TokenChoice[], prop: string | undefined, current: string | undefined) {
+  const [open, setOpen] = useState(() => {
+    const groups = scoped(options, prop);
+    const holds = (rows: readonly TokenChoice[] | undefined) => !!rows?.some((c) => c.name === current);
+    return { raw: holds(groups?.raw), others: holds(groups?.others) };
+  });
+  const toggle = (which: keyof typeof open) => () => setOpen((o) => ({ ...o, [which]: !o[which] }));
+  return { open, toggle };
+}
+
+/** The tokens named for the field under a heading, and the raw values and the rest behind rows that open them. */
+function Groups({ groups, folds, current, pick }: { groups: Scoped; folds: ReturnType<typeof useFolds> } & ListProps) {
   const heading = useId();
+  const { open, toggle } = folds;
+  const shared = { current, pick };
   return (
     <>
       <div role="group" aria-labelledby={heading}>
         <p className="token-group" id={heading}>
           {groups.title}
         </p>
-        <Rows rows={groups.fits} current={current} pick={pick} />
+        <Rows rows={groups.fits} {...shared} />
       </div>
-      <button
-        type="button"
-        role="menuitem"
-        className="token-others"
-        aria-expanded={others}
-        onClick={() => setOthers(!others)}
-      >
-        <ChevronIcon />
-        <span className="token-others-words">{groups.otherTitle}</span>
-        <span className="token-count">{groups.others.length}</span>
-      </button>
-      {others && (
-        <div role="group" aria-label={groups.otherTitle}>
-          <Rows rows={groups.others} current={current} pick={pick} />
-        </div>
-      )}
+      <Fold title={RAW} rows={groups.raw} open={open.raw} toggle={toggle('raw')} {...shared} />
+      <Fold title={groups.otherTitle} rows={groups.others} open={open.others} toggle={toggle('others')} {...shared} />
     </>
   );
 }
@@ -78,8 +103,7 @@ interface Props {
 /** The open list of size tokens. It is here only while open, so the search and what is opened start afresh. */
 export function SizeTokenList({ label, prop, options, current, spot, pick, onNone }: Props) {
   const [query, setQuery] = useState('');
-  // Open from the start only when the field's own token is in there. Kept here, so a search leaves it as it was.
-  const [others, setOthers] = useState(() => !!scoped(options, prop)?.others.some((c) => c.name === current));
+  const folds = useFolds(options, prop, current);
   const searching = options.length > SEARCH_FROM;
   const rows = searching ? matching(options, query) : options;
   // A search looks through every token, as one list.
@@ -102,7 +126,7 @@ export function SizeTokenList({ label, prop, options, current, spot, pick, onNon
         </button>
       )}
       {groups ? (
-        <Groups groups={groups} others={others} setOthers={setOthers} current={current} pick={pick} />
+        <Groups groups={groups} folds={folds} current={current} pick={pick} />
       ) : (
         <Rows rows={rows} current={current} pick={pick} />
       )}

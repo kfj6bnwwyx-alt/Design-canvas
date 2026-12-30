@@ -209,7 +209,8 @@ function alphaModifier({ v4 }: Tailwind, alpha: number): string {
 const colorClass = (tw: Tailwind, prefix: string, value: string) => {
   if (isTransparent(value) && hasKeywordColor(tw, 'transparent')) return named(`${prefix}-transparent`);
   if (value.toLowerCase() === 'currentcolor' && hasKeywordColor(tw, 'current')) return named(`${prefix}-current`);
-  const alpha = /^rgba?\(/i.test(value.trim()) ? parseColor(value)?.a : undefined;
+  // A hex or `rgb()` colour's alpha is Tailwind's modifier; another notation is kept whole, as it was written.
+  const alpha = /^(rgba?\(|#)/i.test(value.trim()) ? parseColor(value)?.a : undefined;
   const hex = wellHex(value);
   if (alpha !== undefined && alpha < 1 && hex) return named(`${prefix}-[${hex}]${alphaModifier(tw, alpha)}`);
   return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);

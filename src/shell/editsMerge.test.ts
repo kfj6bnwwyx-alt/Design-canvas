@@ -109,3 +109,26 @@ describe('mergeEdits', () => {
     expect(mergeEdits(was, was, theirs)[1]).toEqual(theirs[1]);
   });
 });
+
+describe('mergeEdits with a new token one side removed', () => {
+  const added = recordToken([], { name: '--clay', from: '', to: '#c96442', added: true }, one);
+  const given = (list: TrackedEdit[]) =>
+    recordChange(
+      list,
+      el('a'),
+      'color',
+      same('#000', 'var(--clay)'),
+      { from: '#000', to: 'var(--clay)', token: '--clay' },
+      one,
+    );
+
+  it('takes what the other side gave it along, on either side', () => {
+    expect(mergeEdits(added, [], given(added))).toEqual([]);
+    expect(mergeEdits(added, given(added), [])).toEqual([]);
+  });
+
+  it('keeps the uses of one that is in the source by then', () => {
+    const merged = mergeEdits(added, [], given(added), { isVerified: (t) => !!t.edit.token?.added });
+    expect(merged.map((t) => t.edit.changes[0].to)).toEqual(['var(--clay)']);
+  });
+});

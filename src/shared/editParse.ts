@@ -60,14 +60,19 @@ function isElementEdit(e: Record<string, unknown>): boolean {
 const isDeclaredIn = (v: unknown): boolean =>
   v === undefined || (Array.isArray(v) && v.length <= MAX_DECLARED_IN && v.every(isProjectPath));
 
+/** Absent, or `true` on a base declaration with nothing computed: a new token has nothing before it. */
+const isAddedMark = ({ added, selector, media, computed }: Record<string, unknown>): boolean =>
+  added === undefined || (added === true && [selector, media, computed].every((v) => v === undefined));
+
 /** A token edit: one change, from what the declaration holds to a value, whatever its scope; both read as one value. */
 function isTokenShape(e: Record<string, unknown>): boolean {
   if (!isObject(e.token) || e.element !== undefined || e.similar !== undefined) return false;
-  const { name, declaredIn, computed, selector, media } = e.token;
+  const { name, declaredIn, computed, selector, media, added } = e.token;
   if (typeof name !== 'string' || !TOKEN_NAME.test(name) || !isDeclaredIn(declaredIn)) return false;
   if (selector !== undefined && !isThemeSelector(selector)) return false;
   if (media !== undefined && !isMediaList(media)) return false;
   if (computed !== undefined && !isTokenValue(computed)) return false;
+  if (!isAddedMark(e.token)) return false;
   const changes = e.changes as Change[];
   if (changes.length !== 1) return false;
   const [only] = changes;
@@ -75,7 +80,7 @@ function isTokenShape(e: Record<string, unknown>): boolean {
     only.prop === name &&
     only.media === undefined &&
     only.overriddenBy === undefined &&
-    isTokenValue(only.from) &&
+    (added ? only.from === '' : isTokenValue(only.from)) &&
     isTokenValue(only.to)
   );
 }

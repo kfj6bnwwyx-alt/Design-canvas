@@ -1,0 +1,22 @@
+/* Colours written four ways, for e2e/colorPicker.spec.ts (oklch.html links it). */
+:root {
+  --clay: oklch(72% 0.11 75);
+  --sea: #1f6feb;
+  /* Past what a standard screen shows: told apart only unclipped. */
+  --lime: oklch(0.5 0.2 120);
+  /* A triplet, which oklch.html's rule wraps. */
+  --ink: 0.62 0.2 29;
+}
+/* Low in the page, so the bar at the element has room above it. */
+.oklch-page {
+  padding: 320px 24px 24px;
+}
+.oklch-card {
+  height: 80px;
+  background: var(--clay);
+  border-bottom: 8px solid var(--lime);
+  color: var(--sea);
+}
+.oklch-ink {
+  color: oklch(var(--ink));
+}

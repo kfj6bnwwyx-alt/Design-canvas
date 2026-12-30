@@ -7,6 +7,7 @@ import { NumberField } from './NumberField.tsx';
 import { CornerFields, RadiusField, useCornersOpen } from './RadiusField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
 import { optionsOf, sizeApplies } from './styleProps.ts';
+import { TokenHint } from './TokenHint.tsx';
 import { fontTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
 
@@ -19,6 +20,8 @@ export interface GroupProps extends FieldProps {
   sizes: readonly TokenChoice[];
   /** The page's opacity tokens, as percents. */
   opacities: readonly TokenChoice[];
+  /** A last-seen snapshot: nothing is offered. */
+  readOnly?: boolean;
 }
 
 const percent = (n: number) => Math.max(0, Math.min(100, n));
@@ -154,12 +157,19 @@ export function TextGroup(props: GroupProps) {
       <div className="stack">
         <SelectField {...props} prop="text-align" label="Align" options={optionsOf('text-align')} />
       </div>
+      <TokenHint group={props} props={['font-size', 'line-height']} />
     </div>
   );
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
+
+const SPACING: StyleProp[] = [
+  ...SIDES.map((s) => `padding-${s}`),
+  ...SIDES.map((s) => `margin-${s}`),
+  'gap',
+] as StyleProp[];
 
 /** One row of four sides; with the link on, editing one side sets all four. */
 export function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupProps & { name: 'padding' | 'margin' }) {
@@ -219,6 +229,7 @@ export function SpacingGroup(props: GroupProps) {
           <Length {...props} prop="gap" label="" title="gap (row and column)" />
         </div>
       )}
+      <TokenHint group={props} props={SPACING} />
     </div>
   );
 }
@@ -242,6 +253,8 @@ function OpacityField({ el, changed, onChange, step, opacities }: GroupProps) {
     />
   );
 }
+
+const APPEARANCE: StyleProp[] = ['background-color', 'color', 'border-radius'];
 
 /** How it looks: colours, corners, and whether it shows at all. */
 export function AppearanceGroup(props: GroupProps) {
@@ -268,6 +281,7 @@ export function AppearanceGroup(props: GroupProps) {
       {/* A row of its own: its two buttons and `Mixed` don't fit a third of a narrow panel. */}
       <RadiusField {...props} open={corners.open} onToggle={corners.toggle} />
       {corners.open && <CornerFields {...props} />}
+      <TokenHint group={props} props={APPEARANCE} />
     </div>
   );
 }
