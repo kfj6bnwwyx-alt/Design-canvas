@@ -11,9 +11,13 @@ const OUTSIDE_FOLDERS = 200;
 
 /**
  * Call `onChange` shortly after any of it changes, counted. The files are named only for a change in the project itself,
- * and only where pages load each module by itself: a page's list of modules says nothing of any other project.
+ * and only where pages load each module by itself: a page's list of modules says nothing of any other project. `onUnheard`: some of it can't be.
  */
-export async function watchProjectCode(root: string, onChange: (change: CodeChange) => void): Promise<() => void> {
+export async function watchProjectCode(
+  root: string,
+  onChange: (change: CodeChange) => void,
+  onUnheard?: () => void,
+): Promise<() => void> {
   let count = 0;
   const tell = ({ from, at }: CodeChange, files?: string[]) =>
     onChange({ from, at, count: ++count, ...(files && { files }) });
@@ -22,9 +26,9 @@ export async function watchProjectCode(root: string, onChange: (change: CodeChan
     tell(change, named ? change.files : undefined);
   };
   // The project's own at once: finding the others takes a moment.
-  const own = watchCode(root, (change) => void inProject(change));
+  const own = watchCode(root, (change) => void inProject(change), { onUnheard });
   const outside = (await outsideCode(root)).map((dir) =>
-    watchCode(dir, (change) => tell(change), { maxFolders: OUTSIDE_FOLDERS }),
+    watchCode(dir, (change) => tell(change), { maxFolders: OUTSIDE_FOLDERS, onUnheard }),
   );
   const stops = await Promise.all([own, ...outside]);
   return () => {

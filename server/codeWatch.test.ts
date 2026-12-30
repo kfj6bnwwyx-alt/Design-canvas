@@ -153,3 +153,21 @@ it('watches no more folders one by one than it may', async () => {
   stop();
   await fs.rm(root, { recursive: true, force: true });
 });
+
+it('says when there is code it can’t hear of: a folder it couldn’t watch, or more than it may', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-unheard-')));
+  const onUnheard = vi.fn();
+  const refused = () => {
+    throw new Error('no more watches');
+  };
+  (await watchCode(root, () => {}, { recursive: true, watch: refused as never, onUnheard }))();
+  expect(onUnheard).toHaveBeenCalled();
+  onUnheard.mockClear();
+  await fs.mkdir(path.join(root, 'a/b/c'), { recursive: true });
+  (await watchCode(root, () => {}, { recursive: false, maxFolders: 2, onUnheard }))();
+  expect(onUnheard).toHaveBeenCalled();
+  onUnheard.mockClear();
+  (await watchCode(root, () => {}, { recursive: false, onUnheard }))();
+  expect(onUnheard).not.toHaveBeenCalled();
+  await fs.rm(root, { recursive: true });
+});

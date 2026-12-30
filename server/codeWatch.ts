@@ -53,6 +53,8 @@ interface Options {
   maxFolders?: number;
   now?: () => number;
   watch?: typeof watch;
+  /** There is code whose changes won't be heard of: a folder can't be watched, or there are more than may be. */
+  onUnheard?: () => void;
 }
 
 const RECURSIVE = process.platform === 'darwin' || process.platform === 'win32';
@@ -76,17 +78,26 @@ class CodeWatch {
   private readonly maxFolders: number;
   private readonly now: () => number;
   private readonly watchWith: typeof watch;
+  private readonly onUnheard: () => void;
 
   constructor(
     private readonly root: string,
     private readonly onChange: (change: CodeChange) => void,
-    { wait = 150, recursive = RECURSIVE, maxFolders = MAX_FOLDERS, now = Date.now, watch: watchWith = watch }: Options,
+    {
+      wait = 150,
+      recursive = RECURSIVE,
+      maxFolders = MAX_FOLDERS,
+      now = Date.now,
+      watch: watchWith = watch,
+      onUnheard = () => {},
+    }: Options,
   ) {
     this.wait = wait;
     this.recursive = recursive;
     this.maxFolders = maxFolders;
     this.now = now;
     this.watchWith = watchWith;
+    this.onUnheard = onUnheard;
     this.began = now();
   }
 
@@ -103,7 +114,7 @@ class CodeWatch {
   };
 
   private watch(dir: string, recursive: boolean): void {
-    if (this.stopped || this.watchers.has(dir) || this.watchers.size >= this.maxFolders) return;
+    if (this.stopped || this.watchers.has(dir) || this.isFull()) return;
     try {
       const watcher = this.watchWith(path.join(this.root, dir), { persistent: false, recursive }, (_event, name) => {
         if (name) void this.heard(path.join(dir, name));
@@ -113,7 +124,14 @@ class CodeWatch {
       this.watchers.set(dir, watcher);
     } catch {
       // The same: a folder that can't be watched is one not heard from.
+      this.onUnheard();
     }
+  }
+
+  private isFull(): boolean {
+    if (this.watchers.size < this.maxFolders) return false;
+    this.onUnheard();
+    return true;
   }
 
   private unwatch(dir: string): void {
@@ -123,7 +141,7 @@ class CodeWatch {
 
   /** Each folder that may hold code, one watcher each, up to the most there may be. No link is followed. */
   private async watchTree(dir: string): Promise<void> {
-    if (this.stopped || this.watchers.size >= this.maxFolders) return;
+    if (this.stopped || this.isFull()) return;
     this.watch(dir, false);
     const entries = await fs.readdir(path.join(this.root, dir), { withFileTypes: true }).catch(() => []);
     for (const e of entries) {

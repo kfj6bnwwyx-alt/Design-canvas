@@ -114,6 +114,8 @@ interface CanvasConfig {
   direct: boolean;
   /** Whether this canvas says which component an element is in (`saysComponents`). */
   componentsOn: boolean;
+  /** Whether every change to the project's code is heard of (`tellOfCode`): without it, that nothing changed isn't known. */
+  codeHeard: boolean;
   /** Whether the project's build can say where each element is written (`canMarkSource`), for the advice to turn it on. */
   canMarkSource: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
@@ -205,6 +207,7 @@ function firstConfig(
     noApp,
     direct,
     ...components,
+    codeHeard: false,
     person,
     notice: null,
     notices: [],
@@ -216,7 +219,8 @@ function firstConfig(
  * after it. Not for a site on another machine, which these files don't change until they're deployed, nor in a home
  * or root folder nobody named as the project.
  */
-function tellOfCode(root: string, on: boolean, events: EventStream) {
+function tellOfCode(root: string, on: boolean, events: EventStream, config: CanvasConfig) {
+  config.codeHeard = on;
   let last: CodeChange | null = null;
   let closed = false;
   let listening = false;
@@ -227,7 +231,7 @@ function tellOfCode(root: string, on: boolean, events: EventStream) {
   };
   // Not waited for: folder by folder, a big project takes a moment.
   if (on)
-    void watchProjectCode(root, changed).then((stop) => {
+    void watchProjectCode(root, changed, () => (config.codeHeard = false)).then((stop) => {
       if (closed) return stop();
       listening = true;
       stopWatching = stop;
@@ -298,7 +302,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
     directSwapsOn(opts, proxy, root),
     { componentsOn: saysComponents(opts, proxy, keepsNothing), canMarkSource: await canMarkSource(root) },
   );
-  const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
+  const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events, config);
   return { proxy, root, keepsNothing, person, config, code };
 }
 type Project = Awaited<ReturnType<typeof openProject>>;
