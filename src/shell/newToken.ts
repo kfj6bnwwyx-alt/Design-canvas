@@ -2,7 +2,7 @@
 // tokens the project has (docs/plan-controls-step-4.md). Plain functions; nothing is read from the page here.
 
 import type { PartToken } from '../shared/partTokens.ts';
-import { THEMED, TOKEN_NAME } from '../shared/tokens.ts';
+import { TOKEN_NAME } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
 import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
 import { isDefaultColor } from './tailwindColors.ts';
@@ -89,9 +89,27 @@ export function pointerValue(name: string, typed: string, { rows }: TokenHome): 
   const texts = new Map(rows.map((r) => [r.name, r.pointsAt ? `var(${r.pointsAt})` : r.value]));
   const problem = referenceProblem(name, target, texts);
   if (problem) return { problem };
+  if (holdsNumbers(target, rows)) return { problem: `${target} holds numbers, not a colour.` };
   if (rows.find((r) => r.name === target)?.group !== 'colors') return { problem: `${target} isn’t a colour.` };
   return { to: reference };
 }
+
+/** Whether a token, or what it comes to through what it points at, is a bare triplet: `var()` of it is no colour. */
+function holdsNumbers(name: string, rows: readonly TokenRow[]): boolean {
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const seen = new Set<string>();
+  let row = byName.get(name);
+  while (row && !seen.has(row.name)) {
+    if (row.triplet) return true;
+    seen.add(row.name);
+    row = row.pointsAt ? byName.get(row.pointsAt) : undefined;
+  }
+  return false;
+}
+
+/** The colour tokens a new one can point at. */
+export const pointTargets = ({ rows }: TokenHome): string[] =>
+  rows.filter((r) => r.group === 'colors' && !holdsNumbers(r.name, rows)).map((r) => r.name);
 
 /** Why a name can't be a new token's, or null. `taken`: the tokens with a waiting edit. */
 export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<string>): string | null {
@@ -110,11 +128,37 @@ function declaredOnPart(name: string, { parts }: TokenHome): string | null {
   return part ? `${name} is already declared on ${part.selector}, part of the page.` : null;
 }
 
+/**
+ * Tailwind 4's theme namespaces but for `color`: a token named in one is read as that and not as a colour. Longest
+ * first, so `--font-weight-x` is named as `--font-weight`'s and not as `--font`'s.
+ */
+const NOT_COLOURS = [
+  'animate',
+  'aspect',
+  'blur',
+  'breakpoint',
+  'container',
+  'default',
+  'drop-shadow',
+  'ease',
+  'font',
+  'font-weight',
+  'inset-shadow',
+  'leading',
+  'perspective',
+  'radius',
+  'shadow',
+  'spacing',
+  'text',
+  'text-shadow',
+  'tracking',
+].sort((a, b) => b.length - a.length);
+
 /** Why Tailwind 4 has the name already, or would read it as something other than a colour. */
 function tailwindsOwn(name: string, home: TokenHome): string | null {
   if (home.tailwind !== 4) return null;
-  const namespace = name.slice(2).split('-')[0];
-  if (namespace !== 'color' && THEMED.has(namespace)) {
+  const namespace = NOT_COLOURS.find((n) => name === `--${n}` || name.startsWith(`--${n}-`));
+  if (namespace) {
     return `Tailwind reads --${namespace} names as its own, not as colours.`;
   }
   // Adding it would change every class of that colour, whether or not the page shows one.

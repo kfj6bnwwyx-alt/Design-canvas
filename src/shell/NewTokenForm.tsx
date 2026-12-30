@@ -6,7 +6,15 @@ import { holdsDraft } from './barFocus.ts';
 import { ColorPicker } from './ColorPicker.tsx';
 import { writeColor } from './colorFormat.ts';
 import type { MenuSpot } from './menuSpot.ts';
-import { cleanName, nameNote, namePrefix, nameProblem, newTokenFormat, pointerValue } from './newToken.ts';
+import {
+  cleanName,
+  nameNote,
+  namePrefix,
+  nameProblem,
+  newTokenFormat,
+  pointerValue,
+  pointTargets,
+} from './newToken.ts';
 import type { NewTokens } from './newTokenContext.ts';
 import { toOklch } from './oklch.ts';
 import './NewTokenForm.css';
@@ -242,11 +250,7 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
         <p className="new-token-note">The canvas can’t read {unread}, so this starts from a blue of its own.</p>
       )}
       {field.note && <p className="new-token-note">{field.note}</p>}
-      <ValueFields
-        value={value}
-        colors={tokens.home.rows.filter((r) => r.group === 'colors').map((r) => r.name)}
-        onEnter={submit}
-      />
+      <ValueFields value={value} colors={pointTargets(tokens.home)} onEnter={submit} />
       <div className="new-token-foot">
         <button type="button" className="new-token-cancel" onClick={onClose}>
           Cancel

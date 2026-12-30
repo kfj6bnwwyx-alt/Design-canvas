@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addTo, cleanName, namePrefix, nameProblem, newTokenFormat, type TokenHome } from './newToken.ts';
+import {
+  addTo,
+  cleanName,
+  namePrefix,
+  nameProblem,
+  newTokenFormat,
+  pointerValue,
+  pointTargets,
+  type TokenHome,
+} from './newToken.ts';
 import type { TokenRow } from './tokenRows.ts';
 
 const row = (name: string, value: string, more: Partial<TokenRow> = {}): TokenRow => ({
@@ -116,6 +125,30 @@ describe('why a name is refused', () => {
     },
   );
 
+  it.each([
+    'font',
+    'font-weight',
+    'tracking',
+    'breakpoint',
+    'container',
+    'inset-shadow',
+    'drop-shadow',
+    'text-shadow',
+    'blur',
+    'perspective',
+    'aspect',
+    'ease',
+    'animate',
+    'default',
+  ])('refuses names in Tailwind 4’s --%s namespace, naming it', (namespace) => {
+    for (const name of [`--${namespace}`, `--${namespace}-x`]) {
+      expect(nameProblem(name, home([], { tailwind: 4 }), none)).toBe(
+        `Tailwind reads --${namespace} names as its own, not as colours.`,
+      );
+      expect(nameProblem(name, home([], { tailwind: 3 }), none)).toBeNull();
+    }
+  });
+
   it('keeps a name that only starts with the same letters', () => {
     expect(nameProblem('--textile', home([], { tailwind: 4 }), none)).toBeNull();
     expect(nameProblem('--color-text', home([], { tailwind: 4 }), none)).toBeNull();
@@ -148,5 +181,22 @@ describe('the file a new token goes in', () => {
   it('is the first listed on a tie, and none where no colour token is in a file', () => {
     expect(addTo(home(rows, { files: { '--a': ['one.css'], '--b': ['two.css'] } }))).toBe('one.css');
     expect(addTo(home(rows, { files: { '--gap': ['one.css'] } }))).toBeUndefined();
+  });
+});
+
+describe('pointing at a token that holds numbers', () => {
+  const rows = [
+    row('--primary', '222 47% 11%', { triplet: 'hsl', look: 'hsl(222 47% 11%)' }),
+    row('--action', '222 47% 11%', { pointsAt: '--primary' }),
+    row('--clay', '#cd6f49'),
+  ];
+
+  it.each(['--primary', 'var(--action)'])('is refused for %s, following what it points at', (typed) => {
+    const name = typed.replace(/^var\(|\)$/g, '');
+    expect(pointerValue('--new', typed, home(rows))).toEqual({ problem: `${name} holds numbers, not a colour.` });
+  });
+
+  it('is not offered', () => {
+    expect(pointTargets(home(rows))).toEqual(['--clay']);
   });
 });
