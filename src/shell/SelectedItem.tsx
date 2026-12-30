@@ -46,7 +46,7 @@ interface ElementProps {
 
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
-  const choices = useTokenChoices(edits.tokens, elementSel?.frameId, elementSel?.el.partTokens);
+  const choices = useTokenChoices(edits.tokens, elementSel?.frameId, elementSel?.el);
   if (!elementSel) return null;
   return (
     // A last-seen snapshot takes no edit, so its fields make no token.

@@ -121,10 +121,26 @@ const isFor = (field: Field, c: TokenChoice): boolean =>
   // One the element's page doesn't declare is never put forward.
   !c.elsewhere && (field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits)));
 
+export interface Section {
+  title: string;
+  rows: TokenChoice[];
+}
+
+/** The headings of a colour list, those with rows: another page's tokens come after all of this one's. */
+export function colorSections({ title, fits, otherTitle, others, raw }: Scoped): Section[] {
+  const sections = [
+    { title, rows: fits },
+    { title: otherTitle, rows: others },
+    { title: 'Raw values', rows: raw },
+  ].map((s) => ({ title: s.title, rows: s.rows.filter((c) => !c.elsewhere) }));
+  const elsewhere = [...fits, ...others, ...raw].filter((c) => c.elsewhere);
+  return [...sections, { title: 'Other pages', rows: elsewhere }].filter((s) => s.rows.length > 0);
+}
+
 /** For a colour field no token is named for: the raw values after the rest. Null where there's nothing to part. */
 function rawLast(choices: readonly TokenChoice[], field: Field): Scoped | null {
-  const raw = choices.filter(isRaw);
-  const fits = choices.filter((c) => !isRaw(c));
+  const raw = choices.filter((c) => isRaw(c) && !c.elsewhere);
+  const fits = choices.filter((c) => !raw.includes(c));
   if (field.otherTitle !== 'Other colours' || !raw.length || !fits.length) return null;
   return { title: 'Colours', fits, raw, otherTitle: field.otherTitle, others: [] };
 }

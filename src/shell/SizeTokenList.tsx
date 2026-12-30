@@ -22,7 +22,7 @@ function Rows({ rows, current, pick }: RowsProps) {
       title={choiceTitle({ name, value, part, pointsAt, elsewhere })}
       onClick={() => pick(name)}
     >
-      <ChoiceName name={name} part={part} pointsAt={pointsAt} />
+      <ChoiceName name={name} part={part} pointsAt={pointsAt} elsewhere={elsewhere} />
       <span className="token-size">{value}</span>
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorUses, scoped, sizeUses } from './tokenScope.ts';
+import { colorSections, colorUses, scoped, sizeUses } from './tokenScope.ts';
 
 it.each([
   ['--radius-control', ['radius']],
@@ -131,5 +131,34 @@ describe('a token the element’s page doesn’t declare', () => {
 
   it('leaves one list where only such a token would fit', () => {
     expect(scoped([other, far], 'border-radius')).toBeNull();
+  });
+});
+
+describe('the headings a colour list is in', () => {
+  const far = { name: '--far', value: '#111', elsewhere: true as const };
+  const raw = { name: '--clay', value: '#cd6f49', usedBy: ['--action'] };
+  const action = { name: '--action', value: '#cd6f49', pointsAt: '--clay' };
+  const names = (list: Parameters<typeof scoped>[0]) => {
+    const groups = scoped(list, 'color');
+    return groups && colorSections(groups).map((s) => [s.title, s.rows.map((c) => c.name)]);
+  };
+
+  it('puts this page’s raw values before another page’s tokens', () => {
+    expect(names([action, raw, far])).toEqual([
+      ['Colours', ['--action']],
+      ['Raw values', ['--clay']],
+      ['Other pages', ['--far']],
+    ]);
+  });
+
+  it('does so under a field’s own heading too', () => {
+    const text = { name: '--text', value: '#000' };
+    const rawText = { name: '--text-raw', value: '#000', usedBy: ['--text-x'] };
+    expect(names([text, action, raw, rawText, far])?.map((s) => s[0])).toEqual([
+      'Text colours',
+      'Other colours',
+      'Raw values',
+      'Other pages',
+    ]);
   });
 });

@@ -48,7 +48,7 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }, stays
     replacedProps: () => new Map<string, string>(),
     overriddenProps: () => new Map<string, string>(),
     change,
-    tokens: { rows: [] },
+    tokens: { rows: [], declaredOn: () => true, readAgain: () => {} },
   };
   const at = (y: number, scrolls = 0, of: ElementSelection = sel, height = 40) =>
     createElement(ElementBar, {

@@ -19,8 +19,8 @@ export interface TokenReadsApi {
   read: (frameId: string) => Promise<LiveToken[] | null>;
   /** Hand on a screen's `tokens-read` reply. */
   answered: (msg: TokensRead) => void;
-  /** Whether this screen's page has reported its tokens at all, so that one missing from them is known to be. */
-  knows: (frame: FrameModel) => boolean;
+  /** Whether this screen's page may declare the token: false only where its whole list was read without it. */
+  declaredOn: (frame: FrameModel, name: string) => boolean;
   /** Whether this screen's page has been seen to declare the token. */
   has: (frame: FrameModel, name: string) => boolean;
   /** Whether this screen's page has reported its tokens, or been asked and not answered: either way nothing more is to be waited for. */
@@ -70,6 +70,7 @@ export function useTokenReads(
       memory.current.note(
         frame.path,
         answer.tokens.map((t) => t.name),
+        !!answer.omitted,
       )
     )
       setLearned((n) => n + 1);
@@ -84,7 +85,7 @@ export function useTokenReads(
   return {
     read,
     answered: requests.answered,
-    knows: (f) => memory.current.knows(f.path),
+    declaredOn: (f, name) => memory.current.declares(f.path, name),
     has: (f, name) => memory.current.has(f.path, name),
     reported: (f) => memory.current.heard(f.path),
     omitted,

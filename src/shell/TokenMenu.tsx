@@ -4,7 +4,7 @@ import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { holdsColorDraft, NewTokenForm } from './NewTokenForm.tsx';
 import { NewTokenContext } from './newTokenContext.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
-import { type Scoped, scoped } from './tokenScope.ts';
+import { colorSections, type Scoped, scoped } from './tokenScope.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -64,7 +64,7 @@ export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | n
   });
 }
 
-/** What a choice's second line says: the part of the page it's set on, or the token it points at. */
+/** What a choice says of itself besides its value: the part of the page it's set on, or the token it points at. */
 const noteOf = ({ part, pointsAt }: Pick<TokenChoice, 'part' | 'pointsAt'>): string | null => {
   if (part) return partNote(part);
   return pointsAt ? `→ ${pointsAt}` : null;
@@ -75,9 +75,14 @@ export const choiceTitle = (c: TokenChoice): string => {
   return `${c.name}: ${c.value}${note ? `, ${note}` : ''}${c.elsewhere ? '. Not on this page' : ''}`;
 };
 
-/** A choice's name, over its second line when it has one. */
-export function ChoiceName({ name, part, pointsAt }: Pick<TokenChoice, 'name' | 'part' | 'pointsAt'>) {
-  const note = noteOf({ part, pointsAt });
+/** A choice's name, over its second line when it has one. That it is another page's comes first: the line may be cut. */
+export function ChoiceName({
+  name,
+  part,
+  pointsAt,
+  elsewhere,
+}: Pick<TokenChoice, 'name' | 'part' | 'pointsAt' | 'elsewhere'>) {
+  const note = [elsewhere && 'Not on this page', noteOf({ part, pointsAt })].filter(Boolean).join(' · ');
   if (!note) return <span className="token-name">{name}</span>;
   return (
     <span className="token-of-part">
@@ -104,21 +109,16 @@ function ColorRows({ rows, current, pick }: RowsProps) {
       onClick={() => pick(name)}
     >
       <span className="token-swatch" style={{ background: value }} />
-      <ChoiceName name={name} part={part} pointsAt={pointsAt} />
+      <ChoiceName name={name} part={part} pointsAt={pointsAt} elsewhere={elsewhere} />
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>
   ));
 }
 
-/** The colours named for the field under one heading, every other one under a second and the raw ones last, all open. */
+/** The colours named for the field under one heading, every other under a second, then the raw and another page's. */
 function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsProps, 'rows'>) {
   const id = useId();
-  const parts = [
-    { title: groups.title, rows: groups.fits },
-    { title: groups.otherTitle, rows: groups.others },
-    { title: 'Raw values', rows: groups.raw },
-  ].filter((p) => p.rows.length > 0);
-  return parts.map(({ title, rows }, i) => (
+  return colorSections(groups).map(({ title, rows }, i) => (
     <div role="group" key={title} aria-labelledby={`${id}${i}`}>
       <p className="token-group" id={`${id}${i}`}>
         {title}
@@ -186,7 +186,7 @@ export function TokenMenu({ label, shown, options, current, sets, color, onPick 
   if (!options.length && !canMake) return <span className="color-value">{shown}</span>;
   const groups = scoped(options, sets);
   // A row for each heading, where the list is in groups, and one for a new token.
-  const rows = rowsTall(options) + headingsOf(groups) + (canMake ? 1 : 0);
+  const rows = rowsTall(options) + (groups ? colorSections(groups).length : 0) + (canMake ? 1 : 0);
   const pick = (name: string) => {
     close();
     if (name !== current) onPick(name);

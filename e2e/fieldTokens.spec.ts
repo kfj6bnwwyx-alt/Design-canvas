@@ -501,8 +501,9 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
 test('a fill field lists background colours first, with every other colour open below', async ({ page }) => {
   await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
   await page.getByRole('button', { name: /^Fill token,/ }).click();
-  await expect(page.locator('.token-choices .token-group')).toHaveText(['Background colours', 'Other colours']);
-  // The first screen's colours are offered too, under *Other colours* in the order the page declares them.
+  const headings = ['Background colours', 'Other colours', 'Other pages'];
+  await expect(page.locator('.token-choices .token-group')).toHaveText(headings);
+  // The first screen's colours are offered too, last, under *Other pages*.
   await expect(page.locator('.token-choices .token-name')).toHaveText(['--surface', '--brand', '--danger', '--link']);
   await menuRow(page, '--surface').click();
   await expect(screen(page, 1).locator('.scoped')).toHaveCSS('background-color', 'rgb(255, 238, 221)');
@@ -569,6 +570,9 @@ test('a token the element’s page doesn’t declare is listed after those it do
   await page.getByRole('button', { name: /^Fill token,/ }).click();
   await expect(menuRow(page, '--danger')).toHaveAttribute('title', /Not on this page$/);
   await expect(menuRow(page, '--brand')).not.toHaveAttribute('title', /Not on this page/);
+  // Said in the row too, for a keyboard or a finger, which see no tooltip.
+  await expect(menuRow(page, '--danger').locator('.token-part')).toHaveText('Not on this page');
+  await expect(menuRow(page, '--brand').locator('.token-part')).toHaveCount(0);
 });
 
 test('at the narrowest panel the new token’s two choices each stay on one line', async ({ page }) => {

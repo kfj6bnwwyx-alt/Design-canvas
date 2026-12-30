@@ -217,7 +217,7 @@ export function useEditing({
     read: reads.read,
     declaredOn: (frameId, name) => {
       const frame = frames.find((f) => f.id === frameId);
-      return !frame || !reads.knows(frame) || reads.has(frame, name);
+      return !frame || reads.declaredOn(frame, name);
     },
     omitted: reads.omitted,
     unreadable: reads.unreadable,
