@@ -67,6 +67,8 @@ export interface TokenRow {
   look?: string;
   /** For a triplet, the function it is written for: a pick is written back as three numbers for it. */
   triplet?: TripletFn;
+  /** The canvas's own new token, not yet verified in the project. */
+  added?: true;
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -107,7 +109,8 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
   const tokens = new Map(live.map((t) => [t.name, t]));
   const editOf = (name: string, scope: string | undefined) => {
     const t = tokenEdit(edits, name, scope);
-    return t && changeOf(t);
+    const change = t && changeOf(t);
+    return change && { ...change, ...(t.edit.token?.added && { added: true as const }) };
   };
   // What each token holds of its own: an edit's literal over the page's value. A reference's value comes from its target.
   const values = new Map(live.map((t) => [t.name, t.value]));
@@ -130,6 +133,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
+      ...(edit?.added && { added: edit.added }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;

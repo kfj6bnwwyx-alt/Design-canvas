@@ -20,7 +20,7 @@ import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
 import { reanchored } from './reanchor.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
-import { recordToken, type TokenChange, tokenEdit } from './tokenEdits.ts';
+import { recordToken, type TokenChange, tokenEdit, withoutToken } from './tokenEdits.ts';
 
 export type IsInSource = (t: TrackedEdit) => boolean;
 
@@ -86,11 +86,20 @@ export function applyToken({ latest, frames, inspectors, changeEdits, context }:
   for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown, ...selector });
 }
 
-/** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-export function resetElement({ latest, previews, changeEdits }: EditWork, elementId: string) {
-  const t = latest.current.find((e) => e.elementId === elementId);
-  if (t) previews.resetIn(t);
-  changeEdits((list) => list.filter((e) => e.elementId !== elementId));
+/** Discard an edit, its previews with it. Gives the ids of the edits that left the list, which is more than one for a new token. */
+export function resetElement(work: EditWork, elementId: string): string[] {
+  const { latest, previews, changeEdits, context } = work;
+  const before = latest.current;
+  const t = before.find((e) => e.elementId === elementId);
+  // A new token takes what was given it along, unless it is in the source by now.
+  if (t?.edit.token?.added && !context.verified?.(t)) {
+    restoreList(work, withoutToken(before, t.edit.token.name));
+  } else {
+    if (t) previews.resetIn(t);
+    changeEdits((list) => list.filter((e) => e.elementId !== elementId));
+  }
+  const stayed = new Set(latest.current.map((e) => e.edit.id));
+  return before.map((e) => e.edit.id).filter((id) => !stayed.has(id));
 }
 
 /**

@@ -40,7 +40,7 @@ export interface EditsApi {
   /** A design token's value changed: previewed in every screen, and recorded as the token's own edit. */
   setToken: (change: TokenChange) => void;
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-  resetElement: (elementId: string) => void;
+  resetElement: (elementId: string) => string[];
   resetAll: () => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
