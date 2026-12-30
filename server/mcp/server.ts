@@ -146,7 +146,7 @@ export function createMcpServer(
   // Held only for a run: a connected session has whatever its own person allows it.
   const whyNotKnown = (run && opts.whyNotKnown) || (async () => null);
   const server = new McpServer(
-    { name: 'canvas', version: '0.4.4' },
+    { name: 'canvas', version: '0.4.5' },
     // Logging is the permission tool's keep-alive.
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
