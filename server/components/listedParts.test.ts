@@ -57,6 +57,29 @@ describe('listedParts', () => {
     await removeProject(at);
   });
 
+  it('lists the rest when one can’t be read at all', async () => {
+    const many = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => `interface I${from + i} extends I${from + i + 1} { a: string }`);
+    const at = await writeProject({
+      'Bad.tsx': `export function Bad(p: I0) { return <b/> }\n${many(0, 5000).join('\n')}\n`,
+      'Good.tsx': 'export function Good() { return <b/> }\n',
+      'U.tsx':
+        "import { Bad } from './Bad';\nimport { Good } from './Good';\nexport function U() { return <><Bad /><Good /></> }\n",
+    });
+    const project = await readProject(at);
+    const chained = (await listedParts(at, project, '', 50)).components;
+    expect(chained.map((c) => [c.name, c.partsUnread ?? false])).toEqual([
+      ['Bad', true],
+      ['Good', false],
+    ]);
+    // Whatever a reader throws: this file has become one that is too tangled to read.
+    await writeFile(path.join(at, 'Bad.tsx'), `export function Bad() {}\n${'`${'.repeat(100_000)}`);
+    const [bad, good] = (await listedParts(at, project, '', 50)).components;
+    expect(bad).toEqual({ name: 'Bad', file: 'Bad.tsx', uses: 1, parts: null, partsUnread: true });
+    expect(good).toEqual({ name: 'Good', file: 'Good.tsx', uses: 1, parts: [] });
+    await removeProject(at);
+  });
+
   it('finds one that is past the end of the panel’s list', async () => {
     const files: Record<string, string> = { 'zz/Rare.tsx': 'export function ZRare() { return <b/> }\n' };
     let imports = "import { ZRare } from './zz/Rare';\n";

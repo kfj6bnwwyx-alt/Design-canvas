@@ -15,7 +15,7 @@ export interface ListedPart {
   file: string;
   /** How many files use it, or `at least 3` where some couldn't be read. */
   uses: number | string;
-  /** Null for one whose file couldn't be read, which isn't one with no props. */
+  /** Null for one that couldn't be read, which isn't one with no props. */
   parts: string[] | null;
   /** It may have more than `parts`, or more to one of them. */
   partsUnread?: true;
@@ -37,7 +37,13 @@ async function declarationOf(
 ): Promise<Declaration | null> {
   const found = graph.files.get(one.file)?.components.find((c) => c.name === one.name);
   const text = found ? await textOf(root, one.file) : null;
-  return found && text !== null ? propsOf(one.file, text, found, budget) : null;
+  if (!found || text === null) return null;
+  try {
+    return propsOf(one.file, text, found, budget);
+  } catch {
+    // One that can't be read is said to be so, and takes no other down with it.
+    return null;
+  }
 }
 
 const partText = ({ name, kind, values }: Declared): string =>

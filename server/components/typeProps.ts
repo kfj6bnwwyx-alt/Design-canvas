@@ -16,6 +16,9 @@ const MAX_DEPTH = 6;
 const NAMED = /^([A-Za-z_$][\w$.]*)\s*/;
 const MEMBER = /^(?:readonly\s+)?(?:(["'])[^"']*\1|([A-Za-z_$][\w$]*))\s*\??\s*/;
 
+/** A method that gives back nothing to show. */
+const GIVES_NOTHING = /:\s*(?:void|boolean|string|number)$/;
+
 type Said = Omit<Declared, 'name'>;
 /** What a designer does with a value, and whether the type says no more than that. */
 export interface Kind {
@@ -68,6 +71,8 @@ export class TypeReader {
 
   private one([from, to]: Span, out: Props, depth: number): boolean {
     const { code } = this.source;
+    // What an interface extends comes here by itself, however long the chain is.
+    if (depth > MAX_DEPTH) return false;
     if (!this.budget.spend(to - from)) return false;
     if (code[from] !== '{' && code[from] !== '(') return this.named([from, to], out, depth);
     // Something after the bracket takes one of its members, or a list of it.
@@ -164,7 +169,7 @@ export class TypeReader {
     if (!m || !after || !':(<'.includes(after)) return false;
     const name = m[2] ?? this.source.string(from + text.indexOf(m[1]));
     if (after !== ':') {
-      out.add({ name, kind: 'other', mayHold: true });
+      out.add({ name, kind: 'other', ...(!GIVES_NOTHING.test(text) && { mayHold: true }) });
       return true;
     }
     const type = trimmed(code, [from + m[0].length + 1, to]);

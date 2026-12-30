@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
+import { BUDGET } from '../direct/sourceSearch.ts';
 import { aboutOf } from './aboutOf.ts';
 import { countableIn } from './countable.ts';
 import { factsOf } from './fileFacts.ts';
@@ -50,8 +51,9 @@ function timeOf(read: () => unknown): number {
   return cpuTime(() => {
     try {
       read();
-    } catch {
-      // Too tangled to read, which counts as a file not read.
+    } catch (e) {
+      // Counts as a file not read; anything else thrown is a fault.
+      if (!/too tangled/.test(String(e))) throw e;
     }
   });
 }
@@ -137,6 +139,9 @@ const PAGE_FILES: Record<string, string> = {
   'brackets in brackets': `export function A() { return ${full('(')}`,
   'choices without end': `export function A() { return ${full('a ? ')}`,
   'returns of returns': `export function A() { ${full('return a; ')}`,
+  'interfaces that extend each other': `export function A(p: I0) {}\n${Array.from({ length: 5000 }, (_, i) => `interface I${i} extends I${i + 1} { a${i}: string }`).join('\n')}`,
+  'names that come to nothing': `export function A() { return ${full('A<A |')}`,
+  'imports before anything': full('import a '),
   'returns in each other': `export function A() { ${full('return { a: (')}`,
 };
 
@@ -164,7 +169,8 @@ describe('the list of a hostile project’s components', () => {
       imports += `import {C${i}} from './c${i}'\n`;
     }
     const root = await writeProject({ ...files, 'u.tsx': `${imports}export function U(){return <C1/>}\n` });
-    const project = await readProject(root);
+    // Its own clock isn't what is measured, and a busy machine would leave nothing to list.
+    const project = await readProject(root, { ...BUDGET, ms: 600_000 });
     const before = process.cpuUsage().user;
     const { components } = await listedParts(root, project, '', 50);
     expect((process.cpuUsage().user - before) / 1000).toBeLessThan(4000);
