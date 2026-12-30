@@ -260,7 +260,7 @@ export function useShell(): ShellView {
     agentMarks,
     tool,
     setTool,
-    showRight: panels.showRight,
+    panels,
   });
   const working = useWorking({
     worked: agentMarks,
@@ -522,6 +522,7 @@ export function useShell(): ShellView {
       setTool,
       say: trouble.say,
       show,
+      showThreads: panels.commentToolOn,
       toggleUi: ui.toggleUi,
       toggleOutline: () => pressListKey(panels, hidden),
       stepping: step.open,

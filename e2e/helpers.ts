@@ -200,9 +200,13 @@ export async function openOutline(page: Page) {
   ).toBeVisible();
 }
 
-/** The threads in the right panel, shown with the button at the board's top corner where they aren't already. */
+/** The threads in the right panel: its Comments tab, or the button at the board's top corner while it is closed. */
 export async function showComments(page: Page) {
-  const button = page.locator('.panel-comments');
-  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const panel = page.locator('.app > .panel');
+  await panel.waitFor({ state: 'attached' });
+  const tab = panel.locator('[role="tab"][data-tab="comments"]');
+  if (!(await panel.isVisible())) await page.locator('.panel-comments').click();
+  else if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  await expect(tab).toBeVisible();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
