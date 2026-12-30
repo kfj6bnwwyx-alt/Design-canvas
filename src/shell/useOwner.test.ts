@@ -65,6 +65,8 @@ it('asks only about the element a selection rests on', async () => {
   select(of('b'));
   select(of('c'));
   expect(result.current).toMatchObject({ waiting: true, owner: null });
+  await act(() => vi.advanceTimersByTimeAsync(REST - 20));
+  expect(asked).toEqual([]);
   await rest();
   expect(asked).toEqual(['c']);
   expect(result.current).toMatchObject({ waiting: false, owner: page(1) });
