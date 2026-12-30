@@ -11,7 +11,7 @@ Four steps, each a branch and pull request of its own.
 | Step | What | Size | Needs |
 |---|---|---|---|
 | 1 | Tidy the side panels: Activity, Comments and page names | Small to medium | |
-| 2 | Radius per corner | Medium | |
+| 2 | Radius per corner (built) | Medium | |
 | 3 | The OKLCH colour picker | Medium | |
 | 4 | New colour tokens | Largest | Step 3's picker |
 
@@ -44,7 +44,7 @@ The task list is in [plan-controls-step-1.md](plan-controls-step-1.md).
 
 **Checks:** unit tests for the helper and for which panel shows; a browser flow with a 60-character draft name at the panel's narrowest (200 px) and widest (560 px).
 
-## Step 2: Radius per corner
+## Step 2: Radius per corner (built)
 
 The task list is in [plan-controls-step-2.md](plan-controls-step-2.md).
 
