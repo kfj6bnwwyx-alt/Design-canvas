@@ -184,3 +184,18 @@ describe('parseInspectorMessage, the element tree', () => {
     expect(parse({ type: 'tree-read', answer: { rows: [], omitted: 0 } })).toBeNull();
   });
 });
+
+describe('a selection’s corner tokens', () => {
+  const selected = (cornerTokens: unknown) => parse({ type: 'selected', element: { ...element, cornerTokens } });
+
+  it('takes tokens by corner', () => {
+    expect(selected({ 'border-top-left-radius': '--a', 'border-bottom-left-radius': '--b' })).not.toBeNull();
+  });
+
+  it.each([
+    ['an unknown key', { 'border-radius': '--a' }],
+    ['a bad token name', { 'border-top-left-radius': 'a; color: red' }],
+  ])('refuses %s', (_why, cornerTokens) => {
+    expect(selected(cornerTokens)).toBeNull();
+  });
+});

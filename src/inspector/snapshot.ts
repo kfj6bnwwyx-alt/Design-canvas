@@ -1,3 +1,4 @@
+import type { Corner } from '../shared/corners.ts';
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { type ElementSnapshot, type NameProp, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { visibleShadow } from '../shared/shadow.ts';
@@ -12,7 +13,7 @@ import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
 import { unreadableHosts } from './unreadableSheets.ts';
 import { real } from './unshadowed.ts';
-import { fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
+import { cornerTokensOf, fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';
 
 const HTML_LIMIT = 600;
@@ -84,12 +85,14 @@ function writtenAt(el: Element): Pick<ElementSnapshot, 'source' | 'sourceWithin'
   return {};
 }
 
-/** The token the whole `font` comes from, the stylesheets that couldn't be read for token names, and the tokens of the part of the page it's in. */
-function sheetFacts(el: Element): Pick<ElementSnapshot, 'fontToken' | 'unreadable' | 'partTokens'> {
+/** The corners' tokens, the token the whole `font` comes from, the stylesheets that couldn't be read for token names, and the tokens of the part of the page it's in. */
+function sheetFacts(el: Element): Pick<ElementSnapshot, 'cornerTokens' | 'fontToken' | 'unreadable' | 'partTokens'> {
+  const cornerTokens = cornerTokensOf(el);
   const fontToken = fontTokenOf(el);
   const unreadable = unreadableHosts(el.ownerDocument);
   const partTokens = partsAround(el, resolveColor);
   return {
+    ...(Object.keys(cornerTokens).length > 0 && { cornerTokens }),
     ...(fontToken && { fontToken }),
     ...(unreadable.length && { unreadable }),
     ...(partTokens.length && { partTokens }),
@@ -161,7 +164,7 @@ function ancestorsOf(el: Element): Element[] {
 }
 
 /** A property as the panel and verification read it. A shadow drops the layers that draw nothing (Tailwind's rings). */
-export function styleValue(cs: CSSStyleDeclaration, prop: NameProp): string {
+export function styleValue(cs: CSSStyleDeclaration, prop: NameProp | Corner): string {
   if (prop === 'gap') return gapOf(cs);
   const value = cs.getPropertyValue(prop);
   return prop === 'box-shadow' ? visibleShadow(value) : value;

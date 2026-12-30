@@ -1,3 +1,4 @@
+import { CORNERS } from '../shared/corners.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 
 interface Declared {
@@ -19,6 +20,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
  */
 const LONGHANDS: Partial<Record<StyleProp, string[]>> = {
   gap: ['row-gap', 'column-gap'],
+  'border-radius': [...CORNERS],
   ...Object.fromEntries(
     (['width', 'style', 'color'] as const).map((part) => [`border-${part}`, SIDES.map((s) => `border-${s}-${part}`)]),
   ),

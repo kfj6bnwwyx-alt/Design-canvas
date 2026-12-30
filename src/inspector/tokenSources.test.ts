@@ -81,3 +81,10 @@ describe('partsFor a font shorthand', () => {
       expect(partsFor(prop, 'font', 'var(--font-body)')).toEqual([]);
   });
 });
+
+it('gives a corner its own part of a radius, and nothing for an oval one', () => {
+  expect(partsFor('border-top-right-radius', 'border-radius', 'var(--a) var(--b)')).toEqual(['var(--b)']);
+  expect(partsFor('border-bottom-left-radius', 'border-radius', 'var(--a) 0 var(--c)')).toEqual(['0']);
+  expect(partsFor('border-top-left-radius', 'border-radius', 'var(--a) / var(--b)')).not.toContain('var(--a)');
+  expect(partsFor('border-top-left-radius', 'border-top-left-radius', 'var(--a) var(--b)')).toEqual([]);
+});
