@@ -117,10 +117,11 @@ test('after a real right-click in a page, moving down to Delete and clicking it 
   const header = screen(page, 0).locator('.card-header');
   await header.click({ button: 'right', position: { x: 10, y: 5 } });
   await expect(menu(page, 'Screen')).toBeVisible();
+  // As anyone does: straight down the menu to Delete, and click. A person takes a moment to get there, and aims at where
+  // it is by then: the menu grows as it opens, so a row far down it isn't yet where it will be.
+  await page.waitForTimeout(300);
   const del = await item(page, 'Delete').boundingBox();
   if (!del) throw new Error('no Delete');
-  // As anyone does: straight down the menu to Delete, and click. A person takes a moment to get there.
-  await page.waitForTimeout(300);
   await page.mouse.move(del.x + 30, del.y + del.height / 2, { steps: 12 });
   await page.mouse.click(del.x + 30, del.y + del.height / 2);
   await expect(page.locator('.device')).toHaveCount(1);
