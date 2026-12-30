@@ -55,6 +55,34 @@ function makeOffers(name) {
   writeFileSync(home, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
 }
 
+/** The page of component sheets, written as the canvas asks: the two files it gives, with an entry for each example. */
+function makeSheet() {
+  const SCRIPT = 'src/canvas-sheet.tsx';
+  const MARK = '  // The examples go here.\n';
+  const { length } = prompt.split(`${SCRIPT}:\n`);
+  const isNew = length > 1;
+  const cells = JSON.parse(prompt.split('The examples, as data.')[1].match(/<page-content>(.*)<\/page-content>/)[1]);
+  const entries = cells.map(({ name, id, component, row, column, each, unread, props }) => {
+    const [file, called] = id.split('#');
+    const said = JSON.stringify({ name, component, row, column, each, unread }).slice(1, -1);
+    const draw = `(parts) => React.createElement(parts.${called}, ${JSON.stringify(props)}, 'Example')`;
+    return `  { ${said}, load: () => import('./${file.replace(/^src\//, '')}'), draw: ${draw} },\n`;
+  });
+  if (isNew) {
+    const [, html, script] = prompt.split(/^canvas-sheet\.html:\n|^src\/canvas-sheet\.tsx:\n/m);
+    const code = script.split('\nThe examples, as data.')[0];
+    writeFileSync(
+      SCRIPT,
+      code.replace(MARK, entries.join('')).replace(/^\/\/ The app's own.*$/m, "import './style.css';"),
+    );
+    writeFileSync('canvas-sheet.html', html);
+  } else {
+    const was = readFileSync(SCRIPT, 'utf8');
+    writeFileSync(SCRIPT, was.replace('\n];\n', `\n${entries.join('')}];\n`));
+  }
+  return cells.length;
+}
+
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
 const client = new Client({ name: 'fake-claude', version: '1.0.0' });
 await client.connect(
@@ -85,7 +113,9 @@ const picked = prompt.match(
 const optionOf = forTool('option_of');
 const replaces = forTool('replaces');
 const making = prompt.match(/They want a component called (\w+)/)?.[1];
-if (making) {
+if (prompt.includes('They want a page that shows the project’s real components')) {
+  say(`I added ${makeSheet()} to the sheet.`);
+} else if (making) {
   makeOffers(making);
   say(`I made ${making}.`);
   // Goes on until it's stopped, half of it done.

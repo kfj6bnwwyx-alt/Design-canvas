@@ -1,3 +1,4 @@
+import { parseSheetAsk, type SheetRequest } from './componentSheet.ts';
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { type MakeRequest, parseMake } from './makeComponent.ts';
@@ -37,6 +38,8 @@ export interface AskRequest {
   pick?: { name: string; page: string };
   /** A component to make, as the form asked for it. */
   make?: MakeRequest;
+  /** A component sheet to make. A POST gives only what of: its title and examples are the server's to say. */
+  sheet?: SheetRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
@@ -81,7 +84,7 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
-  /** The key of the component it makes (`MakeRequest.key`), so the tab that asked knows when to look at the pages. */
+  /** The key of the component or the sheet it makes (`MakeRequest.key`, `SheetAsk.key`), so the tab that asked knows when to look at the pages. */
   making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
@@ -198,6 +201,10 @@ export function parseAskRequest(data: unknown): AskRequest | null {
     // Never taken for a plain request: it would ask Claude for something nobody asked.
     const make = parseMake(a.make);
     return make && { prompt, mode: 'change', make };
+  }
+  if (a.sheet !== undefined) {
+    const asked = parseSheetAsk(a.sheet);
+    return asked && { prompt, mode: 'change', sheet: { ...asked, title: '', cells: [], exists: false } };
   }
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);

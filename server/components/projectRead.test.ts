@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { SHEET_MARK } from '../../src/shared/componentSheet.ts';
 import { BUDGET } from '../direct/sourceSearch.ts';
 
 import { removeProject, writeProject } from './project.testing.ts';
@@ -279,5 +280,29 @@ describe('readProject: which files are pages', () => {
       'src/App.tsx': component('App'),
     });
     expect(found).toMatchObject({ pages: [], maybe: [['src/App.tsx', 'src/index.tsx'], ['App']] });
+  });
+});
+
+describe('readProject: the canvas’s own sheet', () => {
+  const PARTS = {
+    'index.html': '<script type="module" src="/src/main.tsx"></script>',
+    'src/main.tsx':
+      "import { createRoot } from 'react-dom/client';\nimport { Home } from './Home';\ncreateRoot(document.body).render(<Home />);\n",
+    'src/Home.tsx': "import { Button } from './Button';\nexport function Home() {\n  return <Button />;\n}\n",
+    'src/Button.tsx': component('Button'),
+  };
+  const script = (first: string) =>
+    `${first}\nimport { createRoot } from 'react-dom/client';\nimport { Button } from './Button';\nimport { Home } from './Home';\ncreateRoot(document.body).render(<><Button /><Home /></>);\n`;
+
+  it('changes nothing of what is read, and another file of its name is read as any is', async () => {
+    const sheet = { 'src/canvas-sheet.tsx': script(`// ${SHEET_MARK}: more.`) };
+    expect(await index({ ...PARTS, ...sheet })).toEqual(await index(PARTS));
+    expect(await index({ ...PARTS, 'src/canvas-sheet.tsx': script('// mine') })).not.toEqual(await index(PARTS));
+  });
+
+  it('says which files take every script in, which would take a sheet into the build', async () => {
+    const root = await writeProject({ ...PARTS, 'src/all.ts': "export const all = import.meta.glob('./**/*.tsx');\n" });
+    made.push(root);
+    expect((await readProject(root, BUDGET)).takesSheet).toEqual(['src/all.ts']);
   });
 });

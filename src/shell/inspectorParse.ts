@@ -3,6 +3,7 @@
 
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { MOST_PREVIEWED } from '../shared/componentReach.ts';
+import { isSheetRead } from '../shared/componentSheet.ts';
 import { isContents } from '../shared/components.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
@@ -268,6 +269,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     marked: bool,
     settled: bool,
   },
+  'sheet-cells': { sheet: isSheetRead },
   'motion-held': { held: bool },
   'modules-loaded': {
     url,

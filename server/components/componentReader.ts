@@ -1,6 +1,7 @@
 // What the canvas answers about components. The project is read once and kept, with its modules, until its code changes,
 // and so are the answers. One search goes at a time, each being over the whole project.
 
+import type { SheetSource } from '../../src/shared/componentSheet.ts';
 import type {
   ComponentDetail,
   ComponentList,
@@ -13,7 +14,7 @@ import type {
 } from '../../src/shared/components.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { LastAnswers } from './lastAnswers.ts';
-import { type ListedParts, listedParts } from './listedParts.ts';
+import { type ListedParts, listedParts, sheetSources } from './listedParts.ts';
 import { listOf } from './listOf.ts';
 import { namesOf } from './namesOf.ts';
 import { ownerOf } from './ownerOf.ts';
@@ -136,6 +137,12 @@ export class ComponentReader {
   async listed(query: string, most: number): Promise<ListedParts> {
     const { project } = this.current();
     return this.inTurn(async () => listedParts(this.root, await project, query, most));
+  }
+
+  /** The list's components with what each takes, for a sheet of them all. */
+  async sources(): Promise<SheetSource[]> {
+    const { project } = this.current();
+    return this.inTurn(async () => sheetSources(this.root, await project));
   }
 
   private inTurn<T>(ask: () => Promise<T>): Promise<T> {

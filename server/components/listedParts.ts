@@ -2,6 +2,7 @@
 // What isn't all there is says so, as the panel does.
 
 import path from 'node:path';
+import { MAX_EACH, type SheetSource } from '../../src/shared/componentSheet.ts';
 import type { ComponentInfo } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
 import { listable } from './listOf.ts';
@@ -48,6 +49,18 @@ async function declarationOf(
 
 const partText = ({ name, kind, values }: Declared): string =>
   `${name} (${kind}${values ? `: ${values.join(', ')}` : ''})`;
+
+/** What a sheet of one example of each is made from: the most used of the list's components, with what each takes. */
+export async function sheetSources(root: string, project: ProjectRead): Promise<SheetSource[]> {
+  const budget = new ReadBudget();
+  const sources: SheetSource[] = [];
+  for (const [i, one] of listable(project.index).entries()) {
+    // Only as many as a sheet shows are read; the rest are only counted.
+    const declared = i < MAX_EACH ? await declarationOf(root, project, one, budget) : null;
+    sources.push({ id: one.id, name: one.name, parts: declared?.props ?? [], unread: declared?.unread !== false });
+  }
+  return sources;
+}
 
 export async function listedParts(
   root: string,

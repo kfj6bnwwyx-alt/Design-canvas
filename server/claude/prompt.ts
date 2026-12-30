@@ -4,6 +4,7 @@ import { DEVICES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
+import { howToSheet } from './sheetPrompt.ts';
 
 /** How to work when the person is on the canvas rather than in a terminal. Appended to Claude Code's own prompt. */
 const systemPrompt = (
@@ -162,7 +163,8 @@ function howToMake({ name, varies, replace, folder }: MakeRequest): string[] {
   ];
 }
 
-function theRequest({ prompt, thread, pick, target, make }: AskRequest): string[] {
+function theRequest({ prompt, thread, pick, target, make, sheet }: AskRequest): string[] {
+  if (sheet) return howToSheet(sheet);
   if (make) return howToMake(make);
   if (thread) return fromThread(prompt, thread);
   if (!pick) return [`Their request: ${prompt}`];

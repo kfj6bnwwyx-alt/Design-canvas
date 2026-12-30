@@ -23,7 +23,7 @@ const elementOf = (body: Record<string, unknown>): ElementAsked => ({
  * files, and not there at all where the screens don't show the project's source. All are posts, so that a browser says
  * which page asks.
  */
-export function componentRoutes({ components, root }: RouteOptions): Route[] {
+export function componentRoutes({ components, root, sheets }: RouteOptions): Route[] {
   if (!components) return [];
   const answered = (name: string, read: (body: Record<string, unknown>) => Promise<unknown>): Route => {
     const handle = onBody((body, res) =>
@@ -48,6 +48,9 @@ export function componentRoutes({ components, root }: RouteOptions): Route[] {
     answered('components/list', () => components.list()),
     answered('components/names', () => components.names()),
     answered('components/made', (body) => components.madeBy(elementOf(body), textOf(body.around) || null)),
+    answered('components/sheet-way', async () => sheets?.way() ?? null),
+    // Null is a sheet of them all; anything else that isn't an id is no component's.
+    answered('components/sheet', async ({ id }) => sheets?.plan(id === null || str(id) ? id : '') ?? null),
     // The id is looked up in the index, and never used as a path.
     answered('components/one', (body) => one(str(body.id) ? body.id : '')),
     answered('components/slots', (body) =>

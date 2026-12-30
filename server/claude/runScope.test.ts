@@ -42,6 +42,11 @@ describe('scopeOf', () => {
     expect(scopeOf(ask({ target: target('/'), make }), [on('/a')])).toBe('whole');
   });
 
+  it('is the whole project for a sheet, whose page has every component', () => {
+    const sheet = { key: 'k', component: null, title: 'Component sheet', cells: [], exists: false };
+    expect(scopeOf(ask({ target: target('/'), sheet }), [on('/a')])).toBe('whole');
+  });
+
   it('is everything for a request about nothing in particular, or one it knows nothing of', () => {
     expect(scopeOf(ask(), [on('/a')])).toBe('whole');
     expect(scopeOf(undefined, [])).toBe('whole');

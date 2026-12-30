@@ -1,11 +1,13 @@
 import type { ServerResponse } from 'node:http';
 import { type AskRequest, parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
+import { NEEDS_STORYBOOK } from '../../src/shared/componentSheet.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { nameTaken } from '../../src/shared/makeComponent.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ComponentReader } from '../components/componentReader.ts';
+import type { ComponentSheets } from '../components/sheets.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
@@ -41,15 +43,26 @@ export async function toMake(
   return { ...request, title: `Make ${make.name}`, make: { ...make, ...(known?.folder && { folder: known.folder }) } };
 }
 
+/** A request to make a sheet, with what the project says it would have, or why it can't be made. Any other as it is. */
+export async function toSheet(
+  request: AskRequest,
+  sheets: Pick<ComponentSheets, 'request'> | null,
+): Promise<AskRequest | string> {
+  if (!request.sheet) return request;
+  if (!sheets) return NEEDS_STORYBOOK;
+  const sheet = await sheets.request(request.sheet).catch(() => 'The project’s source couldn’t be read.');
+  return typeof sheet === 'string' ? sheet : { ...request, title: `Make the ${sheet.title}`, sheet };
+}
+
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
-export function claudeRoutes({ runs, components }: RouteOptions): Route[] {
+export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[] {
   /** Ask for what a body says: what's wrong with it, or why it can't be, with its status; null when it's asked. */
   const askFor = async (body: unknown): Promise<[string, number] | null> => {
     const parsed = parseAskRequest(body);
     if (!parsed) return ['need a prompt', 400];
     const run = parseRunChoice(isObject(body) ? body.run : undefined);
     if (!run) return [BAD_CHOICE, 400];
-    const request = await toMake(parsed, components);
+    const request = parsed.sheet ? await toSheet(parsed, sheets) : await toMake(parsed, components);
     const why = typeof request === 'string' ? request : runs.ask({ ...request, run });
     return why ? [why, 409] : null;
   };

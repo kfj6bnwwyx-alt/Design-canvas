@@ -12,6 +12,7 @@ import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { CommentStore } from './comments.ts';
 import type { ComponentReader } from './components/componentReader.ts';
+import type { ComponentSheets } from './components/sheets.ts';
 import type { RouteReport } from './detect/routes.ts';
 import type { DevServer } from './devServer.ts';
 import type { DocFiles } from './documents.ts';
@@ -44,6 +45,8 @@ export interface RouteOptions {
   root: string;
   /** Which component an element is in; null where this canvas doesn't say. */
   components: ComponentReader | null;
+  /** Component sheets; null where components are. */
+  sheets: ComponentSheets | null;
   /** Whether this canvas has direct class swaps. */
   direct: boolean;
   events: EventStream;

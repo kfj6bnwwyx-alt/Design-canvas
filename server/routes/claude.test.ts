@@ -1,7 +1,8 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLAUDE } from '../../src/shared/claude.ts';
-import { answerFrom, stopFrom, toMake } from './claude.ts';
+import { NEEDS_STORYBOOK } from '../../src/shared/componentSheet.ts';
+import { answerFrom, stopFrom, toMake, toSheet } from './claude.ts';
 
 describe('answerFrom', () => {
   it.each([['yes'], [1], [{}], [undefined]])('takes %j for a no', (allow) => {
@@ -76,5 +77,28 @@ describe('stopFrom', () => {
     expect(stopWith({ id: 'r1' })).toHaveBeenCalledExactlyOnceWith('r1');
     expect(stopWith({})).toHaveBeenCalledExactlyOnceWith(undefined);
     for (const id of [null, 1, ['r1']]) expect(stopWith({ id })).not.toHaveBeenCalled();
+  });
+});
+
+describe('toSheet', () => {
+  const sheet = { key: 'k', component: null, title: '', cells: [], exists: false };
+  const asked = { prompt: 'x', mode: 'change' as const, sheet };
+
+  it('is what the project says it is, and is called that', async () => {
+    const whole = { ...sheet, title: 'Component sheet', exists: true };
+    expect(await toSheet(asked, { request: async () => whole })).toEqual({
+      ...asked,
+      title: 'Make the Component sheet',
+      sheet: whole,
+    });
+    expect(await toSheet({ prompt: 'x', mode: 'change' }, null)).toEqual({ prompt: 'x', mode: 'change' });
+  });
+
+  it('is refused where there can be none, or it can’t be told', async () => {
+    expect(await toSheet(asked, { request: async () => 'No.' })).toBe('No.');
+    expect(await toSheet(asked, null)).toBe(NEEDS_STORYBOOK);
+    expect(await toSheet(asked, { request: () => Promise.reject(new Error('/a/path')) })).toBe(
+      'The project’s source couldn’t be read.',
+    );
   });
 });

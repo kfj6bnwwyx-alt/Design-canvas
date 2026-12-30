@@ -4,6 +4,7 @@
 // the app are ignored.
 
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
+import type { SheetRead } from './componentSheet.ts';
 import type { Contents } from './components.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
@@ -365,6 +366,8 @@ export type InspectorMessage =
       marked: boolean;
       settled: boolean;
     }
+  /** What a component sheet's page says of its cells, said again when that changes (sheetCells.ts). */
+  | { type: 'sheet-cells'; sheet: SheetRead }
   /** The × on a match's outline was pressed: the board leaves it out from here on. */
   | { type: 'similar-taken-out'; page: string; selector: string }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */

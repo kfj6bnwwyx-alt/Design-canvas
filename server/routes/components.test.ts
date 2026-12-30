@@ -5,8 +5,8 @@ import type { RouteOptions } from '../routes.ts';
 import { componentRoutes } from './components.ts';
 
 /** A server with the routes, and what `post` says to it from its own page or from another. */
-async function served(components: object, root = '/nowhere') {
-  const routes = componentRoutes({ components, root } as unknown as RouteOptions);
+async function served(components: object, root = '/nowhere', sheets: object = {}) {
+  const routes = componentRoutes({ components, root, sheets } as unknown as RouteOptions);
   const server = http.createServer((req, res) => {
     const route = routes.find((r) => r.matches((req.url ?? '').split('?')[0], req.url ?? '', req.method));
     if (route) void route.handle(req, res);
@@ -82,4 +82,23 @@ it('names no folder of the machine when the source could not be read', async () 
   expect(res.status).toBe(500);
   expect(await res.text()).not.toContain('private');
   server.close();
+});
+
+it('says how a sheet can be shown and what it would have, for the own page only', async () => {
+  const asked: unknown[] = [];
+  const plan = async (id: string | null) => {
+    asked.push(id);
+    return id === 'gone' || id === '' ? null : { title: 'Button sheet' };
+  };
+  const { post, close } = await served({}, '/nowhere', { way: async () => ({ way: 'page', why: null }), plan });
+  expect(await (await post('sheet-way', {})).json()).toEqual({ way: 'page', why: null });
+  expect((await post('sheet-way', {}, 'http://elsewhere.test')).status).toBe(403);
+  expect((await post('sheet', { id: 'a#A' }, 'http://elsewhere.test')).status).toBe(403);
+  expect(await (await post('sheet', { id: 'a#A' })).json()).toEqual({ title: 'Button sheet' });
+  expect((await post('sheet', { id: 'gone' })).status).toBe(404);
+  await post('sheet', { id: null });
+  // Neither a component nor all of them.
+  expect((await post('sheet', { id: 7 })).status).toBe(404);
+  expect(asked).toEqual(['a#A', 'gone', null, '']);
+  close();
 });

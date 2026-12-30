@@ -9,6 +9,7 @@ const projectOf = (more: Partial<ProjectRead> = {}): ProjectRead => ({
   index: NONE,
   graph: new ModuleGraph('/project', new Map(), () => []),
   hurried: false,
+  takesSheet: [],
   ...more,
 });
 

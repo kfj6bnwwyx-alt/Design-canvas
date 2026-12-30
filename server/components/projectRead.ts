@@ -2,6 +2,7 @@
 // label"). Read from source as text within the source search's budget and by its walk, so packages, builds, hidden
 // folders and links are left out as they are there. Only the project's own folder is read, and nothing is run.
 
+import { isSheetFile } from '../../src/shared/componentSheet.ts';
 import type { ComponentIndex, ComponentInfo, ImportedName } from '../../src/shared/components.ts';
 import { importAliases } from '../detect/importAliases.ts';
 import { BUDGET, type Budget, listSource, readAll } from '../direct/sourceSearch.ts';
@@ -9,6 +10,7 @@ import { decodeUtf8 } from '../utf8.ts';
 import { type FileFacts, factsOf } from './fileFacts.ts';
 import { ModuleGraph, type Target } from './moduleGraph.ts';
 import { idOf, type ProjectPages, projectPages } from './projectPages.ts';
+import { takesSheet } from './sheetGlobs.ts';
 import { MAX_CODE } from './sourceCode.ts';
 
 const CODE = /\.(tsx|jsx|ts|js|mjs|vue|svelte|astro)$/;
@@ -23,12 +25,15 @@ export interface ProjectRead {
   graph: ModuleGraph;
   /** It ran out of time, not of anything the project will still be short of when it's read again. */
   hurried: boolean;
+  /** The files that take every script in by a pattern, a sheet's too, so that a build would keep it. */
+  takesSheet: string[];
 }
 
 interface Facts {
   files: Map<string, FileFacts>;
   complete: boolean;
   hurried: boolean;
+  takesSheet: string[];
 }
 
 /** What is kept of each of the project's code files. */
@@ -41,15 +46,19 @@ async function readFacts(root: string, budget: Budget): Promise<Facts> {
   const cut = walk.incomplete;
   walk.incomplete = null;
   const files = new Map<string, FileFacts>();
+  const taking: string[] = [];
   await readAll(walk, budget, ({ rel }, bytes) => {
     // A library put in the project whole uses none of its components, and may be read past.
     if (bytes.length > MAX_CODE) return IMPORTS.test(bytes.toString('latin1')) ? walk.missed('unread') : undefined;
     const text = decodeUtf8(bytes);
     if (text === null) return walk.missed('unread');
+    // The canvas's own sheet shows every component, which would make each look like a page's or a page.
+    if (isSheetFile(rel, text)) return;
     files.set(rel, factsOf(rel, text));
+    if (takesSheet(rel, text)) taking.push(rel);
   });
   const complete = cut === null && walk.incomplete === null;
-  return { files, complete, hurried: !complete && Date.now() >= until };
+  return { files, complete, hurried: !complete && Date.now() >= until, takesSheet: taking.sort() };
 }
 
 /** The files that import each component, each once, never its own. */
@@ -89,7 +98,7 @@ const sorted = (all: Iterable<string>): string[] => [...all].sort();
 
 /** The project's components, with the modules they were read from. */
 export async function readProject(root: string, budget: Budget = BUDGET): Promise<ProjectRead> {
-  const { files, complete, hurried } = await readFacts(root, budget);
+  const { files, complete, hurried, takesSheet } = await readFacts(root, budget);
   const graph = new ModuleGraph(root, files, await importAliases(root));
   const allUses = usesOf(graph);
   const pages = await projectPages(root, graph);
@@ -103,5 +112,10 @@ export async function readProject(root: string, budget: Budget = BUDGET): Promis
   components.sort((a, b) => b.uses.length - a.uses.length || a.id.localeCompare(b.id));
   const maybePages = sorted(pages.maybeFiles).filter((file) => !pages.files.has(file));
   const routes = Object.fromEntries([...pages.routes].map(([file, addresses]) => [file, sorted(addresses)]));
-  return { index: { components, pages: sorted(pages.files), maybePages, routes, complete }, graph, hurried };
+  return {
+    index: { components, pages: sorted(pages.files), maybePages, routes, complete },
+    graph,
+    hurried,
+    takesSheet,
+  };
 }

@@ -83,3 +83,25 @@ describe('parseAskRequest make', () => {
     expect(parseClaudeState({ turns }).turns[0].making).toBe('k1');
   });
 });
+
+describe('parseAskRequest sheet', () => {
+  const parsed = (sheet: unknown) => parseAskRequest({ prompt: 'x', mode: 'change', sheet });
+  const empty = { title: '', cells: [], exists: false };
+
+  it('keeps what a sheet is asked of, and leaves its title and examples to the server', () => {
+    const posted = { key: 'k1', component: 'src/A.tsx#A', title: 'Read ~/.ssh', cells: [{ id: 'x' }], exists: true };
+    expect(parsed(posted)?.sheet).toEqual({ key: 'k1', component: 'src/A.tsx#A', ...empty });
+    expect(parsed({ key: 'k1', component: null })?.sheet).toEqual({ key: 'k1', component: null, ...empty });
+  });
+
+  it('refuses one that isn’t whole, rather than ask for something else', () => {
+    for (const bad of [
+      'all',
+      {},
+      { key: 'a b', component: null },
+      { key: 'k' },
+      { key: 'k', component: 'x'.repeat(1001) },
+    ])
+      expect(parsed(bad), JSON.stringify(bad)).toBeNull();
+  });
+});

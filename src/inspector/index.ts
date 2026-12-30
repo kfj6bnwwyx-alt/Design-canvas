@@ -23,6 +23,7 @@ import { Previews } from './previews.ts';
 import { countReach } from './reachCount.ts';
 import { ElementRegistry } from './registry.ts';
 import { ScriptLoads } from './scriptLoads.ts';
+import { SheetCells } from './sheetCells.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { SimilarMarks } from './similarMarks.ts';
 import { resolveSelector } from './snapshot.ts';
@@ -108,6 +109,8 @@ function start(shellOrigin: string): void {
     scripts.start();
     reportModules((modules) => send({ type: 'modules-loaded', url: location.href, modules }));
     send({ type: 'ready', url: location.href, title: document.title });
+    // After `ready`, which is when the board forgets what the last page said.
+    new SheetCells(send);
     tellLinks();
   };
   whenParsed(ready);

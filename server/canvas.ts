@@ -20,6 +20,7 @@ import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { canMarkSource } from './components/canMarkSource.ts';
 import { ComponentReader } from './components/componentReader.ts';
+import { ComponentSheets } from './components/sheets.ts';
 import { contextCache } from './context.ts';
 import type { RouteReport } from './detect/routes.ts';
 import { viteHmrPath } from './detect/viteHmr.ts';
@@ -457,6 +458,7 @@ async function buildServers(parts: Parts) {
     root,
     direct: config.direct,
     components,
+    sheets: components && new ComponentSheets(root, components, stories, !proxy.keepsCookies),
     events,
     claude,
     runs,

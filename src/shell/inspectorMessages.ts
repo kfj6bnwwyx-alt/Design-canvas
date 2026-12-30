@@ -29,6 +29,7 @@ import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './scre
 import { screenHover } from './screenHover.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { selectionRects } from './selectionRect.ts';
+import { sheetReads } from './sheetReads.ts';
 import { similarCounts } from './similarCounts.ts';
 import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
@@ -268,7 +269,11 @@ function snapshotReady(frameId: string, ctx: MessageContext): void {
 /** A page, or a screen's snapshot, finished loading in a screen. */
 function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   if (from === SNAPSHOT_FROM) snapshotReady(frameId, ctx);
-  else pageReady(frameId, msg, from, ctx);
+  else {
+    // What the last page said of its cells is over.
+    sheetReads.set(frameId, null);
+    pageReady(frameId, msg, from, ctx);
+  }
 }
 
 /** Someone pressed or typed in a screen's page: where it goes from now is theirs, and Claude's step for undo ends. */
@@ -574,6 +579,9 @@ export function handleInspectorMessage(
       break;
     case 'placed':
       placedHeard(frameId, msg, ctx);
+      break;
+    case 'sheet-cells':
+      sheetReads.set(frameId, msg.sheet);
       break;
     case 'instances-found':
       instanceCounts.answered(frameId, msg);
