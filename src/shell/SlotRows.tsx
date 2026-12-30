@@ -2,7 +2,7 @@
 // told, and a way to ask for another thing there (SPEC.md "The Components view").
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Contents, SlotRow } from '../shared/components.ts';
+import { type Contents, NOTHING_SHOWN, type SlotRow } from '../shared/components.ts';
 import { askPrefill } from './askPrefill.ts';
 import { askSlots } from './componentsAsk.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -39,7 +39,7 @@ export function SlotRows({ id, name, contents }: Props) {
   return (
     <ul className="slot-rows" aria-label="Slots">
       {rows.map((row) => {
-        const empty = row.holds === 'Empty';
+        const empty = row.holds === NOTHING_SHOWN;
         return (
           <li key={row.name}>
             <span className="slot-name">{row.name}</span>

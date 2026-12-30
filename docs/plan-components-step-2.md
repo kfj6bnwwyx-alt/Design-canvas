@@ -1,6 +1,6 @@
 # The Components view: implementation plan
 
-**Status: built.** Where it differs: the routes are `POST components/list`, `components/one` and `components/slots`; `slotsOf` runs on the server, which has the index; the inspector answers a page with no source marks with `marked: false` instead of saying nothing; *Go to one* waits for a resting screen before it asks.
+**Status: built.** Where it differs: the routes are `POST components/list`, `components/one` and `components/slots`; `slotsOf` runs on the server, which has the index; the inspector answers a page with no source marks with `marked: false` instead of saying nothing; *Go to one* waits for a resting screen before it asks; an empty slot reads *Nothing shown*; and a component whose root is another component says it can't be counted.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 

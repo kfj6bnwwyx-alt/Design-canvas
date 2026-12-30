@@ -2,6 +2,7 @@
 // element someone selected. Every name comes from a project's file, so it is shown as text and cut short.
 
 import { isObject } from './guards.ts';
+
 /** The longest name of a component that is kept. */
 export const MAX_COMPONENT_NAME = 100;
 
@@ -16,8 +17,7 @@ export interface FoundComponent {
 export interface ImportedName {
   /** `default`, `*` or the name. */
   imported: string;
-  /** What the file calls it; '' for an import { isObject } from './guards.ts';
-import that names nothing (`import('./Page')`). */
+  /** What the file calls it; '' for an import that names nothing (`import('./Page')`). */
   local: string;
 }
 
@@ -108,7 +108,12 @@ export interface Part {
   inCode: number;
   /** The uses that leave it out. */
   unset: number;
+  /** No slot, and yet what it is given may be put on the page. */
+  mayHold?: true;
 }
+
+/** Whether a component's instances can be told on a page: every one, some that it shows in one form only, or none. */
+export type Countable = 'yes' | 'some' | 'no';
 
 export interface ComponentDetail extends ComponentInfo {
   /** The comment above it in code; null when there is none. */
@@ -116,8 +121,9 @@ export interface ComponentDetail extends ComponentInfo {
   parts: Part[];
   /** Not all of its props could be read: *See the file*. */
   unread: boolean;
-  /** Not all the places that use it were read, so there may be more than is counted. */
+  /** Not all the places that use it were read, or some can't be told, so there may be more than is counted. */
   partial: boolean;
+  countable: Countable;
   /** The custom properties its own file names. */
   tokens: string[];
   /** The files that import it, and how often each writes it; `route` for a page whose address is written whole. */
@@ -176,9 +182,12 @@ export const isContents = (v: unknown): v is Contents =>
   v.held.length <= MAX_HELD &&
   v.held.every((h) => isObject(h) && isPlaceText(h.source) && typeof h.text === 'boolean');
 
+/** An instance with nothing in it on the page, though it may be given something it doesn't show now. */
+export const NOTHING_SHOWN = 'Nothing shown';
+
 export interface SlotRow {
   name: string;
-  /** What this instance has in it: names, `text` or `Empty`; null where it can't be told. */
+  /** What this instance has in it: names, `text` or `NOTHING_SHOWN`; null where it can't be told. */
   holds: string | null;
   /** What the code usually puts there, where the component has several. */
   usual: string[];

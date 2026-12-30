@@ -1,27 +1,53 @@
 // The list of components with the props of each, as `list_components` gives it. Only each component's own file is read.
+// What isn't all there is says so, as the panel does.
 
 import path from 'node:path';
-import type { ListedComponent } from '../../src/shared/components.ts';
+import type { ComponentInfo } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
-import { listOf } from './listOf.ts';
+import { listable } from './listOf.ts';
 import type { ProjectRead } from './projectRead.ts';
-import { propsOf } from './propsOf.ts';
+import { type Declaration, type Declared, propsOf } from './propsOf.ts';
+import { ReadBudget } from './readBudget.ts';
 import { MAX_CODE } from './sourceCode.ts';
 
+export interface ListedPart {
+  name: string;
+  file: string;
+  /** How many files use it, or `at least 3` where some couldn't be read. */
+  uses: number | string;
+  /** Null for one that couldn't be read, which isn't one with no props. */
+  parts: string[] | null;
+  /** It may have more than `parts`, or more to one of them. */
+  partsUnread?: true;
+}
+
 export interface ListedParts {
-  components: { name: string; file: string; uses: number; parts: string[] }[];
+  components: ListedPart[];
   complete: boolean;
   more: number;
 }
 
-async function partsOf(root: string, { graph }: ProjectRead, one: ListedComponent): Promise<string[]> {
+const textOf = (root: string, file: string) => readOwnFile(root, path.join(root, file), MAX_CODE).catch(() => null);
+
+async function declarationOf(
+  root: string,
+  { graph }: ProjectRead,
+  one: ComponentInfo,
+  budget: ReadBudget,
+): Promise<Declaration | null> {
   const found = graph.files.get(one.file)?.components.find((c) => c.name === one.name);
-  const text = found ? await readOwnFile(root, path.join(root, one.file), MAX_CODE).catch(() => null) : null;
-  if (!found || text === null) return [];
-  return propsOf(one.file, text, found).props.map(
-    ({ name, kind, values }) => `${name} (${kind}${values ? `: ${values.join(', ')}` : ''})`,
-  );
+  const text = found ? await textOf(root, one.file) : null;
+  if (!found || text === null) return null;
+  try {
+    return propsOf(one.file, text, found, budget);
+  } catch {
+    // One that can't be read is said to be so, and takes no other down with it.
+    return null;
+  }
 }
+
+const partText = ({ name, kind, values }: Declared): string =>
+  `${name} (${kind}${values ? `: ${values.join(', ')}` : ''})`;
 
 export async function listedParts(
   root: string,
@@ -29,14 +55,22 @@ export async function listedParts(
   query: string,
   most: number,
 ): Promise<ListedParts> {
-  const { components, complete, more } = listOf(project.index);
+  const { complete } = project.index;
   const wanted = query.trim().toLowerCase();
-  const found = components
+  const found = listable(project.index)
     .filter((c) => `${c.name}\n${c.file}`.toLowerCase().includes(wanted))
-    .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
-  const listed: ListedParts['components'] = [];
+    .sort((a, b) => b.uses.length - a.uses.length || a.name.localeCompare(b.name));
+  const budget = new ReadBudget();
+  const listed: ListedPart[] = [];
   for (const one of found.slice(0, most)) {
-    listed.push({ name: one.name, file: one.file, uses: one.uses, parts: await partsOf(root, project, one) });
+    const declared = await declarationOf(root, project, one, budget);
+    listed.push({
+      name: one.name,
+      file: one.file,
+      uses: complete ? one.uses.length : `at least ${one.uses.length}`,
+      parts: declared?.props.map(partText) ?? null,
+      ...(declared?.unread !== false && { partsUnread: true as const }),
+    });
   }
-  return { components: listed, complete, more: Math.max(0, found.length - most) + more };
+  return { components: listed, complete, more: Math.max(0, found.length - most) };
 }

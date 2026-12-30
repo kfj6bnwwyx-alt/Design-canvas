@@ -44,7 +44,7 @@ describe('SlotRows', () => {
   });
 
   it('offers Add for an empty one, and says what the code usually puts in several', async () => {
-    const empty = await shown([{ name: 'children', holds: 'Empty', usual: [] }]);
+    const empty = await shown([{ name: 'children', holds: 'Nothing shown', usual: [] }]);
     expect(empty.host.querySelector('button')?.textContent).toBe('Add…');
     empty.unmount();
     const several = await shown([

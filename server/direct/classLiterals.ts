@@ -2,6 +2,7 @@
 // `` className={`…`} ``, whatever the framework (SPEC.md section 6b). No parser: a list with anything worked out in it
 // (`${`, `{{`, `<%`, `{%`), and every other way to give a class (`:class`, `[class.x]`, `class:list`), is none. Pure.
 
+import { NO_METER } from './meter.ts';
 import { isCommented, tagRound } from './tags.ts';
 
 /** One class of a list, as the page has it, and where it starts in the text. */
@@ -85,9 +86,10 @@ function stringRound(text: string, at: number, classes: string[]): number | null
  * Where the quoted strings start that hold exactly these classes, `known` being one of them: attributes' values, and any
  * other string (`cn('card p-4', className)`, `const card = 'card p-4'`), which may be what the page shows as well.
  */
-export function stringsOf(text: string, classes: string[], known: string): number[] {
+export function stringsOf(text: string, classes: string[], known: string, step = NO_METER): number[] {
   const starts = new Set<number>();
   for (let at = text.indexOf(known); at >= 0; at = text.indexOf(known, at + known.length)) {
+    step();
     const start = stringRound(text, at, classes);
     if (start !== null) starts.add(start);
   }

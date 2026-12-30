@@ -35,4 +35,12 @@ describe('contentsOf', () => {
     const many = `<b ${at('B.tsx', 1)}></b>`.repeat(30);
     expect(of(`<div id="it" ${at('Card.tsx', 2)}>${many}</div>`)).toMatchObject({ more: true });
   });
+
+  it('says there is more where words stand beside what is in it, whoever wrote them', () => {
+    const button = `<button ${at('Button.tsx', 2)}>x</button>`;
+    expect(of(`<div id="it" ${at('Card.tsx', 2)}>Hello there ${button}</div>`)).toMatchObject({ more: true });
+    // A heading of its own says nothing of what is beside it.
+    const titled = of(`<div id="it" ${at('Card.tsx', 2)}><h2 ${at('Card.tsx', 3)}>Title</h2> ${button}</div>`);
+    expect(titled).not.toHaveProperty('more');
+  });
 });

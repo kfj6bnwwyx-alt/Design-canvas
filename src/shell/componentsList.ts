@@ -13,8 +13,11 @@ export function componentsList(list: ListedComponent[], query: string): ListedCo
     .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
 }
 
-export const filesText = (files: number): string =>
-  files === 0 ? 'No uses found' : `${files} ${files === 1 ? 'file' : 'files'}`;
+/** How many files use one: that many at least, where not all of the code was read. */
+export function filesText(files: number, complete = true): string {
+  if (files === 0) return 'No uses found';
+  return `Used in ${complete ? '' : 'at least '}${files} ${files === 1 ? 'file' : 'files'}`;
+}
 
 export interface Section {
   title: string;

@@ -511,7 +511,7 @@ export type ShellMessage =
   /** Count the instances of a component, outlining them if asked (answered with `instances-found`); null stops. */
   | { type: 'show-instances'; ask: InstancesAsk | null }
   /** Bring the first counted instance into view and select it. */
-  | { type: 'go-to-instance'; requestId: string }
+  | { type: 'go-to-instance'; ask: InstancesAsk }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

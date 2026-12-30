@@ -7,6 +7,7 @@ import {
   commented,
   commentToolOff,
   commentToolOn,
+  componentInView,
   initialPanels,
   openSide,
   type PanelsState,
@@ -263,5 +264,18 @@ describe('the Components view', () => {
     expect(on.tab).toBe('components');
     expect(pickedInPage(on).view).toBe('controls');
     expect(toggleList(on, 1600).view).toBe('board');
+  });
+
+  it('has a component’s page in view only while someone can see it', () => {
+    const at = (s: PanelsState, hidden = false) =>
+      componentInView('Button', { shown: shownPanels(s, 1600), view: s.view }, hidden);
+    expect(at(on)).toBe('Button');
+    expect([at(on, true), at(closeSide(on, 'right')), at(pickedInPage(on)), at(turnView(on, 'comments'))]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(componentInView(null, { shown: { right: true }, view: 'components' }, false)).toBeNull();
   });
 });

@@ -41,13 +41,28 @@ function writtenBy(ask: InstancesAsk, el: Element): 'own' | 'user' | null {
   return ask.users.includes(place.file) ? 'user' : null;
 }
 
-/** Whether nothing of the component is around it, up to a place that uses it. */
-function outermost(ask: InstancesAsk, el: Element): boolean {
+/** The place that uses the component an element is outermost in, null for none around it; or false when it isn't. */
+function userOf(ask: InstancesAsk, el: Element): Element | null | false {
   for (let up = above(el); up; up = above(up)) {
     const by = writtenBy(ask, up);
-    if (by) return by === 'user';
+    if (by) return by === 'user' && up;
   }
-  return true;
+  return null;
+}
+
+/**
+ * Whether roots written at different places are in one that uses the component: a heading in another component's header
+ * and a button in its footer may be one instance's or two's.
+ */
+function apart(ask: InstancesAsk, roots: Element[]): boolean {
+  const places = new Map<Element | null, string | null>();
+  return roots.some((el) => {
+    const user = userOf(ask, el);
+    if (user === false) return false;
+    const place = el.getAttribute(SOURCE_ATTRIBUTE);
+    if (!places.has(user)) places.set(user, place);
+    return places.get(user) !== place;
+  });
 }
 
 /** The elements written in the component's lines, and whether the page has marks at all. */
@@ -89,12 +104,14 @@ function together(roots: Element[]): { els: Element[]; unsure: boolean } {
 
 export function findInstances(ask: InstancesAsk, shown = showing): Instances {
   const { els, marked, capped } = written(ask);
-  const rootPlaces = new Set(els.filter((el) => outermost(ask, el)).map((el) => el.getAttribute(SOURCE_ATTRIBUTE)));
+  const rootPlaces = new Set(
+    els.filter((el) => userOf(ask, el) !== false).map((el) => el.getAttribute(SOURCE_ATTRIBUTE)),
+  );
   const roots = els.filter((el) => rootPlaces.has(el.getAttribute(SOURCE_ATTRIBUTE)) && shown(el));
   const found = together(roots);
   return {
     els: found.els.slice(0, MAX_MATCHES),
-    unsure: found.unsure,
+    unsure: found.unsure || apart(ask, roots),
     capped: capped || found.els.length > MAX_MATCHES,
     marked,
   };
@@ -105,6 +122,7 @@ export class InstanceMarks {
   private els: Element[] = [];
   private told = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private going: ReturnType<typeof setTimeout> | undefined;
   private cost = 0;
   private unwatch: (() => void) | null = null;
 
@@ -136,13 +154,19 @@ export class InstanceMarks {
     }
   }
 
-  /** Bring the first one into view and select it. */
-  goTo(requestId: string): void {
-    if (this.ask?.requestId !== requestId) return;
-    const el = this.els.find((e) => e.isConnected);
-    if (!el) return;
-    el.scrollIntoView({ block: 'center', inline: 'nearest' });
-    this.select(el);
+  /**
+   * Bring the first of these into view and select it. A page that has only just loaded may not have drawn it, so it is
+   * looked for until the page has arrived, whatever is counted or no longer counted meanwhile.
+   */
+  goTo(ask: InstancesAsk): void {
+    if (!isInstancesAsk(ask)) return;
+    clearTimeout(this.going);
+    const settled = this.arrived();
+    const [el] = findInstances(ask, this.shown).els;
+    if (el) {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      this.select(el);
+    } else if (!settled) this.going = setTimeout(() => this.goTo(ask), RECOUNT_MS);
   }
 
   get active(): boolean {

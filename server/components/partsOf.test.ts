@@ -109,4 +109,34 @@ export function App() {
   it('knows no component by an id it did not give, and reads no file by it', async () => {
     expect(await detail(files, '../../etc/passwd#x')).toBeNull();
   });
+
+  it('takes no code that was commented out for a description', async () => {
+    const about = (comment: string) =>
+      detail(
+        { 'a.tsx': `${comment}\nexport function A() { return <b/> }\n`, 'b.tsx': "import { A } from './a';\n<A />" },
+        'a.tsx#A',
+      ).then((d) => d?.about);
+    expect(await about('// export function OldA() {}')).toBeNull();
+    await removeProject(root);
+    expect(await about('/*\n <Old size="sm">\n*/')).toBeNull();
+    await removeProject(root);
+    expect(await about('// For a class of things (see {@link B})')).toBe('For a class of things (see {@link B})');
+  });
+
+  it('says there may be more uses where a file that imports it writes no tag of it', async () => {
+    const button = { 'a.tsx': 'export function A() { return <b/> }\n' };
+    const found = await detail({ ...button, 'b.tsx': "import { A } from './a';\n<Link as={A} />" }, 'a.tsx#A');
+    expect([found?.usedIn, found?.partial]).toEqual([[{ file: 'b.tsx', count: 0 }], true]);
+  });
+
+  it('says whether its instances can be told on a page', async () => {
+    const card = {
+      ...files,
+      'src/ui/Primary.tsx': "import { Button } from './Button';\nexport function Primary() { return <Button /> }\n",
+      'src/Use.tsx': "import { Primary } from './ui/Primary';\nexport function Use() { return <Primary /> }\n",
+    };
+    expect((await detail(card, 'src/ui/Primary.tsx#Primary'))?.countable).toBe('no');
+    await removeProject(root);
+    expect((await detail(card, 'src/ui/Button.tsx#Button'))?.countable).toBe('yes');
+  });
 });

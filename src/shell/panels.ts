@@ -162,6 +162,15 @@ export function savedPanels(held: Held): Choice | null {
   return held.choice;
 }
 
+/** The component whose page someone can see: none with the panel closed or hidden, or on another tab. */
+export function componentInView<T>(
+  open: T | null,
+  { shown, view }: { shown: { right: boolean }; view: RightView },
+  hidden: boolean,
+): T | null {
+  return shown.right && view === 'components' && !hidden ? open : null;
+}
+
 /**
  * What is on screen. With the interface hidden, or a screen stepped through, neither panel is, but Claude's while it
  * waits for a yes.

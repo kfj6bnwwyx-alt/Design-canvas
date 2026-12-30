@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentDetail, ComponentInfo, Contents, Part } from '../../src/shared/components.ts';
+import { propsOf } from './propsOf.ts';
 import { slotsOf } from './slotsOf.ts';
 
 const info = (name: string, file: string, uses: string[], more: Partial<ComponentInfo> = {}): ComponentInfo => ({
@@ -48,8 +49,8 @@ describe('slotsOf', () => {
     );
   });
 
-  it('says Empty only where there is nothing at all in it', () => {
-    expect(holds(contents([], { bare: true }))).toBe('Empty');
+  it('says that nothing is shown only where there is nothing at all in it', () => {
+    expect(holds(contents([], { bare: true }))).toBe('Nothing shown');
     expect(holds(contents([]))).toBeNull();
   });
 
@@ -74,5 +75,36 @@ describe('slotsOf', () => {
       { name: 'children', holds: null, usual: [] },
     ]);
     expect(slotsOf(all, detail([]), contents([]))).toEqual([]);
+  });
+
+  it('says nothing where something else may hold it: a prop that can’t be told, or one that wasn’t read', () => {
+    const held = contents([at('Button.tsx:2:1')]);
+    const other = { ...slot('icon'), kind: 'other' as const };
+    expect(slotsOf(all, detail([slot('children'), other]), held)[0].holds).toBe('Button');
+    expect(slotsOf(all, detail([slot('children'), { ...other, mayHold: true }]), held)[0].holds).toBeNull();
+    expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, held)[0].holds).toBeNull();
+    const bare = contents([], { bare: true });
+    expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, bare)[0].holds).toBeNull();
+  });
+});
+
+describe('a slot beside props that nothing types', () => {
+  const holds = (taken: string, inIt: Contents) => {
+    const text = `export function Card({ ${taken}, children }) { return <b/> }`;
+    const { props } = propsOf('Card.jsx', text, { name: 'Card', line: 1, end: 1, isDefault: false });
+    return slotsOf(all, detail(props.map((p) => ({ ...p, used: [], inCode: 0, unset: 0 }))), inIt)[0].holds;
+  };
+
+  it('is not said to hold what may be another’s: `<Card title={<Icon/>}/>`', () => {
+    expect(holds('title', contents([at('Button.tsx:2:1')]))).toBeNull();
+    // A default is what it is when nothing is given, and says nothing of what may be.
+    for (const start of ["''", "'Hi'", '3', 'false', 'null']) {
+      expect(holds(`title = ${start}`, contents([at('Button.tsx:2:1')]))).toBeNull();
+    }
+  });
+
+  it('is said to hold it where the others can’t: `<Card className="x" onClick={f}>Hello</Card>`', () => {
+    expect(holds('className, onClick', contents([at('Home.tsx:5:1', true)]))).toBe('text');
+    expect(holds("className = '', id = 'x'", contents([at('Home.tsx:5:1', true)]))).toBe('text');
   });
 });

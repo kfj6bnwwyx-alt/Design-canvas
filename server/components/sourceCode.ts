@@ -206,8 +206,15 @@ export class SourceCode {
   /** What the string says whose quote opens at `at` in the code. */
   string(at: number): string {
     const from = this.inFile(at);
-    const end = this.text.indexOf(this.text[from], from + 1);
-    return end < 0 ? '' : this.text.slice(from + 1, end);
+    let end = from + 1;
+    while (end < this.text.length && this.text[end] !== this.text[from]) end += this.text[end] === '\\' ? 2 : 1;
+    if (end >= this.text.length) return '';
+    return this.text.slice(from + 1, end).replace(/\\(["'`\\])/g, '$1');
+  }
+
+  /** Whether the file has more of what a pattern (with the `g` flag) finds than the code: some may be in what is no comment. */
+  hides(pattern: RegExp): boolean {
+    return (this.text.match(pattern)?.length ?? 0) > (this.code.match(pattern)?.length ?? 0);
   }
 }
 

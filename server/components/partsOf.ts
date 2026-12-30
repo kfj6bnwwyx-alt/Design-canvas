@@ -6,14 +6,15 @@ import path from 'node:path';
 import type { ComponentDetail, ComponentInfo, Part } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
 import { aboutOf } from './aboutOf.ts';
+import { countableIn } from './countable.ts';
 import type { ProjectRead } from './projectRead.ts';
-import { type Declared, propsOf } from './propsOf.ts';
-import { MAX_CODE } from './sourceCode.ts';
+import { type Declared, propsIn } from './propsOf.ts';
+import { ReadBudget } from './readBudget.ts';
+import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { type Use, usesIn } from './usesOf.ts';
 
-/** The most using files read for one page, and how long they may take, in ms. */
+/** The most using files read for one page. */
 const MAX_USERS = 300;
-const USERS_MS = 2000;
 const MAX_VALUES = 20;
 const MAX_TOKENS = 50;
 const TOKEN = /(?:var\(\s*|-\()(--[\w-]{1,100})/g;
@@ -45,16 +46,20 @@ interface Used {
 }
 
 /** Every use of a component in the files that import it. */
-async function usedBy(root: string, { index, graph }: ProjectRead, one: ComponentInfo): Promise<Used> {
+async function usedBy(
+  root: string,
+  { index, graph }: ProjectRead,
+  one: ComponentInfo,
+  budget: ReadBudget,
+): Promise<Used> {
   const found: Used = { uses: [], usedIn: [], partial: !index.complete || one.uses.length > MAX_USERS };
-  const until = Date.now() + USERS_MS;
   for (const user of one.uses.slice(0, MAX_USERS)) {
-    const text = Date.now() < until ? await textOf(root, user) : null;
+    const text = budget.file(0) ? await textOf(root, user) : null;
     const isOne = (written: string) => {
       const target = graph.written(user, written);
       return target?.file === one.file && target.component.name === one.name;
     };
-    const read = text === null ? null : usesIn(user, text, isOne);
+    const read = text === null ? null : usesIn(user, text, isOne, budget);
     found.partial ||= read === null || read.partial;
     found.uses.push(...(read?.uses ?? []));
     const route = index.pages.includes(user) ? index.routes[user]?.[0] : undefined;
@@ -80,14 +85,20 @@ export async function detailOf(root: string, project: ProjectRead, id: string): 
   const found = one && project.graph.files.get(one.file)?.components.find((c) => c.name === one.name);
   const text = one && (await textOf(root, one.file));
   if (!one || !found || text === null || text === undefined) return null;
-  const { props, unread } = propsOf(one.file, text, found);
-  const { uses, usedIn, partial } = await usedBy(root, project, one);
+  const budget = new ReadBudget();
+  budget.file(text.length);
+  const source = new SourceCode(text);
+  const { props, unread } = propsIn(one.file, source, found, budget);
+  budget.file(text.length);
+  const countable = countableIn(one.file, source, found, budget);
+  const { uses, usedIn, partial } = await usedBy(root, project, one, budget);
   return {
     ...one,
     about: aboutOf(text, one.line),
     parts: partsFrom(props, uses),
     unread,
     partial,
+    countable,
     tokens: tokensIn(text, project, one),
     usedIn,
   };

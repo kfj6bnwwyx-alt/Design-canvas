@@ -28,9 +28,11 @@ export function tellInstances(inspectors: Send, frameId: string): void {
   if (ask) inspectors.send(frameId, { type: 'show-instances', ask });
 }
 
-type Detail = Pick<ComponentDetail, 'id' | 'file' | 'line' | 'end' | 'uses'>;
+type Detail = Pick<ComponentDetail, 'id' | 'file' | 'line' | 'end' | 'uses' | 'countable'>;
 
-export function useInstances(inspectors: Send, frames: readonly { id: string }[], detail: Detail | null): InstancesApi {
+/** `shown` is the component whose page is in view, or null: nothing is counted or outlined without one. */
+export function useInstances(inspectors: Send, frames: readonly { id: string }[], shown: Detail | null): InstancesApi {
+  const detail = shown?.countable === 'no' ? null : shown;
   const version = useSyncExternalStore(instanceCounts.subscribe, instanceCounts.version);
   const askAll = () => {
     const ask = instanceCounts.ask();
@@ -71,12 +73,10 @@ export function useInstances(inspectors: Send, frames: readonly { id: string }[]
       askAll();
     },
     goTo: (frameId) => {
-      void restingScreens.whenLive(frameId).then(() => {
-        const ask = instanceCounts.ask();
-        if (!ask) return;
-        tellInstances(inspectors, frameId);
-        inspectors.send(frameId, { type: 'go-to-instance', requestId: ask.requestId });
-      });
+      // As it is now: the page may be left before the screen is live, and it is still to be gone to.
+      const ask = instanceCounts.ask();
+      if (!ask) return;
+      void restingScreens.whenLive(frameId).then(() => inspectors.send(frameId, { type: 'go-to-instance', ask }));
     },
     version,
   };

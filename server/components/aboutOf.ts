@@ -1,9 +1,13 @@
 // The comment straight above a component in code, as its description. A licence, a lint directive and what follows the
-// first `@tag` are no description.
+// first `@tag` are no description, nor is code that was commented out.
 
 const MAX_ABOUT = 300;
 const MAX_LINES = 40;
 const NOT_ABOUT = /copyright|licen[cs]e|SPDX|^\s*(eslint|biome-|prettier-|@ts-|ts-)/i;
+
+/** Code left in a comment: a declaration, a statement's end or a tag. */
+const CODE =
+  /^\s*(export|import|const|let|var|function|return|type|interface|class|if|for)\b.*[({=;]|[;{]\s*$|^\s*[\])}]+\s*$|^\s*<\/?[A-Za-z][^>]*>/;
 
 const isComment = (line: string) => /^\s*\/\//.test(line);
 
@@ -29,7 +33,7 @@ export function aboutOf(text: string, line: number): string | null {
   const lines = commentAbove(text.split(/\r\n|\r|\n/), line);
   const tagged = lines.findIndex((l) => /^\s*@\w/.test(l));
   const kept = tagged < 0 ? lines : lines.slice(0, tagged);
-  if (kept.some((l) => NOT_ABOUT.test(l))) return null;
+  if (kept.some((l) => NOT_ABOUT.test(l) || CODE.test(l))) return null;
   const said = kept.join(' ').replace(/\s+/g, ' ').trim();
   return said ? said.slice(0, MAX_ABOUT) : null;
 }

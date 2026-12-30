@@ -4,7 +4,7 @@ import { askAddPages } from './addPagesAsk.ts';
 import { describePrompt, screenFor } from './componentsList.ts';
 import type { ShellDomains } from './domains.ts';
 import { editComponent } from './editComponent.ts';
-import { onBoardText } from './instanceCounts.ts';
+import { ofCountable, onBoardText } from './instanceCounts.ts';
 import { reachStore } from './reachStore.ts';
 import type { Ready } from './ready.ts';
 import { askTokenJump } from './tokenJump.ts';
@@ -13,7 +13,8 @@ type Domains = Pick<ShellDomains, 'view' | 'outline' | 'edits' | 'selection' | '
 
 /** What the page says of the board, and what its two buttons do. */
 function onBoard({ outline, selection, components }: Domains) {
-  const { on, outlined, toggleOutline, goTo } = components.instances;
+  const { on: found, outlined, toggleOutline, goTo } = components.instances;
+  const on = ofCountable(found, components.open?.countable ?? 'yes');
   const { similar } = selection;
   // Where the instances can't be counted, what's like the selected element is what there is to outline.
   const alike = on.unmarked && similar.available;

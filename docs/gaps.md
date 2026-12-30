@@ -569,10 +569,13 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
 | Counting needs the source plugin | Without `data-canvas-source` the page says *The canvas can't count these here*, and only *Show similar* outlines anything | More adapters | Medium |
-| Instances are told from the DOM alone | A component with no element of its own around its contents (a fragment, or one whose root is another component) has its parts side by side taken as one, and a list it draws with `map` there can be counted per item. Where parts differ the count says *About* | Have the adapter mark a component's call | Medium |
-| A slot holding what the caller didn't write | A component the component also renders, a plain wrapper element, or text written straight between the tags leaves the slot's content unsaid | Mark call sites | Medium |
+| A component whose outermost element is another component's | Nothing on the page says it is there, so its page says *The canvas can't count these here*; one that returns either says *At least* | Have the adapter mark a component's call | Medium |
+| Whether it can be counted is read from its `return`s | One wrapped in a call (`memo(Inner)`), drawn by a library's element or returned under a name says it can't be counted, or *At least*, though it may be | Follow names and the common wrappers | Small |
+| Outlines keep screens live | While *Outline them* is on, a screen that has one doesn't rest, so a big board uses more memory until the component's page is left | Draw outlines on snapshots | Medium |
+| Instances are told from the DOM alone | A component with no element of its own around its contents (a fragment) has its parts side by side taken as one, and a list it draws with `map` there can be counted per item. Where parts differ the count says *About* | Have the adapter mark a component's call | Medium |
+| A slot holding what the caller didn't write | A component the component also renders, a plain wrapper element, text beside other things, or another prop that may hold something leaves the slot's content unsaid | Mark call sites | Medium |
 | Which of several slots a thing is in | Can't be told from the page: the rows say what code usually puts there | Mark slots in the adapter | Medium |
-| Only React, JSX, Vue, Svelte and Astro props are read | Props from another file's type are *See the file* | Follow imported types | Medium |
+| Only React, JSX, Vue, Svelte and Astro props are read | Props from another file's type, or one worked out from others in a way the reader doesn't know, are *See the file* | Follow imported types | Medium |
 | A list of over 1,000 | The rest is counted, not listed | | |
 
 ## Edit everywhere, or only here

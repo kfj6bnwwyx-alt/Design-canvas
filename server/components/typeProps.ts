@@ -1,201 +1,229 @@
-// The props a TypeScript type declares, read from the file it is written in and never run. A type from another file, or
-// one worked out from others, is not guessed at: what could be read stays, and the answer says there is more.
+// The props a TypeScript type declares, read from the file it is written in and never run. Each reader answers whether
+// what it took in is all there is: true only for a form it knows, read to its end. A type from another file, or one
+// worked out from others, is not guessed at: what could be read stays, and the answer says there is more.
 
-import { MAX_COMPONENT_NAME, type PartKind } from '../../src/shared/components.ts';
+import { MAX_COMPONENT_NAME } from '../../src/shared/components.ts';
 import { unitEnd } from '../detect/jsLiteral.ts';
-import { type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
+import { pastAngles, type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
 import { cvaVariants } from './cvaProps.ts';
+import { type Declared, merged, Props } from './props.ts';
+import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
-
-export interface Declared {
-  name: string;
-  kind: PartKind;
-  values?: string[];
-  fallback?: string;
-}
-
-/** The props read so far, in the order met, and whether there may be others. */
-export class Props {
-  private readonly found = new Map<string, Declared>();
-  unread = false;
-
-  add(prop: Declared): void {
-    const name = prop.name.slice(0, MAX_COMPONENT_NAME);
-    const had = this.found.get(name);
-    this.found.set(name, had ? { ...prop, ...had, name } : { ...prop, name });
-  }
-
-  has(name: string): boolean {
-    return this.found.has(name);
-  }
-
-  set(name: string, patch: Partial<Declared>): void {
-    const had = this.found.get(name);
-    if (had) this.found.set(name, { ...had, ...patch });
-  }
-
-  list(): Declared[] {
-    return [...this.found.values()].slice(0, 100);
-  }
-}
+import { type DeclaredType, FileTypes } from './typeNames.ts';
+import { holds, isKnownOption, isSlotOption } from './typeWords.ts';
 
 const MAX_DEPTH = 6;
 const NAMED = /^([A-Za-z_$][\w$.]*)\s*/;
-const escaped = (name: string) => name.replace(/\$/g, '\\$');
+const MEMBER = /^(?:readonly\s+)?(?:(["'])[^"']*\1|([A-Za-z_$][\w$]*))\s*\??\s*/;
 
-/** Words that say what a value is without naming a type of anyone's. */
-const PLAIN =
-  /^(object|unknown|any|never|void|symbol|bigint|Date|Function|RegExp|URL|File|Blob)$|^(React\.)?(CSSProperties|Ref|RefObject|Key|ElementType|ComponentType)\b|(Handler|Ref)(<|$)/;
-const SLOT = /(?<![\w$])(ReactNode|ReactElement|ReactPortal|JSX\.Element|Snippet|VNode)(?![\w$])/;
+/** A method that gives back nothing to show. */
+const GIVES_NOTHING = /:\s*(?:void|boolean|string|number)$/;
 
-/** The most parts and members of types gone over, each of which may be looked up in the whole file. */
-const MAX_READ = 300;
+type Said = Omit<Declared, 'name'>;
+/** What a designer does with a value, and whether the type says no more than that. */
+export interface Kind {
+  said: Said;
+  sure: boolean;
+}
 
 export class TypeReader {
-  private left = MAX_READ;
-
-  /** Whether there is room for one more; when there isn't, there is more than is read. */
-  private room(): boolean {
-    if (this.left > 0) {
-      this.left--;
-      return true;
-    }
-    this.out.unread = true;
-    return false;
-  }
+  private readonly types: FileTypes;
+  /** What each alias came to: many props may be of one. */
+  private readonly kinds = new Map<string, Kind>();
+  /** The names a declaration's own generics give, which are no types of the file's. */
+  private generics: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly source: SourceCode,
-    private readonly out: Props,
-  ) {}
-
-  /** Take the props of the type written in `span`. */
-  take(span: Span, depth = 0): void {
-    const { code } = this.source;
-    const parts = splitTop(code, span, '&');
-    for (const part of parts) if (this.room()) this.one(trimmed(code, part), depth);
+    private readonly budget: ReadBudget,
+  ) {
+    this.types = new FileTypes(source, budget);
   }
 
-  private one([from, to]: Span, depth: number): void {
-    const { code } = this.source;
-    if (depth > MAX_DEPTH) this.out.unread = true;
-    else if (code[from] === '{') this.members([from + 1, to - 1]);
-    else if (code[from] === '(') this.take([from + 1, to - 1], depth + 1);
-    else this.named([from, to], depth);
+  /** Take the props of the type written in `span`: whether those are all it has. */
+  take(span: Span, out: Props, depth = 0): boolean {
+    if (depth > MAX_DEPTH) return false;
+    const options = this.split(span, '|');
+    if (options.length > 1) return this.each(options, out, depth, 'any');
+    const parts = this.split(span, '&');
+    if (parts.length > 1) return this.each(parts, out, depth, 'all');
+    return parts.length === 1 && this.one(parts[0], out, depth);
   }
 
-  private named([from, to]: Span, depth: number): void {
-    const text = this.source.code.slice(from, to);
-    const m = NAMED.exec(text);
-    if (!m) {
-      this.out.unread = true;
-      return;
+  /** The stretches between marks, without blanks at their ends; none once the budget is out. */
+  private split(span: Span, marks: string, lines = false): Span[] {
+    if (!this.budget.spend(span[1] - span[0])) return [];
+    return splitTop(this.source.code, span, marks, lines).map((s) => trimmed(this.source.code, s));
+  }
+
+  /** Several types, all of which hold (`&`) or any one of which does (`|`). A prop they say differently is unsure. */
+  private each(spans: Span[], out: Props, depth: number, how: 'all' | 'any'): boolean {
+    let whole = true;
+    const read: Props[] = [];
+    for (const span of spans) {
+      const props = new Props();
+      whole = (how === 'any' ? this.take(span, props, depth + 1) : this.one(span, props, depth)) && whole;
+      read.push(props);
+      if (this.budget.ranOut) break;
     }
-    const name = m[1].replace(/^React\./, '');
-    const inner: Span | null = text[m[0].length] === '<' ? [from + m[0].length + 1, to - 1] : null;
-    if (name === 'VariantProps') this.variantsOf(inner);
-    else if (inner && /^(PropsWithChildren|FC|FunctionComponent|Readonly)$/.test(name)) {
-      this.take(inner, depth + 1);
-      if (name === 'PropsWithChildren') this.out.add({ name: 'children', kind: 'slot' });
-    } else if (!this.declaredHere(name, depth)) this.out.unread = true;
+    return merged(read, out) && whole && !this.budget.ranOut;
   }
 
-  private variantsOf(inner: Span | null): void {
-    const of = inner && /typeof\s+([A-Za-z_$][\w$]*)/.exec(this.source.code.slice(...inner))?.[1];
-    if (!of || !cvaVariants(this.source, of, this.out)) this.out.unread = true;
-  }
-
-  /** An interface or an alias of this file by that name, taken into the props; false when it has neither. */
-  private declaredHere(name: string, depth: number): boolean {
-    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return false;
+  private one([from, to]: Span, out: Props, depth: number): boolean {
     const { code } = this.source;
-    const face = new RegExp(`(?<![\\w$.])interface\\s+${escaped(name)}(?![\\w$])`).exec(code);
-    if (face) {
-      this.interfaceAt(face.index + face[0].length, depth);
+    // What an interface extends comes here by itself, however long the chain is.
+    if (depth > MAX_DEPTH) return false;
+    if (!this.budget.spend(to - from)) return false;
+    if (code[from] !== '{' && code[from] !== '(') return this.named([from, to], out, depth);
+    // Something after the bracket takes one of its members, or a list of it.
+    if (unitEnd(code, from) !== to) return false;
+    const inner: Span = [from + 1, to - 1];
+    return code[from] === '{' ? this.members(inner, out) : this.take(inner, out, depth + 1);
+  }
+
+  private named([from, to]: Span, out: Props, depth: number): boolean {
+    const { code } = this.source;
+    const m = NAMED.exec(code.slice(from, to));
+    if (!m) return false;
+    const at = from + m[0].length;
+    const end = code[at] === '<' ? pastAngles(code, at, to) : at;
+    // What is left makes something else of it: `All['a']`, `A extends B ? C : D`.
+    if (end !== to) return false;
+    const found = this.found(m[1]);
+    if (found) return this.declaredHere(found, out, depth);
+    const inner = end > at ? this.split([at + 1, end - 1], ',') : [];
+    return inner.length === 1 && this.wrapping(m[1].replace(/^React\./, ''), inner[0], out, depth);
+  }
+
+  /** A type of someone else's that is known by what it is given. */
+  private wrapping(name: string, inner: Span, out: Props, depth: number): boolean {
+    if (name === 'VariantProps') {
+      const of = /^typeof\s+([A-Za-z_$][\w$]*)$/.exec(this.source.code.slice(...inner))?.[1];
+      return !!of && cvaVariants(this.source, of, out, this.budget);
+    }
+    if (name !== 'PropsWithChildren' && name !== 'Readonly') return false;
+    const whole = this.take(inner, out, depth + 1);
+    if (name === 'PropsWithChildren' && !out.has('children')) out.add({ name: 'children', kind: 'slot' });
+    return whole;
+  }
+
+  private found(name: string): DeclaredType | null {
+    return this.generics.has(name) ? null : this.types.get(name);
+  }
+
+  /** Read a declaration with the names of its own generics. */
+  private within<T>(type: DeclaredType, read: () => T): T {
+    const outer = this.generics;
+    this.generics = type.generics;
+    const said = read();
+    this.generics = outer;
+    return said;
+  }
+
+  private declaredHere(type: DeclaredType, out: Props, depth: number): boolean {
+    return this.within(type, () => {
+      if (type.kind === 'interface') return this.interfaceAt(type.at, out, depth);
+      return type.kind === 'alias' && this.take(this.valueOf(type), out, depth + 1);
+    });
+  }
+
+  private valueOf({ at }: DeclaredType): Span {
+    const span = trimmed(this.source.code, statementSpan(this.source.code, at));
+    this.budget.spend(span[1] - at);
+    return span;
+  }
+
+  /** From just after an interface's name and generics: what it extends, then its members, which come first. */
+  private interfaceAt(at: number, out: Props, depth: number): boolean {
+    const { code } = this.source;
+    const open = this.types.bodyFrom(at);
+    const close = open < 0 ? -1 : unitEnd(code, open);
+    if (close < 0 || !this.budget.spend(close - at) || code[close - 1] !== '}') return false;
+    let whole = this.members([open + 1, close - 1], out);
+    const parents = /^\s*extends\s/.exec(code.slice(at, open));
+    if (!parents) return whole && code.slice(at, open).trim() === '';
+    for (const parent of this.split([at + parents[0].length, open], ',')) {
+      const inherited = new Props();
+      whole = this.one(parent, inherited, depth + 1) && whole;
+      for (const prop of inherited.list()) if (!out.has(prop.name)) out.add(prop);
+      if (inherited.more) out.more = true;
+    }
+    return whole && !this.budget.ranOut;
+  }
+
+  private members(body: Span, out: Props): boolean {
+    let whole = true;
+    for (const span of this.split(body, ';,', true)) {
+      if (out.more || !this.budget.spend(span[1] - span[0])) break;
+      whole = this.member(span, out) && whole;
+    }
+    return whole && !this.budget.ranOut;
+  }
+
+  /** `name?: Type` or a method. Anything else (`[key: string]`, a call) may be any prop. */
+  private member([from, to]: Span, out: Props): boolean {
+    const { code } = this.source;
+    const text = code.slice(from, to);
+    const m = MEMBER.exec(text);
+    const after = m && text[m[0].length];
+    if (!m || !after || !':(<'.includes(after)) return false;
+    const name = m[2] ?? this.source.string(from + text.indexOf(m[1]));
+    if (after !== ':') {
+      out.add({ name, kind: 'other', ...(!GIVES_NOTHING.test(text) && { mayHold: true }) });
       return true;
     }
-    const alias = this.alias(name);
-    if (alias) this.take(alias, depth + 1);
-    return alias !== null;
-  }
-
-  /** What a `type` of this file stands for. */
-  alias(name: string): Span | null {
-    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
-    const { code } = this.source;
-    const m = new RegExp(`(?<![\\w$.])type\\s+${escaped(name)}(?![\\w$])[^=;{]{0,200}=\\s*`).exec(code);
-    return m ? trimmed(code, statementSpan(code, m.index + m[0].length)) : null;
-  }
-
-  private interfaceAt(from: number, depth: number): void {
-    const { code } = this.source;
-    const open = code.indexOf('{', from);
-    if (open < 0) return;
-    this.members([open + 1, unitEnd(code, open) - 1]);
-    const parents = /(?<![\w$])extends\s/.exec(code.slice(from, open));
-    if (!parents) return;
-    for (const parent of splitTop(code, [from + parents.index + parents[0].length, open], ',')) {
-      if (this.room()) this.one(trimmed(code, parent), depth + 1);
-    }
-  }
-
-  private members(body: Span): void {
-    const { code } = this.source;
-    for (const span of splitTop(code, body, ';,', true)) if (this.room()) this.member(trimmed(code, span));
-  }
-
-  /** `name?: Type`, a method, or something that names no prop. */
-  private member([from, to]: Span): void {
-    const text = this.source.code.slice(from, to);
-    if (text.startsWith('[')) {
-      this.out.unread = true;
-      return;
-    }
-    const m = /^(?:readonly\s+)?(?:(["'])[^"']*\1|([A-Za-z_$][\w$-]*))\s*\??\s*/.exec(text);
-    if (!m) return;
-    const name = m[2] ?? this.source.string(from + text.indexOf(m[1]));
-    const rest = m[0].length;
-    if (text[rest] !== ':') this.out.add({ name, kind: 'other' });
-    else this.out.add({ name, ...this.kindOf(name, trimmed(this.source.code, [from + rest + 1, to])) });
+    const type = trimmed(code, [from + m[0].length + 1, to]);
+    // `href?: never` is how one form of a union says that it takes none.
+    if (code.slice(...type) === 'never') return true;
+    const { said, sure } = this.kindOf(name, type);
+    out.add({ name, ...said });
+    return sure;
   }
 
   /** What a designer does with a value of this type. */
-  kindOf(name: string, span: Span, depth = 0): Omit<Declared, 'name'> {
+  kindOf(name: string, span: Span, depth = 0): Kind {
     const { code } = this.source;
-    const options = splitTop(code, span, '|')
-      .map((o) => trimmed(code, o))
-      .filter((o) => !/^(undefined|null)$/.test(code.slice(...o)));
-    if (name === 'children') return { kind: 'slot' };
-    const values = options.map((o) => this.literal(o));
-    if (values.length && values.every((v) => v !== null)) return { kind: 'variant', values: values as string[] };
+    if (name === 'children') return { said: { kind: 'slot' }, sure: true };
+    const options = this.split(span, '|').filter((o) => !/^(undefined|null)$/.test(code.slice(...o)));
     const words = options.map((o) => code.slice(...o));
-    if (words.length && words.every((w) => /^(boolean|true|false)$/.test(w))) return { kind: 'state' };
-    if (words.length && words.every((w) => /^(string|number)$/.test(w))) return { kind: 'content' };
-    return this.otherKind(words.join(' | '), options, name, depth);
+    if (!words.length) return { said: { kind: 'other' }, sure: !this.budget.ranOut };
+    const values = options.map((o) => this.literal(o));
+    if (values.every((v) => v !== null)) return { said: { kind: 'variant', values }, sure: true };
+    if (words.every((w) => /^(boolean|true|false)$/.test(w))) return { said: { kind: 'state' }, sure: true };
+    if (words.every((w) => /^(string|number)$/.test(w))) return { said: { kind: 'content' }, sure: true };
+    if (words.some(isSlotOption) && words.every((w, i) => isSlotOption(w) || this.isPlain(w, values[i]))) {
+      return { said: { kind: 'slot' }, sure: true };
+    }
+    return (words.length === 1 && this.aliased(words[0], depth)) || this.other(words, values);
   }
 
-  private otherKind(text: string, options: Span[], name: string, depth: number): Omit<Declared, 'name'> {
-    if (text.includes('=>')) return { kind: 'other' };
-    if (SLOT.test(text)) return { kind: 'slot' };
-    if (/[{[]/.test(text) || PLAIN.test(text)) return { kind: 'other' };
-    const alias = options.length === 1 && depth < MAX_DEPTH ? this.alias(text) : null;
-    if (alias) return this.kindOf(name, alias, depth + 1);
-    // An interface of this file is an object; a name from anywhere else could be anything.
-    if (
-      !new RegExp(`(?<![\\w$.])interface\\s+${escaped(/^[\w$]*/.exec(text)?.[0] ?? '')}(?![\\w$])`).test(
-        this.source.code,
-      )
-    ) {
-      this.out.unread = true;
-    }
-    return { kind: 'other' };
+  private isPlain = (word: string, value: string | null) => value !== null || /^(string|number|boolean)$/.test(word);
+
+  private other(words: string[], values: (string | null)[]): Kind {
+    const sure = words.every((w, i) => values[i] !== null || isKnownOption(w) || this.found(w)?.kind === 'interface');
+    return { said: { kind: 'other', ...(words.some(holds) && { mayHold: true }) }, sure };
+  }
+
+  /** What a type of this file by that one name comes to; null when it isn't one's. */
+  private aliased(name: string, depth: number): Kind | null {
+    const type = /^[A-Za-z_$][\w$]*$/.test(name) ? this.found(name) : null;
+    if (type?.kind !== 'alias') return null;
+    const known = this.kinds.get(name);
+    if (known) return known;
+    const said: Kind =
+      depth < MAX_DEPTH
+        ? this.within(type, () => this.kindOf('', this.valueOf(type), depth + 1))
+        : { said: { kind: 'other', mayHold: true }, sure: false };
+    this.kinds.set(name, said);
+    return said;
   }
 
   /** A string or a number written as a type, or null. */
   private literal([from, to]: Span): string | null {
     const text = this.source.code.slice(from, to);
     if (/^-?\d+(\.\d+)?$/.test(text)) return text;
-    const quoted = /^(["'`])[^"'`]*\1$/.test(text);
-    return quoted ? this.source.string(from).slice(0, MAX_COMPONENT_NAME) : null;
+    if (!/^(["'`])[^"'`]*\1$/.test(text)) return null;
+    const said = this.source.string(from);
+    return text[0] === '`' && said.includes('${') ? null : said.slice(0, MAX_COMPONENT_NAME);
   }
 }
