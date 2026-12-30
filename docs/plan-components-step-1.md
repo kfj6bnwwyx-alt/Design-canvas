@@ -78,7 +78,7 @@ export function importsIn(text: string): ImportLine[];
 
 **Interfaces:**
 - Consumes: Task 1; `listSource`, `readAll`, `importAliases`.
-- Produces:
+- Produced, as first built. What there is now is `readProject` in `server/components/projectRead.ts`, with every component and the module graph, and the shapes in `src/shared/components.ts`:
 ```ts
 export interface ComponentInfo { id: string; name: string; file: string; line: number; end: number; page: boolean; uses: string[] }
 export interface ComponentIndex { components: ComponentInfo[]; pages: string[]; complete: boolean }

@@ -32,7 +32,7 @@ Six steps, each a branch and pull request of its own. Each has its task list: `p
 
 ## What the canvas knows today
 
-- **A component index**, by file name, 500 at most (`componentIndex` in `server/context.ts`). Only Claude sees it. An edit's likely components are guessed by matching class names to file names, which finds little in a Tailwind project.
+- **A component index**, by file name, 500 at most (`componentsByFileName` in `server/context.ts`). Only Claude sees it. An edit's likely components are guessed by matching class names to file names, which finds little in a Tailwind project.
 - **Where an element is written**, to the line, in a project with the optional Vite plugin (`data-canvas-source`). It covers React, Preact and Solid, not Next.js.
 - **Where a class list is written**, with no plugin (`server/direct/sourceSearch.ts`), when it's in one place only.
 - **What looks alike**, across every screen (*Show similar*).

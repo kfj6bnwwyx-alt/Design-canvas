@@ -568,10 +568,14 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| Only the project's own folder is indexed | An element of a component in a package outside it, a monorepo's sibling included, is *Not sure* | Index the linked folders `server/projectCode.ts` watches | Small |
-| A page is told by how the router names it | A route's element with anything around it (`<Suspense><Home/></Suspense>`) isn't taken for a page, so it reads as a component; so does a layout file, such as Next's `layout.tsx`. A component written in a route file is taken as part of the page | Read more router forms | Small |
+| Without the plugin, an element needs words of its own | A button that says *Save*, an icon, a wrapper: its classes alone could be anyone's, so it is *Not sure* | The source plugin (JSX on Vite) | |
+| Plain HTML isn't indexed | Every element of a site of `.html` files is *Not sure* | Take the file a page came from as the page | Small |
+| Angular templates | A component is a class with its template beside it, which isn't read, so its elements are *Not sure* | An adapter for `@Component` | Medium |
+| Only the project's own folder is indexed | An element of a component in a monorepo's sibling folder is *Not sure* | Index the linked folders `server/projectCode.ts` watches | Small |
+| An installed package's element | Its source isn't the project's, so it is *Not sure*. Were its classes and words both written in one tag of the project, it would be taken for that tag | The source plugin | |
+| Layouts and wrappers | What may be a page or a part of one (Next's `layout.tsx`, a layout route, `<Suspense><Home/></Suspense>` around a route, a folder of routes read by `flatRoutes()`) is *Not sure* | A third label, *Part of a page*, once what it would offer is decided | Small |
+| Components made by a call or a class | `observer(...)`, `styled.div` and `class … extends Component` aren't read as components, nor are a file's parts it doesn't export: their elements are *Not sure* | Read the common ones | Medium |
 | A component is told by a capital name | A capital-named exported function in a `.tsx` file that draws nothing counts, though no element is ever placed in it | Ask for markup in its lines | Small |
-| Without the plugin, classes decide | An installed package's element whose classes happen to be written in one place of a page reads as that page's | The source plugin | |
-| A very large project is read in part | The uses may be understated, past the walk's budget or 500 components | | |
-| Vue, Svelte and Astro | One component to a file, placed by classes alone (the plugin covers JSX only), so many read *Not sure* | More adapters | Medium |
-| With no code watcher (`--source-here`) | The index is read again after 5 s, so a label can be that far behind | | |
+| A very large project, or a very large file | Past the walk's budget, or with a file over 512 KB that imports something, no component is named at all, since its uses can't be counted | | |
+| Vue, Svelte and Astro | One component to a file, placed by classes and words alone (the plugin covers JSX only), so many read *Not sure* | More adapters | Medium |
+| With no code watcher (`--source-here`) | The source is read again after 5 s, and a label shown stays until the element is selected again | | |
