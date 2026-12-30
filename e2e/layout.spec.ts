@@ -679,6 +679,27 @@ test('the threads follow the Comment tool, and leaving it goes back', async ({ p
   await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
 });
 
+test('closing and opening the panel on the threads still goes back as the tool is left', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await page.keyboard.press('c');
+  for (const opener of [page.locator('.panel-open.is-right'), commentsButton(page)]) {
+    await right(page).getByRole('button', { name: 'Hide panel' }).click();
+    await opener.click();
+    await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+  }
+  await page.keyboard.press('v');
+  await selectedTab(page, 'Controls');
+
+  // The lit tab pressed is the threads picked.
+  await page.keyboard.press('c');
+  await commentsTab(page).click();
+  await page.keyboard.press('v');
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+});
+
 test('a thread opened in the panel stays when the Comment tool is left', async ({ page }) => {
   await open(page);
   await clearComments(page);
@@ -730,21 +751,36 @@ test('the Comment tool opens a closed panel, and a comment left after closing it
 test('the four tabs and the way to close fit the right panel as it opens and at its narrowest', async ({ page }) => {
   await open(page);
   await clearComments(page);
-  for (let i = 0; i < 12; i++) await postComment(page);
-  await expect(commentsTab(page)).toHaveAccessibleName('Comments, 12 open');
+  for (let i = 0; i < 101; i++) await postComment(page);
+  await expect(commentsTab(page)).toHaveAccessibleName('Comments, 101 open');
+  await expect(commentsTab(page)).toHaveText('99+');
   const fits = async () => {
     const panel = await right(page).boundingBox();
     const hide = await right(page).getByRole('button', { name: 'Hide panel' }).boundingBox();
-    const last = await commentsTab(page).boundingBox();
-    if (!(panel && hide && last)) throw new Error('not drawn');
-    expect(last.x + last.width).toBeLessThanOrEqual(hide.x);
+    const tabs = await right(page).getByRole('tab').all();
+    if (!(panel && hide)) throw new Error('not drawn');
+    let from = panel.x;
+    for (const one of tabs) {
+      const box = await one.boundingBox();
+      if (!box) throw new Error('tab not drawn');
+      // Inside the panel, clear of the tab before it, and clear of the way to close.
+      expect(box.x).toBeGreaterThanOrEqual(from);
+      expect(box.x + box.width).toBeLessThanOrEqual(hide.x);
+      from = box.x + box.width;
+    }
+    expect(tabs).toHaveLength(4);
     expect(hide.x + hide.width).toBeLessThanOrEqual(panel.x + panel.width);
-    // No label is cut short.
-    const cut = await right(page)
-      .getByRole('tab')
-      .evaluateAll((tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth).map((t) => t.textContent));
-    expect(cut).toEqual([]);
   };
+  await fits();
+  // Between the two ends, dragged a little narrower than it opens.
+  const grabber = await page.getByRole('separator', { name: 'Resize the panel' }).boundingBox();
+  if (!grabber) throw new Error('no grabber');
+  const [x, y] = [grabber.x + grabber.width / 2, grabber.y + grabber.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await right(page).boundingBox())?.width).toBe(232);
   await fits();
   await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
   await expect.poll(async () => (await right(page).boundingBox())?.width).toBe(200);

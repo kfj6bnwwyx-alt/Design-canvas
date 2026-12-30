@@ -916,6 +916,11 @@
   color: var(--text);
 }
 
+/* A narrowing panel takes the room from around the labels, which keep their whole words. */
+.panel-tabs [role="tab"] {
+  padding: 0 clamp(1px, calc((100cqw - 188px) / 8), 6px);
+}
+
 /* The Comments tab's icon and count, drawn close so the four tabs fit. */
 .panel-tabs [role="tab"] svg {
   width: 14px;
@@ -925,13 +930,6 @@
 .panel-tabs .count {
   margin-left: 2px;
   padding: 0 3px;
-}
-
-/* A narrow panel: the labels keep their whole words. */
-@container (max-width: 220px) {
-  .panel-tabs [role="tab"] {
-    padding: 0 2px;
-  }
 }
 
 /* The way to close the panel, at the far end of the tabs. */
