@@ -195,6 +195,15 @@ describe('runChecks', () => {
   });
 });
 
+describe('a machine with another agent and no Claude Code', () => {
+  it('says that agent can write the changes', async () => {
+    const { probes } = machine({ '--version': done('', null, 'ENOENT') }, { otherAgents: async () => ['Codex'] });
+    const text = report(await runChecks(probes, 4400, true), 4400).text;
+    expect(text).toContain("Claude Code isn't installed. Codex can still write your changes, from the board.");
+    expect(text).not.toContain("can't write them");
+  });
+});
+
 describe('report', () => {
   const said = async (probes: Probes, options: Parameters<typeof report>[2] = {}, port = 4400) =>
     report(await runChecks(probes, port, true), port, options).text;

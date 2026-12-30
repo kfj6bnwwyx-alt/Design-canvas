@@ -45,7 +45,13 @@ export interface Probes {
 const MIN_NODE = 22;
 const INSTALL_CLAUDE = 'Install Claude Code from https://claude.com/claude-code';
 const WITHOUT_CLAUDE = "Claude can't write changes to your code";
-const NO_CLAUDE = `Claude Code isn't installed. You can look and change things, but Claude can't write them to your code.`;
+/** What having no Claude Code loses, which is less where another agent can write the changes. */
+const noClaude = (others: string[]) =>
+  `Claude Code isn't installed. ${
+    others.length
+      ? `${others.join(' and ')} can still write your changes, from the board.`
+      : "You can look and change things, but Claude can't write them to your code."
+  }`;
 
 const mcpUrl = (port: number) => `http://localhost:${port}${MCP_PATH}`;
 
@@ -77,12 +83,11 @@ export function isSignedIn(stdout: string): boolean {
   }
 }
 
-async function checkClaude({ run, claudeBin }: Probes): Promise<Check[]> {
+async function checkClaude({ run, claudeBin }: Probes, others: string[]): Promise<Check[]> {
   const installed = await run(claudeBin, ['--version']);
   if (installed.code !== 0) {
-    return [
-      { name: 'Claude Code', ok: false, optional: true, detail: 'not found', told: NO_CLAUDE, fix: INSTALL_CLAUDE },
-    ];
+    const told = noClaude(others);
+    return [{ name: 'Claude Code', ok: false, optional: true, detail: 'not found', told, fix: INSTALL_CLAUDE }];
   }
   const status = await run(claudeBin, ['auth', 'status', '--json']);
   const signedIn = isSignedIn(status.stdout);
@@ -188,15 +193,15 @@ export async function checkPorts({ portsInUse }: Probes, port: number): Promise<
   };
 }
 
-async function checkOtherAgents({ otherAgents }: Probes): Promise<Check> {
-  const found = await otherAgents();
+function checkOtherAgents(found: string[]): Check {
   const detail = found.join(', ') || 'none, which is fine';
   return { name: 'Other agents', ok: true, optional: true, extra: true, detail };
 }
 
 /** Everything, in the order it's worth reading. */
 export async function runChecks(probes: Probes, port: number, change: boolean): Promise<Check[]> {
-  const claude = await checkClaude(probes);
+  const others = await probes.otherAgents();
+  const claude = await checkClaude(probes, others);
   const installed = claude[0].ok;
   return [
     checkNode(probes.nodeVersion),
@@ -206,7 +211,7 @@ export async function runChecks(probes: Probes, port: number, change: boolean): 
     await checkSandbox(probes, installed),
     await checkGitHub(probes),
     await checkPorts(probes, port),
-    await checkOtherAgents(probes),
+    checkOtherAgents(others),
   ];
 }
 
