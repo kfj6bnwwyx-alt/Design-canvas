@@ -68,7 +68,7 @@
 <pre><code>Install the design canvas from https://github.com/kfj6bnwwyx-alt/Design-canvas and open it on this app.</code></pre>
 <p><strong>Or in a terminal</strong>, once:</p>
 <pre><code>npm install -g https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz &amp;&amp; canvas setup</code></pre>
-<p>Then, in any app's folder, run this. The board opens in your browser, on the app running from that folder, or offering to start it.</p>
+<p>Then, in any app's folder, run this. The board opens in your browser, on the app running from that folder, or offering to start it. It looks only at <code>http</code> apps on this machine, started from that folder or one inside it.</p>
 <pre><code>canvas</code></pre>
 <figure class="first-board">
   <img src="assets/first-board.png" width="1400" height="860" loading="lazy" alt="A new board: one screen showing a small shop's front page, a button for Claude at the top left, the tools underneath, and the Controls tab on the right listing the page's colour tokens.">
@@ -251,7 +251,7 @@ export default { plugins: [canvasSource(), react()] };</code></pre>
 <p>Open the canvas on the project and change the board first (move a screen, or add one), so <code>.canvas/board.json</code> is saved: a board nobody has changed isn't saved, and there's nothing to publish. Then publish into a folder your static host serves. For GitHub Pages serving <code>docs/</code>:</p>
 <pre><code>canvas publish --out docs/board --site https://you.github.io/app</code></pre>
 <pre><code>git add docs/board &amp;&amp; git commit -m "Publish the board" &amp;&amp; git push</code></pre>
-<p>The first command lists each screen and how it will be shown, says what's public, and asks <code>Publish? [y/N]</code>. Pass <code>--yes</code> to skip the question, which is needed when there's no terminal. It writes files and nothing else: pushing is yours to do. Check it first with <code>npx serve docs/board</code>. The board is then at <code>https://you.github.io/app/board/</code>.</p>
+<p>The first command lists each screen and how it will be shown, says what's public, and asks <code>Publish? [y/N]</code>. Pass <code>--yes</code> to skip the question, which is needed when there's no terminal. It writes files and nothing else: pushing is yours to do. Among them is <code>THIRD-PARTY-NOTICES.txt</code>, the licences of the open-source code the board's viewer is built from, which should stay beside it. Check it first with <code>npx serve docs/board</code>. The board is then at <code>https://you.github.io/app/board/</code>.</p>
 <div class="table"><table>
   <thead><tr><th scope="col">Option</th><th scope="col">Does</th></tr></thead>
   <tbody>

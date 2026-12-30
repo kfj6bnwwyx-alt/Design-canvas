@@ -309,9 +309,9 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 | The package isn't released | The install address in the README and the plugin's skill answers 404: earlier releases hold no package. `.github/workflows/release.yml` tests the tarball on Ubuntu and macOS with Node 22 and 24 and attaches it when a tag `v*` is pushed, and has not run | Task 6 of [plan-install.md](plan-install.md): tag, publish the draft, then publish the docs | Small |
 | Linux hasn't been tried | Finding the running app reads `/proc` there, which only unit tests with a made-up `/proc` have done | The release workflow's Ubuntu jobs run `test:pack`, which does it for real | Small |
 | Nobody has watched it | The sentence to Claude hasn't been tried in a fresh session with an empty home, and no designer has tried the two ways in | Tasks 5 (step 5) and 6 of the plan | |
-| A published board has no notices | The package carries `dist/THIRD-PARTY-NOTICES.txt`; the folder `canvas publish` writes holds the viewer's bundled React and more, with no notices beside it | Copy the viewer's share of the notices into the published folder | Small |
 | `canvas` alone on another port | It takes the next free ports and says `canvas setup --port <port>`, which Claude Code refuses while a `canvas` server of another port is connected; setup then says how to take that one off | Connect under a name per port, or let setup replace it | Small |
-| An app `canvas` can't see | One started from a parent folder, in a container, or on another machine isn't found; the board then offers to start the script, at a free port | `--target` | |
+| An app `canvas` can't see | One started from a parent folder, in a container, or on another machine isn't found, nor one that serves only HTTPS, or listens only on a LAN address. The person is told it isn't running and offered a second copy, at a free port | `--target` | |
+| A nested folder's app counts as this folder's | A dev server started in a folder inside this one, a git worktree under the repository say, is found as this folder's app, so its screens show the worktree while Claude edits the folder above. Open question: is "inside this folder" what's wanted? | Count only the folder itself, or stop at a nested `.git` | Small |
 
 ## Going online
 

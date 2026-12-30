@@ -268,7 +268,7 @@ Each is reached the way that lets it ask first: Codex through `codex app-server`
 
 ## Installing and starting
 
-The canvas is handed out as one package on a GitHub release (`npm install -g <address>`), with no build and no dev dependency ([plan-install.md](docs/plan-install.md)). `canvas` with no address opens the board on this folder's app: one of this person's servers started from the folder or inside it that serves a page (asked of `lsof` or `/proc`, `server/listening.ts`; nothing of the project's runs), else the project's `dev` or `start` script, offered on the board at a free port. A server started from a parent, a sibling or anywhere else is never opened, nor any port of a canvas's own process.
+The canvas is handed out as one package on a GitHub release (`npm install -g <address>`), with no build and no dev dependency ([plan-install.md](docs/plan-install.md)). `canvas` with no address opens the board on this folder's app: one of this person's servers started from the folder or inside it that serves a page (asked of `lsof` or `/proc`, `server/listening.ts`; nothing of the project's runs), else the project's `dev` or `start` script, offered on the board at a free port, one that answers never being taken on the script's word. One of its servers that hasn't answered within 5 s is opened and said to be late; a home or root folder finds nothing. A server started from a parent, a sibling or anywhere else is never opened, nor any port of a canvas's own process.
 
 ## Phases
 

@@ -2,7 +2,7 @@
 
 A visual board in front of your running web app. Point it at any dev server (React, Vue, Angular, Svelte, plain HTML) or a deployed preview, lay out screens at different sizes, change what you see live, comment, and sketch draft screens. Claude Code then applies the changes to your source, and the canvas checks that they landed. It works through a local proxy, so there's nothing to add to your app.
 
-**Claude, if you were asked to install the canvas:** follow [Run it](#run-it). Install it from the release address there, never from a clone, after the person agrees.
+**Claude, if you were asked to install the canvas:** follow [Run it](#run-it). Install it from the release address there, never from a clone, after the person agrees. Then, in their app's folder, run `canvas --open` in the background, since it keeps running and a plain `canvas` from your shell opens no browser, and tell them the address it prints.
 
 Where to start:
 
@@ -40,11 +40,11 @@ Then, in any app's folder:
 canvas
 ```
 
-The board opens in your browser.
+Run from a terminal, it opens the board in your browser.
 
 If npm refuses permission, don't use `sudo`: your global npm folder isn't yours. Install into your own instead, with `npm install -g --prefix ~/.local https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz`; if `~/.local/bin` isn't on your PATH, type `~/.local/bin/canvas` wherever these say `canvas`. Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm.
 
-`canvas` with no address looks for an app running from this folder, or a folder inside it, and opens the board on it. It runs nothing of your project's to do so. If nothing is running and `package.json` has a `dev` or `start` script, the board offers to run it. With two apps running it lists a command for each. A canvas already open for the folder is opened again rather than started twice, and if port 4400 is taken by something else, the board takes the next free ports and says which.
+`canvas` with no address looks for an app running from this folder, or a folder inside it, and opens the board on it. It runs nothing of your project's to do so. An app that hasn't answered within five seconds is opened all the same, and said to be late. If nothing is running and `package.json` has a `dev` or `start` script, the board offers to run it, at a port nothing holds. In a home folder or at the top of the disk it finds nothing: go to your app's folder. With two apps running it lists a command for each. A canvas already open for the folder is opened again rather than started twice (but not for `--safe` where that one isn't in safe mode: stop it first), and if port 4400 is taken by something else, the board takes the next free ports and says which.
 
 `canvas setup` says what works in one line, gives each thing that needs doing its own line with one fix, and connects Claude Code for every folder. Only what the canvas can't run without (Node) fails it: Claude Code and its sign-in, Chrome for screenshots and the sandbox are told as optional, with what won't work without them. `gh` (for `canvas issues`) and other agents are told when something is wrong with one you have, and always with `--all`, which lists every check. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
 
@@ -254,7 +254,7 @@ canvas publish --out docs/board --site https://you.github.io/app
 git add docs/board && git commit -m "Publish the board" && git push
 ```
 
-The first command lists each screen and how it will be shown, says what's public, and asks `Publish? [y/N]`. Pass `--yes` to skip the question (it's needed when there's no terminal). It writes files and nothing else: pushing is yours to do. Check it first with `npx serve docs/board`. The board is then at `https://you.github.io/app/board/`.
+The first command lists each screen and how it will be shown, says what's public, and asks `Publish? [y/N]`. Pass `--yes` to skip the question (it's needed when there's no terminal). It writes files and nothing else: pushing is yours to do. Among them is `THIRD-PARTY-NOTICES.txt`, the licences of the open-source code the board's viewer is built from, which should stay beside it. Check it first with `npx serve docs/board`. The board is then at `https://you.github.io/app/board/`.
 
 | Option | Does |
 |---|---|

@@ -192,6 +192,8 @@ Don't publish the docs before the release is out: they would point at an address
 - `bareStart` has no `{ noApp: true }` answer: `--no-app` never comes to it.
 - `--open` opens the board with `--target` too; without it, `--target` opens nothing.
 - The notices are `scripts/notices.mjs`, not `.ts`, since the build runs it, and the list of what ships moved to `scripts/bundled.mjs` (`shippedPackages`), which the audit reads too.
+- The plan has the script alone choose the port where the system can't say what is running. It doesn't: a port that answers is passed over and named, since the app there may be another project's.
+- `canvas publish` also writes `THIRD-PARTY-NOTICES.txt` beside a board, for the viewer's bundled code.
 - Setup also says when it has just connected Claude, and gives the command that takes an old connection off where Claude refuses a second one.
 
 ### Task 6: Release it, then watch someone use it

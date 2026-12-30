@@ -11,14 +11,14 @@ The canvas is a local command that shows a running web app on a board. The perso
 
 Do these in order, and stop at the first one you can't finish. Installing and signing in are the person's to do or agree to.
 
-1. **Is it installed?** Run `canvas --version`. If there's no `canvas` command (try `~/.local/bin/canvas` too), ask whether to install it, and after they agree:
+1. **Is it installed?** Run `canvas --version`. If there's no `canvas` command (try `~/.local/bin/canvas` too), ask whether to install it, saying too that setting it up connects Claude Code to it (an MCP server named `canvas`, for every folder), and after they agree:
 
    ```bash
    npm install -g https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz
    ```
 
    If npm refuses permission, never use sudo: run `npm install -g --prefix ~/.local https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz`. Then, if `~/.local/bin` isn't on their PATH, tell them, and use `~/.local/bin/canvas` wherever this says `canvas`. If the address doesn't answer, say so, and don't try another source. Don't use `npx canvas`, which is an unrelated package. Don't clone the repository: a clone is only for working on the canvas itself.
-2. **Does the machine have what it needs?** Run `canvas setup`, which also connects Claude Code to the canvas (`--check` only looks). Pass on each `✗` with its fix. A `–` only costs a feature.
+2. **Does the machine have what it needs?** `canvas setup --check` only looks. `canvas setup` also changes Claude Code's MCP config (it adds the `canvas` server for every folder), so tell them that and get their yes before you run it, unless they already agreed to it with the install. Pass on each `✗` with its fix. A `–` only costs a feature.
 3. **Start it**, from the app's folder, as a background command, since it keeps running:
 
    ```bash
@@ -27,13 +27,15 @@ Do these in order, and stop at the first one you can't finish. Installing and si
 
    It finds the app running from this folder, opens the board in their browser, and prints the board's address: read what it printed, and tell them that address. If it says:
    - the app isn't running: ask them to press *Run* on the board.
+   - the app hasn't answered yet: it is probably still starting. Wait, then reload the board.
+   - it couldn't tell whose app is on a port: ask whether that app is theirs. If so, stop this canvas and run the `canvas --target …` command it gives, with `--open`.
    - more than one app is running: it lists a `canvas --target …` command for each. Ask which, and run it.
    - no app here: you're in the wrong folder, or there's none. Go to the app's folder, or use `canvas --no-app --open` for drafts only.
-   - a canvas is already open for this folder: give them its address. There's nothing to start.
+   - a canvas is already open for this folder: give them its address. There's nothing to start. If it says that one isn't in safe mode and they asked for safe mode, it has to be stopped first.
 
    For an app at an address you already know, or a deployed preview, use `canvas --target <url> --open`.
 
-**To update**, run the install command again, the same way, and restart the canvas.
+**To update**, run the install command again, the same way, and restart the canvas. If `canvas --open` is refused as an unknown option, the installed canvas is older than this plugin: ask whether to update it, then start it again.
 
 If you started it in this session and the MCP tools still aren't there, the connection was made before the canvas was up: ask them to run `/mcp` and reconnect `canvas`.
 
