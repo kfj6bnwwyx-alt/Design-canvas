@@ -1,0 +1,138 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  isMatchRead,
+  MAX_READ_MATCHES,
+  MAX_READ_PARTS,
+  MAX_READ_VALUE,
+  type MatchRead,
+} from '../shared/makeComponent.ts';
+import { STYLE_PROPS } from '../shared/protocol.ts';
+import { leaveOut } from './pagePrivate.ts';
+import { readAgain, readMatches } from './readMatches.ts';
+
+const $$ = (sel: string) => [...document.querySelectorAll(sel)];
+const read = (html: string, sel = '.m') => {
+  document.body.innerHTML = html;
+  return readMatches($$(sel));
+};
+const said = (html: string) => read(html)[0].parts.map((p) => `${p.path}|${p.kind}|${p.value}|${p.hint}`);
+const words = (html: string) => said(html).filter((s) => !s.includes('|colour|'));
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+afterEach(() => void leaveOut([]));
+
+describe('reading what is alike', () => {
+  it('reads the words, pictures and links by where they are in each', () => {
+    expect(
+      words(`<li class="m"><h3>Lamp</h3><div><span class="order-price sm"> $40
+        </span><img src="/lamp.png"></div><a href="/lamp">See</a> now</li>`),
+    ).toEqual([
+      '|text|now|li',
+      '0|text|Lamp|h3',
+      '1.0|text|$40|order-price',
+      '1.1|image|/lamp.png|img',
+      '2|link|/lamp|a',
+      '2|text|See|a',
+    ]);
+  });
+
+  it('reads the colour of words and of a ground', () => {
+    const parts = read('<p class="m" style="color: red; background-color: blue">Hi</p>')[0].parts;
+    expect(parts.filter((p) => p.kind === 'colour')).toEqual([
+      { path: '', kind: 'colour', value: 'red', hint: 'color' },
+      { path: '', kind: 'colour', value: 'blue', hint: 'background' },
+    ]);
+  });
+
+  it('gives each its selector, its page, its styles, and the place in the source its page says', () => {
+    const [one, two] = read(
+      '<main><p class="m" data-canvas-source="src/Home.tsx:3:5">A</p><p class="m" data-canvas-source="nonsense">B</p></main>',
+    );
+    expect(one).toMatchObject({
+      selector: 'body > main > p.m:nth-of-type(1)',
+      page: location.pathname,
+      source: 'src/Home.tsx:3:5',
+    });
+    expect(Object.keys(one.styles)).toEqual([...STYLE_PROPS]);
+    expect(two.source).toBeUndefined();
+    for (const m of [one, two]) expect(isMatchRead(m)).toBe(true);
+  });
+
+  it('reads nothing a person typed, nor what is marked private', () => {
+    const html = `<form class="m"><input type="password" value="hunter2"><input value="me"><textarea>mine</textarea>
+      <select><option>picked</option></select><p data-canvas-private>secret<b>too</b></p><i class="note">out</i><b>ok</b></form>`;
+    expect(words(html)).toEqual(['5|text|out|note', '6|text|ok|b']);
+    leaveOut(['.note']);
+    expect(words(html)).toEqual(['6|text|ok|b']);
+    expect(said(`<div data-private><p class="m">secret</p></div>`)).toEqual([]);
+  });
+
+  it('is not misled by a field named as what it walks by', () => {
+    expect(words('<form class="m"><input name="children"><input name="childNodes"><b>ok</b></form>')).toEqual([
+      '2|text|ok|b',
+    ]);
+  });
+
+  it('stops at its limits', () => {
+    expect(read('<p class="m">x</p>'.repeat(60))).toHaveLength(MAX_READ_MATCHES);
+    const [m] = read(`<div class="m">${`<p>${'y'.repeat(400)}</p>`.repeat(60)}</div>`);
+    expect(m.parts).toHaveLength(MAX_READ_PARTS);
+    expect(m.parts[0].value).toHaveLength(MAX_READ_VALUE);
+    expect(m.more).toBe(true);
+    expect(read('<p class="m">x</p>')[0].more).toBeUndefined();
+  });
+});
+
+describe('reading the same ones again', () => {
+  const twice = (before: string, after: string) => {
+    const at = read(before);
+    document.body.innerHTML = after;
+    const words = (m: MatchRead) => m.parts.filter((p) => p.kind === 'text').map((p) => p.value);
+    return readAgain(at).map((m) => (m ? words(m).join() : null));
+  };
+
+  it('finds each by its selector, and by where it is once its classes changed', () => {
+    const list = (cls: string) => `<ul><li class="${cls}">A</li><li class="${cls}">B</li></ul>`;
+    expect(twice(list('m'), list('m'))).toEqual(['A', 'B']);
+    expect(twice(list('m'), list('order-row'))).toEqual(['A', 'B']);
+  });
+
+  it('says that one is gone, in its place among the rest', () => {
+    expect(twice('<p class="m">A</p><b class="m">B</b>', '<p class="m">A</p>')).toEqual(['A', null]);
+  });
+
+  it('takes no element of another kind for it', () => {
+    expect(twice('<p class="m">A</p>', '<div class="n">A</div>')).toEqual([null]);
+  });
+
+  it('goes by where it is, where its selector finds another', () => {
+    const deep = (cls: string, s: string) =>
+      `<section><div><div><div><div><p class="${cls}">${s}</p></div></div></div></div></section>`;
+    expect(twice(deep('m', 'A') + deep('m', 'B'), deep('m', 'A') + deep('m', 'B'))).toEqual(['A', 'B']);
+  });
+});
+
+describe('what a page may answer', () => {
+  it('refuses anything over the limits or of another kind', () => {
+    const [good] = read('<p class="m">x</p>');
+    const part = good.parts[0];
+    expect(isMatchRead(good)).toBe(true);
+    for (const bad of [
+      { source: '/etc/passwd:1:1' },
+      { selector: 'x'.repeat(5000) },
+      { page: 'x'.repeat(5000) },
+      { parts: Array(MAX_READ_PARTS + 1).fill(part) },
+      { parts: [{ ...part, value: 'x'.repeat(MAX_READ_VALUE + 1) }] },
+      { parts: [{ ...part, path: '../x' }] },
+      { parts: [{ ...part, kind: 'script' }] },
+      { styles: { ...good.styles, color: 3 } },
+      { styles: {} },
+      { rect: { x: 0, y: 0, width: Number.NaN, height: 1 } },
+      { at: 'body p' },
+    ])
+      expect(isMatchRead({ ...good, ...bad }), JSON.stringify(bad).slice(0, 60)).toBe(false);
+  });
+});

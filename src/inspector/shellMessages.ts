@@ -14,6 +14,7 @@ import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
 import type { Previews } from './previews.ts';
 import type { countReach } from './reachCount.ts';
+import { readAgain, readMatches } from './readMatches.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import type { ScriptLoads } from './scriptLoads.ts';
@@ -54,7 +55,7 @@ export interface InspectorParts {
   pins: Pick<PinTracker, 'track'>;
   working: Pick<WorkingMark, 'set'>;
   /** Outlining what is like the selection; a published board's inspector has none. */
-  similar?: Pick<SimilarMarks, 'set' | 'mayReplace'>;
+  similar?: Pick<SimilarMarks, 'set' | 'mayReplace' | 'matches'>;
   instances?: Pick<InstanceMarks, 'set' | 'goTo'>;
   /** Counting a selected element's component for its switch; the inspector that only reads has none. */
   countReach?: typeof countReach;
@@ -100,6 +101,17 @@ function answerMeasureAt({ send }: InspectorParts, msg: Extract<ShellMessage, { 
     return { styles, wanted, ...how };
   });
   send({ type: 'measured-at', requestId: msg.requestId, instances, ...about });
+}
+
+/** Read what Show similar has here, or the ones asked about again. */
+function answerMatches(
+  { send, similar }: InspectorParts,
+  { requestId, again }: Extract<ShellMessage, { type: 'read-matches' }>,
+): void {
+  if (!similar) return;
+  const els = again ? [] : similar.matches();
+  const matches = again ? readAgain(again) : readMatches(els);
+  send({ type: 'matches-read', requestId, matches, ...(els.length > matches.length && { count: els.length }) });
 }
 
 /** Offer the elements most like one that can't be found, for a person to pick from. */
@@ -251,6 +263,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'show-similar':
       parts.similar?.set(msg.ask);
+      break;
+    case 'read-matches':
+      answerMatches(parts, msg);
       break;
     case 'measure-at':
       answerMeasureAt(parts, msg);

@@ -18,6 +18,7 @@ import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
+import { matchReads } from './matchReads.ts';
 import { menuPicks } from './menuPicks.ts';
 import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
@@ -561,6 +562,9 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'matches-read':
+      matchReads.answered(msg);
       break;
     case 'measured-at':
       otherReads.answered(msg);

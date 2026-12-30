@@ -31,7 +31,8 @@ const depsOf = ({ frames, connected, routes, inspectors, sent }: Options): Other
   connected,
   routes,
   hasNone: (t, f) => placedInstances.hasNone(t, f),
-  ask: (frameId, msg) => otherReads.ask((m) => inspectors.send(frameId, m), msg),
+  ask: (frameId, msg) =>
+    otherReads.ask((requestId) => inspectors.send(frameId, { ...msg, type: 'measure-at', requestId })),
   detail: (id) => askComponent(id),
   inSource: (t) => sendState(t, sent[t.edit.id]) === 'verified',
   filesSince: ({ edit }) => {

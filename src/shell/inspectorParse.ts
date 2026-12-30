@@ -7,6 +7,7 @@ import { isContents } from '../shared/components.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
+import { isMatchList } from '../shared/makeComponent.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartList, isPartReport } from '../shared/partTokens.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
@@ -193,6 +194,11 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   described: { requestId: str, element: nullOr(snapshot) },
   candidates: { requestId: str, elements: listOf(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
+  'matches-read': {
+    requestId: str,
+    matches: isMatchList,
+    count: optional((v) => Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_MATCHES + 1),
+  },
   'measured-at': {
     requestId: str,
     instances: (v) => Array.isArray(v) && v.length <= MAX_MATCHES && v.every(measuredInstance),

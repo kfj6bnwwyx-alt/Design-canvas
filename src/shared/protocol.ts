@@ -9,6 +9,7 @@ import type { ThemeSwitch } from './context.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
 import type { InstancesAsk } from './instances.ts';
+import type { MatchRead, MatchRef } from './makeComponent.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
 import type { ReachAsk, ReachPlace } from './reachCount.ts';
 import type { Likeness, TakenOut } from './similar.ts';
@@ -313,6 +314,11 @@ export type InspectorMessage =
    */
   | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
   /**
+   * The answer to `read-matches`: each match read, or null for one asked about again that is gone. `count`: how many
+   * there are, where that is more than are read.
+   */
+  | { type: 'matches-read'; requestId: string; matches: (MatchRead | null)[]; count?: number }
+  /**
    * The answer to `measure-at`: the other instances of a component's element, in the page's order. `own` marks one that
    * another edit changes by itself, `like` one still of the kind the edit was made on, `usedIn` the nearest marked
    * element around one that another file wrote. For the edited element itself, where it is here: where it is written
@@ -449,6 +455,8 @@ export type ShellMessage =
       not?: { selector: string; text: string; html: string };
       owns?: { selector: string; text: string; html: string }[];
     }
+  /** Read what Show similar has here, with the selected element; or with `again`, those same ones as they are now. */
+  | { type: 'read-matches'; requestId: string; again?: MatchRef[] }
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,

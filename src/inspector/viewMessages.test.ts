@@ -65,6 +65,10 @@ describe('isReadingMessage', () => {
     expect(isReadingMessage(msg('link-at'))).toBe(false);
   });
 
+  it('never reads out what is alike: that is for a component, which only the live page is asked of', () => {
+    expect(isReadingMessage(msg('read-matches'), true)).toBe(false);
+  });
+
   it("takes show-similar from a last-seen snapshot's inspector only: a published board has no such control", () => {
     expect(isReadingMessage(msg('show-similar'), true)).toBe(true);
     expect(isReadingMessage(msg('show-similar'))).toBe(false);

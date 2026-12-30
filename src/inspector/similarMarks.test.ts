@@ -174,3 +174,25 @@ describe('a variant', () => {
     });
   });
 });
+
+describe('what the board has read', () => {
+  it('is what it has now with the selected one among them, in the page’s order, and nothing once it is off', () => {
+    document.body.innerHTML = card('card').repeat(3);
+    const [a, b, c] = document.querySelectorAll('article');
+    const marks = new SimilarMarks(
+      () => {},
+      () => false,
+      () => b,
+      () => true,
+      () => ({ els: [a, c], capped: false }),
+      () => () => {},
+    );
+    expect(marks.matches()).toEqual([]);
+    marks.set({ requestId: '1', likeness: describeLikeness(b) });
+    expect(marks.matches()).toEqual([a, b, c]);
+    a.remove();
+    expect(marks.matches()).toEqual([b, c]);
+    marks.set(null);
+    expect(marks.matches()).toEqual([]);
+  });
+});

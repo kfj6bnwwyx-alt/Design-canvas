@@ -215,6 +215,14 @@ export class SimilarMarks {
     return this.ask !== null;
   }
 
+  /** What it has now and the selected element, in the page's order: what a component would be made of. */
+  matches(): Element[] {
+    if (!this.ask) return [];
+    const selected = this.selected();
+    const all = [...this.els, ...(selected ? [selected] : [])].filter((el) => el.isConnected);
+    return all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  }
+
   /** Per frame of the redraw loop: says whether any outline moved. */
   update(): boolean {
     if (!this.ask) return false;
