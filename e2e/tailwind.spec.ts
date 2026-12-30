@@ -1,4 +1,4 @@
-import { inspectorStarted, screen as screenAt, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen as screenAt, screenSettled, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, which detection reads as a Tailwind 4 project.
@@ -42,7 +42,19 @@ test('detects Tailwind and steps through its scale, recording class swaps', asyn
 
 test('writes a device-only change with the matching breakpoint prefix', async ({ page }) => {
   await selectHeader(page);
-  await page.getByRole('radio', { name: /only$/ }).click();
+  const only = page.getByRole('radio', { name: /only$/ });
+  await only.click();
+  await expect(only).toBeChecked();
+  // Read once it has arrived: a colour halfway through its change is unlike any other.
+  const ground = (el: Element) => {
+    for (const change of el.getAnimations()) change.finish();
+    return getComputedStyle(el).backgroundColor;
+  };
+  const limited = await only.evaluate(ground);
+  // A choice that limits what an edit reaches stays apart from one that only filters a list, as Comments' Open does.
+  await showComments(page);
+  expect(limited).not.toBe(await page.getByRole('radio', { name: 'Open' }).evaluate(ground));
+  await page.getByRole('tab', { name: 'Controls' }).click();
   const left = page.locator('.field[title^="padding-left"] input');
   await left.click();
   await left.press('ArrowUp');
