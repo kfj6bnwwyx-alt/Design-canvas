@@ -518,3 +518,35 @@ test('a token written in OKLCH is named on the field it fills, and sent with a c
     { prop: 'background-color', from: 'oklch(0.72 0.11 75)', to: 'bg-[#d12f2f]', fromToken: '--clay' },
   ]);
 });
+
+test('a raw value offers the token that names its use, and one undo goes back to it', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  const box = screen(page, 1).locator('.layered');
+  await field(page, 'Border radius').press('Alt+ArrowDown');
+  await page.getByRole('menuitem', { name: /Raw values/ }).click();
+  await menuRow(page, '--radius-8').click();
+  await expect(box).toHaveCSS('border-top-left-radius', '8px');
+  await page.getByRole('button', { name: 'Use --radius-control' }).click();
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /--radius-control/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /--radius-8/);
+  await expect(box).toHaveCSS('border-top-left-radius', '8px');
+});
+
+test('the list keeps raw values apart, and a new token can point at another', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  await page.keyboard.press('Escape');
+  const tokens = page.getByRole('region', { name: 'Design tokens' });
+  await expect(tokens.locator('li[data-token="--clay-500"] .token-users')).toHaveText('Used by 1');
+  await expect(tokens.locator('.tokens-raw').first()).toHaveText('Raw values');
+  await tokens.getByRole('button', { name: 'New colour token' }).click();
+  const form = page.getByRole('dialog', { name: 'New colour token' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('--action-soft');
+  await form.getByRole('radio', { name: 'Another token' }).check();
+  await form.getByRole('combobox', { name: 'Points at' }).fill('--clay-500');
+  await form.getByRole('button', { name: 'Add token' }).click();
+  await expect(form).toHaveCount(0);
+  const sent = await sendOne(page);
+  expect(sent.token).toMatchObject({ name: '--action-soft', added: true });
+  expect(sent.changes).toEqual([{ prop: '--action-soft', from: '', to: 'var(--clay-500)' }]);
+});
