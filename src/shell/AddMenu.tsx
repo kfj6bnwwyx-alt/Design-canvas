@@ -4,6 +4,7 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
 import { AddStoriesForm } from './AddStoriesForm.tsx';
 import type { NewScreen } from './addPages.ts';
+import { onAddPages } from './addPagesAsk.ts';
 import type { FrameModel } from './board.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon, StatesIcon } from './icons.tsx';
@@ -51,7 +52,20 @@ interface Props {
  */
 export function AddMenu({ frames, device, onAddScreens, onAddStories, newScreen, spotFor, run }: Props) {
   const [open, setOpen] = useState<Open>('closed');
-  const close = () => setOpen('closed');
+  // The pages another part of the board asked the form to open with.
+  const [asked, setAsked] = useState<string[]>([]);
+  const close = () => {
+    setOpen('closed');
+    setAsked([]);
+  };
+  useEffect(
+    () =>
+      onAddPages((pages) => {
+        setAsked(pages);
+        setOpen('pages');
+      }),
+    [],
+  );
   const ref = useOutsideClose(open !== 'closed', close);
   const onKeyDown = useMenuNav(ref, open === 'menu');
   const statesRow = useRef<HTMLButtonElement>(null);
@@ -158,6 +172,7 @@ export function AddMenu({ frames, device, onAddScreens, onAddStories, newScreen,
       )}
       {open === 'pages' && (
         <AddPagesForm
+          asked={asked}
           frames={frames}
           device={device}
           onAdd={(screens) => {

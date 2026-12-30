@@ -11,6 +11,7 @@ import { isPartList, isPartReport } from '../shared/partTokens.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { isSourcePlace } from '../shared/sourcePlace.ts';
 import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import {
   isMediaList,
@@ -211,6 +212,21 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     variants: optional((v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES),
     capped: bool,
     settled: bool,
+  },
+  'reach-counted': {
+    requestId: str,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    unsure: optional(bool),
+    capped: bool,
+    marked: bool,
+    settled: bool,
+    place: optional(
+      (v) =>
+        isObject(v) &&
+        (v.usedIn === undefined || isSourcePlace(v.usedIn)) &&
+        Number.isInteger(v.together) &&
+        (v.together as number) >= 0,
+    ),
   },
   'instances-found': {
     requestId: str,

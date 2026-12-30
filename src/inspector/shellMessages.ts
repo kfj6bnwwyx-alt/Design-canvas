@@ -1,4 +1,5 @@
 import type { TreeAnswer, TreeAsk } from '../shared/elementTree.ts';
+import { isInstancesAsk } from '../shared/instances.ts';
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
 import { candidatesFor } from './candidates.ts';
@@ -11,6 +12,7 @@ import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
 import type { Previews } from './previews.ts';
+import type { countReach } from './reachCount.ts';
 import { replyWhenStyled } from './readWhenStyled.ts';
 import type { ElementRegistry } from './registry.ts';
 import type { ScriptLoads } from './scriptLoads.ts';
@@ -53,6 +55,8 @@ export interface InspectorParts {
   /** Outlining what is like the selection; a published board's inspector has none. */
   similar?: Pick<SimilarMarks, 'set' | 'mayReplace'>;
   instances?: Pick<InstanceMarks, 'set' | 'goTo'>;
+  /** Counting a selected element's component for its switch; the inspector that only reads has none. */
+  countReach?: typeof countReach;
   /** Whether the board is using this screen itself. */
   use: Pick<BoardUse, 'set'>;
   holdMotion: (hold: boolean) => void;
@@ -77,6 +81,15 @@ function answerDescribe({ send, registry, previews }: InspectorParts, requestId:
 /** The element a question is about: asked with its markup, one whose classes changed since is found again. */
 const describedBy = (msg: Extract<ShellMessage, { type: 'describe' }>): Element | null =>
   msg.html === undefined ? resolveSelector(msg.selector) : (resolveAnchor(msg)?.el ?? null);
+
+function answerReach(
+  { send, countReach }: InspectorParts,
+  { ask, at }: Extract<ShellMessage, { type: 'count-instances' }>,
+) {
+  if (!countReach || !isInstancesAsk(ask)) return;
+  const picked = at ? (resolveAnchor(at)?.el ?? null) : null;
+  send({ type: 'reach-counted', requestId: ask.requestId, ...countReach(ask, picked) });
+}
 
 /** Offer the elements most like one that can't be found, for a person to pick from. */
 function answerCandidates(
@@ -227,6 +240,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'show-similar':
       parts.similar?.set(msg.ask);
+      break;
+    case 'count-instances':
+      answerReach(parts, msg);
       break;
     case 'show-instances':
       parts.instances?.set(msg.ask);

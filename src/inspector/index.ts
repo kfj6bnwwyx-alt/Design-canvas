@@ -20,6 +20,7 @@ import { PageSnapshots } from './pageSnapshots.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
+import { countReach } from './reachCount.ts';
 import { ElementRegistry } from './registry.ts';
 import { ScriptLoads } from './scriptLoads.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
@@ -190,6 +191,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     working,
     similar,
     instances,
+    countReach,
     use,
     holdMotion,
     windowUnits: new WindowUnits(),

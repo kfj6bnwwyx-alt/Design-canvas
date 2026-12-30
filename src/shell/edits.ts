@@ -111,10 +111,7 @@ export function formatEditId(n: number, tag = SESSION_TAG): string {
 
 /** What identifies an element across screens: the page's id for it, and its selector and page. */
 export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'> &
-  Partial<Pick<ElementSnapshot, 'html' | 'source'>> & {
-    /** The person kept changes to this one instance of its component. */
-    keptOne?: boolean;
-  };
+  Partial<Pick<ElementSnapshot, 'html' | 'source'>>;
 
 /**
  * The edit on an element within a group: by the page's id for it, else by
@@ -142,20 +139,26 @@ export function findEdit(
  * Whether an edit that goes to every instance of a component is this element's too: written at the same tag of the
  * component, and of the same kind, since a variant's classes would make the change start from other values.
  */
-export function reaches(t: TrackedEdit, el: Pick<ElementRef, 'html' | 'source' | 'keptOne'>): boolean {
+export function reaches(t: TrackedEdit, el: Pick<ElementRef, 'html' | 'source'>): boolean {
   const { edit } = t;
-  if (el.keptOne || !el.source || edit.componentReach?.reach !== 'every' || reachPlace(edit) !== el.source)
-    return false;
+  if (!el.source || edit.componentReach?.reach !== 'every' || reachPlace(edit) !== el.source) return false;
   const [mine, other] = [kindOf(edit.element?.html), kindOf(el.html)];
   return mine !== null && other !== null && sameKind(mine, other);
 }
 
-/** `findEdit`, less another instance's edit that is in the source already: a change here starts an edit of its own. */
-function editFor(edits: TrackedEdit[], el: ElementSnapshot, group: string, ctx: EditContext): TrackedEdit | undefined {
+/**
+ * The edit a change to the element goes into: `findEdit`'s, less another instance's edit where this one was kept to
+ * itself, or where that one is in the source already.
+ */
+export function editFor(
+  edits: TrackedEdit[],
+  el: ElementSnapshot,
+  group: string,
+  ctx: EditContext,
+): TrackedEdit | undefined {
   const t = findEdit(edits, el, group, ctx.pages);
-  if (!t || !ctx.verified?.(t)) return t;
-  const own = t.elementId === el.id || t.edit.element?.selector === el.selector;
-  return own ? t : undefined;
+  if (!t || t.elementId === el.id || t.edit.element?.selector === el.selector) return t;
+  return ctx.verified?.(t) || ctx.reachOf?.(el)?.reach === 'one' ? undefined : t;
 }
 
 /** Whether the edit is on an element of this kind, on another address of this one's route. */

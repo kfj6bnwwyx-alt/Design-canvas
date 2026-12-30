@@ -43,6 +43,7 @@ import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
+import { useComponentReach } from './useComponentReach.ts';
 import { useComponents } from './useComponents.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
@@ -350,6 +351,14 @@ export function useShell(): ShellView {
     tell: trouble.say,
   });
   const pointing = usePointing(inspectors, status.connected);
+  const reach = useComponentReach({
+    owner,
+    selected: elementSel,
+    inspectors,
+    frames,
+    edits: { ...edits, list: edits.edits, pages: editing.pages },
+    checkpoint: history.checkpoint,
+  });
   const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });
   const onDescribed = (msg: Described) => {
     onProposalDescribed(msg);
@@ -602,7 +611,7 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach),
       components: { ...components, instances },
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,

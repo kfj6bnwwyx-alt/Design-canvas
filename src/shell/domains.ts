@@ -28,6 +28,7 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ReachSwitchModel } from './useComponentReach.ts';
 import type { ComponentsApi } from './useComponents.ts';
 import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
@@ -169,6 +170,8 @@ export interface SelectionDomain
   owner: OwnerAnswer | null;
   /** Show a component's page in the Components view. */
   openComponent: (id: string) => void;
+  /** The selected element's switch between its component everywhere and this one; null where there's no certain one. */
+  reach: ReachSwitchModel | null;
   /** Why Show similar went off, when its element went. */
   similarLetGo: SimilarLetGoApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
@@ -425,6 +428,7 @@ export function selectionDomain(
   similarLetGo: SimilarLetGoApi,
   owner: OwnerAnswer | null,
   openComponent: (id: string) => void,
+  reach: ReachSwitchModel | null,
 ): SelectionDomain {
   const doors = {
     send: inspectors.send,
@@ -436,6 +440,7 @@ export function selectionDomain(
     similarLetGo,
     owner,
     openComponent,
+    reach,
     selected: selection.selection,
     canvasSel: selection.canvasSel,
     elementSel: selection.elementSel,

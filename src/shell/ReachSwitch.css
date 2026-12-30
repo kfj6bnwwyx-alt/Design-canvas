@@ -1,0 +1,16 @@
+/* The switch under a component's name: two lines where the first has its counts. */
+.scope.reach button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: auto;
+  min-height: 34px;
+  padding: 3px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.reach-note {
+  font-size: var(--small);
+  color: var(--muted);
+}

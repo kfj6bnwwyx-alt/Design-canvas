@@ -33,6 +33,14 @@ export function pagesToOffer(seen: string[], frames: FrameModel[], named: PageSu
   ];
 }
 
+/** The offer, with the pages another part of the board asked for added where it lacks them. */
+export const withAsked = (offered: OfferedPage[], frames: FrameModel[], asked: string[]): OfferedPage[] => [
+  ...offered,
+  ...asked
+    .filter((page) => !offered.some((o) => samePage(o.page, page)))
+    .map((page) => ({ page, onBoard: showsPage(frames, page) })),
+];
+
 /** "/team-members/" reads as "Team members". Without a name, a screen's label says only its size. */
 export function newScreenName(path: string): string {
   // A hash route (`/#/orders`) is named by its route, not by the page it hangs on.

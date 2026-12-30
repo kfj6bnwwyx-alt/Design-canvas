@@ -7,6 +7,7 @@ import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { editPreviews } from './editPreviews.ts';
 import {
   type EditContext,
+  editFor,
   findEdit,
   isTokenTracked,
   onPage,
@@ -17,6 +18,7 @@ import {
   type TrackedEdit,
 } from './edits.ts';
 import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
+import { placeFields, spreads } from './placeReach.ts';
 import { reanchored } from './reanchor.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
@@ -47,14 +49,25 @@ function previewChange(
   const { latest, inspectors, previews } = work;
   const group = previews.groupOf(frameId);
   const { verified, pages } = work.context;
-  const existing = findEdit(latest.current, el, group, pages);
+  const existing = editFor(latest.current, el, group, work.context);
   const original = originalValue(latest.current, el, prop, scope, group, verified, pages) ?? el.styles[prop];
   // Going back to the original value removes the override instead of pinning it.
   // One id per edit everywhere, so resets reach every screen's copy.
   const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, value === original ? null : value, scope);
-  const showing = previews.showing(group, el.page);
-  for (const f of showing) inspectors.send(f.id, { ...msg, ...previews.siblingOf(f.path, el.page) });
-  if (!showing.some((f) => f.id === frameId)) inspectors.send(frameId, msg);
+  // How far the edit will go once recorded, to preview it that far.
+  const next = {
+    edit: {
+      element: existing?.edit.element ?? el,
+      componentReach: existing?.edit.componentReach ?? work.context.reachOf?.(el),
+    },
+    group,
+  } as TrackedEdit;
+  const showing = previews.shownOn(next, el.page);
+  for (const f of showing) {
+    const onPage = previews.showing(group, el.page).includes(f);
+    inspectors.send(f.id, { ...msg, ...previews.siblingOf(f.path, el.page), ...placeFields(next, onPage) });
+  }
+  if (!showing.some((f) => f.id === frameId)) inspectors.send(frameId, { ...msg, ...placeFields(next, true) });
 }
 
 /** `thread`: the comment thread the change answers, for one Claude suggested there. */
@@ -211,7 +224,7 @@ export function replayIn(
   const group = previews.groupOf(frameId);
   for (const t of latest.current) {
     // A token's edit shows in every screen, whatever its page or version.
-    const shows = isTokenTracked(t) || (t.group === group && onPage(t, page, context.pages));
+    const shows = isTokenTracked(t) || (t.group === group && (spreads(t) || onPage(t, page, context.pages)));
     if (shows && !skip(t)) previews.previewIn(frameId, t, { page, ...(moved && { moved }) });
   }
 }

@@ -20,6 +20,7 @@ import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
 import { menuPicks } from './menuPicks.ts';
 import { pageModules } from './pageModules.ts';
+import { reachAnswered } from './reachStore.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
@@ -552,6 +553,9 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'reach-counted':
+      reachAnswered(frameId, msg);
       break;
     case 'instances-found':
       instanceCounts.answered(frameId, msg);

@@ -27,6 +27,7 @@ import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
 import { setReach, stampReach } from './editReach.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
+import { reachStore } from './reachStore.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarReaches } from './similarReaches.ts';
@@ -121,6 +122,7 @@ export function useEdits(
     ...ids,
     pages,
     similarOf: (at) => similarReaches.of(at, pages),
+    reachOf: reachStore.reachOf,
     ...(standing && { verified: standing.verified }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };

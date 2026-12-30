@@ -10,6 +10,7 @@ import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
 import type { InstancesAsk } from './instances.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
+import type { ReachAsk, ReachPlace } from './reachCount.ts';
 import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
@@ -311,6 +312,16 @@ export type InspectorMessage =
    * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
    */
   | {
+      type: 'reach-counted';
+      requestId: string;
+      count: number;
+      unsure?: true;
+      capped: boolean;
+      marked: boolean;
+      settled: boolean;
+      place?: ReachPlace;
+    }
+  | {
       type: 'instances-found';
       requestId: string;
       count: number;
@@ -377,12 +388,22 @@ export type ShellMessage =
       prop: StyleProp;
       value: string | null;
       media: string | null;
+      /**
+       * A source place (sourcePlace.ts): every element written there gets the value too, for as long as the edit is
+       * previewed. With `beside`, only those listed with the element; with `elsewhere`, the screen is on another page
+       * and the element itself isn't looked for.
+       */
+      alsoAt?: string;
+      beside?: true;
+      elsewhere?: true;
     }
   /**
    * Remove overrides from one element, or from every element when `id` is
    * omitted. `selector` finds the element in a screen that never saw that id.
    */
   | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string; sibling?: true }
+  /** Count the instances of the selected element's component; `at` is that element, on the page it was picked on. */
+  | { type: 'count-instances'; ask: ReachAsk; at?: { selector: string; text: string; html: string } }
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,

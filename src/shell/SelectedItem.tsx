@@ -14,6 +14,7 @@ import { FramePanel } from './FramePanel.tsx';
 import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
+import { ReachSwitch } from './ReachSwitch.tsx';
 import type { Ready } from './ready.ts';
 import { routeOffer } from './routeOffer.ts';
 import { routeOfScreen, routeSwitch } from './routeSay.ts';
@@ -28,7 +29,7 @@ import type { OwnerAnswer } from './useOwner.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent'>;
+  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent' | 'reach'>;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -67,6 +68,7 @@ function Label({
         reach={selection.similar.reach}
         onOpen={selection.openComponent}
       />
+      {selection.reach && <ReachSwitch {...selection.reach} />}
       {owner?.kind === 'component' && contents && !elementSel.snapshot && (
         <SlotRows id={owner.id} name={owner.name} contents={contents} />
       )}

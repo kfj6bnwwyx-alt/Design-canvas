@@ -5,6 +5,7 @@ import { draftSlug } from '../shared/drafts.ts';
 import type { FrameModel } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
+import { spreads } from './placeReach.ts';
 
 export interface Needs {
   frames: readonly FrameModel[];
@@ -46,7 +47,7 @@ export function editShows(
   if (t.edit.token) return true;
   if (!t.edit.element) return false;
   const inGroup = t.group ? f.id === t.group : !f.variant;
-  return inGroup && pages.same(f.path, t.edit.element.page);
+  return inGroup && (spreads(t) || pages.same(f.path, t.edit.element.page));
 }
 
 /** A screen being compared: a variant, an option, or what they were made from. */

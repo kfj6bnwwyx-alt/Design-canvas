@@ -88,10 +88,15 @@ describe('an edit that goes to every instance', () => {
 
   it('is not, for an instance kept to itself, of another kind, or written elsewhere', () => {
     const list = add([], marked('a'));
-    expect(findEdit(list, { ...other, keptOne: true })).toBeUndefined();
     expect(findEdit(list, { ...other, html: '<div class="header ghost">' })).toBeUndefined();
     expect(findEdit(list, { ...other, source: 'src/ui/Button.tsx:9:5' })).toBeUndefined();
     expect(findEdit(setReach(list, list[0].elementId, 'one'), other)).toBeUndefined();
+  });
+
+  it('is not the edit a change goes into for an instance kept to itself', () => {
+    const list = add([], marked('a'));
+    const both = add(list, other, of({ ...every, reach: 'one' }), 'width');
+    expect(reaches(both)).toEqual(['every', 'one']);
   });
 
   it('is not once it is verified: the next change is of the element it is made on', () => {

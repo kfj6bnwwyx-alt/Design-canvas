@@ -36,6 +36,7 @@ function page(more: Partial<Parameters<typeof ComponentPage>[0]> = {}) {
       detail,
       canAsk: true,
       onBoard: {
+        onEdit: null,
         text: '9 on 4 screens',
         outlined: false,
         canOutline: true,

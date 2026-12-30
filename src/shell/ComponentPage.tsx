@@ -18,6 +18,8 @@ export interface PageProps {
     onOutline: () => void;
     /** Null where there is none to go to. */
     onGo: (() => void) | null;
+    /** *Edit component*: null where there is none to go to and no page to add. */
+    onEdit: (() => void) | null;
   };
   onBack: () => void;
   onScreen: (frameId: string) => void;
@@ -91,7 +93,7 @@ function UsedIn({ detail, screenOf, onScreen }: Pick<PageProps, 'detail' | 'scre
 }
 
 function OnBoard({ onBoard }: Pick<PageProps, 'onBoard'>) {
-  const { text, outlined, canOutline, onOutline, onGo } = onBoard;
+  const { text, outlined, canOutline, onOutline, onGo, onEdit } = onBoard;
   return (
     <section aria-label="On the board">
       <h4>On the board</h4>
@@ -104,6 +106,9 @@ function OnBoard({ onBoard }: Pick<PageProps, 'onBoard'>) {
         </button>
         <button type="button" disabled={!onGo} onClick={onGo ?? undefined}>
           Go to one
+        </button>
+        <button type="button" disabled={!onEdit} onClick={onEdit ?? undefined}>
+          Edit component
         </button>
       </div>
     </section>

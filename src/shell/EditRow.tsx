@@ -12,6 +12,7 @@ import { GoneNotice } from './GoneNotice.tsx';
 import type { Said } from './goneSay.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
+import { reachLine } from './reachWords.ts';
 import type { RouteNotes } from './routeSay.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import type { CssScale } from './scaleCore.ts';
@@ -252,6 +253,7 @@ export function EditRow({
         </button>
       </div>
       {route && <p className="edit-route">{route.made}</p>}
+      {t.edit.componentReach && <p className="edit-route">{reachLine(t.edit.componentReach)}</p>}
       <ul className="changes">
         {t.edit.changes.map((c) => (
           <ChangeRow

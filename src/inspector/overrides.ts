@@ -41,7 +41,13 @@ type Scoped = Map<string, string>;
 interface Entry {
   original: Saved;
   values: Scoped;
+  /** What the element shares with every instance of its component (placePreviews.ts): under its own values. */
+  shared: Scoped;
 }
+
+export type Layer = 'own' | 'shared';
+
+const layerOf = (entry: Entry, layer: Layer): Scoped => (layer === 'own' ? entry.values : entry.shared);
 
 /**
  * Live previews as `!important` inline styles. The element's original inline
@@ -56,19 +62,20 @@ interface Entry {
 export class Overrides {
   private readonly entries = new Map<Element, Map<StyleProp, Entry>>();
 
-  set(el: Element, prop: StyleProp, value: string | null, media: string | null = null): void {
+  set(el: Element, prop: StyleProp, value: string | null, media: string | null = null, layer: Layer = 'own'): void {
     if (!(el instanceof HTMLElement || el instanceof SVGElement)) return;
     const key = media ?? '';
     const props = this.entries.get(el) ?? new Map<StyleProp, Entry>();
     const entry = props.get(prop) ?? {
       original: savedOf(el, prop),
       values: new Map(),
+      shared: new Map(),
     };
     keepUp(el, prop, entry);
-    if (value === null) entry.values.delete(key);
-    else entry.values.set(key, value);
+    if (value === null) layerOf(entry, layer).delete(key);
+    else layerOf(entry, layer).set(key, value);
 
-    if (entry.values.size) {
+    if (entry.values.size + entry.shared.size) {
       props.set(prop, entry);
       resolve(el, prop, entry);
     } else if (props.delete(prop)) {
@@ -108,18 +115,28 @@ export class Overrides {
     }
   }
 
-  reset(el: Element): void {
+  /** Take one layer off the element: what the other has stays. */
+  reset(el: Element, layer: Layer = 'own'): void {
     const props = this.entries.get(el);
     if (!props) return;
     for (const [prop, entry] of props) {
+      if (!layerOf(entry, layer).size) continue;
       keepUp(el as HTMLElement, prop, entry);
-      restore(el as HTMLElement, entry.original);
+      layerOf(entry, layer).clear();
+      if (entry.values.size + entry.shared.size) resolve(el as HTMLElement, prop, entry);
+      else {
+        restore(el as HTMLElement, entry.original);
+        props.delete(prop);
+      }
     }
-    this.entries.delete(el);
+    if (!props.size) this.entries.delete(el);
   }
 
   resetAll(): void {
-    for (const el of [...this.entries.keys()]) this.reset(el);
+    for (const el of [...this.entries.keys()]) {
+      this.reset(el, 'shared');
+      this.reset(el, 'own');
+    }
   }
 }
 
@@ -139,12 +156,17 @@ function keepUp(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): vo
   entry.original = { ...whole, sides: now };
 }
 
-function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
+/** The value a layer gives at this frame size: a matching scoped one, else the one for all widths. */
+function inForce(values: Scoped): string | undefined {
   let value: string | undefined;
-  for (const [media, v] of entry.values) {
+  for (const [media, v] of values) {
     if (media && matchMedia(media).matches) value = v;
   }
-  value ??= entry.values.get('');
+  return value ?? values.get('');
+}
+
+function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
+  const value = inForce(entry.values) ?? inForce(entry.shared);
   if (value === undefined) restore(el, entry.original);
   else el.style.setProperty(prop, value, 'important');
 }

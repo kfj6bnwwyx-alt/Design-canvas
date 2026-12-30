@@ -2,6 +2,7 @@ import type { ShellMessage, StyleProp } from '../shared/protocol.ts';
 import type { AnchorRef } from './anchors.ts';
 import { nextFrame } from './frames.ts';
 import { Overrides } from './overrides.ts';
+import { PlacePreviews } from './placePreviews.ts';
 import type { ElementRegistry } from './registry.ts';
 
 type SetStyle = Extract<ShellMessage, { type: 'set-style' }>;
@@ -16,6 +17,7 @@ const GIVE_UP_AFTER = 10_000;
  */
 export class Previews {
   private readonly overrides = new Overrides();
+  private readonly places = new PlacePreviews(this.overrides, (msg) => this.registry.find(msg.id, msg));
   /** Waiting for their element, each with its own deadline. */
   private pending: { msg: SetStyle; until: number }[] = [];
   /** Gave up (reported detached), but retried whenever the page changes: a modal may open later. */
@@ -45,6 +47,9 @@ export class Previews {
   ) {}
 
   set(msg: SetStyle): void {
+    if (msg.alsoAt !== undefined) this.places.set(msg);
+    // A screen on another page has only the other instances to show: the element itself isn't looked for.
+    if (msg.elsewhere) return;
     if (msg.moved) this.startOver(msg);
     if (!this.apply(msg)) this.hold(msg);
     else if (msg.moved) {
@@ -64,6 +69,7 @@ export class Previews {
 
   /** Remove previews from one element (and anything queued for it), or from every element. */
   reset(id?: string, anchor?: AnchorRef): void {
+    this.places.reset(id);
     this.pending = id ? this.pending.filter((p) => p.msg.id !== id) : [];
     this.parked = id ? this.parked.filter((m) => m.id !== id) : [];
     this.moved = id ? this.moved.filter((m) => m.msg.id !== id) : [];

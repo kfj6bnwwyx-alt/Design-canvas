@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type NewScreen, pagesToOffer, screensToAdd } from './addPages.ts';
+import { type NewScreen, pagesToOffer, screensToAdd, withAsked } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 import { useSeenPages } from './seenPages.ts';
 import { usePageSuggestions } from './usePageSuggestions.ts';
@@ -17,12 +17,14 @@ interface Props {
   /** Where to start the sizes: the size of the screen in use. */
   device: string;
   onAdd: (screens: NewScreen[]) => void;
+  /** Pages to open the form with ticked, listed whether or not a screen links to them. */
+  asked?: string[];
 }
 
 /** Several of the pages the screens link to or the project names, at several sizes, to add in one go (opened from AddMenu.tsx). */
-export function AddPagesForm({ frames, device, onAdd }: Props) {
-  const offered = pagesToOffer(useSeenPages(), frames, usePageSuggestions());
-  const [pages, setPages] = useState<string[]>([]);
+export function AddPagesForm({ frames, device, onAdd, asked = [] }: Props) {
+  const offered = withAsked(pagesToOffer(useSeenPages(), frames, usePageSuggestions()), frames, asked);
+  const [pages, setPages] = useState<string[]>(asked);
   const [devices, setDevices] = useState([device]);
   const screens = screensToAdd(frames, pages, devices);
   const missing = offered.filter((o) => !o.onBoard).map((o) => o.page);
