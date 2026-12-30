@@ -487,3 +487,13 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
   await expect(list.locator('.token-name')).toHaveText(['--hero']);
   await expect(list.locator('.token-group, .token-others')).toHaveCount(0);
 });
+
+test('a fill field lists background colours first, with every other colour open below', async ({ page }) => {
+  await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(page.locator('.token-choices .token-group')).toHaveText(['Background colours', 'Other colours']);
+  // The first screen's colours are offered too, under *Other colours* in the order the page declares them.
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['--surface', '--brand', '--danger', '--link']);
+  await menuRow(page, '--surface').click();
+  await expect(screen(page, 1).locator('.scoped')).toHaveCSS('background-color', 'rgb(255, 238, 221)');
+});

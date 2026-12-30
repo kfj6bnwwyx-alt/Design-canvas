@@ -56,6 +56,7 @@ function Colour({ group, prop, label }: ColourProps) {
       changed={group.changed.has(prop)}
       warning={group.warn(prop)}
       colors={group.colors}
+      sets={prop}
       onValue={(css) => group.onChange(prop, css)}
     />
   );
