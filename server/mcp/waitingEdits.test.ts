@@ -107,7 +107,7 @@ describe('wearNote', () => {
     expect(wearNote({ ...only, everywhere: 0 } as never, true, 0)).not.toContain('instance');
   });
 
-  const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
+  const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0, everywhere: 0 };
 
   it('says how many the picture wears, that it can’t check source, and how to get the plain page', () => {
     const note = wearNote(dress, true, 0);

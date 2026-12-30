@@ -152,81 +152,122 @@ test('a panel at its narrowest still shows every tab and the close button, with 
   expect(room).toBeGreaterThanOrEqual(0);
 });
 
-// A change to a component: everywhere, or to this one place (the switch under the component's name). Each flow adds a
-// second button to the page and plays Claude's part in the fixture's files, which it puts back.
+// A change to a component: everywhere, or to the one place it's used (the switch under the component's name). Each flow
+// puts more buttons on the pages and plays Claude's part in the fixture's files, which it puts back.
 
 const HOME = 'fixtures/components/src/pages/Home.tsx';
+const APP = 'fixtures/components/src/App.tsx';
 const BUTTON = 'fixtures/components/src/ui/Button.tsx';
 
-async function withTwoButtons(run: (files: { button: string }) => Promise<void>) {
-  const [home, button] = await Promise.all([fs.readFile(HOME, 'utf8'), fs.readFile(BUTTON, 'utf8')]);
-  try {
-    await fs.writeFile(
-      HOME,
-      home.replace('<Button>Save</Button>', '<Button>Save</Button>\n        <Button>Cancel</Button>'),
+type Files = Partial<Record<typeof HOME | typeof APP | typeof BUTTON, (was: string) => string>>;
+
+/** A second button beside the first, inside the same card. */
+const inCard = (home: string) =>
+  home.replace('<Button>Save</Button>', '<Button>Save</Button>\n        <Button>Cancel</Button>');
+/** One of the page's own, outside the card: certainly another use. */
+const onPage = (home: string) => home.replace('<Field label', '<Button>Cancel</Button>\n      <Field label');
+/** One in a layout both pages share: one use, drawn on each. */
+const inLayout = (app: string) =>
+  app
+    .replace("import { createRouter } from './router.tsx';", "$&\nimport { Button } from './ui/Button.tsx';")
+    .replace(
+      'return <Page />;',
+      'return (\n    <div className="shell">\n      <Button>Help</Button>\n      <Page />\n    </div>\n  );',
     );
-    await run({ button });
+const styled = (style: string) => (button: string) =>
+  button.replace('type="button"', `type="button"\n      style={${style}}`);
+
+const write = (files: Files) =>
+  Promise.all(
+    Object.entries(files).map(async ([file, change]) => fs.writeFile(file, change(await fs.readFile(file, 'utf8')))),
+  );
+
+async function withFiles(files: Files, run: () => Promise<void>) {
+  const all = [HOME, APP, BUTTON];
+  const were = await Promise.all(all.map((file) => fs.readFile(file, 'utf8')));
+  try {
+    await write(files);
+    await run();
   } finally {
-    await Promise.all([fs.writeFile(HOME, home), fs.writeFile(BUTTON, button)]);
+    await Promise.all(all.map((file, i) => fs.writeFile(file, were[i])));
   }
 }
 
 const radius = (page: Page) => page.locator('.field[title="border-radius"] input');
-const radii = (page: Page) =>
-  screen(page, 0)
+const radii = (page: Page, at = 0) =>
+  screen(page, at)
     .locator('.btn')
     .evaluateAll((all) => all.map((b) => getComputedStyle(b).borderTopLeftRadius));
 const way = (page: Page, named: RegExp) => page.getByRole('radio', { name: named });
+const state = (page: Page) => page.locator('.edit-state');
+const row = (page: Page) => page.locator('.edit-route');
 
 async function changeRadius(page: Page, value: string) {
   await radius(page).fill(value);
   await radius(page).press('Enter');
 }
 
-/** Claude's part: take the pending edit, write the button's radius into the component, and report it applied. */
-async function applyInButton(page: Page, button: string, value: number, style = `{ borderRadius: ${value} }`) {
+async function send(page: Page) {
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await expect(state(page)).toHaveText('Waiting for Claude');
+}
+
+/** Claude's part: take the pending edit, write it, and report it applied. */
+async function apply(page: Page, files: Files) {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${AT}/__canvas/mcp`)));
   const got = await client.callTool({ name: 'get_pending_edits', arguments: {} });
   const [held] = await page.request.get(`${AT}/__canvas/api/edits`).then((r) => r.json());
-  await fs.writeFile(BUTTON, button.replace('className="btn"', `className="btn" style={${style}}`));
-  await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'src/ui/Button.tsx:5' } });
+  await write(files);
+  await client.callTool({ name: 'mark_applied', arguments: { id: held.id, note: 'done' } });
   await client.close();
   return JSON.stringify(got);
 }
 
+/** Both pages on the board. */
+async function openBoth(page: Page) {
+  const frame = (id: string, path: string, x: number) => ({ id, path, device: 'Tablet', x, y: 0 });
+  const frames = [frame('f_home', '/', 0), frame('f_orders', '/orders', 900)];
+  const saved = await page.request.post(`${AT}/__canvas/api/board/saved`, {
+    data: { version: 2, frames, notes: [], connectors: [], force: true },
+  });
+  expect(saved.ok()).toBe(true);
+  await open(page);
+  await inspectorStarted(page, 1);
+  await screenSettled(page, 1);
+}
+
 test('a change to every button shows on every one before it is sent, and verifies', async ({ page }) => {
-  await withTwoButtons(async ({ button }) => {
+  await withFiles({ [HOME]: inCard }, async () => {
     await open(page);
     await pick(page, '.btn', 'button.btn');
     await expect(way(page, /^Every Button/)).toBeChecked();
-    await expect(way(page, /^Every Button/)).toContainText('2 on the board, 1 file');
+    await expect(way(page, /^Every Button/)).toContainText('2 found on the board, 1 file');
 
     await changeRadius(page, '12px');
     await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
-    await expect(page.locator('.edit-route')).toHaveText('Changes every Button');
+    await expect(row(page)).toHaveText('Changes every Button');
 
     // Only this one: the other goes back, and the row says so.
     await way(page, /^Only this one/).click();
     await expect.poll(() => radii(page)).not.toEqual(['12px', '12px']);
     await expect.poll(async () => (await radii(page))[0]).toBe('12px');
-    await expect(page.locator('.edit-route')).toHaveText('Changes only this one');
+    await expect(row(page)).toHaveText('Changes only where this one is used');
     await way(page, /^Every Button/).click();
     await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
 
-    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
-    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
-    const told = await applyInButton(page, button, 12);
-    expect(told).toContain('componentReach');
-    await expect(page.locator('.edit-state')).toContainText('Verified', { timeout: 20_000 });
+    await send(page);
+    expect(await apply(page, { [BUTTON]: styled('{ borderRadius: 12 }') })).toContain('componentReach');
+    await expect(state(page)).toContainText('Verified', { timeout: 20_000 });
     await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+    await expect(state(page)).not.toContainText('compared');
   });
 });
 
-test('a change to only this one fails where it was written for every one', async ({ page }) => {
-  await withTwoButtons(async ({ button }) => {
+test('a change to only this one fails where it was written for another use too', async ({ page }) => {
+  await withFiles({ [HOME]: onPage }, async () => {
     await open(page);
     await pick(page, '.btn', 'button.btn');
     await way(page, /^Only this one/).click();
@@ -234,24 +275,108 @@ test('a change to only this one fails where it was written for every one', async
     await expect.poll(async () => (await radii(page))[0]).toBe('12px');
     await expect.poll(async () => (await radii(page))[1]).not.toBe('12px');
 
-    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
-    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
-    await applyInButton(page, button, 12);
-    await expect(page.locator('.edit-state')).toContainText('It changed more than this one', { timeout: 20_000 });
+    await send(page);
+    await apply(page, { [BUTTON]: styled('{ borderRadius: 12 }') });
+    await expect(state(page)).toContainText('It changed more than this one', { timeout: 20_000 });
   });
 });
 
-test('after a change to every button, one that looks different is said, and fails nothing', async ({ page }) => {
-  await withTwoButtons(async ({ button }) => {
+test('a change to only this one, in a layout two pages share, verifies with both changed', async ({ page }) => {
+  await withFiles({ [APP]: inLayout }, async () => {
+    await openBoth(page);
+    await screen(page, 0).getByRole('button', { name: 'Help' }).click();
+    await expect(name(page)).toHaveText('button.btn');
+    await way(page, /^Only this one/).click();
+    await changeRadius(page, '12px');
+    await expect.poll(async () => (await radii(page))[0]).toBe('12px');
+
+    await send(page);
+    // As the guide says: a prop of the component's, given where this one is used.
+    await apply(page, {
+      [BUTTON]: (was) =>
+        styled('{ borderRadius: round ? 12 : undefined }')(was)
+          .replace('{ children }: { children', '{ children, round }: { children')
+          .replace('ReactNode })', 'ReactNode; round?: boolean })'),
+      [APP]: (was) => was.replace('<Button>Help', '<Button round>Help'),
+    });
+    await expect(state(page)).toContainText('Verified', { timeout: 20_000 });
+    await expect(state(page)).toContainText('1 other changed too, perhaps the same use');
+    await expect.poll(() => radii(page, 1)).toEqual(['12px']);
+    await expect.poll(async () => (await radii(page))[1]).not.toBe('12px');
+  });
+});
+
+test('after a change to every button, one of another kind that looks different is said, and fails nothing', async ({
+  page,
+}) => {
+  const quiet = (was: string) =>
+    was.replace('className="btn"', "className={children === 'Cancel' ? 'btn btn-quiet' : 'btn'}");
+  await withFiles({ [HOME]: inCard, [BUTTON]: quiet }, async () => {
     await open(page);
     await pick(page, '.btn', 'button.btn');
     await expect(way(page, /^Every Button/)).toBeChecked();
     await changeRadius(page, '12px');
-    await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
-    await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
-    // As a variant would: the second keeps its own.
-    await applyInButton(page, button, 12, "children === 'Cancel' ? undefined : { borderRadius: 12 }");
-    await expect(page.locator('.edit-state')).toContainText('Verified', { timeout: 20_000 });
-    await expect(page.locator('.edit-state')).toContainText('1 of 1 look different, perhaps a variant');
+    await send(page);
+    await apply(page, { [BUTTON]: styled("children === 'Cancel' ? undefined : { borderRadius: 12 }") });
+    await expect(state(page)).toContainText('Verified', { timeout: 20_000 });
+    await expect(state(page)).toContainText('1 of 1 others looks different, perhaps a variant');
+  });
+});
+
+test('a change to every button that none of the others took is said to be so', async ({ page }) => {
+  await withFiles({ [HOME]: inCard }, async () => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await expect(way(page, /^Every Button/)).toBeChecked();
+    await changeRadius(page, '12px');
+    await send(page);
+    await apply(page, { [BUTTON]: styled("children === 'Save' ? { borderRadius: 12 } : undefined") });
+    await expect(state(page)).toContainText('Verified', { timeout: 20_000 });
+    await expect(state(page)).toContainText(
+      'The 1 other didn’t change. It may have been written where this one is used.',
+    );
+  });
+});
+
+test('the switch gives a sent edit made before the component was known its reach', async ({ page }) => {
+  let known = () => {};
+  const hold = new Promise<void>((resolve) => {
+    known = resolve;
+  });
+  await page.route('**/__canvas/api/components/owner', async (route) => {
+    await hold;
+    await route.continue();
+  });
+  await withFiles({ [HOME]: inCard }, async () => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await changeRadius(page, '12px');
+    await send(page);
+    await expect(row(page)).toHaveCount(0);
+
+    known();
+    await way(page, /^Only this one/).click();
+    await expect(way(page, /^Only this one/)).toBeChecked();
+    await expect(state(page)).toContainText('Changed since sent');
+    await expect(row(page)).toHaveText('Changes only where this one is used');
+    await way(page, /^Every Button/).click();
+    await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+  });
+});
+
+test('on another button whose change is the same one, the switch and Reset act on that', async ({ page }) => {
+  await withFiles({ [HOME]: inCard }, async () => {
+    await open(page);
+    await pick(page, '.btn', 'button.btn');
+    await expect(way(page, /^Every Button/)).toBeChecked();
+    await changeRadius(page, '12px');
+    await expect.poll(() => radii(page)).toEqual(['12px', '12px']);
+
+    await screen(page, 0).getByRole('button', { name: 'Cancel' }).click();
+    const said = page.getByText(/^This change is on every Button\. It was made on /);
+    await expect(said).toContainText('Save');
+    await way(page, /^Only this one/).click();
+    await expect.poll(async () => (await radii(page))[1]).not.toBe('12px');
+    expect((await radii(page))[0]).toBe('12px');
   });
 });

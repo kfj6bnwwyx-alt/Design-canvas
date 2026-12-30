@@ -130,7 +130,7 @@ describe('merging how far an edit to a component goes', () => {
 
   it('never puts together what is said of two components', () => {
     const card = { ...every, name: 'Card', file: 'src/ui/Card.tsx', line: 9 };
-    const other = base.map((t) => ({ ...t, edit: { ...t.edit, componentReach: card } }));
+    const other = base.map((t) => ({ ...t, edit: { ...t.edit, componentReach: card } }) as TrackedEdit);
     expect(reachOf(mergeEdits(base, other, flipped))).toEqual(card);
     expect(reachOf(mergeEdits(base, flipped, other))).toEqual({ ...every, reach: 'one' });
   });
