@@ -89,27 +89,41 @@ export function pointerValue(name: string, typed: string, { rows }: TokenHome): 
   const texts = new Map(rows.map((r) => [r.name, r.pointsAt ? `var(${r.pointsAt})` : r.value]));
   const problem = referenceProblem(name, target, texts);
   if (problem) return { problem };
-  if (holdsNumbers(target, rows)) return { problem: `${target} holds numbers, not a colour.` };
+  if (holdsNumbers(target, byName(rows))) return { problem: `${target} holds numbers, not a colour.` };
   if (rows.find((r) => r.name === target)?.group !== 'colors') return { problem: `${target} isn’t a colour.` };
   return { to: reference };
 }
 
+const byName = (rows: readonly TokenRow[]): ReadonlyMap<string, TokenRow> => new Map(rows.map((r) => [r.name, r]));
+
 /** Whether a token, or what it comes to through what it points at, is a bare triplet: `var()` of it is no colour. */
-function holdsNumbers(name: string, rows: readonly TokenRow[]): boolean {
-  const byName = new Map(rows.map((r) => [r.name, r]));
+function holdsNumbers(name: string, rows: ReadonlyMap<string, TokenRow>): boolean {
   const seen = new Set<string>();
-  let row = byName.get(name);
+  let row = rows.get(name);
   while (row && !seen.has(row.name)) {
     if (row.triplet) return true;
     seen.add(row.name);
-    row = row.pointsAt ? byName.get(row.pointsAt) : undefined;
+    row = row.pointsAt ? rows.get(row.pointsAt) : undefined;
   }
   return false;
 }
 
 /** The colour tokens a new one can point at. */
-export const pointTargets = ({ rows }: TokenHome): string[] =>
-  rows.filter((r) => r.group === 'colors' && !holdsNumbers(r.name, rows)).map((r) => r.name);
+export function pointTargets({ rows }: TokenHome): string[] {
+  const all = byName(rows);
+  return rows.filter((r) => r.group === 'colors' && !holdsNumbers(r.name, all)).map((r) => r.name);
+}
+
+/** Why a token the page has can't be pointed at `target`, where one holds bare numbers and the other a whole colour. */
+export function kindProblem(name: string, target: string, rows: readonly TokenRow[]): string | null {
+  const all = byName(rows);
+  const numbers = holdsNumbers(name, all);
+  const theirs = holdsNumbers(target, all);
+  const to = all.get(target);
+  if (numbers)
+    return !theirs && to?.group === 'colors' ? `${target} is a whole colour, and ${name} holds numbers.` : null;
+  return theirs && all.get(name)?.group === 'colors' ? `${target} holds numbers, not a colour.` : null;
+}
 
 /** Why a name can't be a new token's, or null. `taken`: the tokens with a waiting edit. */
 export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<string>): string | null {
@@ -158,7 +172,8 @@ const NOT_COLOURS = [
 function tailwindsOwn(name: string, home: TokenHome): string | null {
   if (home.tailwind !== 4) return null;
   const namespace = NOT_COLOURS.find((n) => name === `--${n}` || name.startsWith(`--${n}-`));
-  if (namespace) {
+  // `--text-color-x` and `--text-decoration-color-x` are colours to Tailwind, not text sizes.
+  if (namespace && !/^--text-(decoration-)?color-/.test(name)) {
     return `Tailwind reads --${namespace} names as its own, not as colours.`;
   }
   // Adding it would change every class of that colour, whether or not the page shows one.

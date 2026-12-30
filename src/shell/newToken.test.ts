@@ -149,6 +149,13 @@ describe('why a name is refused', () => {
     }
   });
 
+  it.each(['--text-color-muted', '--text-decoration-color-muted'])(
+    'allows %s, which Tailwind 4 reads as a colour',
+    (name) => {
+      expect(nameProblem(name, home([], { tailwind: 4 }), none)).toBeNull();
+    },
+  );
+
   it('keeps a name that only starts with the same letters', () => {
     expect(nameProblem('--textile', home([], { tailwind: 4 }), none)).toBeNull();
     expect(nameProblem('--color-text', home([], { tailwind: 4 }), none)).toBeNull();

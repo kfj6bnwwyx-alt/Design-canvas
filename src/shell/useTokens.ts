@@ -5,11 +5,11 @@ import { type TokenDeclaration, tokenElementId, tokenValueProblem } from '../sha
 import type { FrameModel } from './board.ts';
 import { declaredInFiles } from './declaredApi.ts';
 import type { TrackedEdit } from './edits.ts';
-import { addTo, nameProblem, type TokenHome } from './newToken.ts';
+import { addTo, kindProblem, nameProblem, type TokenHome } from './newToken.ts';
 import { mergeParts } from './partRows.ts';
 import { ReadPacer } from './readPacer.ts';
 import { type TokenChange, tokenEdit, tokenEdits, tokenNameOf, tokenValueOf } from './tokenEdits.ts';
-import { tokenTexts, typedValue } from './tokenRefs.ts';
+import { pointsAt, tokenTexts, typedValue } from './tokenRefs.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
 import { declaredInForce, scopeOf } from './tokenScopes.ts';
 import { tokenStart } from './tokenStart.ts';
@@ -63,6 +63,8 @@ export interface TokensApi {
   loaded: boolean;
   /** Whether a screen's page declares a token; true of any while that page hasn't said what it declares. */
   declaredOn: (frameId: string, name: string) => boolean;
+  /** Read one screen's tokens again, for what its page declares; a second ask while one is out is dropped. */
+  readAgain: (frameId: string) => void;
   /** Read the page's tokens again. */
   refresh: () => void;
   /** Set a token's value, where a typed `--other` or `var(--other)` makes it point at that token. The reason when that can't be done. */
@@ -86,6 +88,12 @@ export interface TokensApi {
 }
 
 const NONE: Record<string, PartReport> = {};
+
+/** Why the declaration written can't stand: a pointer from numbers to a whole colour, or the other way. */
+function kindOfPointer(name: string, to: string, rows: readonly TokenRow[]): string | null {
+  const target = pointsAt(to);
+  return target ? kindProblem(name, target, rows) : null;
+}
 
 /** Why the name can't be used, going by where the stylesheets declare it. */
 function takenIn(name: string, found: readonly TokenDeclaration[]): string {
@@ -156,6 +164,13 @@ export function useTokens({
     };
   }, [ids, stateKey, again]);
 
+  const asking = useRef(new Set<string>());
+  const readAgain = (frameId: string) => {
+    if (asking.current.has(frameId)) return;
+    asking.current.add(frameId);
+    void read(frameId).finally(() => asking.current.delete(frameId));
+  };
+
   // Of the screens the list is read from, so one taken off the board, or only checked for an edit, leaves nothing behind.
   const partsHere = useMemo(() => mergeParts(ids.split(',').flatMap((id) => parts[id] ?? [])), [ids, parts]);
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
@@ -191,13 +206,15 @@ export function useTokens({
     parts: partsHere,
     loaded: live !== null,
     declaredOn,
+    readAgain,
     refresh: () => setAgain((n) => n + 1),
     set: (name, value) => {
       const row = rows.find((r) => r.name === name);
       // A value that couldn't stay one declaration is never recorded, whatever field it came from.
       if (!row || tokenValueProblem(value)) return null;
       const typed = typedValue(name, value.trim(), tokenTexts(live ?? [], edits));
-      if ('problem' in typed) return typed.problem;
+      const wrong = 'problem' in typed ? typed.problem : kindOfPointer(name, typed.to, rows);
+      if ('problem' in typed || wrong) return wrong;
       const seen = live?.find((t) => t.name === name);
       // The declaration in force in the screens is the one that is changed: a theme's, while the theme applies.
       const selector = scopeOf(seen);

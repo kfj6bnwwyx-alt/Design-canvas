@@ -322,3 +322,39 @@ describe('useTokens.add', () => {
     expect(t.api().taken.has('--clay')).toBe(true);
   });
 });
+
+describe('useTokens.set across triplets and colours', () => {
+  const live: LiveToken[] = [
+    { name: '--t', value: '222 47% 11%', triplet: 'hsl' },
+    { name: '--u', value: '222 47% 11%', declared: 'var(--t)' },
+    { name: '--s', value: '0 0% 0%', triplet: 'hsl' },
+    { name: '--ok', value: '#ffffff' },
+    { name: '--ink', value: '#000000' },
+  ];
+
+  it.each([
+    ['--ok', '--t', '--t holds numbers, not a colour.'],
+    ['--ok', 'var(--u)', '--u holds numbers, not a colour.'],
+    ['--t', '--ok', '--ok is a whole colour, and --t holds numbers.'],
+    ['--u', 'var(--ink)', '--ink is a whole colour, and --u holds numbers.'],
+  ])('refuses to point %s at %s', async (name, typed, why) => {
+    const { change, hook } = await setup(live);
+    let said: string | null = null;
+    act(() => {
+      said = hook.result.current.set(name, typed);
+    });
+    expect(said).toBe(why);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['--t', '--s'],
+    ['--ok', '--ink'],
+  ])('points %s at %s, of its own kind', async (name, typed) => {
+    const { change, hook } = await setup(live);
+    act(() => {
+      hook.result.current.set(name, typed);
+    });
+    expect(change).toHaveBeenCalledWith(expect.objectContaining({ name, to: `var(${typed})` }));
+  });
+});
