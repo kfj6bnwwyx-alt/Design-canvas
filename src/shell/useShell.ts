@@ -356,7 +356,12 @@ export function useShell(): ShellView {
     selected: elementSel,
     inspectors,
     frames,
-    edits: { ...edits, list: edits.edits, pages: editing.pages },
+    edits: {
+      ...edits,
+      list: edits.edits,
+      pages: editing.pages,
+      isVerified: (t) => isVerified(t, editing.sentEdits.sent),
+    },
     checkpoint: history.checkpoint,
   });
   const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });

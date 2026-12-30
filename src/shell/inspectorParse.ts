@@ -84,6 +84,7 @@ const snapshot = shape({
   rect,
   ancestors: listOf(str),
   overridden: listOf(styleProp),
+  under: optional(someProps(str)),
   rootFontSize: optional(num),
   similar: num,
   likeness: optional(isLikeness),

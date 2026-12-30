@@ -41,13 +41,34 @@ type Scoped = Map<string, string>;
 interface Entry {
   original: Saved;
   values: Scoped;
-  /** What the element shares with every instance of its component (placePreviews.ts): under its own values. */
-  shared: Scoped;
+  /**
+   * What the element shares with every instance of its component (placePreviews.ts): under its own values, and each
+   * edit's apart by its id, since several may be of one place. The one set last is on top.
+   */
+  shared: Map<string, Scoped>;
 }
 
-export type Layer = 'own' | 'shared';
+/** The element's own values, or the ones it shares by one edit. */
+export type Layer = 'own' | { shared: string };
 
-const layerOf = (entry: Entry, layer: Layer): Scoped => (layer === 'own' ? entry.values : entry.shared);
+const layerOf = (entry: Entry, layer: Layer): Scoped | undefined =>
+  layer === 'own' ? entry.values : entry.shared.get(layer.shared);
+
+function putOn(entry: Entry, layer: Layer, key: string, value: string): void {
+  const scoped = layerOf(entry, layer) ?? new Map<string, string>();
+  scoped.set(key, value);
+  if (layer === 'own') return;
+  entry.shared.delete(layer.shared);
+  entry.shared.set(layer.shared, scoped);
+}
+
+/** Take one value of a layer away, or without a `key` all of it. */
+function takeOff(entry: Entry, layer: Layer, key?: string): void {
+  const scoped = layerOf(entry, layer);
+  if (key === undefined) scoped?.clear();
+  else scoped?.delete(key);
+  if (layer !== 'own' && !scoped?.size) entry.shared.delete(layer.shared);
+}
 
 /**
  * Live previews as `!important` inline styles. The element's original inline
@@ -72,8 +93,8 @@ export class Overrides {
       shared: new Map(),
     };
     keepUp(el, prop, entry);
-    if (value === null) layerOf(entry, layer).delete(key);
-    else layerOf(entry, layer).set(key, value);
+    if (value === null) takeOff(entry, layer, key);
+    else putOn(entry, layer, key, value);
 
     if (entry.values.size + entry.shared.size) {
       props.set(prop, entry);
@@ -105,6 +126,11 @@ export class Overrides {
     return copy.getAttribute('style');
   }
 
+  /** The props an edit of another instance has a value for on this element. */
+  sharedProps(el: Element): StyleProp[] {
+    return [...(this.entries.get(el) ?? [])].filter(([, entry]) => entry.shared.size > 0).map(([prop]) => prop);
+  }
+
   /** Re-resolve scoped overrides against the current frame size. */
   refresh(): void {
     for (const [el, props] of this.entries) {
@@ -115,14 +141,14 @@ export class Overrides {
     }
   }
 
-  /** Take one layer off the element: what the other has stays. */
+  /** Take one layer off the element: what the others have stays. */
   reset(el: Element, layer: Layer = 'own'): void {
     const props = this.entries.get(el);
     if (!props) return;
     for (const [prop, entry] of props) {
-      if (!layerOf(entry, layer).size) continue;
+      if (!layerOf(entry, layer)?.size) continue;
       keepUp(el as HTMLElement, prop, entry);
-      layerOf(entry, layer).clear();
+      takeOff(entry, layer);
       if (entry.values.size + entry.shared.size) resolve(el as HTMLElement, prop, entry);
       else {
         restore(el as HTMLElement, entry.original);
@@ -133,10 +159,13 @@ export class Overrides {
   }
 
   resetAll(): void {
-    for (const el of [...this.entries.keys()]) {
-      this.reset(el, 'shared');
-      this.reset(el, 'own');
+    for (const [el, props] of this.entries) {
+      for (const [prop, entry] of props) {
+        keepUp(el as HTMLElement, prop, entry);
+        restore(el as HTMLElement, entry.original);
+      }
     }
+    this.entries.clear();
   }
 }
 
@@ -165,8 +194,15 @@ function inForce(values: Scoped): string | undefined {
   return value ?? values.get('');
 }
 
+/** The value shared by the edit set last that gives one here. */
+function shownOf(shared: Entry['shared']): string | undefined {
+  let value: string | undefined;
+  for (const scoped of shared.values()) value = inForce(scoped) ?? value;
+  return value;
+}
+
 function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
-  const value = inForce(entry.values) ?? inForce(entry.shared);
+  const value = inForce(entry.values) ?? shownOf(entry.shared);
   if (value === undefined) restore(el, entry.original);
   else el.style.setProperty(prop, value, 'important');
 }

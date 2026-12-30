@@ -107,6 +107,38 @@ describe('PlacePreviews', () => {
     expect(gaps(titles)).toEqual(['8px', '']);
   });
 
+  it('keeps each edit’s values apart where two share a place, the last one made on top', () => {
+    const [a, b] = page(`${button('class="p"')}${button('class="s"')}`);
+    const { places } = make();
+    places.set(set('8px', { id: 'A' }));
+    places.set(set('4px', { id: 'B', prop: 'border-radius' }));
+    places.set(set('6px', { id: 'B' }));
+    expect(gaps([a, b])).toEqual(['6px', '6px']);
+    places.reset('A');
+    expect(gaps([a, b])).toEqual(['6px', '6px']);
+    places.reset('B');
+    expect([a, b].map((el) => el.getAttribute('style'))).toEqual([null, null]);
+  });
+
+  it('is only on the edit’s kind: its tag, and a class of its own where it has some', () => {
+    document.body.innerHTML = `<span data-canvas-source="${PLACE}" class="btn"></span>${button('class="btn wide"')}${button('class="link"')}`;
+    const [span, variant, other] = [...document.querySelectorAll<HTMLElement>('[data-canvas-source]')];
+    const { places } = make();
+    places.set(set('8px', { html: '<button class="btn primary">Save</button>' }));
+    expect(gaps([span, variant, other])).toEqual(['', '8px', '']);
+  });
+
+  it('is on no other once the element says it is written elsewhere, except from another page', () => {
+    const [moved, stranger] = page(
+      `<button class="btn" data-canvas-source="src/ui/Button.tsx:6:5"></button>${button('class="btn"')}`,
+    );
+    const { places } = make(() => moved);
+    places.set(set('8px', { html: '<button class="btn">' }));
+    expect(gaps([moved, stranger])).toEqual(['', '']);
+    places.set(set('8px', { html: '<button class="btn">', elsewhere: true }));
+    expect(gaps([moved, stranger])).toEqual(['', '8px']);
+  });
+
   it('ignores a place that isn’t one, and watches the page only while it has a preview', () => {
     const watch = vi.spyOn(MutationObserver.prototype, 'observe');
     const stop = vi.spyOn(MutationObserver.prototype, 'disconnect');

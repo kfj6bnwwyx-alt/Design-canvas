@@ -1,5 +1,6 @@
 import type { ShellMessage, StyleProp } from '../shared/protocol.ts';
 import type { AnchorRef } from './anchors.ts';
+import { BeneathPreviews } from './beneath.ts';
 import { nextFrame } from './frames.ts';
 import { Overrides } from './overrides.ts';
 import { PlacePreviews } from './placePreviews.ts';
@@ -17,6 +18,7 @@ const GIVE_UP_AFTER = 10_000;
  */
 export class Previews {
   private readonly overrides = new Overrides();
+  private readonly beneath = new BeneathPreviews(this.overrides);
   private readonly places = new PlacePreviews(this.overrides, (msg) => this.registry.find(msg.id, msg));
   /** Waiting for their element, each with its own deadline. */
   private pending: { msg: SetStyle; until: number }[] = [];
@@ -89,6 +91,11 @@ export class Previews {
   /** Re-resolve breakpoint previews after the frame resized. */
   refresh(): void {
     this.overrides.refresh();
+  }
+
+  /** What the page itself has where another instance's edit is previewed on this element (beneath.ts). */
+  under(el: Element): ReturnType<BeneathPreviews['read']> {
+    return this.beneath.read(el);
   }
 
   props(el: Element): StyleProp[] {

@@ -95,6 +95,28 @@ export interface Scope {
 /** One change per prop and scope. */
 export const changeKey = (prop: string, media: string | null | undefined) => `${prop}|${media ?? ''}`;
 
+/**
+ * Whether another edit's change is previewed on this element under any of its own: one made at the same place of a
+ * component, to every instance or to the rows of its list. Without a change of its own the element shows that one, so
+ * going back to what the page had is itself a change.
+ */
+export function isUnderAnother(
+  edits: TrackedEdit[],
+  own: TrackedEdit | undefined,
+  el: Pick<ElementRef, 'source'>,
+  key: string,
+  value: string,
+  group: string,
+): boolean {
+  if (!el.source) return false;
+  return edits.some((t) => {
+    if (t === own || t.group !== group || t.notChosen || reachPlace(t.edit) !== el.source) return false;
+    const reach = t.edit.componentReach;
+    const theirs = t.values[key]?.to;
+    return (reach?.reach === 'every' || !!reach?.inList) && theirs !== undefined && theirs !== value;
+  });
+}
+
 const sameChange = (c: Change, prop: string, scope: Scope | null) =>
   c.prop === prop && (c.media ?? null) === (scope?.media ?? null);
 
@@ -181,7 +203,16 @@ export function originalValue(
   verified?: EditContext['verified'],
   pages?: EditPages,
 ): string | undefined {
-  const t = findEdit(edits, el, group, pages);
+  return originalIn(findEdit(edits, el, group, pages), prop, scope, verified);
+}
+
+/** The same of an edit already found. */
+export function originalIn(
+  t: TrackedEdit | undefined,
+  prop: string,
+  scope: Scope | null,
+  verified?: EditContext['verified'],
+): string | undefined {
   const value = t?.values[changeKey(prop, scope?.media)];
   return t && verified?.(t) ? value?.to : value?.from;
 }
@@ -213,6 +244,8 @@ function tokenKnown(values: Record<string, ValuePair>, prop: string, key: string
   const entry = values[key] ?? Object.entries(values).find(([k]) => k.startsWith(`${prop}|`))?.[1];
   return entry ? { ...(entry.fromToken && { token: entry.fromToken }) } : undefined;
 }
+
+const isToken = ({ token }: PayloadPair, name: string | undefined): boolean => !!token && token === name;
 
 /** The payload with the token its value came from set or cleared. */
 function withFromToken({ fromToken: _, ...rest }: PayloadPair, fromToken: string | undefined): PayloadPair {
@@ -256,8 +289,8 @@ export function recordChange(
   const payload = withFromToken(started.payload, fromToken);
   const original = values[key]?.from ?? css.from;
   // Back to the original value, or to the token it came from: nothing is changed any more.
-  const backToOriginal =
-    sameCssValueIn(original, css.to, unitsFor(el, prop, existing)) || (!!payload.token && payload.token === fromToken);
+  const same = sameCssValueIn(original, css.to, unitsFor(el, prop, existing)) || isToken(payload, fromToken);
+  const backToOriginal = same && !isUnderAnother(edits, existing, el, key, css.to, group);
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
   if (backToOriginal) delete values[key];
   else values[key] = { from: original, to: css.to, ...(fromToken && { fromToken }) };
@@ -274,7 +307,8 @@ export function recordChange(
     if (t !== existing) return t;
     const { notChosen: _, putBack: __, ...rest } = t;
     const next = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
-    const edit = withReachOf(next, el, ctx);
+    // Started over, it goes as far as is chosen now, and no longer as the one in the source went.
+    const edit = withReachOf(next, el, ctx, base !== existing);
     // Started over on another address of its route: it was made there, so it's found in that screen from now on.
     const moved = edit.element && !onPage(t, edit.element.page) && frameId ? { frameId } : {};
     return { ...rest, ...moved, edit, values };
@@ -333,8 +367,9 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
 }
 
 /** The edit with the component it is in, where it has none yet: one chosen on it already stands. */
-function withReachOf(edit: Edit, el: ElementSnapshot, ctx: EditContext): Edit {
-  const said = edit.element && !edit.componentReach ? ctx.reachOf?.(el) : undefined;
+function withReachOf(edit: Edit, el: ElementSnapshot, ctx: EditContext, afresh = false): Edit {
+  const had = edit.componentReach;
+  const said = edit.element && (afresh || !had) ? ctx.reachOf?.(el, had?.reach) : undefined;
   return said ? ({ ...edit, componentReach: said } as Edit) : edit;
 }
 

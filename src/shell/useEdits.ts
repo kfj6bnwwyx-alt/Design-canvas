@@ -46,9 +46,9 @@ export interface EditsApi {
   resetElement: (elementId: string) => void;
   resetAll: () => void;
   /** Say how far an element's change goes: to its component everywhere, or to this one. */
-  setReach: (elementId: string, reach: ComponentReach['reach']) => void;
+  setReach: (elementId: string, reach: ComponentReach['reach'], subject?: Omit<ComponentReach, 'reach'>) => void;
   /** Put what is now known of an element's component on its edits that nobody has in hand. */
-  stampReach: (elementId: string, said: ComponentReach) => void;
+  stampReach: (elementId: string, said: ComponentReach, source?: string | null) => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
   /** Go back to a list from before (undo). */
@@ -159,11 +159,11 @@ export function useEdits(
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
     reanchor: (...args) => reanchorEdit(work, ...args),
-    setReach: (elementId, reach) => restoreList(work, setReach(latest.current, elementId, reach), standing?.inSource),
-    stampReach: (elementId, said) =>
+    setReach: (...args) => restoreList(work, setReach(latest.current, ...args), standing?.inSource),
+    stampReach: (elementId, said, source) =>
       restoreList(
         work,
-        stampReach(latest.current, elementId, said, (t) => !standing || standing.isOpen(t)),
+        stampReach(latest.current, elementId, said, (t) => !standing || standing.isOpen(t), source),
         standing?.inSource,
       ),
     restore: (to) => restoreList(work, to),

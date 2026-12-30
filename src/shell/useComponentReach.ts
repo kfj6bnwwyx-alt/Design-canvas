@@ -9,8 +9,9 @@ import { parseSourcePlace } from '../shared/sourcePlace.ts';
 import type { Inspectors } from './bridge.ts';
 import { askComponent } from './componentsAsk.ts';
 import type { EditPages } from './editPages.ts';
-import { findEdit, type TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from './edits.ts';
 import { askingFor, reachCounts, reachStore } from './reachStore.ts';
+import { type SwitchOn, standsAt, switchNote, switchOn } from './reachSwitch.ts';
 import { type ReachWords, reachWords } from './reachWords.ts';
 import type { ElementSelection } from './selection.ts';
 import { snapshotStore } from './snapshotStore.ts';
@@ -22,6 +23,10 @@ const LOOK_AGAIN = 1000;
 export interface ReachSwitchModel {
   words: ReachWords;
   reach: ComponentReach['reach'];
+  /** What the switch says of the change it acts on. */
+  note: string | null;
+  /** The element that change was made on, for a reset: another instance's, where theirs is one change. */
+  madeOn: string | null;
   choose: (reach: ComponentReach['reach']) => void;
 }
 
@@ -29,8 +34,9 @@ export interface ReachEdits {
   list: TrackedEdit[];
   pages: EditPages;
   groupOf: (frameId: string) => string;
-  setReach: (elementId: string, reach: ComponentReach['reach']) => void;
-  stampReach: (elementId: string, said: ComponentReach) => void;
+  setReach: (elementId: string, reach: ComponentReach['reach'], subject?: Omit<ComponentReach, 'reach'>) => void;
+  stampReach: (elementId: string, said: ComponentReach, source?: string | null) => void;
+  isVerified: (t: TrackedEdit) => boolean;
 }
 
 interface Options {
@@ -99,22 +105,31 @@ function useCount(detail: ComponentDetail | null, selected: ElementSelection | n
   return on;
 }
 
-/** The edit the element's change shows from (`mine`), and that edit where it is this element's own. */
-function editsOf(edits: ReachEdits, selected: ElementSelection | null) {
-  if (!selected) return {};
+const NONE: SwitchOn = { elsewhere: false, done: false };
+
+/** The edit the switch acts on. */
+function onOf(edits: ReachEdits, selected: ElementSelection | null): SwitchOn {
+  if (!selected) return NONE;
   const { el, frameId } = selected;
-  const mine = findEdit(edits.list, el, edits.groupOf(frameId), edits.pages);
-  const own = mine && (mine.elementId === el.id || mine.edit.element?.selector === el.selector) ? mine : undefined;
-  return { mine, own };
+  return switchOn(edits.list, el, edits.groupOf(frameId), edits.pages, edits.isVerified, reachStore.chosen(el.id));
 }
 
-/** An edit made before the component was known, or before a page said where it is used, is given that. */
-function useStamp(edits: ReachEdits, own: TrackedEdit | undefined, said: ComponentReach | undefined) {
-  const stamp =
-    own && said ? JSON.stringify([own.edit.id, said.name, said.line, said.end, said.usedIn, said.inList]) : null;
+/**
+ * An edit made before the component was known, before a page said where it is used, or before the code moved under it is
+ * told that.
+ */
+function useStamp(
+  edits: ReachEdits,
+  { edit, elsewhere }: SwitchOn,
+  said: ComponentReach | undefined,
+  source: string | null | undefined,
+) {
+  const own = elsewhere ? undefined : edit;
+  const known = said && [source, said.name, said.line, said.end, said.usedIn, said.inList];
+  const stamp = own && known ? JSON.stringify([own.edit.id, ...known]) : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each thing learnt of an edit, so undo isn't fought
   useEffect(() => {
-    if (own && said) edits.stampReach(own.elementId, said);
+    if (own && said) edits.stampReach(own.elementId, said, source);
   }, [stamp]);
 }
 
@@ -140,12 +155,13 @@ export function useComponentReach(o: Options): ReachSwitchModel | null {
     else if (unsure) reachStore.note(el.id, null);
   });
 
-  const { mine, own } = editsOf(edits, selected);
+  const acts = onOf(edits, selected);
   const said = el ? reachStore.reachOf(el) : undefined;
-  useStamp(edits, own, said);
+  useStamp(edits, acts, said, el?.source);
 
   if (!owner || !el) return null;
-  const reach = own?.edit.componentReach?.reach ?? reachStore.chosen(el.id) ?? mine?.edit.componentReach?.reach;
+  const { edit } = acts;
+  const reach = standsAt(acts, reachStore.chosen(el.id));
   return {
     words: reachWords({
       name: owner.name,
@@ -154,12 +170,14 @@ export function useComponentReach(o: Options): ReachSwitchModel | null {
       marked: parseSourcePlace(el.source)?.file === owner.file,
       inList: !!said?.inList,
     }),
-    reach: reach ?? 'every',
+    reach,
+    note: switchNote(acts, reach, owner.name),
+    madeOn: edit?.elementId ?? null,
     choose: (to) => {
-      reachStore.choose(el.id, to);
-      if (!own) return;
+      reachStore.choose(acts.elsewhere && edit ? edit.elementId : el.id, to);
+      if (!edit || acts.done) return;
       o.checkpoint();
-      edits.setReach(own.elementId, to);
+      edits.setReach(edit.elementId, to, said);
     },
   };
 }

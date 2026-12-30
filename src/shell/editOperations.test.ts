@@ -293,3 +293,43 @@ describe('changesInScope', () => {
     expect(changesInScope(setup([frame('f1')]).work, sel, null)).toEqual([]);
   });
 });
+
+describe('a change to one instance under another’s change to every one', () => {
+  const PLACE = 'src/Button.tsx:5:5';
+  const button = { name: 'Button', file: 'src/Button.tsx', line: 3 };
+  const inst = (id: string, page: string, more: object = {}) =>
+    ({ ...el(id, page), selector: `.${id}`, source: PLACE, ...more }) as ElementSnapshot;
+  const setUp = () => {
+    const made = setup([frame('f1'), frame('f2', '/orders')]);
+    const of = (reach: 'every' | 'one') => {
+      made.work.context = { ...ctx(), reachOf: () => ({ ...button, reach }) };
+    };
+    of('every');
+    applyChange(made.work, { kind: 'element', frameId: 'f1', el: inst('a', '/') } as never, FONT, '20px', null);
+    of('one');
+    made.send.mockClear();
+    return made;
+  };
+  // The page shows the other's preview, and says what is under it.
+  const z = inst('z', '/orders', { styles: { 'font-size': '20px' }, under: { 'font-size': '16px' } });
+  const sel = { kind: 'element', frameId: 'f2', el: z } as never;
+
+  it('starts from the page’s own value, not the preview', () => {
+    const { work, latest } = setUp();
+    applyChange(work, sel, FONT, '30px', null);
+    expect(latest.current[1].edit.changes).toMatchObject([{ from: '16px', to: '30px' }]);
+  });
+
+  it('previews going back to that value, and keeps it as a change', () => {
+    const { work, latest, send } = setUp();
+    applyChange(work, sel, FONT, '30px', null);
+    applyChange(work, sel, FONT, '16px', null);
+    expect(sentTo(send, 'f2').at(-1)).toMatchObject({ type: 'set-style', value: '16px' });
+    expect(latest.current[1].edit.changes).toMatchObject([{ from: '16px', to: '16px' }]);
+  });
+
+  it('is not said to be changed by it', () => {
+    const { work } = setUp();
+    expect(changesInScope(work, sel, null)).toEqual([]);
+  });
+});

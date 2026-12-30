@@ -14,3 +14,10 @@
   font-size: var(--small);
   color: var(--muted);
 }
+
+/* What it says of the change it acts on: made on another one, or in the code already. */
+.reach-said {
+  margin: 4px 0 0;
+  font-size: var(--prose);
+  color: var(--muted);
+}

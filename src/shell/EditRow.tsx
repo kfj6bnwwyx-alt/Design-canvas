@@ -12,7 +12,6 @@ import { GoneNotice } from './GoneNotice.tsx';
 import type { Said } from './goneSay.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
-import { reachLine } from './reachWords.ts';
 import type { RouteNotes } from './routeSay.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import type { CssScale } from './scaleCore.ts';
@@ -110,6 +109,8 @@ interface EditRowProps {
   uncheckable: string | null;
   /** The param route its element is on, and what of it shows on the route's other addresses. */
   route?: RouteNotes | null;
+  /** How far a change to a component goes, a sentence each. */
+  reach?: string[];
   /** What it would be written to looks made by a build. */
   generated?: string | null;
   /** What it says of having the canvas write it. */
@@ -126,6 +127,13 @@ interface EditRowProps {
   /** The element is gone: ask the person, and take the answer. */
   onSay?: (said: Said) => void;
 }
+
+const ReachNotes = ({ said = [] }: { said?: string[] }) =>
+  said.map((s) => (
+    <p key={s} className="edit-route">
+      {s}
+    </p>
+  ));
 
 /** Why it waits to be checked, and whether a build would overwrite what it changes. */
 function Warnings({ uncheckable, generated }: { uncheckable: string | null; generated?: string | null }) {
@@ -217,6 +225,7 @@ export function EditRow({
   reanchor,
   uncheckable,
   route,
+  reach,
   generated,
   direct,
   scaleName,
@@ -253,7 +262,7 @@ export function EditRow({
         </button>
       </div>
       {route && <p className="edit-route">{route.made}</p>}
-      {t.edit.componentReach && <p className="edit-route">{reachLine(t.edit.componentReach)}</p>}
+      <ReachNotes said={reach} />
       <ul className="changes">
         {t.edit.changes.map((c) => (
           <ChangeRow

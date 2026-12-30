@@ -162,6 +162,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     (rects) => overlay.drawInstances(rects),
     (el) => picker.select(el),
   );
+  picker.beneath = (el) => previews.under(el);
   picker.onLost = () => similar.selectedLost();
   picker.takeOut = (x, y) => similar.takeAt(x, y);
   overlay.takeable = true;

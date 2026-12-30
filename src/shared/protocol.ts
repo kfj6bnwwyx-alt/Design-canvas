@@ -127,6 +127,11 @@ export interface ElementSnapshot {
   rect: Rect;
   /** Short labels from the root down to the parent, for the breadcrumb. */
   ancestors: string[];
+  /**
+   * The page's own values of the props another instance's edit is previewed on here (`alsoAt`), which `styles` has as
+   * previewed. The selection's snapshot only.
+   */
+  under?: Partial<Record<StyleProp, string>>;
   /** Props that currently carry a live override. */
   overridden: StyleProp[];
   /** The root element's computed font size in px: what one `rem` is here (the shell can't see it). */

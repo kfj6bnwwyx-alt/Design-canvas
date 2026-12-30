@@ -6,11 +6,13 @@ import { setStyleMessage, valuesFor } from './editMessages.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { editPreviews } from './editPreviews.ts';
 import {
+  changeKey,
   type EditContext,
   editFor,
-  findEdit,
   isTokenTracked,
+  isUnderAnother,
   onPage,
+  originalIn,
   originalToken,
   originalValue,
   recordChange,
@@ -38,6 +40,16 @@ export interface EditWork {
   context: EditContext;
 }
 
+/** What the page itself has for a prop, with no other instance's preview over it. */
+const pageValue = (el: ElementSnapshot, prop: StyleProp): string => el.under?.[prop] ?? el.styles[prop];
+
+/** How far the next change goes: as the edit does, or as chosen now for one that starts over or isn't there yet. */
+function nextReach(existing: TrackedEdit | undefined, el: ElementSnapshot, { verified, reachOf }: EditContext) {
+  const had = existing?.edit.componentReach;
+  if (existing && had && !verified?.(existing)) return had;
+  return reachOf?.(el, had?.reach) ?? had;
+}
+
 /** Preview a value in every screen on the element's page, and in the one it was changed in whatever that shows. */
 function previewChange(
   work: EditWork,
@@ -48,17 +60,18 @@ function previewChange(
 ) {
   const { latest, inspectors, previews } = work;
   const group = previews.groupOf(frameId);
-  const { verified, pages } = work.context;
   const existing = editFor(latest.current, el, group, work.context);
-  const original = originalValue(latest.current, el, prop, scope, group, verified, pages) ?? el.styles[prop];
-  // Going back to the original value removes the override instead of pinning it.
+  const original = originalIn(existing, prop, scope, work.context.verified) ?? pageValue(el, prop);
+  // Going back to the original value removes the override instead of pinning it, unless another's would show then.
+  const under = isUnderAnother(latest.current, existing, el, changeKey(prop, scope?.media), value, group);
+  const back = value === original && !under;
   // One id per edit everywhere, so resets reach every screen's copy.
-  const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, value === original ? null : value, scope);
+  const msg = setStyleMessage(el, existing?.elementId ?? el.id, prop, back ? null : value, scope);
   // How far the edit will go once recorded, to preview it that far.
   const next = {
     edit: {
       element: existing?.edit.element ?? el,
-      componentReach: existing?.edit.componentReach ?? work.context.reachOf?.(el),
+      componentReach: nextReach(existing, el, work.context),
     },
     group,
   } as TrackedEdit;
@@ -83,7 +96,9 @@ export function applyChange(
   previewChange(work, sel, prop, value, scope);
   const frame = work.frames.find((f) => f.id === frameId);
   const width = frame && deviceOf(frame).width;
-  const { css, payload } = valuesFor(work.scale, el, prop, el.styles[prop], value, scope, undefined, width);
+  // Under another's preview the snapshot names that one's token, if any: the page's own isn't known.
+  const was = el.under?.[prop] !== undefined ? {} : undefined;
+  const { css, payload } = valuesFor(work.scale, el, prop, pageValue(el, prop), value, scope, was, width);
   const group = work.previews.groupOf(frameId);
   work.changeEdits((list) => recordChange(list, el, prop, css, payload, work.context, scope, frameId, group, thread));
 }
@@ -168,7 +183,14 @@ export function reopenPage({ latest, previews, changeEdits, context }: EditWork,
 }
 
 const shownAs = (t: TrackedEdit) =>
-  JSON.stringify([t.elementId, t.group, t.values, t.notChosen, t.edit.componentReach?.reach]);
+  JSON.stringify([
+    t.elementId,
+    t.group,
+    t.values,
+    t.notChosen,
+    t.edit.componentReach?.reach,
+    t.edit.componentReach && t.edit.element?.source,
+  ]);
 
 /**
  * Make another list the current one (undo, or another browser's changes): what differs loses its previews, and the
@@ -260,6 +282,6 @@ export const changesInScope = (
   { frameId, el }: ElementSelection,
   scope: Scope | null,
 ) =>
-  findEdit(latest.current, el, previews.groupOf(frameId), context.pages)?.edit.changes.filter(
+  editFor(latest.current, el, previews.groupOf(frameId), context)?.edit.changes.filter(
     (c) => (c.media ?? null) === (scope?.media ?? null),
   ) ?? [];

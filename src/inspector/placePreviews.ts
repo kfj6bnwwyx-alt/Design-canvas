@@ -2,6 +2,7 @@
 // inline styles, as any preview (overrides.ts), in a layer under an element's own preview. The page is watched only
 // while there is one, for instances drawn later.
 
+import { kindOf } from '../shared/elementKind.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
 import { isSourcePlace, parseSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { nextFrame } from './frames.ts';
@@ -16,8 +17,8 @@ const MOST = 500;
 
 interface Place {
   place: string;
-  /** Only those listed beside this one, the element the edit was made on. */
-  beside: SetStyle | null;
+  /** What was last said of the edit: its element, and whether only those listed with it are meant (`beside`). */
+  last: SetStyle;
   values: Map<string, SetStyle>;
   /** What was styled, to take the preview off those that no longer match. */
   styled: Set<Element>;
@@ -31,6 +32,20 @@ function writtenAt(place: string): Element[] {
     }
   }
   return found;
+}
+
+/** The layer an edit's values are in on every element it is previewed on. */
+const shared = (id: string) => ({ shared: id });
+
+/**
+ * Whether an element may be the edit's kind, by its opening tag: the same tag, and a class in common where it has any.
+ * Less than the same classes, since a variant of the component takes the change too.
+ */
+function ofKind(html: string | undefined): (el: Element) => boolean {
+  const kind = kindOf(html);
+  if (!kind) return () => true;
+  return (el) =>
+    el.localName === kind.tag && (!kind.classes.length || kind.classes.some((c) => el.classList.contains(c)));
 }
 
 export class PlacePreviews {
@@ -49,14 +64,15 @@ export class PlacePreviews {
     const place = msg.alsoAt;
     if (!isSourcePlace(place)) return;
     const had = this.places.get(msg.id);
-    const at: Place = had ?? { place, beside: null, values: new Map(), styled: new Set() };
+    const at: Place = had ?? { place, last: msg, values: new Map(), styled: new Set() };
     at.place = place;
-    at.beside = msg.beside ? msg : null;
+    at.last = msg;
     const key = `${msg.prop}|${msg.media ?? ''}`;
     if (msg.value === null) at.values.delete(key);
     else at.values.set(key, msg);
     this.places.set(msg.id, at);
-    if (msg.value === null) for (const el of at.styled) this.overrides.set(el, msg.prop, null, msg.media, 'shared');
+    if (msg.value === null)
+      for (const el of at.styled) this.overrides.set(el, msg.prop, null, msg.media, shared(msg.id));
     this.style(at);
     if (!at.values.size) this.drop(msg.id);
     this.watch();
@@ -70,26 +86,28 @@ export class PlacePreviews {
   private drop(id: string): void {
     const at = this.places.get(id);
     if (!at) return;
-    for (const el of at.styled) this.overrides.reset(el, 'shared');
+    for (const el of at.styled) this.overrides.reset(el, shared(id));
     this.places.delete(id);
   }
 
-  private matches({ place, beside }: Place): Element[] {
-    const all = writtenAt(place);
-    if (!beside?.beside) return all;
-    const lines = { file: parseSourcePlace(place)?.file ?? '', ...beside.beside };
+  private matches({ place, last }: Place): Element[] {
+    const picked = last.elsewhere ? null : this.find(last);
+    // The code has moved since the edit was made: whatever is at the place now, it isn't known to be the same.
+    if (picked && picked.getAttribute(SOURCE_ATTRIBUTE) !== place) return [];
+    const all = writtenAt(place).filter(ofKind(last.html));
+    if (!last.beside) return all;
+    const lines = { file: parseSourcePlace(place)?.file ?? '', ...last.beside };
     const listOf = (el: Element) => instanceRoot(el, lines).parentElement;
-    const picked = this.find(beside);
     const list = picked && listOf(picked);
     return list ? all.filter((el) => listOf(el) === list) : [];
   }
 
   private style(at: Place): void {
     const now = new Set(this.matches(at));
-    for (const el of at.styled) if (!now.has(el)) this.overrides.reset(el, 'shared');
+    for (const el of at.styled) if (!now.has(el)) this.overrides.reset(el, shared(at.last.id));
     at.styled = now;
     for (const el of now) {
-      for (const m of at.values.values()) this.overrides.set(el, m.prop, m.value, m.media, 'shared');
+      for (const m of at.values.values()) this.overrides.set(el, m.prop, m.value, m.media, shared(m.id));
     }
   }
 

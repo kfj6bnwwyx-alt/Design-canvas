@@ -6,10 +6,11 @@ import { DirectSwitch } from './DirectNote.tsx';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
-import { needsSending, toPayload } from './editSending.ts';
+import { isInSource, needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
+import { reachNotes } from './reachRow.ts';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
 import { sendLabel } from './sendLabel.ts';
@@ -122,6 +123,7 @@ export function EditsList(props: Props) {
               reanchor={reanchor}
               uncheckable={uncheckable(t)}
               route={routeNotes(t)}
+              reach={reachNotes(t, edits, (e) => isInSource(e, sent))}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
               direct={direct.rowOf(t)}

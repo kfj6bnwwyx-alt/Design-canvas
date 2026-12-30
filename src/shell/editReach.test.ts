@@ -4,7 +4,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { setReach, stampReach } from './editReach.ts';
 import { sendState } from './editSending.ts';
-import { findEdit, recordChange, type TrackedEdit } from './edits.ts';
+import { type EditContext, findEdit, recordChange, type TrackedEdit } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
 
 const subject = { name: 'Button', file: 'src/ui/Button.tsx', line: 3 };
@@ -14,7 +14,7 @@ const marked = (id: string, more: Partial<ElementSnapshot> = {}): ElementSnapsho
   source: 'src/ui/Button.tsx:5:5',
   ...more,
 });
-const of = (reach: ComponentReach | undefined) => ({ ...ctx(), reachOf: () => reach });
+const of = (reach: ComponentReach | undefined): EditContext => ({ ...ctx(), reachOf: () => reach });
 const add = (list: TrackedEdit[], e: ElementSnapshot, c = of(every), prop = 'gap', group = '', to = '20px') =>
   recordChange(list, e, prop, same('10px', to), same('10px', to), c, null, 'f1', group);
 const reaches = (list: TrackedEdit[]) => list.map((t) => t.edit.componentReach?.reach);
@@ -103,5 +103,47 @@ describe('an edit that goes to every instance', () => {
     const list = add([], marked('a'));
     const after = add(list, other, { ...of(every), verified: () => true }, 'width');
     expect(after).toHaveLength(2);
+  });
+});
+
+describe('the switch on an edit', () => {
+  it('puts a reach on one that has none, so a sent one reads changed', () => {
+    const list = add([], marked('a'), of(undefined));
+    const sent = { ...list[0].edit, status: 'pending' as const };
+    const [t] = setReach(list, list[0].elementId, 'one', subject);
+    expect(t.edit.componentReach).toEqual({ ...subject, reach: 'one' });
+    expect(sendState(t, sent)).toBe('changed');
+    // With nothing known of its component there is nothing to put on it.
+    expect(setReach(list, list[0].elementId, 'one')).toBe(list);
+  });
+
+  it('is taken by the next change once the edit is verified, which starts over', () => {
+    const list = add([], marked('a'));
+    const chosen = { ...of(undefined), verified: () => true };
+    const one = {
+      ...chosen,
+      reachOf: (_: unknown, had = 'every' as ComponentReach['reach']) => ({ ...subject, reach: had }),
+    };
+    // Nothing chosen: as it was.
+    expect(reaches(add(list, marked('a'), one, 'width'))).toEqual(['every']);
+    const narrowed = add(list, marked('a'), { ...chosen, reachOf: () => ({ ...subject, reach: 'one' }) }, 'width');
+    expect(reaches(narrowed)).toEqual(['one']);
+    expect(narrowed[0].edit.changes.map((c) => c.prop)).toEqual(['width']);
+  });
+});
+
+describe('an instance kept to itself under a change to every one', () => {
+  const other = marked('z', { selector: 'main > button', page: '/orders' });
+  const one = of({ ...every, reach: 'one' });
+
+  it('keeps the value it had, which is no change until the other goes everywhere', () => {
+    const list = add([], marked('a'));
+    const kept = add(list, other, one, 'gap', '', '10px');
+    expect(kept).toHaveLength(2);
+    expect(kept[1].edit.changes).toMatchObject([{ prop: 'gap', from: '10px', to: '10px' }]);
+    // Another property, another place, or its own edit alone: back to what it was is no change.
+    expect(add(list, other, one, 'width', '', '10px')).toBe(list);
+    expect(add(list, { ...other, source: 'src/ui/Button.tsx:9:5' }, one, 'gap', '', '10px')).toBe(list);
+    expect(add(add([], other, one), other, one, 'gap', '', '10px')).toEqual([]);
   });
 });

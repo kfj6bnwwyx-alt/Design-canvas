@@ -90,7 +90,7 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       onScopeChange={edits.setScoped}
       onSelectParent={() => run('select-parent')}
       onReset={() => {
-        if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
+        if (!elementSel.snapshot) edits.resetElement(selection.reach?.madeOn ?? elementSel.el.id);
       }}
       readOnly={!!elementSel.snapshot}
       similar={selection.similar}

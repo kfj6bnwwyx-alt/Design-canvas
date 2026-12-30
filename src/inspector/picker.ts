@@ -1,4 +1,4 @@
-import type { ClickedElement, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
+import type { ClickedElement, ElementSnapshot, InspectMode, InspectorMessage, StyleProp } from '../shared/protocol.ts';
 import { onceAtRest } from './atRest.ts';
 import { elementAt } from './elementAt.ts';
 import { embedUnder } from './embedShield.ts';
@@ -38,6 +38,8 @@ export class Picker {
   takeOut: (x: number, y: number) => boolean = () => false;
   selected: Element | null = null;
   private pointer = { page: false, selection: false };
+  /** The page's own values under another instance's preview, for the selection's snapshot (beneath.ts). */
+  beneath: (el: Element) => ElementSnapshot['under'] = () => undefined;
   /** When a real press last reached the page. */
   private heardAt = Number.NEGATIVE_INFINITY;
   /** When the board is next told where the selection is (rectTelling.ts), and the asking again that's due. */
@@ -71,7 +73,9 @@ export class Picker {
   private sendSelected(again: boolean, under?: InspectMode, at?: ClickAt): void {
     const el = this.selected;
     if (!el) return;
-    const element = withShown(el, snapshot(el, this.registry.idOf(el), this.previewedProps(el), true));
+    const beneath = this.beneath(el);
+    const taken = snapshot(el, this.registry.idOf(el), this.previewedProps(el), true);
+    const element = withShown(el, beneath ? { ...taken, under: beneath } : taken);
     this.telling.told(element.rect, scrolledTo(el), performance.now());
     this.send(
       again
