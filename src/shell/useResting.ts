@@ -143,7 +143,7 @@ function wakeToCount(counts: typeof similarCounts | typeof instanceCounts, cands
  * Those facts, with a screen woken to be counted (Show similar, or a component's instances) needing its page until it has
  * said its count, and a live one while instances are outlined in it. One at rest is woken for those in its turn.
  */
-function keepingCounted(facts: Facts, now: number): Facts {
+export function keepingCounted(facts: Facts, now: number): Facts {
   const outlined = (id: string) => instanceCounts.keeps(id) && !facts.resting(id);
   const counting = (id: string) => similarCounts.holds(id, now) || instanceCounts.holds(id, now) || outlined(id);
   const held = facts.frames.filter((f) => counting(f.id)).map((f) => f.id);
