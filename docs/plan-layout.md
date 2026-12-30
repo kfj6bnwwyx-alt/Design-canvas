@@ -1,6 +1,6 @@
 # Layout E: Claude on the left, controls at the element
 
-**Status: step 1 is built on the `layout-panels` branch. Step 2's bar is built on `element-bar`; Task 8 isn't finished.**
+**Status: built. Step 1 is on the `layout-panels` branch, step 2 on `element-bar`, which holds step 1 too.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -290,7 +290,7 @@ What it does:
 **Files:** as Task 5, but for `scripts/publishDocs.test.ts`
 
 - [x] **Step 1:** Describe the bar and its setting in the README, `docs/index.html`, SPEC.md and `CLAUDE.md`; put its limits in `docs/gaps.md`; mark this plan built.
-- [ ] **Step 2:** Take `docs/assets/board.png` again with the bar showing.
-- [ ] **Step 3:** Lint, types and unit tests, then the whole browser suite, as in Task 5.
-- [ ] **Step 4:** Look at it in Chrome on the example shop: a heading, a button, a pot (an `svg`), the checkout's fields, something at each edge of a screen, and at 20% and 200% zoom.
-- [ ] **Step 5: Commit** `docs: the bar at the element`, and ask before pushing.
+- [x] **Step 2:** Take `docs/assets/board.png` again with the bar showing.
+- [x] **Step 3:** Lint, types and unit tests, then the whole browser suite, as in Task 5.
+- [x] **Step 4:** Look at it in Chrome on the example shop: a heading, a button, a pot (an `svg`), the checkout's fields, something at each edge of a screen, and at 20% and 200% zoom.
+- [x] **Step 5: Commit** `docs: the bar at the element`, and ask before pushing.
