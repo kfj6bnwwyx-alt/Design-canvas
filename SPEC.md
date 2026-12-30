@@ -332,6 +332,16 @@ Under a selected element's name, *Controls* says what it is (phase 7, step 1 of 
 - **For Claude:** `canvas://edits/{id}/context` gives `component` when certain, and marks the older guesses by name `guessed`.
 - Off (`saysComponents` in `server/canvas.ts`, `CanvasConfig.componentsOn`) under `--review`, `--no-app`, a site elsewhere without `--source-here`, and with no project folder.
 
+### Edit everywhere, or only here (done)
+
+A change to a component says how far it goes (phase 7, step 3 of docs/plan-components.md).
+
+- **The edit** (`Edit.componentReach`, `src/shared/componentReach.ts`): the component's name, file and starting line, `reach` `every` or `one`, `usedIn` (a guess at where this one is used) and `inList`. Named apart from the edit context's `component`. Put on only where the label is certain; a bad field is dropped and the edit kept. It is carried through undo, saved edits, two tabs, variants and resend; a change of reach after a send reads *Changed since sent*.
+- **The switch** (`ReachSwitch.tsx`, `useComponentReach.ts`, `reachStore.ts`): *Every* by default. The count is said as the count can be trusted (*at least*, *about*, *can't count these here*) and is never taken to mean a change is safe.
+- **The preview** (`src/inspector/placePreviews.ts`): under *Every*, each element written at the same place wears the change in every screen of the edit's group, whatever its page; under *Only this one* in a list, the rows beside it. An element's own edit wins over a shared one.
+- **The check** (`otherChecks.ts`, `otherInstances.ts`, `measure-at`, `src/inspector/measureAt.ts`): the selected element decides verified or failed, as before. Once it has passed, under *Every* other instances that differ are noted on the row and fail nothing; under *Only this one* (not a list, and no *Every* edit of the same element waiting) those that took the change too, against how they were read before the apply, fail the edit. Nothing read before, or a count that moved, is left unjudged.
+- **Claude** is told in `canvas://guide/edits`. A direct class swap is refused for *Only this one*.
+
 ### Tokens on an element (done)
 
 The first slice of phase 6, from the live page alone (no adapters, no mapping file, any CSS framework or none).

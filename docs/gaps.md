@@ -575,6 +575,18 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Only React, JSX, Vue, Svelte and Astro props are read | Props from another file's type are *See the file* | Follow imported types | Medium |
 | A list of over 1,000 | The rest is counted, not listed | | |
 
+## Edit everywhere, or only here
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Needs the source plugin to reach every instance | Without `data-canvas-source` only the selected element previews, and the others are not checked | More adapters | Medium |
+| *Every row of this list* is told from the page | More elements side by side than tags written is taken as a loop; a list of one, or rows apart, is offered *Only this one*, and Claude then changes the loop's one use | Have the adapter mark a use | Medium |
+| An edit sent before the owner was known | Picked, changed and sent within a moment, it carries no reach and previews on the one element | Hold *Send* until the answer | Small |
+| Only the screens on the board are looked at | Instances on other pages, or in states no screen shows, are neither previewed nor checked | | |
+| *Only this one* after a reload of the canvas, or applied before the others were read | How they were before isn't known, so another that changed too isn't noticed | Keep the reading with the edit | Small |
+| Lines that moved | Where the element's line moved, others are found only if the component's lines hold one place with that tag; else none are looked at, and nothing is said | | |
+| At most 50 others to a screen | The rest aren't compared | | |
+
 ## The component label
 
 | Gap | What happens | Way out | Size |
