@@ -9,18 +9,30 @@ describe('publishing the docs', () => {
     const files = fs.readdirSync('docs');
     expect(files.filter(isInternal).sort()).toEqual([
       'gaps.md',
+      'plan-code-health.md',
       'plan-comments.md',
+      'plan-components-step-1.md',
+      'plan-components-step-2.md',
+      'plan-components-step-3.md',
+      'plan-components-step-4.md',
+      'plan-components-step-5.md',
+      'plan-components-step-6.md',
+      'plan-components.md',
       'plan-controls-step-1.md',
       'plan-controls-step-2.md',
       'plan-controls-step-3.md',
       'plan-controls-step-4.md',
       'plan-controls.md',
       'plan-hosting.md',
+      'plan-install.md',
       'plan-layers.md',
       'plan-layout.md',
       'plan-review-loop.md',
       'plan-step-through.md',
       'plan-stories.md',
+      'plan-tokens-step-1.md',
+      'plan-tokens-step-2.md',
+      'plan-tokens.md',
     ]);
   });
 
