@@ -127,6 +127,14 @@ describe('noScreenCanCheck', () => {
     expect(noScreenCanCheck(token, 'applied', frames, { draft: true }, () => false, only('draft'))).toBe(true);
   });
 
+  it('does not hold for a new token, which the stylesheets can answer for', () => {
+    const [made] = recordToken([], { name: '--clay', from: '', to: '#111111', added: true }, ctx());
+    expect(noScreenCanCheck(made, 'applied', frames, {}, () => false)).toBe(false);
+    // Where they can't (a deployed site), it waits for a screen as any other.
+    const never = () => true;
+    expect(noScreenCanCheck(made, 'applied', frames, {}, () => false, never, true)).toBe(true);
+  });
+
   it('asks the screens about this edit’s token', () => {
     const asked: string[] = [];
     noScreenCanCheck(token, 'applied', frames, { a: true }, (_f, name) => !!asked.push(name));

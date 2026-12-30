@@ -92,6 +92,13 @@ with mark_applied(id, note) naming the file and line; the canvas then reads the 
 screen whose page declares it and marks it verified, or failed with the difference; where no screen can check it, it
 stays applied.
 
+A token edit with "token.added": true is for a token the project doesn't have, and its "from" is empty. Add one
+declaration of it, with "to" as its value, in "token.declaredIn" when that names a file, beside the tokens like it, and
+change no other. With Tailwind 4, a name that starts --color- goes in \`@theme\`: a plain one, made if the file has only
+\`@theme inline\`. Any other name goes in \`:root\`. If the token is already there, from an earlier send, change its value.
+An element edit in the same batch may use it as bg-(--color-clay); with the token in \`@theme\`, bg-clay is the same and
+reads better. The order you apply them in doesn't matter.
+
 An edit may carry "rejected": the other versions of that page that the user looked at and turned down when they
 chose this one (each with its variant name, selector and changes). It is context for taste, not work: never apply it.
 
@@ -235,8 +242,10 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
 6. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason). The canvas then re-measures
    the running app and marks the edit verified, or failed with the difference.
 An edit with a "token" instead of an "element" changes a design token's own declaration, for the whole app (the @theme
-block in Tailwind 4, else :root; token.declaredIn lists files): touch no element. An edit's "rejected" is context, never
-to be applied.
+block in Tailwind 4, else :root; token.declaredIn lists files): touch no element. With token.added true the project
+doesn't have the token: add one declaration (in Tailwind 4 a --color- name goes in a plain @theme, made if there's only
+@theme inline; else :root), change no other, or change its value if an earlier send already added it. An element edit may
+use it as bg-(--color-clay), or bg-clay once it's in @theme. An edit's "rejected" is context, never to be applied.
 
 Read the guide for a job, as a resource of this server (named "canvas"; Claude Code's ReadMcpResourceTool takes that and
 the address), before you start it:

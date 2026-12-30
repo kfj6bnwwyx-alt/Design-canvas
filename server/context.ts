@@ -64,6 +64,16 @@ function folderGaps(project: ProjectInfo, folder: ProjectFolder, hasPackage: boo
   return out;
 }
 
+/** The project's own stylesheets without their comments, each under its path in the project. */
+export async function readStyles(root: string): Promise<{ file: string; css: string }[]> {
+  return Promise.all(
+    (await projectCss(root)).map(async (f) => ({
+      file: path.relative(root, f).split(path.sep).join('/'),
+      css: stripComments(await readProjectFile(f).catch(() => '')),
+    })),
+  );
+}
+
 /**
  * Gather the project context (SPEC.md section 7) from files, as text: tokens
  * and theme switching from the project's CSS, a component index from the file
@@ -93,9 +103,8 @@ export async function buildContext(
     };
   }
   const root = folder;
-  const cssFiles = await projectCss(root);
-  const css = await Promise.all(cssFiles.map((f) => readProjectFile(f).catch(() => '')));
-  const text = stripComments(css.join('\n'));
+  const styles = await readStyles(root);
+  const text = styles.map((s) => s.css).join('\n');
   const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
   const config = await firstText(root, [
     'tailwind.config.js',
@@ -118,7 +127,7 @@ export async function buildContext(
   const fileValues = await readFileValues(root, project, config);
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
-  const declaredIn = tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) })));
+  const declaredIn = tokenFiles(styles);
   const components = await componentIndex(root, project.framework === 'angular');
   const generated = await findGenerated(root, [...Object.values(declaredIn).flat(), ...components.map((c) => c.file)]);
 

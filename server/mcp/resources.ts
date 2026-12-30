@@ -138,6 +138,8 @@ function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
     // A theme's declaration is not the base one the project's text is read from: `declaredAs` is for the base only.
     ...(token.selector && { selector: token.selector }),
     ...(token.media && { media: token.media }),
+    // The project doesn't have it: it is to be added.
+    ...(token.added && { added: true }),
     declaredIn: token.declaredIn ?? ctx.tokenFiles[token.name] ?? [],
     declaredAs: token.selector ? null : (ctx.tokens[token.name] ?? null),
     computed: token.computed ?? null,

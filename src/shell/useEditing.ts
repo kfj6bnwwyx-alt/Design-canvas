@@ -227,7 +227,8 @@ export function useEditing({
   const uncheckable = (t: TrackedEdit): string | null => {
     const state = sendState(t, sentEdits.sent[t.edit.id]);
     if (state !== 'applied') return null;
-    if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported)) return NO_SCREEN_TO_CHECK;
+    if (noScreenCanCheck(t, state, frames, status.connected, reads.has, reads.reported, deployed))
+      return NO_SCREEN_TO_CHECK;
     const showing = [
       ...showingFrames(t, frames, status.connected),
       ...siblingsShowing(t, frames, status.connected, pages),

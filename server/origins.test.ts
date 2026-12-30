@@ -70,6 +70,18 @@ describe('who can reach it', () => {
     expect(await statusFor(shellPort, '/__canvas/api/claude', `localhost:${shellPort}`)).toBe(200);
   });
 
+  it('says where a token is declared, to the canvas’s own page only', async () => {
+    await fs.writeFile(path.join(root, 'app.css'), ':root { --clay: #c96442; }');
+    const at = `${shell}/__canvas/api/tokens/declared`;
+    const answer = await fetch(`${at}?name=--clay`);
+    expect(await answer.json()).toEqual({ declared: [{ file: 'app.css', value: '#c96442' }] });
+    for (const name of ['', 'clay', '--a%20b', '--clay%7D']) {
+      expect((await fetch(`${at}?name=${name}`)).status).toBe(400);
+    }
+    expect((await fetch(`${at}?name=--clay`, { headers: { origin: app } })).status).toBe(403);
+    await fs.rm(path.join(root, 'app.css'));
+  });
+
   it('answers nothing to a rebound hostname on the drafts origin either', async () => {
     const draftPort = (canvas.draftsServer.address() as AddressInfo).port;
     expect(await statusFor(draftPort, '/__canvas-draft/plan', 'evil.example')).toBe(403);

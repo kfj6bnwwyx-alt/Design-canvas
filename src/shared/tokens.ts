@@ -159,6 +159,20 @@ export function isRootSelector(selector: string): boolean {
   });
 }
 
+/** One place the project's stylesheets declare a token. */
+export interface TokenDeclaration {
+  file: string;
+  value: string;
+}
+
+/** The server's answer read as untrusted data: null where it isn't a list of declarations. */
+export function parseDeclared(v: unknown): TokenDeclaration[] | null {
+  if (!isObject(v) || !Array.isArray(v.declared)) return null;
+  return v.declared.flatMap((d: unknown) =>
+    isObject(d) && isProjectPath(d.file) && typeof d.value === 'string' ? [{ file: d.file, value: d.value }] : [],
+  );
+}
+
 /** A path in the project as the canvas names one: relative, with no `..` part, no backslash, no NUL, and not too long. */
 export function isProjectPath(v: unknown): v is string {
   if (typeof v !== 'string' || v.length === 0 || v.length > 300) return false;
