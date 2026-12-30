@@ -65,7 +65,8 @@ export class PartBoundary extends Component<Props, State> {
 
   override getSnapshotBeforeUpdate(_props: Props, was: State): Held | null {
     const active = document.activeElement;
-    if (was.failed === this.state.failed || !active || active === document.body) return null;
+    // Failed before and after is looked at too: a retry that fails again puts a new box in the old one's place.
+    if (!(was.failed || this.state.failed) || !active || active === document.body) return null;
     return { active, home: HOMES.find((home) => active.closest(home)) };
   }
 

@@ -224,3 +224,46 @@ describe('a part that keeps failing', () => {
     act(() => root.unmount());
   });
 });
+
+describe('a retry that fails again', () => {
+  const field = (version: number) =>
+    createElement(PartBoundary, { name: 'Controls', resetKey: version }, createElement(Field, { version }));
+  let panel: HTMLElement;
+  let root: ReturnType<typeof createRoot>;
+  beforeEach(() => {
+    broken = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    panel = document.createElement('div');
+    panel.className = 'claude-side';
+    document.body.append(panel);
+    root = createRoot(panel, { onCaughtError: reportCaught });
+    act(() => root.render(field(0)));
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    panel.remove();
+    vi.restoreAllMocks();
+  });
+
+  const expectHeld = () => {
+    expect(document.activeElement).not.toBe(document.body);
+    for (const key of ['Backspace', 'Delete']) expect(boardHears(document.activeElement, key)).toBe(false);
+  };
+
+  it('by Try again, keeps the focus off the body', () => {
+    const button = panel.querySelector('button');
+    button?.focus();
+    act(() => button?.click());
+    expect(panel.textContent).toContain('Controls stopped working.');
+    expectHeld();
+  });
+
+  it('by a new resetKey, with the focus on what says so, keeps it off the body', () => {
+    panel.querySelector('.part-crash')?.setAttribute('tabindex', '-1');
+    panel.querySelector<HTMLElement>('.part-crash')?.focus();
+    expect(document.activeElement).toBe(panel.querySelector('.part-crash'));
+    act(() => root.render(field(1)));
+    expect(panel.textContent).toContain('Controls stopped working.');
+    expectHeld();
+  });
+});
