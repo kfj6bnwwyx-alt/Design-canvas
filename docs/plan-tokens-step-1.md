@@ -1,6 +1,6 @@
 # Fitting tokens first: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.** As built, a token's radius list in the browser flow also offers `--card-radius` from the first screen (a field's list has every screen's tokens), and the field's own token takes the focus before *No token* as the list opens.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -104,7 +104,7 @@ For a colour, `on` or `foreground` means `text` alone. Otherwise every use with 
 
 Any other property, or none, gives null. So width, height, opacity and a shadow's colour stay as they are.
 
-- [ ] **Step 1: Write the failing tests** in `src/shell/tokenScope.test.ts`
+- [x] **Step 1: Write the failing tests** in `src/shell/tokenScope.test.ts`
 
 ```ts
 it.each([
@@ -172,10 +172,10 @@ it('groups colours the same way', () => {
 });
 ```
 
-- [ ] **Step 2: Run them.** `npx vitest run src/shell/tokenScope.test.ts` fails: no such module.
-- [ ] **Step 3: Implement** the four exports. Keep the words and the fields as tables, not branches.
-- [ ] **Step 4: Run them again.** All pass.
-- [ ] **Step 5: Commit** `feat: tell what a token is for from its name`.
+- [x] **Step 2: Run them.** `npx vitest run src/shell/tokenScope.test.ts` fails: no such module.
+- [x] **Step 3: Implement** the four exports. Keep the words and the fields as tables, not branches.
+- [x] **Step 4: Run them again.** All pass.
+- [x] **Step 5: Commit** `feat: tell what a token is for from its name`.
 
 ---
 
@@ -207,7 +207,7 @@ it('groups colours the same way', () => {
 - Both callers of `sizeMenuSpot` count every row, plus one for *No token* and two for the headings when there are groups. So the list is placed with room for *Other sizes*.
 - The four places that draw a `NumberField` with `choices={sizes}` pass their `prop`. Opacity and a shadow's parts don't.
 
-- [ ] **Step 1: Write the failing unit tests** in `NumberField.test.ts`, with this helper beside the ones there
+- [x] **Step 1: Write the failing unit tests** in `NumberField.test.ts`, with this helper beside the ones there
 
 ```ts
 const openList = (input: HTMLInputElement) =>
@@ -260,11 +260,11 @@ it('goes through a family with the arrows whichever group it is in', () => {
 });
 ```
 
-- [ ] **Step 2: Run them.** `npx vitest run src/shell/NumberField.test.ts`: the first fails. The other three pass already, and hold what mustn't change.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4: Run the shell's unit tests.** `npx vitest run src/shell` passes.
-- [ ] **Step 5: Add the page.** `scope.html` has its own `<style>` (as `steps.html` does) with a `.scoped` box, `border-radius: var(--radius-sm)`, and ten size tokens on `:root`: `--radius-sm` 4px, `--radius-lg` 12px, `--space-1` 5px, `--space-2` 10px, `--space-3` 15px, `--text-size` 20px, `--border-thin` 1px, `--step-1` 6px, `--step-2` 7px, `--hero` 90px. Ten is enough for the search field, which needs more than eight.
-- [ ] **Step 6: Write the browser flow** in `e2e/fieldTokens.spec.ts`
+- [x] **Step 2: Run them.** `npx vitest run src/shell/NumberField.test.ts`: the first fails. The other three pass already, and hold what mustn't change.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4: Run the shell's unit tests.** `npx vitest run src/shell` passes.
+- [x] **Step 5: Add the page.** `scope.html` has its own `<style>` (as `steps.html` does) with a `.scoped` box, `border-radius: var(--radius-sm)`, and ten size tokens on `:root`: `--radius-sm` 4px, `--radius-lg` 12px, `--space-1` 5px, `--space-2` 10px, `--space-3` 15px, `--text-size` 20px, `--border-thin` 1px, `--step-1` 6px, `--step-2` 7px, `--hero` 90px. Ten is enough for the search field, which needs more than eight.
+- [x] **Step 6: Write the browser flow** in `e2e/fieldTokens.spec.ts`
 
 ```ts
 test('a radius field’s list opens on radius tokens, with the other sizes a click or a search away', async ({ page }) => {
@@ -292,9 +292,9 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
 });
 ```
 
-- [ ] **Step 7: Bring the flow at line 189 up to date.** The radius list is now *No token* and `--card-radius`, with *Other sizes* closed. Open it from the keyboard, check `--local` and `--card-pad` in that order, and go on as before. For padding, open *Other sizes* before choosing `--card-radius`. Every other check in it stays.
-- [ ] **Step 8: Run the flows.** `npx playwright test e2e/fieldTokens.spec.ts e2e/elementBar.spec.ts` passes.
-- [ ] **Step 9: Commit** `feat: a number field lists the tokens that fit it first`.
+- [x] **Step 7: Bring the flow at line 189 up to date.** The radius list is now *No token* and `--card-radius`, with *Other sizes* closed. Open it from the keyboard, check `--local` and `--card-pad` in that order, and go on as before. For padding, open *Other sizes* before choosing `--card-radius`. Every other check in it stays.
+- [x] **Step 8: Run the flows.** `npx playwright test e2e/fieldTokens.spec.ts e2e/elementBar.spec.ts` passes.
+- [x] **Step 9: Commit** `feat: a number field lists the tokens that fit it first`.
 
 ---
 
@@ -312,7 +312,7 @@ test('a radius field’s list opens on radius tokens, with the other sizes a cli
 
 **What it does:** two headings, both groups open, colours in the order they have today. No search is added. `ColorField` passes its own `prop` as `sets`, and the bar's `Colour` does too. A shadow's colour passes none. The list's place counts two more rows when there are headings.
 
-- [ ] **Step 1: Write the failing tests** in `TokenMenu.test.ts`, rendered with `testRender.ts` as `NumberField.test.ts` does
+- [x] **Step 1: Write the failing tests** in `TokenMenu.test.ts`, rendered with `testRender.ts` as `NumberField.test.ts` does
 
 ```ts
 const options = [
@@ -336,12 +336,12 @@ it('is one list, in the order given, for a field with no use', () => {
 
 `open` renders `TokenMenu` with `label: 'Fill'`, `shown: 'None'` and an `onPick` spy, clicks `.token-pick` and gives the host. `headings` reads `.token-group`, and `names` reads `.token-name`.
 
-- [ ] **Step 2: Run them.** `npx vitest run src/shell/TokenMenu.test.ts`: the first fails.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4: Run them again.** Both pass.
-- [ ] **Step 5: Add a browser flow.** `scope.html` gets `--brand: #1f6feb` and `--surface: #ffeedd`, and its box `background: var(--brand)`. The flow, `a fill field lists background colours first`, opens *Fill*'s list, checks both headings and that the names read `--surface`, `--brand`, then picks `--surface` and checks the box's colour.
-- [ ] **Step 6: Run the flows that open a colour list.** `npx playwright test e2e/fieldTokens.spec.ts e2e/elementBar.spec.ts e2e/tokens.spec.ts` passes.
-- [ ] **Step 7: Commit** `feat: a colour field lists the colours that fit it first`.
+- [x] **Step 2: Run them.** `npx vitest run src/shell/TokenMenu.test.ts`: the first fails.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4: Run them again.** Both pass.
+- [x] **Step 5: Add a browser flow.** `scope.html` gets `--brand: #1f6feb` and `--surface: #ffeedd`, and its box `background: var(--brand)`. The flow, `a fill field lists background colours first`, opens *Fill*'s list, checks both headings and that the names read `--surface`, `--brand`, then picks `--surface` and checks the box's colour.
+- [x] **Step 6: Run the flows that open a colour list.** `npx playwright test e2e/fieldTokens.spec.ts e2e/elementBar.spec.ts e2e/tokens.spec.ts` passes.
+- [x] **Step 7: Commit** `feat: a colour field lists the colours that fit it first`.
 
 ---
 
@@ -351,12 +351,12 @@ it('is one list, in the order given, for a field with no use', () => {
 - Modify: `README.md` and `docs/index.html` (*Tokens on an element*), `SPEC.md` (the *Panel* point of the same part), `docs/gaps.md`, `CLAUDE.md`
 - Modify: `docs/plan-tokens.md` (step 1 marked built), `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1: Say what it does** in `README.md` and `docs/index.html`: a field's list starts with the tokens named for it, the other sizes are under *Other sizes*, other colours follow below, and typing or searching finds any of them. Name `tokenScope.ts` in `SPEC.md` and `CLAUDE.md`.
-- [ ] **Step 2: Add the limits** to `docs/gaps.md`: use is read from English words in the name, width and height have no group, and a name can mislead (`--text-gap` counts as a text size, since `--text-*` is Tailwind's).
-- [ ] **Step 3: Add the plan files.** `plan-tokens.md` and `plan-tokens-step-1.md` are committed with the branch and added to the list in `scripts/publishDocs.test.ts`.
-- [ ] **Step 4: Run everything, one after another.** `npm run lint`, `npm run typecheck`, `npm test`, then `npm run test:e2e`. All pass.
-- [ ] **Step 5: Look at it** in the running canvas: a radius list, a padding list in the bar's Space list, and a fill list. Compare the first with frame 9.
-- [ ] **Step 6: Commit** `docs: fitting tokens first`.
+- [x] **Step 1: Say what it does** in `README.md` and `docs/index.html`: a field's list starts with the tokens named for it, the other sizes are under *Other sizes*, other colours follow below, and typing or searching finds any of them. Name `tokenScope.ts` in `SPEC.md` and `CLAUDE.md`.
+- [x] **Step 2: Add the limits** to `docs/gaps.md`: use is read from English words in the name, width and height have no group, and a name can mislead (`--text-gap` counts as a text size, since `--text-*` is Tailwind's).
+- [x] **Step 3: Add the plan files.** `plan-tokens.md` and `plan-tokens-step-1.md` are committed with the branch and added to the list in `scripts/publishDocs.test.ts`.
+- [x] **Step 4: Run everything, one after another.** `npm run lint`, `npm run typecheck`, `npm test`, then `npm run test:e2e`. All pass.
+- [x] **Step 5: Look at it** in the running canvas: a radius list, a padding list in the bar's Space list, and a fill list. Compare the first with frame 9.
+- [x] **Step 6: Commit** `docs: fitting tokens first`.
 
 ## Order
 

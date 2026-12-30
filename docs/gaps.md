@@ -437,6 +437,7 @@ An element's fields name the token a value comes from, a token can be chosen for
 | Bootstrap and tokens | Bootstrap has no utility for a token, so `to` is what `describe` gives and `token` names the token | Claude writes the token's `var()` in the stylesheet |
 | `font` shorthand | Fixed for the parts: in `font: 600 var(--size)/var(--lh) var(--family)` the size, line height and weight that are one whole `var()` are named on their fields, told by where they stand and confirmed live (`src/inspector/fontShorthand.ts`, `partsFor`); the family has no field. A token that is the whole font (`font: var(--font-body)`) can't be written to a longhand: the Text group names it (`ElementSnapshot.fontToken`, `fontTokenOf`) and a changed size, line height or weight warns that it replaces part of it. Where the shorthand has no `/` and no literal size, the size is taken as the word before the last, and the page's check decides | Use `font-family` and the others, or edit the token |
 | Replacing a token | A plain value over a token warns, never blocks | None, by design |
+| Which tokens a field lists first is read from the name | The words of a token's name, in English, say what it's for (`src/shell/tokenScope.ts`), so a name in another language or one like `--step-2` is among the other sizes, width and height have no group, and a name can mislead (`--text-gap` counts as a text size, since `--text-*` is Tailwind's). Nothing is hidden for good: *Other sizes*, searching and typing reach every token | None |
 
 ## Other agents
 
