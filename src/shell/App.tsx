@@ -4,6 +4,7 @@ import { BoardArea } from './BoardArea.tsx';
 import { ClaudeSide } from './ClaudeSide.tsx';
 import { Panel } from './Panel.tsx';
 import { PanelFocus } from './PanelFocus.tsx';
+import { PageNameContext, pageName } from './pageName.ts';
 import { appLayout } from './panels.ts';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { SeenPagesContext } from './seenPages.ts';
@@ -16,16 +17,25 @@ export function App() {
   const { config, edits, ...shared } = domains;
   const { view, claude } = shared;
   const layout = appLayout(view.panels.shown, view.uiHidden, claude.runs.approvals.length > 0);
+  const nameOf = (page: string) => pageName(page, ready.board.frames);
   return (
     <AgentNameContext.Provider value={agentName(claude.runs)}>
       <SeenPagesContext.Provider value={seenPages}>
-        <div className={`${layout.className}${tidying ? ' is-tidying' : ''}`}>
-          <ClaudeSide shown={layout.claude} alone={view.uiHidden} panels={view.panels} claude={claude} edits={edits} />
-          <BoardArea ready={ready} config={config} edits={edits} {...shared} />
-          {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}
-          <PanelFocus claude={layout.claude} right={layout.right} />
-          {help && <ShortcutsHelp onClose={closeHelp} />}
-        </div>
+        <PageNameContext.Provider value={nameOf}>
+          <div className={`${layout.className}${tidying ? ' is-tidying' : ''}`}>
+            <ClaudeSide
+              shown={layout.claude}
+              alone={view.uiHidden}
+              panels={view.panels}
+              claude={claude}
+              edits={edits}
+            />
+            <BoardArea ready={ready} config={config} edits={edits} {...shared} />
+            {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}
+            <PanelFocus claude={layout.claude} right={layout.right} />
+            {help && <ShortcutsHelp onClose={closeHelp} />}
+          </div>
+        </PageNameContext.Provider>
       </SeenPagesContext.Provider>
     </AgentNameContext.Provider>
   );

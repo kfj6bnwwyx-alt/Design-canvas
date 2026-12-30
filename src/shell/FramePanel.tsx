@@ -7,6 +7,7 @@ import type { CopyAsk } from './copyAsk.ts';
 import type { HeightSource } from './fit.ts';
 import { HeightField } from './HeightField.tsx';
 import { ReloadIcon } from './icons.tsx';
+import { usePageName } from './pageName.ts';
 import { RouteTag, type RouteTagProps } from './RouteTag.tsx';
 import { useSeenPages } from './seenPages.ts';
 import { DEVICES } from './viewport.ts';
@@ -232,6 +233,7 @@ function HandoffGroup({
   onSendVersion,
 }: Pick<FrameProps, 'frame' | 'versions' | 'onReady' | 'onSendVersion'>) {
   const agent = useAgentName();
+  const nameOf = usePageName();
   return (
     <div className="group">
       <h3>Handoff</h3>
@@ -244,7 +246,7 @@ function HandoffGroup({
           <button type="button" className="primary wide" onClick={onSendVersion}>
             Send this version to Claude
           </button>
-          <p className="hint">The other versions of {frame.path} are kept but marked not chosen.</p>
+          <p className="hint">The other versions of {nameOf(frame.path)} are kept but marked not chosen.</p>
         </>
       )}
     </div>

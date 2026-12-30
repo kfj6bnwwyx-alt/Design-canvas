@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { describeEvent } from '../shared/activity.ts';
 import { samePage } from '../shared/paths.ts';
 import { Grabber } from './Grabber.tsx';
+import { usePageName } from './pageName.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 
 interface Props {
@@ -19,6 +20,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-di
 export function ActivityList({ view, failed, page }: Props) {
   const { open, setOpen, shown: events, unseen, isCleared } = view;
   const [onlyPage, setOnlyPage] = useState(false);
+  const nameOf = usePageName();
   const bodyId = useId();
   const shown = (onlyPage ? events.filter((e) => samePage(e.page, page)) : events).slice().reverse();
   const news = !open && unseen > 0;
@@ -97,7 +99,7 @@ export function ActivityList({ view, failed, page }: Props) {
                     {describeEvent(e)}
                     <span className="activity-where">
                       {e.text || e.selector}
-                      {e.variant ? ` · ${e.variant}` : ''} · {e.page}
+                      {e.variant ? ` · ${e.variant}` : ''} · {nameOf(e.page)}
                     </span>
                     {e.detail && <span className="activity-detail">{e.detail}</span>}
                   </span>

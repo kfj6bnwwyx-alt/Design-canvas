@@ -176,4 +176,10 @@ describe('describeAnchor', () => {
     expect(describeAnchor(el('x'.repeat(60)))).toBe(`“${'x'.repeat(39)}…” · /a`);
     expect(describeAnchor(el('  '))).toBe('h1 · /a');
   });
+
+  it('says the page as it is told to', () => {
+    const nameOf = (page: string) => `<${page}>`;
+    expect(describeAnchor({ kind: 'screen', page: '/p', offset: { x: 0, y: 0 } }, nameOf)).toBe('</p>');
+    expect(describeAnchor(el('a'), nameOf)).toBe('“a” · </a>');
+  });
 });

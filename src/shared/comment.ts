@@ -162,10 +162,11 @@ export function sortThreads(threads: Thread[]): Thread[] {
 }
 
 /** Where a thread is, in a few words: the element's text, or the page. */
-export function describeAnchor(a: CommentAnchor): string {
+export function describeAnchor(a: CommentAnchor, nameOf: (page: string) => string = (page) => page): string {
   if (a.kind === 'canvas') return 'On the canvas';
   if (a.kind === 'doc') return `Document · ${a.slug}`;
-  if (a.kind === 'screen') return a.page;
+  if (a.kind === 'screen') return nameOf(a.page);
   const text = a.text.replace(/\s+/g, ' ').trim();
-  return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${a.page}` : `${a.selector} · ${a.page}`;
+  const page = nameOf(a.page);
+  return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${page}` : `${a.selector} · ${page}`;
 }

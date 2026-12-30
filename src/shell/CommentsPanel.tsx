@@ -3,6 +3,7 @@ import { pageOf, type Thread } from '../shared/comment.ts';
 import { samePage } from '../shared/paths.ts';
 import { type CommentsListSays, type CommentsLoad, commentsListSays } from './commentsList.ts';
 import { isOnDoc } from './docThreads.ts';
+import { usePageName } from './pageName.ts';
 import { ThreadItem } from './ThreadItem.tsx';
 import { ThreadView, type ThreadViewProps } from './ThreadView.tsx';
 
@@ -31,6 +32,7 @@ export function CommentsPanel(props: Props) {
   const [show, setShow] = useState<Show>('open');
   const [onlyPage, setOnlyPage] = useState(false);
   const filter = useRef<HTMLInputElement>(null);
+  const nameOf = usePageName();
   const { onDocShown } = props;
   const fresh = !!doc?.fresh;
   // Asked for from the open document: its open threads, and the keyboard goes to them.
@@ -62,7 +64,7 @@ export function CommentsPanel(props: Props) {
           checked={doc ? true : onlyPage}
           onChange={(e) => (doc ? props.onAllDocs() : setOnlyPage(e.target.checked))}
         />
-        {doc ? `Only on the document ${doc.title}` : `Only this page (${page})`}
+        {doc ? `Only on the document ${doc.title}` : `Only this page (${nameOf(page)})`}
       </label>
       {says === 'threads' ? (
         <ThreadLists shown={shown} {...props} />

@@ -4,6 +4,7 @@ import { threadMentions } from '../shared/mentions.ts';
 import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import { MessageText } from './MentionField.tsx';
+import { usePageName } from './pageName.ts';
 import { claudeState, waitingText } from './threads.ts';
 import { useThreadHold } from './useThreadHold.ts';
 
@@ -21,6 +22,7 @@ interface Props {
 export function ThreadItem({ thread: t, detached, moved, onOpen, names, me, holds }: Props) {
   const hold = useThreadHold(holds, t.id);
   const agent = useAgentName();
+  const nameOf = usePageName();
   const first = t.messages[0];
   const replies = t.messages.length - 1;
   const claude = claudeState(t);
@@ -32,7 +34,7 @@ export function ThreadItem({ thread: t, detached, moved, onOpen, names, me, hold
           <MessageText body={first.body} names={names} />
         </span>
         <span className="thread-meta">
-          {describeAnchor(t.anchor)}
+          {describeAnchor(t.anchor, nameOf)}
           {t.breakpoint ? ` · ${t.breakpoint}` : ''}
           {replies > 0 && ` · ${replies} ${replies === 1 ? 'reply' : 'replies'}`}
         </span>
