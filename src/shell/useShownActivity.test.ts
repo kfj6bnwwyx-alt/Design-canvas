@@ -6,7 +6,7 @@ import type { ActivityViewApi } from './useActivityView.ts';
 import { useShownActivity } from './useShownActivity.ts';
 
 type Calls = Parameters<typeof useShownActivity>[1];
-const quiet: Calls = { shown: true, waiting: 0, error: null, failed: [] };
+const quiet: Calls = { shown: true, waiting: 0, error: null, failed: [], unavailable: null };
 
 let done = () => {};
 afterEach(() => done());
@@ -66,6 +66,20 @@ describe('useShownActivity', () => {
       expect(view.is.open).toBe(false);
     });
   }
+
+  it('goes back when the agent stops being able to run, so why is not covered', () => {
+    const view = follow(quiet);
+    view.open();
+    view.with({ unavailable: 'Codex is not installed' });
+    expect(view.is.open).toBe(false);
+  });
+
+  it('can be opened where the agent cannot run', () => {
+    const view = follow({ ...quiet, unavailable: 'Claude is switched off' });
+    view.open();
+    view.with({ unavailable: 'Claude is switched off' });
+    expect(view.is.open).toBe(true);
+  });
 
   it('an error that already stood does not keep it shut', () => {
     const view = follow({ ...quiet, failed: ['t1'] });

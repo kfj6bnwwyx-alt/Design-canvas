@@ -60,9 +60,10 @@ function Picker({ runs }: Pick<ClaudeDomain, 'runs'>) {
 export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }: Props) {
   const name = useAgentName();
   const activity = board.activityView;
-  const { approvals, turns, error, errorSaid } = claude.runs;
+  const { approvals, turns, error, errorSaid, unavailable } = claude.runs;
   const failed = turns.filter((t) => t.error).map((t) => t.id);
-  useShownActivity(activity, { shown, waiting: approvals.length, error: errorSaid ?? error, failed });
+  const said = errorSaid ?? error;
+  useShownActivity(activity, { shown, waiting: approvals.length, error: said, failed, unavailable });
   return (
     <aside className="claude-side" aria-label={name} hidden={!shown}>
       <Grabber kind="claude" label={`Resize ${name}'s panel`} />
