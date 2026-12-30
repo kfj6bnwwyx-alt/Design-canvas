@@ -1,6 +1,7 @@
 // The small bar at a selected element: which fields it has, what its space reads as, and where it goes on the board.
 
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import { TAG_ABOVE, TAG_BELOW, TAG_HEIGHT } from '../shared/tagPlace.ts';
 import { parseField, showField } from './fieldValue.ts';
 import type { MenuSide } from './menuSpot.ts';
 import type { Tool } from './Stage.tsx';
@@ -89,6 +90,25 @@ export interface BarSize {
 
 /** Between the bar and the element's edge. */
 const GAP = 10;
+/**
+ * The most the gap grows to clear the element's name tag, which is the page's and so grows with the zoom. Past it (from
+ * 300% above, sooner below) the bar stays near its element and covers some of the tag.
+ */
+const MAX_GAP = 60;
+
+/** A gap that clears a tag reaching `reach` page px from its element. */
+const clearOfTag = (reach: number, z: number): number => Math.min(MAX_GAP, Math.max(GAP, reach * z));
+
+interface Gaps {
+  above: number;
+  below: number;
+}
+
+/** The tag is over the element, or under one at the top of its page: that side's gap is the wider one. */
+const gapsFor = (z: number, tagBelow: boolean): Gaps => ({
+  above: tagBelow ? GAP : clearOfTag(TAG_ABOVE, z),
+  below: tagBelow ? clearOfTag(TAG_BELOW + TAG_HEIGHT, z) : GAP,
+});
 /** The board's buttons along the top. */
 const TOP_ROOM = 56;
 /** The toolbar along the bottom. */
@@ -128,12 +148,13 @@ function clearOfName(
   bar: BarSize,
   name: NameBar,
   view: View,
+  gaps: Gaps,
 ): number {
   const under = at.top + bar.height <= element.top ? nameUnder(name, view, at, bar) : null;
   if (under === null) return at.top;
   const lifted = under - GAP - bar.height;
   if (lifted >= TOP_ROOM) return lifted;
-  const below = element.bottom + GAP;
+  const below = element.bottom + gaps.below;
   return below <= stage.height - BOTTOM_ROOM - bar.height ? below : at.top;
 }
 
@@ -141,10 +162,10 @@ function clearOfName(
  * Above the element, else below it, else inside the top of what's in view; under the buttons' room wherever the stage
  * has it, and never over the toolbar.
  */
-function down(top: number, bottom: number, bar: number, stage: number): number {
+function down(top: number, bottom: number, bar: number, stage: number, gaps: Gaps): number {
   const last = stage - BOTTOM_ROOM - bar;
-  const above = top - GAP - bar;
-  const below = bottom + GAP;
+  const above = top - gaps.above - bar;
+  const below = bottom + gaps.below;
   const inside = Math.max(top, 0) + GAP;
   const wanted = above >= TOP_ROOM ? above : below <= last ? below : inside;
   return Math.max(0, Math.min(Math.max(wanted, TOP_ROOM), last));
@@ -164,15 +185,17 @@ export function barSpot(
   stage: BarSize,
   bar: BarSize,
   name?: NameBar,
+  tagBelow = false,
 ): { left: number; top: number } | null {
   const left = view.x + box.x * view.z;
   const top = view.y + box.y * view.z;
   const right = left + box.width * view.z;
   const bottom = top + box.height * view.z;
   if (right <= 0 || left >= stage.width || bottom <= 0 || top >= stage.height) return null;
+  const gaps = gapsFor(view.z, tagBelow);
   const at = {
     left: across((left + right) / 2, bar.width, stage.width),
-    top: down(top, bottom, bar.height, stage.height),
+    top: down(top, bottom, bar.height, stage.height, gaps),
   };
-  return name ? { ...at, top: clearOfName(at, { top, bottom }, stage, bar, name, view) } : at;
+  return name ? { ...at, top: clearOfName(at, { top, bottom }, stage, bar, name, view, gaps) } : at;
 }

@@ -1,3 +1,4 @@
+import { tagGoesBelow } from '../shared/tagPlace.ts';
 import type { BarAsk } from './AskBar.tsx';
 import { BarFields } from './BarFields.tsx';
 import { keepsDeletes } from './barFocus.ts';
@@ -37,11 +38,13 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);
   const nameSize = useNameSize(stage, sel.frameId);
+  const name = nameSize ? { screen, size: nameSize } : undefined;
+  const tagBelow = tagGoesBelow(box.y - screen.y);
   const { ref, spot, height, onPress, onLeave } = useBarSpot(
     stage,
     view,
     scrolls,
-    (stageSize, bar) => part && barSpot(part, view, stageSize, bar, nameSize ? { screen, size: nameSize } : undefined),
+    (stageSize, bar) => part && barSpot(part, view, stageSize, bar, name, tagBelow),
     stays,
   );
   if (!spot) return null;

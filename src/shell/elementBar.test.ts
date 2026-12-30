@@ -83,17 +83,46 @@ describe('barSpot', () => {
     barSpot({ x, y, width, height }, view, stage, bar);
 
   it('centres the bar above the element', () => {
-    expect(spot(400, 300, 100, 50)).toEqual({ left: 350, top: 250 });
+    expect(spot(400, 300, 100, 50)).toEqual({ left: 350, top: 240 });
+  });
+
+  it('stands clear of the element’s name tag, which grows with the zoom', () => {
+    // The element's top at 300 on the stage at each zoom: the bar's bottom is above the tag.
+    const bottom = (z: number, tagBelow = false) =>
+      (barSpot(
+        { x: 400 / z, y: 300 / z, width: 100 / z, height: 50 },
+        { x: 0, y: 0, z },
+        stage,
+        bar,
+        undefined,
+        tagBelow,
+      )?.top as number) + bar.height;
+    expect(bottom(0.5)).toBe(290);
+    expect(bottom(1)).toBe(280);
+    expect(bottom(2)).toBe(260);
+    // Capped, so that the bar never floats far off.
+    expect(bottom(6)).toBe(240);
+    // Near the top of its page the tag is under the element instead, and nothing is to clear above.
+    expect(bottom(2, true)).toBe(290);
+  });
+
+  it('stands clear of the tag below an element at the top of its page', () => {
+    const top = (z: number, tagBelow: boolean) =>
+      barSpot({ x: 400, y: 0, width: 100, height: 100 / z }, { x: 0, y: 0, z }, stage, bar, undefined, tagBelow)?.top;
+    expect(top(0.5, true)).toBe(110);
+    expect(top(1, true)).toBe(120);
+    expect(top(2, true)).toBe(140);
+    expect(top(2, false)).toBe(110);
   });
 
   it('follows the board as it is panned and zoomed', () => {
     const box = { x: 100, y: 100, width: 50, height: 20 };
-    expect(barSpot(box, { x: 100, y: 50, z: 2 }, stage, bar)).toEqual({ left: 250, top: 200 });
+    expect(barSpot(box, { x: 100, y: 50, z: 2 }, stage, bar)).toEqual({ left: 250, top: 170 });
   });
 
   it('goes above down to the buttons’ room, and below past it', () => {
-    expect(spot(400, 106, 100, 50)).toEqual({ left: 350, top: 56 });
-    expect(spot(400, 105, 100, 50)).toEqual({ left: 350, top: 165 });
+    expect(spot(400, 116, 100, 50)).toEqual({ left: 350, top: 56 });
+    expect(spot(400, 115, 100, 50)).toEqual({ left: 350, top: 175 });
     expect(spot(400, 0, 100, 50)).toEqual({ left: 350, top: 60 });
   });
 
@@ -118,7 +147,7 @@ describe('barSpot', () => {
   });
 
   it('takes a thin element like any other', () => {
-    expect(spot(400, 300, 100, 2)).toEqual({ left: 350, top: 250 });
+    expect(spot(400, 300, 100, 2)).toEqual({ left: 350, top: 240 });
   });
 
   it('is not there when none of the element is on the stage', () => {
@@ -155,13 +184,13 @@ describe('barSpot by the screen’s name', () => {
   });
 
   it('leaves it where it is when it is beside the name, or under it', () => {
-    expect(spot(500, 210)).toEqual({ left: 450, top: 160 });
-    expect(spot(150, 300)).toEqual({ left: 100, top: 250 });
+    expect(spot(500, 210)).toEqual({ left: 450, top: 150 });
+    expect(spot(150, 300)).toEqual({ left: 100, top: 240 });
   });
 
   it('counts only what overlaps the name across, not the screen', () => {
     // The bar's left edge at the name's right edge, and one px inside it.
-    expect(spot(300, 210)).toEqual({ left: 250, top: 160 });
+    expect(spot(300, 210)).toEqual({ left: 250, top: 150 });
     expect(spot(299, 210)).toEqual({ left: 249, top: 130 });
   });
 
@@ -172,7 +201,7 @@ describe('barSpot by the screen’s name', () => {
 
   it('keeps the spot over the name where neither fits', () => {
     const high = { ...name, screen: { ...name.screen, y: 100 } };
-    expect(spot(150, 110, high, view, { width: 1000, height: 240 })).toEqual({ left: 100, top: 60 });
+    expect(spot(150, 120, high, view, { width: 1000, height: 240 })).toEqual({ left: 100, top: 60 });
   });
 
   it('takes the name at its own size at any zoom, over the screen where the zoom puts it', () => {
