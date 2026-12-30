@@ -186,8 +186,13 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   await expect(page.getByRole('textbox', { name: 'Comment' })).toBeVisible();
   await page.keyboard.press('Escape');
   await list.getByRole('radio', { name: 'Open' }).click();
+  // Both lines that say where a thread is may be cut short, so each has the whole words in its title.
+  const meta = list.locator('.thread-meta').first();
+  await expect(meta).toHaveAttribute('title', (await meta.textContent()) ?? '');
   await list.getByRole('button', { name: /Header feels cramped/ }).click();
-  await expect(thread.locator('.thread-where')).toHaveText(/Recent orders/);
+  const where = thread.locator('.thread-where');
+  await expect(where).toHaveText(/Recent orders/);
+  await expect(where).toHaveAttribute('title', (await where.textContent()) ?? '');
 
   // Pin it somewhere else: the next click in a screen moves it.
   await thread.getByRole('button', { name: 'Pin somewhere else' }).click();

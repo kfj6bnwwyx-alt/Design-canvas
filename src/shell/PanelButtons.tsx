@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAgentName } from './agentName.ts';
-import { commentsLabel } from './commentsList.ts';
+import { commentsLabel, countShown } from './commentsList.ts';
 import { CommentIcon, RightPanelIcon } from './icons.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import type { RightView } from './panels.ts';
@@ -33,7 +33,7 @@ function RightCorner({ panels, openThreads }: Pick<Props, 'panels' | 'openThread
         onClick={() => open('comments')}
       >
         <CommentIcon />
-        {openThreads > 0 && <span className="count">{openThreads}</span>}
+        {openThreads > 0 && <span className="count">{countShown(openThreads)}</span>}
       </button>
       <button
         type="button"

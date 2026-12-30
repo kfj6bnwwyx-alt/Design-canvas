@@ -13,9 +13,10 @@ import {
   openClaude,
   runButton,
   screen,
+  screenSettled,
   showComments,
 } from './helpers.ts';
-import { type APIRequestContext, expect, type Page, test } from './test.ts';
+import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 
@@ -285,15 +286,50 @@ test('clearing zeroes the count', async ({ page }) => {
   await sendAnEdit(page);
   await expect(page.locator('.activity-new')).toHaveText('1');
   await toggle(page).click();
+  const thisPage = page.getByRole('radio', { name: 'This page' });
+  await thisPage.click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await toggle(page).click();
   await expect(page.locator('.activity-new')).toHaveCount(0);
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect(page.locator('.activity-new')).toHaveText('1');
+  // Neither the clearing nor what came after it turned the list back to every page.
+  await toggle(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(thisPage).toBeChecked();
 });
 
 /** Nothing in `el` is wider than it is. */
 const fitsAcross = (el: Element) => el.scrollWidth <= el.clientWidth;
+
+/** `part` says `words` and nothing in it is cut off, with the right panel at each of `sizes`. */
+async function saysAndFits(page: Page, part: Locator, words: string, sizes: ('Home' | 'End')[]) {
+  for (const key of sizes) {
+    await page.getByRole('separator', { name: 'Resize the panel' }).press(key);
+    await expect(part).toContainText(words);
+    expect(await part.evaluate(fitsAcross)).toBe(true);
+    await expect(part).not.toContainText('__canvas-draft/');
+  }
+}
+
+/** An edit to the heading of the draft in screen `i`, which makes that version of its page one with edits. */
+async function bumpDraftHeading(page: Page, i: number) {
+  await screenSettled(page, i);
+  await screen(page, i).locator('.draft-heading').click();
+  await expect(page.locator('.sel-name')).toContainText('draft-heading');
+  await page.locator('.field[title="font-size"] input').press('Shift+ArrowUp');
+}
+
+/** The filter's words take several lines at the panel's narrowest, and its box stands by the first. */
+async function boxStandsByFirstLine(page: Page, filter: Locator) {
+  await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
+  const line = await filter.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize) * 1.5);
+  const words = await filter.boundingBox();
+  const box = await filter.getByRole('checkbox').boundingBox();
+  if (!words || !box) throw new Error('not drawn');
+  expect(words.height).toBeGreaterThan(line * 2);
+  expect(box.y + box.height / 2).toBeLessThan(words.y + line);
+}
 
 test.describe('a draft with a long name', () => {
   const DRAFTS = 'fixtures/vite-react/.canvas/drafts';
@@ -333,21 +369,21 @@ test.describe('a draft with a long name', () => {
     }
 
     // The note on a draft's screen gives its file, whose name breaks nowhere either.
-    const note = page.locator('.draft-hint');
-    for (const key of ['End', 'Home']) {
-      await page.getByRole('separator', { name: 'Resize the panel' }).press(key);
-      await expect(note).toContainText(`${LONG.toLowerCase()}.html`);
-      expect(await note.evaluate(fitsAcross)).toBe(true);
-    }
+    await saysAndFits(page, page.locator('.draft-hint'), `${LONG.toLowerCase()}.html`, ['End', 'Home']);
+
+    // With an edit in each of two versions of the screen, the hint under Send names the draft too.
+    await bumpDraftHeading(page, 1);
+    await page.locator('.device-label', { hasText: LONG }).click();
+    await page.getByRole('button', { name: 'Duplicate as variant' }).click();
+    await bumpDraftHeading(page, 2);
+    await page.locator('.device-label').nth(2).click();
+    const versions = page.locator('.panel .hint', { hasText: 'The other versions of' });
+    await saysAndFits(page, versions, `Draft · ${LONG}`, ['End', 'Home']);
 
     await showComments(page);
     const comments = page.locator('.app > .panel .comments');
-    for (const key of ['Home', 'End']) {
-      await page.getByRole('separator', { name: 'Resize the panel' }).press(key);
-      await expect(comments).toContainText(`Draft · ${LONG}`);
-      expect(await comments.evaluate(fitsAcross)).toBe(true);
-      await expect(comments).not.toContainText('__canvas-draft');
-    }
+    await saysAndFits(page, comments, `Draft · ${LONG}`, ['Home', 'End']);
+    await boxStandsByFirstLine(page, comments.locator('.comments-filter'));
     await agent.close();
   });
 });

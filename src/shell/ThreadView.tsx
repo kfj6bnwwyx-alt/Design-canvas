@@ -99,11 +99,11 @@ function ThreadPlace({
 }: { thread: Thread } & Pick<ThreadViewProps, 'detached' | 'moved' | 'repinning' | 'onRepin'>) {
   const repinning = repinningId === t.id;
   const nameOf = usePageName();
+  const where = `${describeAnchor(t.anchor, nameOf)}${t.breakpoint ? ` · left on ${t.breakpoint}` : ''}`;
   return (
     <>
-      <p className="thread-where">
-        {describeAnchor(t.anchor, nameOf)}
-        {t.breakpoint ? ` · left on ${t.breakpoint}` : ''}
+      <p className="thread-where" title={where}>
+        {where}
       </p>
       {t.issue && (
         <p className="thread-issue">

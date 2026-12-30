@@ -550,10 +550,7 @@
   color: var(--muted);
   font-size: var(--prose);
   line-height: 1.4;
-}
-
-/* A draft's file is named for the draft, which may have no space to break at. */
-.draft-hint code {
+  /* A draft's name, and its file's, may have no space to break at. */
   overflow-wrap: anywhere;
 }
 
@@ -634,6 +631,7 @@
 
 .edit-detached p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* --muted, as an edit's ground may be tinted. */

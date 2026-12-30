@@ -26,6 +26,13 @@ export function ThreadItem({ thread: t, detached, moved, onOpen, names, me, hold
   const first = t.messages[0];
   const replies = t.messages.length - 1;
   const claude = claudeState(t);
+  const meta = [
+    describeAnchor(t.anchor, nameOf),
+    t.breakpoint,
+    replies > 0 && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <li>
       <button type="button" className="thread-item" onClick={() => onOpen(t.id)}>
@@ -33,10 +40,8 @@ export function ThreadItem({ thread: t, detached, moved, onOpen, names, me, hold
         <span className="thread-body">
           <MessageText body={first.body} names={names} />
         </span>
-        <span className="thread-meta">
-          {describeAnchor(t.anchor, nameOf)}
-          {t.breakpoint ? ` · ${t.breakpoint}` : ''}
-          {replies > 0 && ` · ${replies} ${replies === 1 ? 'reply' : 'replies'}`}
+        <span className="thread-meta" title={meta}>
+          {meta}
         </span>
         {detached.has(t.id) ? (
           <span className="thread-flag">Can’t find its element</span>
