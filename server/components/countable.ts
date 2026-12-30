@@ -147,7 +147,7 @@ class Returns {
   /** Whether a `{` opens a block of the same function: after an `if (…)`, an `else`, a `try` or a `;`. */
   private isBlock(at: number): boolean {
     const before = this.code.slice(Math.max(0, at - 200), at).trimEnd();
-    if (/(?:^|[;{}]|(?<![\w$.])(?:else|try|finally|do))$/.test(before)) return true;
+    if (/(?:^|[;{}]|(?<![\w$.])(?:else|try|catch|finally|do))$/.test(before)) return true;
     if (/(?<![\w$.])case[^:]*:$|(?<![\w$.])default\s*:$/.test(before)) return true;
     if (!before.endsWith(')')) return false;
     // The word before the brackets that just closed.

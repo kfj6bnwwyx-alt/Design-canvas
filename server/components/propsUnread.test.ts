@@ -40,6 +40,9 @@ const LEFT_OUT: Record<string, Record<string, string>> = {
     'variants with a spread': typed(
       'const v = cva("", { variants: { ...shared, a: { x: "" } } });\ntype Props = VariantProps<typeof v>;',
     ),
+    'an imported type another function has one like': `import { type Props } from './t';\nfunction inner() {\n  interface Props { b: string }\n}\n${typed('', '{ b }: Props')}`,
+    overloads:
+      'export function Button(p: { a: string }): Node;\nexport function Button(p: { b: string }): Node;\nexport function Button(p: { a?: string }) { return <button/> }',
     'the props as one name': 'export function Button(props) { return <button/> }',
   },
   vue: {
@@ -78,6 +81,7 @@ const WHOLE: Record<string, Record<string, string>> = {
     'props written out': "export function Button({ size = 'md', on }) { return <button/> }",
     none: 'export function Button() { return <button/> }',
     'a type and a rest': typed("type Props = { a: 'x' | 'y'; b?: string };", '{ a, ...rest }: Props'),
+    'a type named after an imported one': typed("import { Props as Other } from './t';\ninterface Props { a: string }"),
     'a type with a default': typed("type Props = { a?: 'x' };", '{ a }: Props = {}'),
     'an interface and its parent': typed('interface Base { b: boolean }\ninterface Props extends Base { a: string }'),
     'a method, a list and an object': typed(
@@ -142,18 +146,20 @@ describe('what is read of a type', () => {
   it('says which other props may hold something to show', () => {
     const { props } = read(
       'Button.tsx',
-      "export function Button({ icon, className, onClick, size = 'm' }) { return <button/> }",
+      "export function Button({ icon, title, onClick, size = 'm' }) { return <button/> }",
     );
-    expect([props.icon.mayHold, props.className.mayHold, props.onClick.mayHold, props.size.mayHold]).toEqual([
+    expect([props.icon.mayHold, props.title.mayHold, props.onClick.mayHold, props.size.mayHold]).toEqual([
       true,
-      undefined,
-      undefined,
+      true,
+      true,
       undefined,
     ]);
     const { props: known } = read(
       'Button.tsx',
-      typed('type Props = { a: () => void; b: () => ReactNode; c: Icon; d: string[]; e: any };'),
+      typed(
+        'type Props = { a: () => void; b: () => ReactNode; c: Icon; d: string[]; e: any; title: string; onA(): void; f(): ReactNode; style: CSSProperties };',
+      ),
     );
-    expect(['a', 'b', 'c', 'd', 'e'].map((n) => known[n].mayHold ?? false)).toEqual([false, true, true, false, true]);
+    expect(Object.keys(known).filter((n) => known[n].mayHold)).toEqual(['b', 'c', 'e', 'f']);
   });
 });

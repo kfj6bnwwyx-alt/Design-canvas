@@ -28,8 +28,17 @@ export function isKnownOption(word: string): boolean {
   return WORD.test(word) || THING.test(word) || MAKER.test(word) || /^[{[(]/.test(word) || /\[\s*\]$/.test(word);
 }
 
+/** `{ a: string; b?: number }`: nothing in it is an element. */
+const isPlainObject = (word: string): boolean =>
+  /^\{.*\}$/s.test(word) &&
+  word
+    .slice(1, -1)
+    .split(/[;,\n]/)
+    .every((member) => !member.trim() || /:\s*(string|number|boolean)\s*$/.test(member));
+
 /** Whether a value of this may be put on the page by the component: an element, a list of them or what makes one. */
 export function holds(word: string): boolean {
+  if (isPlainObject(word)) return false;
   if (/^[{[(]/.test(word)) return !/=>\s*(void|boolean|string|number)$/.test(word);
   if (/^(string|number|boolean)\s*(\[\s*\])+$/.test(word)) return false;
   return !THING.test(word) && (!WORD.test(word) || /^(object|unknown|any)$/.test(word));

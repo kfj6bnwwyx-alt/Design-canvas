@@ -5,6 +5,7 @@ import path from 'node:path';
 import { MAX_COMPONENT_NAME } from '../../src/shared/components.ts';
 import { stringAt } from '../detect/jsLiteral.ts';
 import { type JsxPart, type JsxTag, readJsxTag } from '../detect/jsxTag.ts';
+import { givesAway } from './givenAway.ts';
 import { ReadBudget } from './readBudget.ts';
 import { SourceCode } from './sourceCode.ts';
 
@@ -221,9 +222,12 @@ class Reading {
   }
 }
 
-/** Whether a tag with nothing in it stands right after a name: a type's (`useRef<Button>`), or text's that runs into it. */
+/**
+ * Whether what looks like a tag stands right after a name with no attributes: a type (`useRef<Button | null>`), or a tag
+ * that text runs into, which its closing one tells.
+ */
 const isGeneric = (code: string, at: number, end: number): boolean =>
-  /[\w$]/.test(code[at - 1] ?? '') && code[end] === '>';
+  /[\w$]/.test(code[at - 1] ?? '') && /^\s*[>|&]/.test(code.slice(end, end + 200));
 
 /**
  * The uses of a component in one file that imports it; `isOne` says whether a name the file writes a tag by is that
@@ -256,6 +260,7 @@ export function usesIn(
   }
   const { uses, partial } = reading.found;
   const isShort = () => Array.from(text.matchAll(TAG)).filter((m) => isIts(m[2])).length > tags;
-  // A file that has it and writes no tag of it gives it to something else: `as={Button}`, `const B = Button`.
-  return { uses, partial: partial || budget.ranOut || !uses.length || source.unsure.length > 0 || isShort() };
+  if (partial || budget.ranOut || !uses.length || source.unsure.length > 0) return { uses, partial: true };
+  const more = !budget.spend(text.length * 4) || isShort() || givesAway(source.code, text, kind, isIts);
+  return { uses, partial: more };
 }

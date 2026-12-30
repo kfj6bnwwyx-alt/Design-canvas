@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentDetail, ComponentInfo, Contents, Part } from '../../src/shared/components.ts';
+import { propsOf } from './propsOf.ts';
 import { slotsOf } from './slotsOf.ts';
 
 const info = (name: string, file: string, uses: string[], more: Partial<ComponentInfo> = {}): ComponentInfo => ({
@@ -84,5 +85,18 @@ describe('slotsOf', () => {
     expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, held)[0].holds).toBeNull();
     const bare = contents([], { bare: true });
     expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, bare)[0].holds).toBeNull();
+  });
+});
+
+describe('a slot beside a prop that nothing types', () => {
+  it('is not said to hold what may be the other’s, whatever that is called', () => {
+    const { props } = propsOf('Card.jsx', 'export function Card({ title, children }) { return <b/> }', {
+      name: 'Card',
+      line: 1,
+      end: 1,
+      isDefault: false,
+    });
+    const parts = props.map((p) => ({ ...p, used: [], inCode: 0, unset: 0 }));
+    expect(slotsOf(all, detail(parts), contents([at('Button.tsx:2:1')]))[0].holds).toBeNull();
   });
 });

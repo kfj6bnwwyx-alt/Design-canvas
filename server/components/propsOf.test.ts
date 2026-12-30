@@ -86,7 +86,7 @@ export function C({ size }: Props) { return null; }
     const found = read('a.tsx', text);
     expect(found.unread).toBe(true);
     expect(byName('a.tsx', text)).toEqual({
-      className: { kind: 'other' },
+      className: { kind: 'other', mayHold: true },
       children: { kind: 'slot' },
       loud: { kind: 'state', fallback: 'false' },
       label: { kind: 'content', fallback: 'Go' },

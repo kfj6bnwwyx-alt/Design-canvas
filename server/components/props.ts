@@ -7,15 +7,14 @@ export interface Declared {
   kind: PartKind;
   values?: string[];
   fallback?: string;
-  /** Of another kind, and what it is given may be put on the page: an element, or what makes one. */
+  /**
+   * Of another kind, and what it is given may be put on the page: an element, or what makes one. Only its type says it
+   * can't be, never its name: `title` is an icon as often as words.
+   */
   mayHold?: true;
 }
 
 const MAX_PROPS = 100;
-
-/** Props whose names say that nothing they are given shows as something in the component. */
-const HOLDS_NOTHING =
-  /^(className|class|style|id|key|ref|name|value|href|src|alt|type|role|title)$|^on[A-Z]|^(aria|data)-/;
 
 /** The props read so far, in the order met. */
 export class Props {
@@ -25,17 +24,10 @@ export class Props {
 
   /** One met again keeps what was said of it first. */
   add(prop: Declared): void {
-    const { mayHold, ...said } = prop;
     const name = prop.name.slice(0, MAX_COMPONENT_NAME);
     const had = this.found.get(name);
     if (!had && this.found.size >= MAX_PROPS) this.more = true;
-    else
-      this.found.set(name, {
-        ...said,
-        ...(mayHold && !HOLDS_NOTHING.test(name) && { mayHold }),
-        ...had,
-        name,
-      });
+    else this.found.set(name, { ...prop, ...had, name });
   }
 
   has(name: string): boolean {

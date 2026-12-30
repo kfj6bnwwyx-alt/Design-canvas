@@ -83,6 +83,42 @@ describe('usesIn', () => {
     expect(usesIn('a.tsx', '<p>Then<Button>Go</Button></p>', (w) => w === 'Button').partial).toBe(true);
   });
 
+  it.each(['useRef<Button | null>(null)', 'x as Array<Button >', 'f<Button & B>()', 'f<Button[]>()'])(
+    'takes no longer type for one: %s',
+    (type) => {
+      const text = `const r = ${type};\nexport function App() { return <Button size="sm"/> }`;
+      expect(usesIn('a.tsx', text, (w) => w === 'Button')).toEqual({
+        uses: [{ values: { size: 'sm' }, spread: false }],
+        partial: false,
+      });
+    },
+  );
+
+  it('takes a tag that text runs into for one where it has attributes', () => {
+    expect(uses('<p>Then<Button size="sm">Go</Button><Button/>or<Button/></p>')).toHaveLength(3);
+  });
+
+  it.each([
+    ['a.tsx', '<Link as={Button}/>'],
+    ['a.tsx', 'const B = Button;'],
+    ['a.tsx', 'const all = { a: Button, b: 1 }'],
+    ['a.tsx', 'createElement(Button, null)'],
+    ['a.tsx', 'const T = big ? Button : Small'],
+    ['a.vue', '<component :is="Button"/>'],
+  ])('says there may be more where a file with a tag also gives it to something else: %s %s', (file, also) => {
+    expect(usesIn(file, `<Button/>\n${also}`, (w) => w === 'Button').partial).toBe(true);
+  });
+
+  it.each([
+    ['a.tsx', "import { Button, type X } from './Button';\nimport { a, Button as B } from './b';"],
+    ['a.tsx', 'export { Button };'],
+    ['a.tsx', 'type P = ComponentProps<typeof Button>;\nButton.displayName = "x";'],
+    ['a.tsx', 'const o = { Button: 1 }; const s = "Button"; // = Button'],
+    ['a.vue', '<script>\nexport default { components: { Button, Card } }\n</script>'],
+  ])('is sure where it is only named: %s %s', (file, also) => {
+    expect(usesIn(file, `${also}\n<Button/>`, (w) => w === 'Button').partial).toBe(false);
+  });
+
   it('reads an escaped quote, and a value with braces in Svelte’s quotes as code', () => {
     expect(uses("<Button size={'it\\'s'}>x</Button>")[0].values.size).toBe("it's");
     const svelte = uses('<Button size="{x}" {on}/><Button size="a{b}"/><Button size="md"/>', 'a.svelte');

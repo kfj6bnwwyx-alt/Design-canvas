@@ -47,6 +47,7 @@ describe('countableIn', () => {
 
   it.each([
     ['one or the other', 'if (a) return <Spinner />;\nreturn <div>x</div>;'],
+    ['one or the other, caught', 'try {\n  return <a/>;\n} catch {\n  return <Base/>;\n}'],
     ['a name', 'const content = <div>x</div>;\nreturn content;'],
     ['a fragment with an element later', 'return <><Row /><p>x</p></>;'],
     ['a list', 'return a.map((b) => <li key={b}>{b}</li>);'],

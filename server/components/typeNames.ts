@@ -1,7 +1,9 @@
 // The types a file declares, found in one go over it however many are asked for. A name declared twice (in two
-// functions, or an interface added to) could be either, so it is given as neither.
+// functions, or an interface added to) could be either, so it is given as neither, and so is one that is also imported:
+// what is declared is then some other function's.
 
 import { pastAngles, splitTop, trimmed } from './codeSpans.ts';
+import { importedNames } from './importedNames.ts';
 import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
 
@@ -14,7 +16,10 @@ export interface DeclaredType {
 
 const DECLARED = /(?<![\w$.])(type|interface)\s+([A-Za-z_$][\w$]*)/g;
 
+const UNCLEAR: DeclaredType = { kind: 'unclear', at: 0, generics: new Set() };
+
 export class FileTypes {
+  private imported: ReadonlySet<string> = new Set();
   private places: Map<string, { word: string; at: number }[]> | null = null;
   private readonly read = new Map<string, DeclaredType>();
 
@@ -28,7 +33,7 @@ export class FileTypes {
     this.places ??= this.all();
     const places = this.places.get(name);
     if (!places) return null;
-    const known = this.read.get(name) ?? this.readAt(places);
+    const known = this.read.get(name) ?? (this.imported.has(name) ? UNCLEAR : this.readAt(places));
     this.read.set(name, known);
     return known;
   }
@@ -36,7 +41,8 @@ export class FileTypes {
   private all(): Map<string, { word: string; at: number }[]> {
     const { code } = this.source;
     const found = new Map<string, { word: string; at: number }[]>();
-    this.budget.spend(code.length);
+    this.budget.spend(code.length * 2);
+    this.imported = importedNames(code);
     for (const m of code.matchAll(DECLARED)) {
       const at = m.index + m[0].length;
       // `type of = …` is one, `type X from './x'` in an import isn't.
@@ -50,19 +56,18 @@ export class FileTypes {
 
   private readAt(places: { word: string; at: number }[]): DeclaredType {
     const { code } = this.source;
-    const unclear: DeclaredType = { kind: 'unclear', at: 0, generics: new Set() };
     const [{ word, at }] = places;
-    if (places.length > 1) return unclear;
+    if (places.length > 1) return UNCLEAR;
     const open = trimmed(code, [at, code.length])[0];
     const past = code[open] === '<' ? pastAngles(code, open, code.length) : open;
-    if (!this.budget.spend((past < 0 ? code.length : past) - at) || past < 0) return unclear;
+    if (!this.budget.spend((past < 0 ? code.length : past) - at) || past < 0) return UNCLEAR;
     const names = past > open ? splitTop(code, [open + 1, past - 1], ',') : [];
     const generics = new Set(
       names.flatMap((s) => /^\s*(?:(?:const|in|out)\s+)*([A-Za-z_$][\w$]*)/.exec(code.slice(...s))?.[1] ?? []),
     );
     if (word === 'interface') return { kind: 'interface', at: past, generics };
     const equals = trimmed(code, [past, code.length])[0];
-    return code[equals] === '=' ? { kind: 'alias', at: equals + 1, generics } : unclear;
+    return code[equals] === '=' ? { kind: 'alias', at: equals + 1, generics } : UNCLEAR;
   }
 
   /** Where the body of an interface opens, whatever the types it extends are given; -1 when it doesn't. */

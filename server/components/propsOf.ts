@@ -102,11 +102,19 @@ function reactProps(source: SourceCode, component: FoundComponent, budget: ReadB
   if (!found) return { props: [], unread: true };
   const out = new Props();
   const types = new TypeReader(source, budget);
-  let whole = found.sure;
+  let whole = found.sure && !isOverloaded(source, component.name, budget);
   if (found.param) whole = fromParam(source, found.param, found.hint, out, types) && whole;
   else if (found.hint) whole = types.take(found.hint, out) && whole;
   whole = calledVariants(source, [from, source.startOfLine(component.end + 1)], out, budget) && whole;
   return declaration(out, whole, budget);
+}
+
+/** Whether a function is written more than once: with overloads, the first says what one form of it takes. */
+function isOverloaded({ code }: SourceCode, name: string, budget: ReadBudget): boolean {
+  if (!budget.spend(code.length)) return true;
+  let written = 0;
+  for (const m of code.matchAll(/(?<![\w$.])function\s+([\w$]+)/g)) if (m[1] === name) written++;
+  return written > 1;
 }
 
 const SLOT_TAG = /<slot(?=[\s/>])/g;
