@@ -104,7 +104,7 @@ describe('new colour tokens in the list', () => {
   });
 
   it('counts the tokens that point at an added one among what Remove takes', () => {
-    const t = panel({ rows: [{ ...clay, uses: 1, usedBy: 2 }] });
+    const t = panel({ rows: [{ ...clay, uses: 1, pointedBy: 2 }] });
     expect(t.at('button[aria-label="Remove --clay"]')?.title).toBe(
       'Remove, and put back the field and the 2 tokens that use it',
     );

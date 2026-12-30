@@ -156,7 +156,7 @@ export function useTokens({
   const rows = useMemo(() => tokenRows(live ?? [], edits), [live, edits]);
   const shown = rows.map((r) =>
     r.added && verified.has(tokenElementId(r.name))
-      ? { ...r, added: undefined, uses: undefined, usedBy: undefined }
+      ? { ...r, added: undefined, uses: undefined, pointedBy: undefined }
       : r,
   );
   const home: TokenHome = { rows: shown, files: declaredIn, tailwind, sass, parts: partsHere.list };

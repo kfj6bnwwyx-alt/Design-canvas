@@ -118,14 +118,14 @@ function resetTitle({ original }: TokenRow, can: boolean): string {
 
 /** A token the board added is removed, with what was given it; any other goes back to what the page has. */
 function RowUndo({ row, reset }: { row: TokenRow; reset: (name: string) => void }) {
-  const { name, uses = 0, usedBy = 0 } = row;
+  const { name, uses = 0, pointedBy = 0 } = row;
   if (row.added) {
     return (
       <button
         type="button"
         className="token-reset token-remove"
         onClick={() => reset(name)}
-        title={removes(uses, usedBy)}
+        title={removes(uses, pointedBy)}
         aria-label={`Remove ${name}`}
       >
         Remove

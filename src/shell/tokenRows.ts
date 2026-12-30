@@ -9,6 +9,7 @@ import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { pointsOnlyAt, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { usersOf } from './tokenLayers.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
@@ -72,7 +73,9 @@ export interface TokenRow {
   /** For an added one, how many changes are given it: removing it puts them back. */
   uses?: number;
   /** For an added one, how many tokens were pointed at it: removing it takes their edits too. */
-  usedBy?: number;
+  pointedBy?: number;
+  /** The tokens that point straight at this one. */
+  usedBy?: string[];
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -106,7 +109,7 @@ const usesOf = (edits: readonly TrackedEdit[], name: string): number =>
   edits.reduce((n, t) => n + t.edit.changes.filter((c) => c.token === name).length, 0);
 
 /** How many of the board's token edits point at this one, which removing it takes too. */
-const usedByOf = (edits: readonly TrackedEdit[], name: string): number =>
+const pointedByOf = (edits: readonly TrackedEdit[], name: string): number =>
   edits.filter((t) => pointsOnlyAt(t, name)).length;
 
 /**
@@ -145,7 +148,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
-      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name), usedBy: usedByOf(edits, name) }),
+      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name), pointedBy: pointedByOf(edits, name) }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;
@@ -174,7 +177,16 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       ...(tokenScopeOf(t) && { scope: tokenScopeOf(t) }),
     });
   }
-  return rows;
+  return withUsers(rows);
+}
+
+/** Each row with the names that point at it, told from every row, before a search narrows them. */
+function withUsers(rows: TokenRow[]): TokenRow[] {
+  const users = usersOf(rows);
+  return rows.map((r) => {
+    const usedBy = users.get(r.name);
+    return usedBy ? { ...r, usedBy } : r;
+  });
 }
 
 /** One media query a row tells of: its condition, and the line that says what the token is declared as there. */
@@ -280,6 +292,11 @@ export interface TokenChoice {
   value: string;
   /** The selector of the part of the page it is set on, for one that only elements there have. */
   part?: string;
+  /** The token it points at, and what it is declared as when that is worked out from another. */
+  pointsAt?: string;
+  follows?: string;
+  /** The tokens that point straight at it. */
+  usedBy?: string[];
 }
 
 /** What the fields of the Design panel can choose from: the page's colour tokens, and its single-length size tokens. */
@@ -299,7 +316,7 @@ export function opacityPercent(value: string): string | null {
 }
 
 /** A token as the fields sort it: a page's row, or one from the part of the page the element is in. */
-type Choosable = Pick<TokenRow, 'name' | 'value' | 'group'> & { part?: string };
+type Choosable = Pick<TokenRow, 'name' | 'value' | 'group' | 'pointsAt' | 'follows' | 'usedBy'> & { part?: string };
 
 /** A part's token by what it is on the selected element: a colour as the browser says it, else by its value. */
 function choosablePart({ name, selector, declared, value = declared, color }: PartToken): Choosable {
@@ -315,7 +332,14 @@ export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[]
   const here = parts.map(choosablePart);
   const names = new Set(here.map((p) => p.name));
   const all: Choosable[] = [...here, ...rows.filter((r) => !names.has(r.name))];
-  const choose = ({ name, value, part }: Choosable): TokenChoice => ({ name, value, ...(part && { part }) });
+  const choose = ({ name, value, part, pointsAt, follows, usedBy }: Choosable): TokenChoice => ({
+    name,
+    value,
+    ...(part && { part }),
+    ...(pointsAt && { pointsAt }),
+    ...(follows && { follows }),
+    ...(usedBy && { usedBy }),
+  });
   return {
     colors: all.filter((r) => r.group === 'colors').map(choose),
     sizes: all.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
