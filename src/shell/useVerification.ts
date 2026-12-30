@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
-import { addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
+import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { declaredInFiles } from './declaredApi.ts';
@@ -131,10 +131,13 @@ async function concludeAdded(
     return;
   }
   if (verdict.kind === 'verified') {
-    return void (await latest.current.setStatus(t.edit.id, 'verified', verdict.reason));
+    await latest.current.setStatus(t.edit.id, 'verified', verdict.reason);
+    // No page has it, so the preview is all that shows it where a field is given it.
+    if (verdict.reason === ADDED_UNUSED) latest.current.restorePreview(t);
+    return;
   }
   latest.current.restorePreview(t);
-  if (verdict.kind === 'wait') return wait(NO_SCREEN_TO_CHECK);
+  if (verdict.kind === 'wait') return wait(verdict.reason ?? NO_SCREEN_TO_CHECK);
   const reason = page ? failureReason(page, outcomeOf(settled)) : verdict.reason;
   await latest.current.setStatus(t.edit.id, 'failed', reason);
 }
@@ -360,15 +363,20 @@ export function useVerification(opts: Options): Verification {
     setTurn((n) => n + 1);
   };
 
+  const verifyAdded = async (t: TrackedEdit, checks: Check[], probe: Probe) => {
+    const looked = await problemsOnceSettled(t, checks, probe, latest, !held.reloadedBefore(t.edit.id));
+    if (!looked) return;
+    // It may be held for good, not found: a later load is then looked at as it is, with no reload of the canvas's own.
+    if (looked.reloaded.length) held.reloaded(t.edit.id);
+    await concludeAdded(t, looked, latest, (reason) => hold(t, checks, reason, false));
+  };
+
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     latest.current.clearPreview(t);
     reads.forget();
     const probe = probeFor(t);
     if (latest.current.deployed) return lookAtDeployed(t, checks, probe);
-    if (t.edit.token?.added) {
-      const looked = await problemsOnceSettled(t, checks, probe, latest, true);
-      return looked ? concludeAdded(t, looked, latest, (reason) => hold(t, checks, reason, false)) : undefined;
-    }
+    if (t.edit.token?.added) return verifyAdded(t, checks, probe);
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;

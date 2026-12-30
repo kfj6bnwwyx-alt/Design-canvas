@@ -161,10 +161,10 @@ test.describe('followed into the source', () => {
   test.use({ baseURL: STATIC });
   test.setTimeout(90_000);
 
-  async function sendNewToken(page: Page) {
+  async function sendNewToken(page: Page, name = '--clay') {
     await openWith(page, STATIC, '/tokens.html', '.swatch-card');
     await page.keyboard.press('Escape');
-    const value = await addFromList(page, '--clay');
+    const value = await addFromList(page, name);
     return { value, edits: await send(page, STATIC, 1) };
   }
 
@@ -185,12 +185,43 @@ test.describe('followed into the source', () => {
     });
   });
 
-  test('marked applied with nothing written, it fails', async ({ page }) => {
+  test('marked applied with nothing written, it stays applied and says it wasn’t found', async ({ page }) => {
     const { edits } = await sendNewToken(page);
     await applied(page, STATIC, edits);
-    await expect(page.locator('.edit-state')).toContainText('not found in the project’s stylesheets', {
+    await expect(page.locator('.edit-unchecked')).toHaveText(
+      'Not found in the stylesheets the canvas reads. Open a page that uses it to check it.',
+      { timeout: 30_000 },
+    );
+    // Applied still, as any edit held for something is: never Failed.
+    await expect(page.locator('.edit-state')).toHaveText('Applied, checking…');
+  });
+
+  test('verified with no page using it, it still shows where a field is given it', async ({ page }) => {
+    // A name of its own: the next flow loads while the canvas may still hold what this one wrote.
+    const { value, edits } = await sendNewToken(page, '--mist');
+    claudeWrites('--spacing: 4px;', `--spacing: 4px;\n  --mist: ${value};`);
+    await applied(page, STATIC, edits);
+    await expect(page.locator('.edit-state')).toHaveText('Verified: Added. No open page uses it yet.', {
       timeout: 30_000,
     });
+    // A screen loaded again after that has it too.
+    await page.reload();
+    await expect(screen(page, 1).locator('.swatch-card')).toBeVisible();
+    await inspectorStarted(page, 1);
+    await screenSettled(page, 1);
+    await screen(page, 1).locator('.swatch-card').click();
+    await fillToken(page).click();
+    await page.getByRole('menuitemradio', { name: /--mist/ }).click();
+    const wanted = await screen(page, 1)
+      .locator('body')
+      .evaluate((body, color) => {
+        const probe = body.appendChild(document.createElement('i'));
+        probe.style.color = color;
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        return computed;
+      }, value);
+    await expect(screen(page, 1).locator('.swatch-card')).toHaveCSS('background-color', wanted);
   });
 
   test('undo after it is verified leaves the token, and the field’s change waits to be sent back', async ({ page }) => {

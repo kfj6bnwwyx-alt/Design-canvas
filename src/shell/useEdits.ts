@@ -87,6 +87,8 @@ export interface Standing {
   verified: (t: TrackedEdit) => boolean;
   /** Applied or verified: its preview stays off. */
   inSource: IsInSource;
+  /** A new token in the source that no page has yet: its preview stays on. */
+  unshown?: (t: TrackedEdit) => boolean;
   isSent: (id: string) => boolean;
 }
 
@@ -115,7 +117,7 @@ export function useEdits(
     ...ids,
     pages,
     similarOf: (at) => similarReaches.of(at, pages),
-    ...(standing && { verified: standing.verified }),
+    ...(standing && { verified: standing.verified, unshown: standing.unshown }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
 

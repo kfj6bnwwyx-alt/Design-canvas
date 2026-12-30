@@ -3,6 +3,7 @@ import type { FileValue, ProjectContext } from '../shared/context.ts';
 import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { shownByPreview } from './addedCheck.ts';
 import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
@@ -36,6 +37,7 @@ import { type TakenBackApi, useTakenBack } from './useTakenBack.ts';
 import { type TokenReadsApi, useTokenReads } from './useTokenReads.ts';
 import { type TokensApi, useTokens } from './useTokens.ts';
 import type { Trouble } from './useTrouble.ts';
+import { useUnshownTokens } from './useUnshownTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames, siblingsShowing } from './verify.ts';
@@ -135,9 +137,12 @@ export function useEditing({
   const scale = useMemo(() => scaleFor(project, probes), [project, probes.version]);
   const sentEdits = useSentEdits();
   const { pages, change: changeRoute } = useRoutes(trouble);
+  // Asked only as a screen loads or an effect runs, by when the reads below exist.
+  const declared = (name: string) => frames.some((f) => reads.has(f, name));
   const standing = {
     verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
     inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    unshown: (t: TrackedEdit) => shownByPreview(t, sentEdits.sent[t.edit.id], declared),
     isSent: (id: string) => id in sentEdits.sent,
   };
   const edits = useEdits(board, inspectors, scale, project.framework, target, standing, pages);
@@ -168,6 +173,7 @@ export function useEditing({
     if (taken && status === 'failed') await putBackIfWritten(written);
     return taken;
   };
+  useUnshownTokens(edits, sentEdits.sent, declared, reads.learned);
   const verification = useVerification({
     shadowed,
     routes: pages,
@@ -201,6 +207,7 @@ export function useEditing({
     },
   });
   const tokens = useTokens({
+    deployed,
     tailwind: project.tailwind?.version,
     sass: !!context?.fileValues?.some((v) => v.from === 'sass'),
     frames,

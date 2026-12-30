@@ -78,6 +78,8 @@ export interface EditContext {
    * (editRestart.ts). Absent: none is.
    */
   verified?: (t: TrackedEdit) => boolean;
+  /** Whether an edit that is in the source shows only by its preview (a new token no page uses). Absent: none does. */
+  unshown?: (t: TrackedEdit) => boolean;
   /** Which addresses are one page for edits. Absent: each is its own. */
   pages?: EditPages;
   /** How many elements are like this one, where Show similar has counted them. */

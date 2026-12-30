@@ -1,7 +1,10 @@
 // Checking that a token the project didn't have was added (docs/plan-controls-step-4.md): the open pages that declare
 // it are asked as for any token; where none does, the project's stylesheets are.
 
+import type { Edit } from '../shared/edit.ts';
 import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
+import { sendState } from './editSending.ts';
+import type { TrackedEdit } from './edits.ts';
 import type { Finding } from './reloadForCheck.ts';
 import { sameTokenValue } from './tokenValues.ts';
 import { tokenDifferences } from './tokenVerify.ts';
@@ -9,6 +12,19 @@ import { tokenDifferences } from './tokenVerify.ts';
 export const NOT_ON_PAGE = 'no open page declares it yet';
 
 export const ADDED_UNUSED = 'Added. No open page uses it yet.';
+
+/** Not wrong, only unseen: the canvas reads some of a project's sheets, and Claude may have written another. */
+export const NOT_FOUND = 'Not found in the stylesheets the canvas reads. Open a page that uses it to check it.';
+
+/**
+ * Whether only the canvas's preview shows a new token: it verified against the stylesheets with no page using it, which
+ * a build may leave out of its CSS (Tailwind 4 does), and no page has declared it since.
+ */
+export function shownByPreview(t: TrackedEdit, sent: Edit | undefined, declared: (name: string) => boolean): boolean {
+  const token = t.edit.token;
+  if (!token?.added || sendState(t, sent) !== 'verified') return false;
+  return sent?.reason === ADDED_UNUSED && !declared(token.name);
+}
 
 interface Want {
   name: string;
@@ -46,19 +62,19 @@ export function pageProblems(found: readonly Finding[]): string[] | null {
 export type AddedVerdict =
   | { kind: 'verified'; reason?: string }
   | { kind: 'failed'; reason: string }
-  | { kind: 'wait' };
+  | { kind: 'wait'; reason?: string };
 
 export function addedVerdict(
   { name, want }: Want,
   page: string[] | null,
-  files: readonly TokenDeclaration[] | null,
+  declared: readonly TokenDeclaration[] | null,
 ): AddedVerdict {
   if (page) return page.length ? { kind: 'failed', reason: page.join('; ') } : { kind: 'verified' };
-  if (!files) return { kind: 'wait' };
+  if (!declared) return { kind: 'wait' };
+  // Only the root's own declaration is what was asked for; a theme's or a query's says nothing of it.
+  const files = declared.filter((d) => !d.where);
   if (files.some((f) => sameTokenValue(want, f.value))) return { kind: 'verified', reason: ADDED_UNUSED };
   const [other] = files;
-  const reason = other
-    ? `${name}: wanted ${want}, declared as ${other.value} in ${other.file}`
-    : `${name}: not found in the project’s stylesheets`;
-  return { kind: 'failed', reason };
+  if (!other) return { kind: 'wait', reason: NOT_FOUND };
+  return { kind: 'failed', reason: `${name}: wanted ${want}, declared as ${other.value} in ${other.file}` };
 }

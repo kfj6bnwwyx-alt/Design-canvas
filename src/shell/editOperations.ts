@@ -163,6 +163,9 @@ export function reopenPage({ latest, previews, changeEdits, context }: EditWork,
   for (const t of back) previews.restorePreview(t);
 }
 
+/** An edit `skip` leaves out, unless nothing but its preview shows what it put in the source. */
+const leftOut = (t: TrackedEdit, skip: IsInSource, context: EditContext) => skip(t) && !context.unshown?.(t);
+
 const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
 
 /**
@@ -170,7 +173,7 @@ const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.valu
  * list's own come back, less those `skip` leaves out.
  */
 export function restoreList(
-  { latest, previews, changeEdits }: EditWork,
+  { latest, previews, changeEdits, context }: EditWork,
   to: TrackedEdit[],
   skip: IsInSource = () => false,
 ) {
@@ -178,7 +181,8 @@ export function restoreList(
   const after = new Set(to.map(shownAs));
   for (const t of latest.current) if (!after.has(shownAs(t))) previews.resetIn(t);
   changeEdits(() => to);
-  for (const t of to) if (!before.has(shownAs(t)) && !t.notChosen && !skip(t)) previews.restorePreview(t);
+  for (const t of to)
+    if (!before.has(shownAs(t)) && !t.notChosen && !leftOut(t, skip, context)) previews.restorePreview(t);
 }
 
 /** Move an edit onto the element picked for it: its old previews go, and it previews on the new one. */
@@ -220,7 +224,7 @@ export function replayIn(
   for (const t of latest.current) {
     // A token's edit shows in every screen, whatever its page or version.
     const shows = isTokenTracked(t) || (t.group === group && onPage(t, page, context.pages));
-    if (shows && !skip(t)) previews.previewIn(frameId, t, { page, ...(moved && { moved }) });
+    if (shows && !leftOut(t, skip, context)) previews.previewIn(frameId, t, { page, ...(moved && { moved }) });
   }
 }
 

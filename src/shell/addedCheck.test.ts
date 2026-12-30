@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import type { Edit } from '../shared/edit.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import { addedVerdict, NOT_ON_PAGE, pageFindings, pageProblems } from './addedCheck.ts';
+import {
+  ADDED_UNUSED,
+  addedVerdict,
+  NOT_FOUND,
+  NOT_ON_PAGE,
+  pageFindings,
+  pageProblems,
+  shownByPreview,
+} from './addedCheck.ts';
+import { ctx } from './editFixtures.ts';
+import { recordToken } from './tokenEdits.ts';
 
 const want = { name: '--clay', want: 'oklch(0.72 0.11 75)' };
 const file = (value: string) => [{ file: 'src/app.css', value }];
@@ -14,6 +25,15 @@ describe('addedVerdict', () => {
     });
   });
 
+  it('takes no declaration off the root for another value', () => {
+    const dark = [{ file: 'src/app.css', value: '#000', where: '.dark' }];
+    expect(addedVerdict(want, null, dark)).toEqual({ kind: 'wait', reason: NOT_FOUND });
+    expect(addedVerdict(want, null, dark.concat({ ...dark[0], value: want.want }))).toEqual({
+      kind: 'wait',
+      reason: NOT_FOUND,
+    });
+  });
+
   it('goes by the stylesheets where no open page declares it', () => {
     expect(addedVerdict(want, null, file('#fff').concat(file(want.want)))).toEqual({
       kind: 'verified',
@@ -23,10 +43,8 @@ describe('addedVerdict', () => {
       kind: 'failed',
       reason: '--clay: wanted oklch(0.72 0.11 75), declared as #fff in src/app.css',
     });
-    expect(addedVerdict(want, null, [])).toEqual({
-      kind: 'failed',
-      reason: '--clay: not found in the project’s stylesheets',
-    });
+    // Not found is not wrong: the canvas reads only some of a project's sheets.
+    expect(addedVerdict(want, null, [])).toEqual({ kind: 'wait', reason: NOT_FOUND });
     expect(addedVerdict(want, null, null)).toEqual({ kind: 'wait' });
   });
 });
@@ -60,5 +78,24 @@ describe('what the open screens say of a new token', () => {
     const found = pageFindings(want, []);
     expect(found).toEqual([{ frameId: '', problem: NOT_ON_PAGE, hidden: true }]);
     expect(pageProblems(found)).toBeNull();
+  });
+});
+
+describe('a token that only the preview shows', () => {
+  const edit = recordToken([], { name: '--clay', from: '', to: want.want, added: true }, ctx())[0];
+  const sent = (status: Edit['status'], reason?: string): Edit => ({ ...edit.edit, status, reason });
+  const none = () => false;
+
+  it('is one verified with no page using it, until a page declares it', () => {
+    expect(shownByPreview(edit, sent('verified', ADDED_UNUSED), none)).toBe(true);
+    expect(shownByPreview(edit, sent('verified', ADDED_UNUSED), (name) => name === '--clay')).toBe(false);
+  });
+
+  it('is not one a page showed, one still being checked, or one changed since', () => {
+    expect(shownByPreview(edit, sent('verified'), none)).toBe(false);
+    expect(shownByPreview(edit, sent('applied'), none)).toBe(false);
+    expect(shownByPreview(edit, undefined, none)).toBe(false);
+    const changed = { ...edit, edit: { ...edit.edit, changes: [{ ...edit.edit.changes[0], to: '#000' }] } };
+    expect(shownByPreview(changed, sent('verified', ADDED_UNUSED), none)).toBe(false);
   });
 });

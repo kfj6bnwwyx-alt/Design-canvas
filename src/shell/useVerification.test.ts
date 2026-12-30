@@ -294,6 +294,7 @@ describe('useVerification of a token the project is getting', () => {
     frames?: FrameModel[];
     connected?: Record<string, boolean>;
     deployed?: boolean;
+    pages?: Pages;
   }) {
     const edit = added();
     const edits = [edit];
@@ -309,16 +310,24 @@ describe('useVerification of a token the project is getting', () => {
         connected: o.connected ?? CONNECTED,
         inspectors: {} as Inspectors,
         declares: () => false,
-        learned: 0,
+        // What makes the hook look again here, as a screen loading does in the board.
+        learned: o.pages?.loads('f1') ?? 0,
         setStatus,
         clearPreview: vi.fn(),
         restorePreview,
         readTokens: async () => o.page?.() ?? [],
         stylesheets,
         deployed: o.deployed,
+        pages: o.pages,
       }),
     );
-    return { setStatus, restorePreview, stylesheets, reason: () => hook.result.current.heldReason(edit.edit.id) };
+    return {
+      rerender: hook.rerender,
+      setStatus,
+      restorePreview,
+      stylesheets,
+      reason: () => hook.result.current.heldReason(edit.edit.id),
+    };
   }
   const id = expect.any(String);
 
@@ -337,14 +346,42 @@ describe('useVerification of a token the project is getting', () => {
     await run(2000);
     expect(h.stylesheets).toHaveBeenCalledExactlyOnceWith('--clay');
     expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(id, 'verified', 'Added. No open page uses it yet.');
-    expect(h.restorePreview).not.toHaveBeenCalled();
+    // Nothing the pages have says the token yet: the preview is what a field given it goes by.
+    expect(h.restorePreview).toHaveBeenCalledOnce();
   });
 
-  it('fails where no stylesheet has it, and shows the preview again', async () => {
+  it('stays applied, saying why, where no stylesheet the canvas reads has it, and shows the preview', async () => {
     const h = setup({});
     await run(11_000);
-    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(id, 'failed', '--clay: not found in the project’s stylesheets');
+    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(h.reason()).toBe('Not found in the stylesheets the canvas reads. Open a page that uses it to check it.');
     expect(h.restorePreview).toHaveBeenCalledOnce();
+  });
+
+  it('fails where a stylesheet has another value', async () => {
+    const h = setup({ files: declared('#ffffff') });
+    await run(11_000);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      id,
+      'failed',
+      `--clay: wanted ${VALUE}, declared as #ffffff in src/app.css`,
+    );
+  });
+
+  it('reloads a screen for it once, however often its page loads afterwards', async () => {
+    let loads = 1;
+    const reload = vi.fn(() => {
+      loads += 1;
+    });
+    const h = setup({ pages: { loads: () => loads, inUse: () => false, reload } });
+    await run(30_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The person reloads the page: it is looked at again, with no reload of the canvas's own.
+    loads += 1;
+    h.rerender();
+    await run(30_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(h.stylesheets).toHaveBeenCalledTimes(2);
   });
 
   it('fails as any token does where a page has another value', async () => {
