@@ -118,6 +118,49 @@ test('the Components view lists them, and a page outlines, goes to and counts on
   await expect(label(page)).toContainText('Component: Button');
 });
 
+/** Open a component's page from the list. */
+async function openPage(page: Page, component: string) {
+  await page.getByRole('tab', { name: 'Components' }).click();
+  await page.getByRole('searchbox', { name: 'Search components' }).fill(component);
+  await page.getByRole('button', { name: new RegExp(`^${component} ?Used in`) }).click();
+  return page.getByRole('region', { name: 'On the board' });
+}
+
+test('the outlines go as the Components view is left, by a tab, a pick on a page or closing the panel', async ({
+  page,
+}) => {
+  await open(page);
+  const there = await openPage(page, 'OrderRow');
+  const outlines = screen(page, 0).locator('[data-instances]');
+  const outline = there.getByRole('button', { name: 'Outline them' });
+  const leave = [
+    () => page.getByRole('tab', { name: 'Controls' }).click(),
+    () => screen(page, 0).locator('.note').click(),
+    () => page.getByRole('button', { name: 'Hide panel' }).click(),
+  ];
+  for (const go of leave) {
+    await expect(there.getByRole('status')).toHaveText('3 on 1 screen');
+    await outline.click();
+    await expect(outlines).toHaveAttribute('data-instances', '3');
+    await go();
+    await expect(outlines).toHaveCount(0);
+    if (go === leave[2]) break;
+    await page.getByRole('tab', { name: 'Components' }).click();
+    await expect(outline).toHaveAttribute('aria-pressed', 'false');
+  }
+});
+
+test('a component that is another one outermost can’t be counted, and isn’t said to be nowhere', async ({ page }) => {
+  await open(page);
+  const there = await openPage(page, 'NameField');
+  await expect(there.getByRole('status')).toHaveText('The canvas can’t count these here');
+  await expect(there.getByRole('button', { name: 'Go to one' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Back to the components' }).click();
+  await page.getByRole('searchbox', { name: 'Search components' }).fill('');
+  const field = await openPage(page, 'Field');
+  await expect(field.getByRole('status')).toHaveText('1 on 1 screen');
+});
+
 test('a selected card says what its slot holds, and Change begins a sentence about it', async ({ page }) => {
   await open(page);
   await pick(page, '.btn', 'button.btn');
