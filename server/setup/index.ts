@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
-import net from 'node:net';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
 import { parseCommand, portProblem } from '../cliArgs.ts';
 import { isClone } from '../install.ts';
 import { ghBin } from '../issues/gh.ts';
+import { portInUse } from '../ports.ts';
 import { BROWSER } from '../screenshot.ts';
 import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
 
@@ -47,13 +47,6 @@ async function screenshots(): Promise<ScreenshotState> {
     return 'no-chrome';
   }
 }
-
-const portInUse = (port: number) =>
-  new Promise<boolean>((resolve) => {
-    const probe = net.createServer();
-    probe.once('error', () => resolve(true));
-    probe.listen(port, () => probe.close(() => resolve(false)));
-  });
 
 const probes: Omit<Probes, 'fromClone'> = {
   nodeVersion: process.version,

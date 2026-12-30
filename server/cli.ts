@@ -3,12 +3,15 @@ import path from 'node:path';
 import { isAgentId } from '../src/shared/claude.ts';
 import { findOtherAgents } from './agents/find.ts';
 import { problemWithAlso } from './alsoArgs.ts';
-import { startCanvas } from './canvas.ts';
+import { isBare, planBare, realLooks } from './bareStart.ts';
+import { projectKey, projectRoot, startCanvas } from './canvas.ts';
+import { canvasUrl } from './canvasUrl.ts';
 import { parseCommand, portProblem } from './cliArgs.ts';
-import { BASE } from './http.ts';
 import { isClone } from './install.ts';
 import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
+import { openBrowser, shouldOpen } from './openBrowser.ts';
+import { otherCanvases } from './otherCanvas.ts';
 import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
@@ -19,7 +22,8 @@ if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(
 if (process.argv[2] === 'publish') process.exit(await runPublish(process.argv.slice(3)));
 if (process.argv[2] === 'issues') process.exit(await runIssues(process.argv.slice(3)));
 
-const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --help)
+const USAGE = `Usage: canvas [--project <dir>]
+       canvas setup [--check] [--port 4400] (see canvas setup --help)
        canvas publish --out <dir> [--project <dir>] [--site <url>] [--target <url>] (see canvas publish --help)
        canvas issues [--project <dir>] [--repo <owner/name>] [--check] (see canvas issues --help)
        canvas --target <url> [--port 4400] [--project <dir>] [--safe [--allow <path>]...]
@@ -28,7 +32,12 @@ const USAGE = `Usage: canvas setup [--check] [--port 4400] (see canvas setup --h
        canvas --target <url> --also <script> [--project <dir>]
        canvas --no-app [--project <dir>]
 
+With no address, the board opens on the app running from this folder, or one its dev
+or start script can start.
+
   -t, --target   URL of the running dev server to inspect (e.g. http://localhost:5173)
+      --open     Open the board in your browser (canvas with no address does, in a terminal)
+      --no-open  Don't open it
   -p, --port     Port for the canvas (default 4400)
       --app-port Port the proxied app is served on, a separate origin (default: the canvas's + 1)
       --draft-port Port draft screens are served on, another origin (default: the app's + 1)
@@ -67,7 +76,9 @@ const parsed = parseCommand(
     allowPositionals: true,
     options: {
       target: { type: 'string', short: 't' },
-      port: { type: 'string', short: 'p', default: '4400' },
+      port: { type: 'string', short: 'p' },
+      open: { type: 'boolean', default: false },
+      'no-open': { type: 'boolean', default: false },
       'app-port': { type: 'string' },
       'draft-port': { type: 'string' },
       project: { type: 'string' },
@@ -103,15 +114,14 @@ if (badPort) {
   process.exit(1);
 }
 
-const NEEDS_TARGET = `The canvas shows a running app: start your dev server, then run  canvas --target http://localhost:5173
-(its address in place of that one). To start with no app, only draft screens: canvas --no-app
-New here? canvas setup checks this machine and connects Claude Code.
+const NEEDS_TARGET = `--review and --source-here are about a deployed site, so they need its address:
+canvas --target https://your-site.example --review
 `;
 
 // Never fetched: it only names the board and what's shown as its title.
 const NO_APP_TARGET = 'http://drafts.localhost/';
 const noApp = values['no-app'];
-const target = noApp ? NO_APP_TARGET : (values.target ?? positionals[0]);
+const named = values.target ?? positionals[0];
 if (noApp && (values.target || positionals.length || values.review || values.safe)) {
   process.stderr.write('--no-app has no target to show or protect: leave out --target, --review and --safe\n');
   process.exit(1);
@@ -120,9 +130,32 @@ if (values.help) {
   process.stdout.write(USAGE);
   process.exit(0);
 }
-if (!target) {
-  process.stderr.write(`${NEEDS_TARGET}\n${USAGE}`);
-  process.exit(1);
+const bare = isBare({ target: named, noApp, ofSite: values.review || values['source-here'] });
+const opening = shouldOpen({
+  open: values.open,
+  noOpen: values['no-open'],
+  bare,
+  terminal: !!process.stdout.isTTY,
+});
+
+/** The canvas already open for a folder, if one is. */
+async function runningPort(project: string): Promise<number | null> {
+  const root = await projectRoot(project);
+  return (await otherCanvases(root, projectKey(root), process.pid))[0]?.port ?? null;
+}
+
+/** With no address, the app this folder runs; or why there's nothing to start, said, and this process ended. */
+async function findTarget() {
+  const portsGiven = [values.port, values['app-port'], values['draft-port']].some((p) => p !== undefined);
+  const ask = { project: path.resolve(values.project ?? '.'), args: process.argv.slice(2), portsGiven };
+  const plan = await planBare(ask, realLooks(runningPort));
+  if ('code' in plan) {
+    (plan.code ? process.stderr : process.stdout).write(`${plan.say}\n`);
+    if (plan.open && opening) openBrowser(plan.open);
+    process.exit(plan.code);
+  }
+  process.stdout.write(`\n  ${plan.say}\n`);
+  return plan;
 }
 
 if (values.dev && !(await isClone())) {
@@ -135,6 +168,13 @@ if (values.agent && !chosenAgent) {
   process.stderr.write(`--agent is claude, codex or devin, not ${values.agent}\n`);
   process.exit(1);
 }
+// Only what is about a deployed site is left without an address here.
+if (!bare && !noApp && !named) {
+  process.stderr.write(`${NEEDS_TARGET}\n${USAGE}`);
+  process.exit(1);
+}
+const start = bare ? await findTarget() : null;
+const target = noApp ? NO_APP_TARGET : (start?.target.href ?? named ?? '');
 let targetUrl: URL;
 try {
   targetUrl = new URL(/^https?:\/\//.test(target) ? target : `http://${target}`);
@@ -191,7 +231,7 @@ if (alsoProblem) {
   process.exit(1);
 }
 
-const port = Number(values.port);
+const port = Number(values.port ?? start?.port ?? 4400);
 const appPortArg = values['app-port'] === undefined ? undefined : Number(values['app-port']);
 const project = path.resolve(values.project ?? '.');
 let appPort = appPortArg ?? port + 1;
@@ -241,14 +281,17 @@ try {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
 
 const safeLine = safeMode ? `  Safe    on${values.allow.length ? ` (allowing ${values.allow.join(', ')})` : ''}\n` : '';
-process.stdout.write(
-  `\n  Canvas  http://localhost:${port}${BASE}\n  Target  ${noApp ? 'none, drafts only' : targetUrl.href}\n` +
-    `  App     http://localhost:${appPort}/ (the canvas frames it from here, on its own origin)\n` +
-    `  Drafts  http://localhost:${draftPort}/ (a third origin, for pages Claude writes)\n` +
-    `  Source  ${project}\n${safeLine}` +
-    `  MCP     http://localhost:${port}${MCP_PATH}\n` +
-    `          connect Claude Code, for every folder, once: canvas setup${port === 4400 ? '' : ` --port ${port}`}\n\n`,
-);
+const whole =
+  `\n  Canvas  ${canvasUrl(port)}\n  Target  ${noApp ? 'none, drafts only' : targetUrl.href}\n` +
+  `  App     http://localhost:${appPort}/ (the canvas frames it from here, on its own origin)\n` +
+  `  Drafts  http://localhost:${draftPort}/ (a third origin, for pages Claude writes)\n` +
+  `  Source  ${project}\n${safeLine}` +
+  `  MCP     http://localhost:${port}${MCP_PATH}\n` +
+  `          connect Claude Code, for every folder, once: canvas setup${port === 4400 ? '' : ` --port ${port}`}\n\n`;
+// `canvas` alone says where the board and the app are. The rest is for whoever named the app.
+const short = `\n  Canvas  ${canvasUrl(port)}\n  App     ${targetUrl.origin}\n${safeLine}\n`;
+process.stdout.write(bare ? short : whole);
+if (opening) openBrowser(canvasUrl(port));
 if (tidiedDrafts.length)
   process.stdout.write(
     `  Set aside ${tidiedDrafts.length} draft${tidiedDrafts.length === 1 ? '' : 's'} unchanged for 14 days and on no screen, in .canvas/drafts/.removed/: ${tidiedDrafts.join(', ')}\n\n`,

@@ -140,7 +140,7 @@ export interface CanvasServer extends http.Server {
 }
 
 /** Where the project's `.canvas/` goes. */
-async function projectRoot(project: string): Promise<string> {
+export async function projectRoot(project: string): Promise<string> {
   // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
   // Its real path: the sandbox a run works in matches real paths only, so through a symlink it would protect nothing.
   return fs.realpath((await detectProject(project)).root ?? path.resolve(project));
