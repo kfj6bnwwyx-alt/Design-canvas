@@ -154,9 +154,9 @@ test.describe('on a card whose radius is a token', () => {
     await expectCorners(card(page), ['8px', '8px', '8px', '8px']);
     await expect(page.locator('.edit-list > li')).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+Shift+z');
-    // Only the first corner is asked of: a redo after two undos brings both quick changes to one element back, for
-    // any property (docs/gaps.md, "Undo and redo").
-    await expect(card(page)).toHaveCSS('border-top-left-radius', '0px');
+    await expectCorners(card(page), ['0px', '8px', '8px', '8px']);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expectCorners(card(page), ['0px', '2px', '8px', '8px']);
   });
 
   test('at the panel’s narrowest the open fields fit, with their values readable', async ({ page }) => {
