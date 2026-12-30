@@ -10,6 +10,7 @@ import { claudeDraft } from './claudeDraft.ts';
 import type { ClaudeDomain, OutlineDomain } from './domains.ts';
 import { PanelViews } from './PanelViews.tsx';
 import { PinRectStore } from './pins.ts';
+import { ReadyEdits } from './ReadyEdits.tsx';
 import { render } from './testRender.ts';
 import type { PanelsApi } from './usePanels.ts';
 import { ViewStore } from './viewStore.ts';
@@ -132,6 +133,25 @@ describe('an error in Controls', () => {
     expect(host.textContent).toContain('Controls stopped working.');
     rerender(sides(false, 'screen:b'));
     expect(host.querySelector('input[aria-label="Width"]')).not.toBeNull();
+    unmount();
+  });
+});
+
+const unsent = { elementId: 'e1', edit: { id: 'x1', changes: [] } };
+type Edits = Parameters<typeof ReadyEdits>[0]['edits'];
+
+describe('unsent edits, after a panel failed', () => {
+  it('are still waiting and can still be sent', () => {
+    const send = vi.fn();
+    const edits = { list: [unsent], sent: {}, held: new Set<string>(), send } as unknown as Edits;
+    const both = (broken: boolean) =>
+      createElement('div', null, createElement(ReadyEdits, { edits }), sides(broken, 'screen:a'));
+    const { host, rerender, unmount } = render(both(false));
+    rerender(both(true));
+    expect(host.textContent).toContain('Controls stopped working.');
+    expect(host.querySelector('.ready-edits')?.textContent).toContain('1 edit');
+    act(() => (host.querySelector('.ready-edits .claude-allow') as HTMLButtonElement).click());
+    expect(send).toHaveBeenCalledOnce();
     unmount();
   });
 });
