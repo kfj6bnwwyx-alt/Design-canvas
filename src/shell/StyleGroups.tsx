@@ -22,7 +22,7 @@ export interface GroupProps extends FieldProps {
 }
 
 /** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
-const FULL_RADIUS: Named = { at: 9999, word: 'full' };
+export const FULL_RADIUS: Named = { at: 9999, word: 'full' };
 
 const percent = (n: number) => Math.max(0, Math.min(100, n));
 
@@ -125,12 +125,19 @@ export function LayoutGroup(props: GroupProps) {
   );
 }
 
+interface WeightProps extends Pick<GroupProps, 'el' | 'changed' | 'onChange'> {
+  /** A word beside it, where the choices alone don't say what they are (the bar at an element). */
+  label?: string;
+  title?: string;
+}
+
 /** Font weight as a compact choice with no label beside it; a value that isn't listed shows as it is. */
-function WeightField({ el, changed, onChange }: GroupProps) {
+export function WeightField({ el, changed, onChange, label, title = 'font-weight' }: WeightProps) {
   const value = el.styles['font-weight'];
   const weights = Object.keys(optionsOf('font-weight'));
   return (
-    <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title="font-weight">
+    <label className={`field${changed.has('font-weight') ? ' is-changed' : ''}`} title={title}>
+      {label && <span className="field-word">{label}</span>}
       <select aria-label="Font weight" value={value} onChange={(e) => onChange('font-weight', e.target.value)}>
         {!weights.includes(value) && <option>{value}</option>}
         {weights.map((w) => (
@@ -172,7 +179,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const SIDE_LABEL = { top: 'T', right: 'R', bottom: 'B', left: 'L' };
 
 /** One row of four sides; with the link on, editing one side sets all four. */
-function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupProps & { name: 'padding' | 'margin' }) {
+export function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupProps & { name: 'padding' | 'margin' }) {
   const [linked, setLinked] = useState(false);
   return (
     <div className="sides">

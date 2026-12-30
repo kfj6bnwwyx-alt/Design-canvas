@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './test.ts';
 
 // Where the canvas can't read a project's source for a value, it asks the live page what a class does: a Bootstrap
 // project whose Sass is made of functions (fixtures/bootstrap-probe), and a Tailwind 4 project whose palette isn't known

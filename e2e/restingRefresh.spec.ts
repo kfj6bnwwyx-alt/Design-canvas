@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './test.ts';
 
 // Resting screens whose snapshots are of old code (SPEC.md, "Last-seen snapshots"): when the dev server reloads a live
 // screen's page, the resting screens whose snapshots are older are woken, two at a time, take a new snapshot and rest

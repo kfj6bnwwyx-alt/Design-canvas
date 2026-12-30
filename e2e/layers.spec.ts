@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, inspectorStarted, openOutline, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The outline's Layers tab (SPEC.md "Layers"): the selected screen's elements as a tree.
 

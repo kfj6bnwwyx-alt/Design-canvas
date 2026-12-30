@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
 import { addFromMenu, clearBoardBeforeEach, clearComments, open as openBoard, openClaude, screen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.
 clearBoardBeforeEach();

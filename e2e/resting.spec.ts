@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { expect, type Page, request, test } from '@playwright/test';
 import { openOutline, showComments } from './helpers.ts';
+import { expect, type Page, request, test } from './test.ts';
 
 // Resting screens (SPEC.md, "Last-seen snapshots"): on a board of more screens than the live limit, a screen nobody is
 // using stands as its last-seen snapshot, and comes back live when it's used. A canvas of its own, in front of a small

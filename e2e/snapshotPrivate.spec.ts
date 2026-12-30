@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import { type APIRequestContext, expect, test } from './test.ts';
 
 // What a page marks private (`data-canvas-private`, and the marks session recorders use) stays out of its last-seen
 // snapshot: its text is blocks of the same length, its picture and background are left out, its size is kept. A canvas

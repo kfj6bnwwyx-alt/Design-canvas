@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, type Locator, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, inspectorStarted, screen } from './helpers.ts';
+import { expect, type Locator, type Page, test } from './test.ts';
 
 // Stepping through a board: one screen at a time, the rest dimmed, in the order the outline lists them.
 

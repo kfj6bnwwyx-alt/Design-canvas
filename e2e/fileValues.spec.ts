@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 // The canvas in front of fixtures/bootstrap-html, whose theme.scss sets variables the page has no custom property for.
 test.use({ baseURL: 'http://localhost:4418' });

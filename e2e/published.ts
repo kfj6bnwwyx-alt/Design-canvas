@@ -3,7 +3,7 @@
 
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Frame, type Page, test } from '@playwright/test';
+import { expect, type Frame, type Page, test } from './test.ts';
 
 const BOARDS = 'http://pages.example:4440';
 /** Another origin than the boards': the live screens' site, and where its moved page sends its frame. */

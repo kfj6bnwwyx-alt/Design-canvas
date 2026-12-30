@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen as screenAt, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, which detection reads as a Tailwind 4 project.
 test.use({ baseURL: 'http://localhost:4411' });
@@ -585,7 +585,7 @@ test('sets a border and a shadow in Tailwind’s classes and verifies them once 
   await expect(header).toHaveCSS('border-left-style', 'solid');
   await expect(change(page, 'border-width')).toHaveText(/0px\s*border-2$/);
   await expect(change(page, 'border-style')).toHaveText(/none\s*border-solid$/);
-  await page.locator('input[type="color"][aria-label="Color"]').fill('#1f6feb');
+  await page.locator('input[type="color"][aria-label="Colour"]').fill('#1f6feb');
   await expect(header).toHaveCSS('border-bottom-color', 'rgb(31, 111, 235)');
   await expect(change(page, 'border-color')).toHaveText(/border-\[#1f6feb\]$/);
   await shadowSelect(page).selectOption({ label: 'md' });

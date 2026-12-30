@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { bumpHeaderFont, inspectorStarted, open, screen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // An edit whose code change reaches the page as a hot update (Vite and React here: the component draws again, and no
 // stylesheet changes): the canvas knows the code changed and the page took it, so an edit that still isn't right fails

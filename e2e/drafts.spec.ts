@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
 import {
   addFromMenu,
   clearBoardBeforeEach,
@@ -10,6 +9,7 @@ import {
   screen,
   screenSettled,
 } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 

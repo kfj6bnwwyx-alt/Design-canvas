@@ -68,6 +68,8 @@ export interface ViewDomain
       | 'toggleAllMotion'
       | 'keepLive'
       | 'toggleKeepLive'
+      | 'elementBar'
+      | 'toggleElementBar'
       | 'themeChoice'
       | 'setThemeChoice'
       | 'setHelp'
@@ -318,6 +320,8 @@ export function viewDomain({
     toggleAllMotion: ui.toggleAllMotion,
     keepLive: ui.keepLive,
     toggleKeepLive: ui.toggleKeepLive,
+    elementBar: ui.elementBar,
+    toggleElementBar: ui.toggleElementBar,
     themeChoice: ui.themeChoice,
     setThemeChoice: ui.setThemeChoice,
     setHelp: ui.setHelp,

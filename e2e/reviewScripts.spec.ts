@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // A site under review whose scripts set `location` to its own full address: the screen stays in the canvas.
 

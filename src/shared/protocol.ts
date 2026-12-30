@@ -184,6 +184,8 @@ export type InspectorMessage =
    * Not a new pick: the board updates what it shows and leaves the rest as it was.
    */
   | { type: 'selected'; element: ElementSnapshot; again?: boolean; under?: InspectMode; at?: { x: number; y: number } }
+  /** The selected element's box alone, as it moves with nothing else about it said: its page scrolling, as a rule. */
+  | { type: 'selected-rect'; id: string; rect: Rect; scrolled: boolean }
   /** Where the pointer is: over this page at all, and over what's selected in it. Sent when either changes. */
   | { type: 'pointer-over'; page: boolean; selection: boolean }
   /**

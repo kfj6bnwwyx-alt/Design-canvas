@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // A last-seen snapshot in a browser that refuses every request from a page with an opaque origin: the web fonts the page
 // uses (its own, one reached by `@import` and one by `<link>` from another site that allows CORS, as Google Fonts does)

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './test.ts';
 
 // Screens left deaf (`is-unheard`, which takes the pointer from a screen) while their pages are alive, once *Keep every
 // screen live* is on. A canvas of its own, in front of a small site this file serves. The flow writes the board it needs

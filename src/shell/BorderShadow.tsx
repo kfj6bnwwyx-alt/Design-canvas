@@ -31,7 +31,7 @@ export function BorderGroup(props: GroupProps) {
           token={el.tokens?.['border-width']}
           choices={sizes}
         />
-        <ColorField {...props} prop="border-color" label="Color" />
+        <ColorField {...props} prop="border-color" label="Colour" />
       </div>
     </div>
   );
@@ -76,7 +76,7 @@ function LayerFields({ el, changed, onChange, warn, colors }: GroupProps) {
       <div className="stack">
         <ColorControl
           prop="box-shadow"
-          label="Color"
+          label="Colour"
           value={layer.color}
           changed={changed.has('box-shadow')}
           warning={warn('box-shadow')}

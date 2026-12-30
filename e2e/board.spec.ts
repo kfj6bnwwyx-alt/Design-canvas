@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import {
   clearBoardBeforeEach,
   clearComments,
@@ -11,6 +10,7 @@ import {
   showComments,
   view,
 } from './helpers.ts';
+import { barOff, expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 
@@ -185,6 +185,7 @@ test('saves the board in the project: another browser opens it, and an older bro
   await expect.poll(async () => (await (await request.get(api)).json())?.frames?.length).toBe(2);
 
   const other = await browser.newContext({ baseURL: 'http://localhost:4410' });
+  await barOff(other);
   const elsewhere = await other.newPage();
   await elsewhere.goto('/__canvas/');
   await expect(elsewhere.locator('.device')).toHaveCount(2);

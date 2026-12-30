@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 // A canvas whose app isn't running, in front of fixtures/dev-script.
 test.use({ baseURL: 'http://localhost:4412' });

@@ -2,8 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
 import { openOutline } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 // Last-seen snapshots (SPEC.md): a canvas of its own, in front of a small site this file serves and stops, with its
 // .canvas/ in a folder of its own. The site's page has a stylesheet, a picture, a field and a script that adds to it.

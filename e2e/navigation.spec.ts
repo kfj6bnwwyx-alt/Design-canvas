@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { clearBoardBeforeEach, open, screen, view } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 

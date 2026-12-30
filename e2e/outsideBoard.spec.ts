@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, open, renameScreen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 

@@ -1,5 +1,6 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
-import { type MenuSpot, menuSpot } from './menuSpot.ts';
+import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
+import { PreferredSide } from './menuSideContext.ts';
+import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { bySize, matching, SEARCH_FROM } from './sizeTokens.ts';
 import { ChoiceName, choiceTitle, useClosedByMoving } from './TokenMenu.tsx';
 import { rowsTall, type TokenChoice } from './tokenRows.ts';
@@ -13,9 +14,10 @@ const WIDTH = 200;
 const TALLEST = 240;
 
 /** Where the list goes for this button now, against the window: the panel it is in would clip it. */
-export function sizeMenuSpot(button: HTMLElement, rows: number, searching: boolean): MenuSpot {
+export function sizeMenuSpot(button: HTMLElement, rows: number, searching: boolean, prefer?: MenuSide): MenuSpot {
   const wanted = Math.min(TALLEST, rows * ROW + AROUND + (searching ? SEARCH : 0));
-  const spot = menuSpot(button.getBoundingClientRect(), wanted, { width: innerWidth, height: innerHeight }, WIDTH);
+  const view = { width: innerWidth, height: innerHeight };
+  const spot = menuSpot(button.getBoundingClientRect(), wanted, view, WIDTH, prefer);
   return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
 }
 
@@ -63,6 +65,7 @@ function Rows({
 
 /** A small button beside a number field, and the list of the page's size tokens it opens, smallest first. */
 export function SizeTokenMenu({ label, options, current, spot, setSpot, input, button, onPick, onNone }: Props) {
+  const prefer = useContext(PreferredSide);
   const [query, setQuery] = useState('');
   const open = spot !== null;
   const sorted = bySize(options);
@@ -105,7 +108,7 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
         aria-expanded={open}
         aria-label={`${label} token`}
         title={`Use a size token for ${label.toLowerCase()} (Alt + ↓)`}
-        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, rowsTall(rows) + 1, searching))}
+        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, rowsTall(rows) + 1, searching, prefer))}
       >
         <span aria-hidden="true">◇</span>
       </button>

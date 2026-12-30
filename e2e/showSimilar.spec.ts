@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import { connectClaude, inspectorStarted, screen } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // Show similar (SPEC.md, "Show similar"): with an element selected, everything like it is outlined in every screen and
 // counted per screen, a resting screen is woken to be counted, and an edit sent says how many there are.

@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { expect, type Page, test } from '@playwright/test';
 import { DeployedSite, editState, pictureIsVisitors, sendPadding, useCanvas, waitsForDeploy } from './deployedSite.ts';
 import { inspectorStarted, screenSettled, openClaude as showClaude } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 // Claude on a deployed site's source (`--source-here`, SPEC.md "Claude from the board"): a canvas with the option and
 // ones without it, in front of a site this file serves. The site is at an address of this machine that the canvas

@@ -1,5 +1,5 @@
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html: fields.html has a card whose fill, padding and corners are each one
 // var() of a token that tokens.css declares, in a layer.

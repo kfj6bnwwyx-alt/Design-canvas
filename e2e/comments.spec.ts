@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
 import { clearBoardBeforeEach, clearComments, connectClaude, open, screen, showComments } from './helpers.ts';
+import { expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 

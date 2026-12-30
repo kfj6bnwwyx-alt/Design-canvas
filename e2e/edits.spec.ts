@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
+import { barOff, expect, test } from './test.ts';
 
 clearBoardBeforeEach();
 
@@ -107,6 +107,7 @@ test('an edit not sent yet is in the project, so another browser opens the board
 
   // Another browser: nothing of the first one's storage.
   const other = await browser.newContext();
+  await barOff(other);
   const second = await other.newPage();
   await open(second);
   await expect(second.locator('.edit-list > li')).toHaveCount(1);

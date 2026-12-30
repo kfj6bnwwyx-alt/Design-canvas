@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
 import { clearBoardBeforeEach, connectClaude, open, renameScreen, screen } from './helpers.ts';
+import { barOff, expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 
@@ -332,6 +332,7 @@ async function bump(page: Page, selector: string, prop: string) {
 test('edits made in two browsers are both kept, and undo in one leaves the other’s', async ({ page, browser }) => {
   await open(page);
   const context = await browser.newContext();
+  await barOff(context);
   const other = await context.newPage();
   await open(other);
 
@@ -366,6 +367,7 @@ test('a browser that missed another’s edit saves its own beside it, on the sam
 }) => {
   await open(page);
   const context = await browser.newContext();
+  await barOff(context);
   const other = await context.newPage();
   // This one is never told of anything: it learns of the other's edits as its own save is held back.
   await other.route(EVENTS, (route) => route.abort());
@@ -473,6 +475,7 @@ test('a browser that edits an element another has already sent ends with one edi
 
   // This one knows what was sent, but not yet the list: its first look finds none, as if read before the other's save.
   const context = await browser.newContext();
+  await barOff(context);
   const other = await context.newPage();
   await other.route(EVENTS, (route) => route.abort());
   let looked = false;

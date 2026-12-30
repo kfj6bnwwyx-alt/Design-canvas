@@ -21,7 +21,7 @@ export function App() {
       <SeenPagesContext.Provider value={seenPages}>
         <div className={`${layout.className}${tidying ? ' is-tidying' : ''}`}>
           <ClaudeSide shown={layout.claude} alone={view.uiHidden} panels={view.panels} claude={claude} edits={edits} />
-          <BoardArea ready={ready} config={config} {...shared} />
+          <BoardArea ready={ready} config={config} edits={edits} {...shared} />
           {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}
           <PanelFocus claude={layout.claude} right={layout.right} />
           {help && <ShortcutsHelp onClose={closeHelp} />}

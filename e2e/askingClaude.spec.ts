@@ -1,4 +1,3 @@
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import {
   chooseAgent,
   chooseRun,
@@ -11,6 +10,7 @@ import {
   screenSettled,
   showComments,
 } from './helpers.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // What goes with asking Claude from the board: the model and effort, the queue, and the questions it asks back.
 // `claude` is fixtures/fake-claude.mjs here (see playwright.config.ts): real tools and permissions, no model.

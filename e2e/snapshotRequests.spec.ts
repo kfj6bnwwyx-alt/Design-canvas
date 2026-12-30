@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // A page whose own data requests failed (SPEC.md, "Last-seen snapshots") isn't written over its good snapshot, whatever
 // its banner says, though the dev server is up; and after the app has been down, a page whose own requests are answered

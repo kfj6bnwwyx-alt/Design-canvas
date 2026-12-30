@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
 import { HEAR_WITHIN_MS } from '../src/shell/frameHearing.ts';
 import { clearBoardBeforeEach, inspectorStarted, open, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 

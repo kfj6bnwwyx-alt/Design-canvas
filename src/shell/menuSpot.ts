@@ -26,11 +26,19 @@ interface Size {
   height: number;
 }
 
-/** The place for a menu that wants `wanted` px of height and is `width` px wide, by a button in a window. */
-export function menuSpot(button: Box, wanted: number, view: Size, width: number): MenuSpot {
+/** Over or under the button. */
+export type MenuSide = 'above' | 'below';
+
+/**
+ * The place for a menu that wants `wanted` px of height and is `width` px wide, by a button in a window. A side
+ * preferred is taken where the menu fits there.
+ */
+export function menuSpot(button: Box, wanted: number, view: Size, width: number, prefer?: MenuSide): MenuSpot {
   const left = Math.max(EDGE, Math.min(button.left, view.width - width - EDGE));
   const below = view.height - button.bottom - GAP - EDGE;
   const above = button.top - GAP - EDGE;
-  if (wanted <= below || below >= above) return { left, top: button.bottom + GAP, maxHeight: Math.max(0, below) };
+  const over = prefer === 'above' && wanted <= above;
+  if (!over && (wanted <= below || below >= above))
+    return { left, top: button.bottom + GAP, maxHeight: Math.max(0, below) };
   return { left, bottom: view.height - button.top + GAP, maxHeight: above };
 }

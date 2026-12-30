@@ -1,3 +1,4 @@
+import { TAG_ABOVE, TAG_BELOW, TAG_HEIGHT, tagGoesBelow } from '../shared/tagPlace.ts';
 import { label } from './snapshot.ts';
 
 /**
@@ -118,11 +119,11 @@ export class Overlay {
     // Only when it changes: writing the same text again still makes the page lay out and paint, every frame.
     const retext = this.tag.textContent !== text;
     if (retext) this.tag.textContent = text;
-    const top = r.y >= 20 ? r.y - 20 : r.bottom + 2;
+    const top = tagGoesBelow(r.y) ? r.bottom + TAG_BELOW : r.y - TAG_ABOVE;
     const moved = [
       setStyle(this.tag, 'display', 'block'),
       setStyle(this.tag, 'left', `${Math.max(r.x, 0)}px`),
-      setStyle(this.tag, 'top', `${Math.min(Math.max(top, 0), innerHeight - 18)}px`),
+      setStyle(this.tag, 'top', `${Math.min(Math.max(top, 0), innerHeight - TAG_HEIGHT)}px`),
     ];
     return retext || moved.some(Boolean);
   }

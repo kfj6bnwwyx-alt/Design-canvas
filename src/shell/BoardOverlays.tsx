@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { withCodexNote } from '../shared/codexNote.ts';
 import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
@@ -11,16 +12,23 @@ import type {
   ClaudeDomain,
   CommentsDomain,
   ConfigDomain,
+  EditsDomain,
   SelectionDomain,
   ViewDomain,
 } from './domains.ts';
+import { ElementBar } from './ElementBar.tsx';
+import { barTarget } from './elementBar.ts';
+import type { ElementEdits } from './elementFields.ts';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
-import { selectionBox } from './selection.ts';
+import { screenBox, selectionBox } from './selection.ts';
+import { selectionRects, withRect } from './selectionRect.ts';
+import { snapshotStore } from './snapshotStore.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
 import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
+import { useLatest } from './useLatest.ts';
 import type { View } from './viewport.ts';
 
 interface PinsProps {
@@ -80,24 +88,66 @@ function Pins({ board, comments, showing, showingDocs, camera, ...props }: PinsP
 interface AskProps {
   board: Ready['board'];
   sizes: BoardDomain['sizes'];
-  view: Pick<ViewDomain, 'viewport' | 'tool' | 'uiHidden'>;
+  view: Pick<ViewDomain, 'viewport' | 'tool' | 'uiHidden' | 'elementBar' | 'panels'>;
+  edits: ElementEdits & Pick<EditsDomain, 'tokens'>;
   selection: Pick<SelectionDomain, 'selected' | 'pointerOver'>;
   claude: Pick<ClaudeDomain, 'target' | 'askFocus' | 'ask' | 'runs'>;
   camera: View;
 }
 
-function Ask({ sizes: savedSizes, view, selection, claude, camera, ...props }: AskProps) {
+/**
+ * For a bar that has gone with something typed in it: whether its screen is still on the board and something is still
+ * picked. An element that left its page is picked no more, and there the panel's field drops what was typed too.
+ */
+function useStillThere(selected: AskProps['selection']['selected'], board: AskProps['board']) {
+  const latest = useLatest({ selected, board });
+  return (frameId: string) => !!latest.current.selected && latest.current.board.frames.some((f) => f.id === frameId);
+}
+
+function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...props }: AskProps) {
   // The box round what's selected follows it while it's dragged.
   const board = useShownBoard(props.board);
-  const box = selectionBox(selection.selected, board, useShownSizes(savedSizes));
+  const sizes = useShownSizes(savedSizes);
+  // The picked element as its page has scrolled it: only this draws again for that.
+  const live = useSyncExternalStore(selectionRects.subscribe, selectionRects.get);
+  const selected = withRect(selection.selected, live);
+  const box = selectionBox(selected, board, sizes);
+  const stage = view.viewport.current;
+  const target = barTarget(selected, { on: view.elementBar, tool: view.tool, hidden: view.uiHidden });
+  // With the app down the screen's snapshot lies over the page: an edit there would change what nobody sees.
+  const covered = useSyncExternalStore(snapshotStore.subscribe, () => !!target && snapshotStore.covers(target.frameId));
+  const at = covered ? null : target;
+  const screen = at && screenBox(at.frameId, board, sizes);
+  const stays = useStillThere(selection.selected, props.board);
   return (
     <AskBar
+      // The bar at a picked element stands where the icon would, and asks for it.
+      bar={
+        at && box && screen && stage
+          ? (ask) => (
+              // Remounted for another element: nothing half typed for one goes to the next.
+              <ElementBar
+                key={`${at.frameId}:${at.el.id}`}
+                sel={at}
+                box={box}
+                screen={screen}
+                scrolls={live?.scrolls ?? 0}
+                view={camera}
+                stage={stage}
+                edits={edits}
+                panels={view.panels}
+                ask={ask}
+                stays={() => stays(at.frameId)}
+              />
+            )
+          : undefined
+      }
       target={view.tool === 'inspect' && !view.uiHidden ? claude.target : null}
       box={box}
-      iconBox={askIconBox(selection.selected, box)}
-      pointerOn={pointerOnSelection(selection.selected, selection.pointerOver)}
+      iconBox={askIconBox(selected, box)}
+      pointerOn={pointerOnSelection(selected, selection.pointerOver)}
       view={camera}
-      stage={view.viewport.current}
+      stage={stage}
       unavailable={claude.runs.unavailable}
       focusSignal={claude.askFocus}
       choosesRun={claude.runs.agent === 'claude'}
@@ -123,17 +173,28 @@ interface BoardOverlaysProps {
       | 'newScreen'
     >;
   selection: AskProps['selection'];
+  edits: AskProps['edits'];
   comments: PinsProps['comments'];
   claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings'>;
 }
 
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
-export function BoardOverlays({ ready, config, view, board, selection, comments, claude }: BoardOverlaysProps) {
+export function BoardOverlays({ ready, config, view, board, selection, edits, comments, claude }: BoardOverlaysProps) {
   const camera = useView(view.store);
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   return (
     <>
       <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
+      {/* Before the notices and the pins, so that they and an open comment card are drawn over the bar at an element. */}
+      <Ask
+        board={ready.board}
+        sizes={board.sizes}
+        view={view}
+        selection={selection}
+        edits={edits}
+        claude={claude}
+        camera={camera}
+      />
       <div className="notice-stack">
         <AppDownNotice target={config.target} />
         {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
@@ -174,7 +235,6 @@ export function BoardOverlays({ ready, config, view, board, selection, comments,
         stage={view.viewport.current}
         newScreen={board.newScreen}
       />
-      <Ask board={ready.board} sizes={board.sizes} view={view} selection={selection} claude={claude} camera={camera} />
     </>
   );
 }

@@ -493,6 +493,11 @@ export class SnapshotStore {
     this.changed();
   }
 
+  /** Whether a screen's snapshot lies over its page: what was picked in the page isn't what's seen then. */
+  covers(frameId: string): boolean {
+    return this.showing.has(frameId);
+  }
+
   /** Which screens show a snapshot, as one string that stays the same until the set changes. */
   shownKey = '';
 

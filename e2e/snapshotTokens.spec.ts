@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import { type APIRequestContext, expect, test } from './test.ts';
 
 // The design token behind a value, named on a last-seen snapshot while the app is down. A canvas of its own in front of
 // a one-page site, which this file serves and stops.

@@ -14,8 +14,9 @@ import { pointerSpot } from './pointerSpot.ts';
 /** Where the shell last saw the pointer (watched from main.tsx). */
 export const shellPointer = pointerSpot();
 
-/** What the person chose that can scroll in the board's own page: the selected card, or something they opened. */
-const CHOSEN = '.scrolls-itself, textarea, [data-canvas-item].is-selected';
+/** What the person chose that can scroll in the board's own page: the selected card, or something they opened (a list of
+ * the bar at an element among them). */
+const CHOSEN = '.scrolls-itself, textarea, [data-canvas-item].is-selected, .element-bar .token-choices';
 
 /** The chosen thing under the pointer, if any. */
 const chosenArea = (target: EventTarget | null): Element | null =>

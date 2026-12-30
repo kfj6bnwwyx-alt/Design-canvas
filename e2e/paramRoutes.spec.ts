@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { expect, type Page, test } from '@playwright/test';
 import { inspectorStarted, screen } from './helpers.ts';
+import { barOff, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/param-routes, whose code names /orders/:id: /orders/1 and /orders/2 are one page for
 // edits, and /orders/new is another. Its pages load a changed stylesheet only when they load again.
@@ -266,6 +266,7 @@ test('edits made in two browsers on two orders, at the same time, are one edit o
 }) => {
   await openScreens(page, ['/orders/1', '/orders/2']);
   const context = await browser.newContext({ baseURL: 'http://localhost:4492' });
+  await barOff(context);
   const other = await context.newPage();
   // This one is never told of anything: it learns of the other's edit as its own save is held back.
   await other.route('**/__canvas/api/events*', (route) => route.abort());
