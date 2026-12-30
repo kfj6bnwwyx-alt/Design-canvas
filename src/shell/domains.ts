@@ -162,6 +162,8 @@ export interface SelectionDomain
   selected: SelectionApi['selection'];
   /** Outlining and counting what is like the selected element, in every screen. */
   similar: SimilarApi;
+  /** Whether this canvas says which component an element is in. */
+  components: boolean;
   /** Why Show similar went off, when its element went. */
   similarLetGo: SimilarLetGoApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
@@ -415,6 +417,7 @@ export function selectionDomain(
   inspectors: Inspectors,
   similar: SimilarApi,
   similarLetGo: SimilarLetGoApi,
+  components: boolean,
 ): SelectionDomain {
   const doors = {
     send: inspectors.send,
@@ -424,6 +427,7 @@ export function selectionDomain(
   return {
     similar,
     similarLetGo,
+    components,
     selected: selection.selection,
     canvasSel: selection.canvasSel,
     elementSel: selection.elementSel,

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
@@ -25,6 +26,8 @@ interface Props extends GroupInput {
   readOnly?: boolean;
   /** Outlining and counting what is like it. */
   similar?: SimilarApi;
+  /** Whether it is a component, a one-off or neither (ComponentLabel.tsx). */
+  label?: ReactNode;
 }
 
 /** Why a snapshot's values can't be changed. */
@@ -141,6 +144,7 @@ export function SelectionPanel({
   onReset,
   readOnly = false,
   similar,
+  label,
 }: Props) {
   const group = groupProps({ el, scale, changed, offScale, replaced, overridden, tokens, onChange });
   const unread = unreadFields(el.unreadable ?? []);
@@ -153,6 +157,7 @@ export function SelectionPanel({
         onReset={onReset}
       />
       <CopyName key={name} name={name} signal={copySignal} />
+      {label}
       <SourceLine el={el} />
       {readOnly ? (
         <p className="sel-readonly" role="note">

@@ -33,6 +33,8 @@ export interface SimilarApi extends Tally {
   takenOut: number;
   /** Count them again. */
   putBack: () => void;
+  /** How many on the board once every screen has said, each page once and the element itself included; else null. */
+  reach: number | null;
   /** Changes with every answer, for what looks at the screens when it does (useResting.ts). */
   version: number;
 }
@@ -130,9 +132,12 @@ export function useSimilar(
     if (on && subject && answered) similarReaches.note(subject, reachOf(subject, counts, frames, pages));
   }, [on, subject, counts, frames, answered, pages]);
 
+  const done = on && subject && answered && sums.waiting === 0;
+  const reach = done ? reachOf(subject, counts, frames, pages).count : null;
   const nameOf = (id: string) => names.find((n) => n.kind === 'screen' && n.frameId === id)?.name ?? 'Screen';
   return {
     ...sums,
+    reach,
     on,
     available: !!selected?.el.likeness,
     toggle,

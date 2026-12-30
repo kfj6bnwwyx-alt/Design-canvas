@@ -1,6 +1,8 @@
 import { DEVICE_NAMES } from '../shared/devices.ts';
+import { draftSlug } from '../shared/drafts.ts';
 import { otherSizes } from './addPages.ts';
 import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
+import { ComponentLabel } from './ComponentLabel.tsx';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import type { CopyAsk } from './copyAsk.ts';
 import { DocPanel } from './DocPanel.tsx';
@@ -24,7 +26,9 @@ import { useDragSize } from './useItemDragView.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar'>;
+  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'components'>;
+  /** The screen the element is in. */
+  frame: FrameModel | undefined;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -43,10 +47,12 @@ interface ElementProps {
   name: string;
 }
 
-function ElementProperties({ selection, edits, run, name }: ElementProps) {
+function ElementProperties({ selection, frame, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const choices = useTokenChoices(edits.tokens.rows, elementSel?.el.partTokens);
   if (!elementSel) return null;
+  // A draft's page isn't written in the project's source.
+  const labelled = selection.components && !!frame && draftSlug(frame.path) === null;
   return (
     <SelectionPanel
       {...elementInput(elementSel, edits, choices)}
@@ -61,6 +67,9 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       }}
       readOnly={!!elementSel.snapshot}
       similar={selection.similar}
+      label={
+        labelled && <ComponentLabel frameId={elementSel.frameId} el={elementSel.el} reach={selection.similar.reach} />
+      }
     />
   );
 }
@@ -210,7 +219,8 @@ export function SelectedItem({ ready, view, board, selection, edits, onScreen }:
   const { selected, copySignal } = selection;
   const name = selectionName(selected, board.names, items.frames);
   if (selected?.kind === 'element') {
-    return <ElementProperties selection={selection} edits={edits} run={view.run} name={name} />;
+    const on = items.frames.find((f) => f.id === selected.frameId);
+    return <ElementProperties selection={selection} frame={on} edits={edits} run={view.run} name={name} />;
   }
   const frame = selected?.kind === 'frame' ? items.frames.find((f) => f.id === selected.id) : undefined;
   if (frame) {
