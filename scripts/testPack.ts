@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { packProblems } from './packList.ts';
-import { type Env, fetched, freePorts, run, serveFile, startCanvas, stopAll } from './packRun.ts';
+import { type Env, fetched, freePorts, run, serveFile, startCanvas, startUntil, stopAll } from './packRun.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 /** A release asset whose name doesn't change with the version, so `releases/latest/download/` has one address. */
@@ -141,6 +141,59 @@ async function withoutPlaywright(work: string, env: Env, tarball: string): Promi
   await serves(installed.canvas, [], env, work);
 }
 
+/** Every file of a folder with what it holds, to see that nothing in it changed. */
+async function contents(dir: string): Promise<string> {
+  const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+  const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+  const read = await Promise.all(files.sort().map(async (f) => `${f}: ${await fs.readFile(f, 'utf8')}`));
+  return read.join('\n');
+}
+
+/**
+ * Over an install that is a link to a clone (`npm link`): the package takes the link's place, and the clone stays as it
+ * was. A stand-in for the clone, so that nothing could reach this one.
+ */
+async function overAClone(work: string, env: Env, tarball: string): Promise<void> {
+  const clone = path.join(work, 'clone');
+  await fs.mkdir(path.join(clone, 'bin'), { recursive: true });
+  const pkg = { name: 'visual-canvas', version: '0.0.0-clone', bin: { canvas: 'bin/canvas.js' } };
+  await fs.writeFile(path.join(clone, 'package.json'), JSON.stringify(pkg));
+  await fs.writeFile(path.join(clone, 'bin/canvas.js'), '#!/usr/bin/env node\nconsole.log("0.0.0-clone");\n', {
+    mode: 0o755,
+  });
+  const prefix = path.join(work, 'over-clone');
+  await run('npm', ['install', '-g', '--prefix', prefix, clone], { cwd: work, env });
+  check((await fs.lstat(installedRoot(prefix))).isSymbolicLink(), 'the stand-in clone is linked');
+  const before = await contents(clone);
+  await commands(await install(work, env, tarball, 'over-clone'));
+  check((await contents(clone)) === before, "the clone's files are unchanged");
+}
+
+/** `canvas` alone, in the folder of an app that is running. */
+async function findsTheApp({ canvas, env, work }: Installed): Promise<void> {
+  const project = await fs.mkdtemp(path.join(work, 'app-'));
+  const [appPort, port, framed, drafts] = await freePorts(4);
+  await fs.writeFile(
+    path.join(project, 'app.mjs'),
+    `import http from 'node:http';
+http.createServer((_q, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<p>app</p>'))
+  .listen(${appPort}, () => console.log('up'));
+`,
+  );
+  await fs.writeFile(path.join(project, 'package.json'), JSON.stringify({ scripts: { dev: 'node app.mjs' } }));
+  const where = { cwd: project, env };
+  const app = await startUntil(process.execPath, ['app.mjs'], where, /up/);
+  const ports = ['--port', port, '--app-port', framed, '--draft-port', drafts].map(String);
+  // The app's line is the last it prints as it starts.
+  const running = await startUntil(canvas, ['--no-open', '--no-claude', ...ports], where, /^ {2}App +http.*$/m);
+  try {
+    check(running.said().includes(`Found your app at http://localhost:${appPort}`), 'canvas finds the running app');
+  } finally {
+    await running.stop();
+    await app.stop();
+  }
+}
+
 async function throughNpx(work: string, env: Env, from: string): Promise<void> {
   const cwd = await fs.mkdtemp(path.join(work, 'npx-'));
   const help = await run('npx', ['--yes', from, '--help'], { cwd, env });
@@ -165,6 +218,10 @@ async function test(work: string, out: string | undefined): Promise<void> {
     await serves(installed.canvas, [], env, work);
     await publishes(installed);
     said('--version, --help, setup, the board and publish work');
+    await findsTheApp(installed);
+    said("canvas alone finds the running app of the folder it's in");
+    await overAClone(work, env, tarball);
+    said('installed over a link from a clone, which is left as it was');
     await withoutPlaywright(work, env, tarball);
     said('installed from the file, without playwright-core: it runs, and setup says what is lost');
     // With `file:`: npx takes a bare absolute path for a command to run.

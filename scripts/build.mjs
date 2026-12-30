@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import { build as esbuild } from 'esbuild';
 import { writeRecord } from './bundled.mjs';
+import { writeNotices } from './notices.mjs';
 
 // What goes into each file built here, for `npm run audit:shipped` (scripts/bundled.mjs).
 const outputs = {};
@@ -42,7 +43,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node20',
+  target: 'node22',
   // Vite and esbuild are only loaded in --dev mode, playwright-core for screenshots.
   external: ['vite', 'esbuild', 'playwright-core'],
 });
@@ -55,7 +56,9 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node20',
+  target: 'node22',
 });
 await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
 await writeRecord('scripts', outputs);
+// Last, once every build of `npm run build` has recorded what it took in.
+await writeNotices('dist/THIRD-PARTY-NOTICES.txt');

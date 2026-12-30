@@ -12,7 +12,7 @@ Where to start:
 
 ## Requirements
 
-- Node 20 or newer.
+- Node 22 or newer.
 - [Claude Code](https://claude.com/claude-code), signed in, for Claude to work from the board. Everything else works without it.
 - Google Chrome, for `screenshot_page`, the pictures `canvas publish` takes, and the browser tests.
 - The [`gh` command](https://cli.github.com), signed in, for `canvas issues` only.

@@ -36,7 +36,7 @@ export interface Probes {
   otherAgents: () => Promise<string[]>;
 }
 
-const MIN_NODE = 20;
+const MIN_NODE = 22;
 const INSTALL_CLAUDE = 'Install Claude Code from https://claude.com/claude-code';
 const WITHOUT_CLAUDE = "Claude from your own Claude Code session won't work; Claude from the board still does";
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Metafile } from 'esbuild';
-import { BUNDLED, RECORDS } from './bundled.mjs';
+import { readRecords, shippedPackages } from './bundled.mjs';
 
 export interface Shipped {
   name: string;
@@ -27,48 +27,16 @@ export interface AuditReport {
 export const AUDIT_ARGS = ['audit', '--json', '--include=dev', '--include=optional', '--offline=false'];
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const MODULES = 'node_modules/';
 
-/** The folder of the package a bundled file is from, the innermost where packages are nested, or null. */
-function packageFolder(file: string): string | null {
-  const at = file.lastIndexOf(MODULES);
-  if (at < 0) return null;
-  const start = at + MODULES.length;
-  const parts = file.slice(start).split('/');
-  return file.slice(0, start) + parts.slice(0, parts[0]?.startsWith('@') ? 2 : 1).join('/');
-}
-
-/** A bundler reads more than it keeps. A stylesheet is kept though it may be counted as nothing. */
-const kept = (file: string, bytes: number) => bytes > 0 || file.endsWith('.css');
-
-function packageFolders(metafile: Metafile): Set<string> {
-  const folders = new Set<string>();
-  for (const output of Object.values(metafile.outputs)) {
-    for (const [file, { bytesInOutput }] of Object.entries(output.inputs)) {
-      const folder = kept(file, bytesInOutput) ? packageFolder(file) : null;
-      if (folder) folders.add(folder);
-    }
-  }
-  return folders;
-}
-
-const byNameAndVersion = (a: Shipped, b: Shipped) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
-
-/** Each package whose code is in the outputs, once for each version, its version read from where it's installed. */
-export function shippedIn(metafile: Metafile, root = ROOT): Shipped[] {
-  const found = new Map<string, Shipped>();
-  for (const folder of packageFolders(metafile)) {
-    const { name, version } = JSON.parse(fs.readFileSync(path.resolve(root, folder, 'package.json'), 'utf8'));
-    found.set(`${name}@${version}`, { name, version });
-  }
-  return [...found.values()].sort(byNameAndVersion);
-}
+/** Each package whose code is in the outputs, once for each version (bundled.mjs, which the notices read too). */
+export const shippedIn = (metafile: Metafile, root = ROOT): Shipped[] =>
+  shippedPackages(metafile, root).map(({ name, version }) => ({ name, version }));
 
 /** The package's optional dependencies, which the people who install it get, at the versions installed here. */
 export function installedOptional(root = ROOT): Shipped[] {
   const { optionalDependencies = {} } = JSON.parse(fs.readFileSync(path.resolve(root, 'package.json'), 'utf8'));
   return Object.keys(optionalDependencies).map((name) => {
-    const manifest = path.resolve(root, MODULES, name, 'package.json');
+    const manifest = path.resolve(root, 'node_modules', name, 'package.json');
     return { name, version: JSON.parse(fs.readFileSync(manifest, 'utf8')).version };
   });
 }
@@ -84,18 +52,6 @@ export function shippedProblems(shipped: Shipped[], audit: AuditReport): string[
   );
 }
 
-function bundled(): Metafile {
-  const outputs: Metafile['outputs'] = {};
-  for (const name of RECORDS) {
-    const file = path.join(BUNDLED, `${name}.json`);
-    if (!fs.existsSync(file))
-      throw new Error(`No record of what the ${name} build holds: run \`npm run build\` first.`);
-    const record: Metafile = JSON.parse(fs.readFileSync(file, 'utf8'));
-    for (const [out, built] of Object.entries(record.outputs)) outputs[`${name}/${out}`] = built;
-  }
-  return { inputs: {}, outputs };
-}
-
 /** npm exits with 1 when it finds anything, so its answer is read whatever it exits with. */
 function npmAudit(): AuditReport {
   const run = spawnSync('npm', AUDIT_ARGS, { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -103,8 +59,8 @@ function npmAudit(): AuditReport {
   return JSON.parse(run.stdout);
 }
 
-function main() {
-  const inBundles = shippedIn(bundled());
+async function main() {
+  const inBundles = shippedIn(await readRecords());
   if (!inBundles.length) throw new Error('The build records name no package at all.');
   const shipped = [...inBundles, ...installedOptional()];
   const problems = shippedProblems(shipped, npmAudit());
@@ -113,4 +69,4 @@ function main() {
   process.exitCode = problems.length ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -39,9 +39,11 @@ function machine(answers: Record<string, CommandResult> = {}, more: Partial<Prob
 const named = (checks: { name: string }[], name: string) => checks.find((c) => c.name === name);
 
 describe('checkNode', () => {
-  it('wants 20 or newer', () => {
-    expect(checkNode('v20.0.0').ok).toBe(true);
+  it('wants 22 or newer', () => {
+    expect(checkNode('v22.0.0').ok).toBe(true);
     expect(checkNode('v24.3.1').ok).toBe(true);
+    expect(checkNode('v20.19.0')).toMatchObject({ ok: false, fix: expect.stringContaining('Node 22') });
+    expect(checkNode('v21.7.0').ok).toBe(false);
     expect(checkNode('v18.19.0')).toMatchObject({ ok: false, fix: expect.stringContaining('nodejs.org') });
     expect(checkNode('odd').ok).toBe(false);
   });

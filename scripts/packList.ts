@@ -13,6 +13,7 @@ export const REQUIRED = [
   'dist/inspector-capture.js',
   'dist/shell/index.html',
   'dist/viewer/index.html',
+  'dist/THIRD-PARTY-NOTICES.txt',
 ];
 
 /** Folders whose files are named by their content, so only that there is one can be asked. */
