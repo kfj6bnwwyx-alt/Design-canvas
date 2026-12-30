@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
@@ -24,6 +25,7 @@ import {
 } from './editOperations.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
+import { setReach, stampReach } from './editReach.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
@@ -42,6 +44,10 @@ export interface EditsApi {
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
   resetElement: (elementId: string) => void;
   resetAll: () => void;
+  /** Say how far an element's change goes: to its component everywhere, or to this one. */
+  setReach: (elementId: string, reach: ComponentReach['reach']) => void;
+  /** Put what is now known of an element's component on its edits that weren't sent. */
+  stampReach: (elementId: string, said: ComponentReach) => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
   /** Go back to a list from before (undo). */
@@ -149,6 +155,13 @@ export function useEdits(
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
     reanchor: (...args) => reanchorEdit(work, ...args),
+    setReach: (elementId, reach) => restoreList(work, setReach(latest.current, elementId, reach), standing?.inSource),
+    stampReach: (elementId, said) =>
+      restoreList(
+        work,
+        stampReach(latest.current, elementId, said, (t) => !standing?.isSent(t.edit.id)),
+        standing?.inSource,
+      ),
     restore: (to) => restoreList(work, to),
     carried,
     removeGroup: (group) => changeEdits((list) => list.filter((t) => t.group !== group)),

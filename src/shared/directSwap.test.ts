@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLASS_TOKEN, NOT_A_SWAP, sameUtility, swapOf, swapsOf } from './directSwap.ts';
-import type { Change, ElementEdit, TokenEdit } from './edit.ts';
+import type { Change, Edit, ElementEdit, TokenEdit } from './edit.ts';
 
 const change = (from: string, to: string, more: Partial<Change> = {}): Change => ({
   prop: 'padding-top',
@@ -156,5 +156,20 @@ describe('border and shadow classes', () => {
       ['shadow-md', 'shadow-red-500'],
     ])
       expect(sameUtility(a, b)).toBe(false);
+  });
+});
+
+describe('an edit kept to one instance of a component', () => {
+  const componentReach = { name: 'Button', file: 'src/ui/Button.tsx', line: 3, reach: 'one' as const };
+
+  it('is not a swap: writing the class would change every one', () => {
+    const one = { ...edit([change('pt-2', 'pt-4')]), componentReach } as Edit;
+    expect(swapsOf(one)).toEqual({ refused: 'oneOnly' });
+    expect(NOT_A_SWAP.oneOnly).toContain('change every one');
+  });
+
+  it('is one where it goes to every instance', () => {
+    const every = { ...edit([change('pt-2', 'pt-4')]), componentReach: { ...componentReach, reach: 'every' } } as Edit;
+    expect('swaps' in swapsOf(every)).toBe(true);
   });
 });

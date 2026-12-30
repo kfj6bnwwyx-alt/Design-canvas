@@ -154,7 +154,8 @@ export function reopenPage({ latest, previews, changeEdits, context }: EditWork,
   for (const t of back) previews.restorePreview(t);
 }
 
-const shownAs = (t: TrackedEdit) => JSON.stringify([t.elementId, t.group, t.values, t.notChosen]);
+const shownAs = (t: TrackedEdit) =>
+  JSON.stringify([t.elementId, t.group, t.values, t.notChosen, t.edit.componentReach?.reach]);
 
 /**
  * Make another list the current one (undo, or another browser's changes): what differs loses its previews, and the

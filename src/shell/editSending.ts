@@ -21,6 +21,8 @@ export function sendState(t: TrackedEdit, sent: Edit | undefined): SendState {
   if (JSON.stringify(sent.changes) !== JSON.stringify(t.edit.changes)) return 'changed';
   // Moved by hand to another element (reanchor.ts): what was sent says the one that's gone.
   if (sent.element?.selector !== t.edit.element?.selector) return 'changed';
+  // How far it goes is part of what was asked for.
+  if (sent.componentReach?.reach !== t.edit.componentReach?.reach) return 'changed';
   return sent.status;
 }
 

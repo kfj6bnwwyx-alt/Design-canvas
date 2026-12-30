@@ -1,4 +1,5 @@
-import type { Change, CssFramework, Edit, Framework } from '../shared/edit.ts';
+import { reachPlace } from '../shared/componentReach.ts';
+import type { Change, ComponentReach, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { kindOf, sameKind } from '../shared/elementKind.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
@@ -79,6 +80,8 @@ export interface EditContext {
   verified?: (t: TrackedEdit) => boolean;
   /** Which addresses are one page for edits. Absent: each is its own. */
   pages?: EditPages;
+  /** The component an element is written in and how far a change to it goes, where the component is certain. */
+  reachOf?: (el: Pick<ElementSnapshot, 'id'>) => ComponentReach | undefined;
   /** How many elements are like this one, where Show similar has counted them. */
   similarOf?: (el: Pick<ElementSnapshot, 'page' | 'selector'>) => SimilarReach | undefined;
 }
@@ -107,7 +110,11 @@ export function formatEditId(n: number, tag = SESSION_TAG): string {
 }
 
 /** What identifies an element across screens: the page's id for it, and its selector and page. */
-export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'> & Partial<Pick<ElementSnapshot, 'html'>>;
+export type ElementRef = Pick<ElementSnapshot, 'id' | 'selector' | 'page'> &
+  Partial<Pick<ElementSnapshot, 'html' | 'source'>> & {
+    /** The person kept changes to this one instance of its component. */
+    keptOne?: boolean;
+  };
 
 /**
  * The edit on an element within a group: by the page's id for it, else by
@@ -126,8 +133,29 @@ export function findEdit(
   return (
     edits.find((t) => t.elementId === el.id) ??
     edits.find((t) => here(t) && onPage(t, el.page)) ??
-    edits.find((t) => here(t) && onSiblingOf(t, el, pages))
+    edits.find((t) => here(t) && onSiblingOf(t, el, pages)) ??
+    edits.find((t) => t.group === group && reaches(t, el))
   );
+}
+
+/**
+ * Whether an edit that goes to every instance of a component is this element's too: written at the same tag of the
+ * component, and of the same kind, since a variant's classes would make the change start from other values.
+ */
+export function reaches(t: TrackedEdit, el: Pick<ElementRef, 'html' | 'source' | 'keptOne'>): boolean {
+  const { edit } = t;
+  if (el.keptOne || !el.source || edit.componentReach?.reach !== 'every' || reachPlace(edit) !== el.source)
+    return false;
+  const [mine, other] = [kindOf(edit.element?.html), kindOf(el.html)];
+  return mine !== null && other !== null && sameKind(mine, other);
+}
+
+/** `findEdit`, less another instance's edit that is in the source already: a change here starts an edit of its own. */
+function editFor(edits: TrackedEdit[], el: ElementSnapshot, group: string, ctx: EditContext): TrackedEdit | undefined {
+  const t = findEdit(edits, el, group, ctx.pages);
+  if (!t || !ctx.verified?.(t)) return t;
+  const own = t.elementId === el.id || t.edit.element?.selector === el.selector;
+  return own ? t : undefined;
 }
 
 /** Whether the edit is on an element of this kind, on another address of this one's route. */
@@ -213,7 +241,7 @@ export function recordChange(
   thread?: string,
 ): TrackedEdit[] {
   const key = changeKey(prop, scope?.media);
-  const existing = findEdit(edits, el, group, ctx.pages);
+  const existing = editFor(edits, el, group, ctx);
   const { base, left } = baseFor(existing, el, ctx, key, findChange(existing?.edit.changes ?? [], prop, scope));
   const started = startedAt(start, firstPayload, left);
   const { css } = started;
@@ -234,14 +262,16 @@ export function recordChange(
   if (!existing) {
     if (!changes.length) return edits;
     const layer = el.inLayer && { inLayer: true as const };
-    return [...edits, { frameId, elementId: el.id, group, edit: newEdit(el, changes, ctx, thread), values, ...layer }];
+    const fresh = withReachOf(newEdit(el, changes, ctx, thread), el, ctx);
+    return [...edits, { frameId, elementId: el.id, group, edit: fresh, values, ...layer }];
   }
   if (!changes.length) return edits.filter((t) => t !== existing);
   // Editing a version that wasn't chosen brings it back into play.
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, putBack: __, ...rest } = t;
-    const edit = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
+    const next = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
+    const edit = withReachOf(next, el, ctx);
     // Started over on another address of its route: it was made there, so it's found in that screen from now on.
     const moved = edit.element && !onPage(t, edit.element.page) && frameId ? { frameId } : {};
     return { ...rest, ...moved, edit, values };
@@ -297,6 +327,12 @@ function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, threa
     status: 'pending',
     ...(thread && { thread }),
   };
+}
+
+/** The edit with the component it is in, where it has none yet: one chosen on it already stands. */
+function withReachOf(edit: Edit, el: ElementSnapshot, ctx: EditContext): Edit {
+  const said = edit.element && !edit.componentReach ? ctx.reachOf?.(el) : undefined;
+  return said ? ({ ...edit, componentReach: said } as Edit) : edit;
 }
 
 /** How far the edit reaches, where that has been counted. */

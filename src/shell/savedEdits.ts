@@ -4,6 +4,7 @@
 // the server (`.canvas/edits.json`); here is the canvas's side: the changes, raw CSS values, group and choice. Page
 // element ids don't survive a reload; anchors find the elements again.
 
+import { withCleanReach } from '../shared/componentReach.ts';
 import type { Edit } from '../shared/edit.ts';
 import { isEdit } from '../shared/editParse.ts';
 import { isObject, str } from '../shared/guards.ts';
@@ -67,7 +68,7 @@ function parseSaved(t: unknown): TrackedEdit | null {
     ...(t.notChosen === true && { notChosen: true as const }),
     ...(t.putBack === true && { putBack: true as const }),
     ...(t.inLayer === true && { inLayer: true as const }),
-    edit: { ...t.edit, status: 'pending' },
+    edit: { ...withCleanReach(t.edit), status: 'pending' },
     values,
   };
 }
