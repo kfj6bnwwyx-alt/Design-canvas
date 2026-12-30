@@ -157,7 +157,7 @@ test('sets a border and a shadow in Bootstrap’s classes and verifies them once
   await expect(note).toHaveCSS('border-top-width', '2px');
   await expect(change(page, 'border-width')).toHaveText(/0px\s*border border-2$/);
   await expect(change(page, 'border-style')).toHaveText(/none\s*border$/);
-  await page.locator('input[type="color"][aria-label="Color"]').fill('#198754');
+  await page.locator('input[type="color"][aria-label="Colour"]').fill('#198754');
   await expect(note).toHaveCSS('border-top-color', 'rgb(25, 135, 84)');
   await expect(change(page, 'border-color')).toHaveText(/border-success$/);
   const shadow = page.locator('.field.labelled', { hasText: 'Shadow' }).locator('select');
