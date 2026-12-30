@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Metafile } from 'esbuild';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type AuditReport, shippedIn, shippedProblems } from './shippedAudit.ts';
+import { AUDIT_ARGS, type AuditReport, installedOptional, shippedIn, shippedProblems } from './shippedAudit.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-shipped-'));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -65,12 +65,35 @@ const warning = (name: string, severity: string) => ({
   via: [{ title: `${name} is open`, url: `https://example.com/${name}`, severity }],
 });
 
+describe('installedOptional', () => {
+  it('names each optional dependency at the version installed, as people who install the package get it', () => {
+    install('node_modules/playwright-core', 'playwright-core', '1.64.1');
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ optionalDependencies: { 'playwright-core': '^1.64.1' } }),
+    );
+    expect(installedOptional(root)).toEqual([{ name: 'playwright-core', version: '1.64.1' }]);
+  });
+});
+
+describe('the audit npm is asked for', () => {
+  it('takes in dev and optional packages, whatever the environment omits, and goes to the network', () => {
+    expect(AUDIT_ARGS).toEqual(['audit', '--json', '--include=dev', '--include=optional', '--offline=false']);
+  });
+});
+
+/** As `npm audit --json` answers: what was found, and how many packages were looked at. */
+const report = (vulnerabilities: AuditReport['vulnerabilities'], total = 333): AuditReport => ({
+  vulnerabilities,
+  metadata: { dependencies: { total } },
+});
+
 describe('shippedProblems', () => {
   const shipped = [{ name: 'parse5', version: '7.3.0' }];
 
   it('counts a warning about a shipped package at any level', () => {
     for (const level of ['info', 'low', 'moderate', 'high', 'critical']) {
-      const audit: AuditReport = { vulnerabilities: { parse5: warning('parse5', level) } };
+      const audit = report({ parse5: warning('parse5', level) });
       expect(shippedProblems(shipped, audit)).toEqual([
         `parse5 7.3.0: ${level}: parse5 is open (https://example.com/parse5)`,
       ]);
@@ -78,15 +101,20 @@ describe('shippedProblems', () => {
   });
 
   it('does not count one about a package that is not shipped', () => {
-    expect(shippedProblems(shipped, { vulnerabilities: { vite: warning('vite', 'critical') } })).toEqual([]);
+    expect(shippedProblems(shipped, report({ vite: warning('vite', 'critical') }))).toEqual([]);
   });
 
   it('does not count a package listed only for using one that has a warning', () => {
-    const audit: AuditReport = { vulnerabilities: { parse5: { name: 'parse5', severity: 'high', via: ['entities'] } } };
+    const audit = report({ parse5: { name: 'parse5', severity: 'high', via: ['entities'] } });
     expect(shippedProblems(shipped, audit)).toEqual([]);
   });
 
   it('refuses an answer that is not a report, so no network is never a pass', () => {
     expect(() => shippedProblems(shipped, {} as AuditReport)).toThrow(/audit/i);
+  });
+
+  it('refuses a report that looked at no package', () => {
+    expect(() => shippedProblems(shipped, report({}, 0))).toThrow(/no package/i);
+    expect(() => shippedProblems(shipped, { vulnerabilities: {} })).toThrow(/no package/i);
   });
 });
