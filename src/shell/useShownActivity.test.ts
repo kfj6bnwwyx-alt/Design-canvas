@@ -6,7 +6,7 @@ import type { ActivityViewApi } from './useActivityView.ts';
 import { useShownActivity } from './useShownActivity.ts';
 
 type Calls = Parameters<typeof useShownActivity>[1];
-const quiet: Calls = { shown: true, waiting: 0, error: null, failed: 0 };
+const quiet: Calls = { shown: true, waiting: 0, error: null, failed: [] };
 
 let done = () => {};
 afterEach(() => done());
@@ -57,7 +57,7 @@ describe('useShownActivity', () => {
   for (const [what, call] of [
     ['a yes or a question waits', { waiting: 1 }],
     ['something goes wrong', { error: 'no' }],
-    ['a request ends in an error', { failed: 1 }],
+    ['a request ends in an error', { failed: ['t1'] }],
   ] as const) {
     it(`goes back to the conversation when ${what}`, () => {
       const view = follow(quiet);
@@ -68,9 +68,24 @@ describe('useShownActivity', () => {
   }
 
   it('an error that already stood does not keep it shut', () => {
-    const view = follow({ ...quiet, failed: 1 });
+    const view = follow({ ...quiet, failed: ['t1'] });
     view.open();
-    view.with({ failed: 1 });
+    view.with({ failed: ['t1'] });
     expect(view.is.open).toBe(true);
+  });
+
+  // The server keeps only the last turns, so a failed one can drop off as another request is sent.
+  it('stays as a failed request drops out of the conversation', () => {
+    const view = follow({ ...quiet, failed: ['t1', 't2'] });
+    view.open();
+    view.with({ failed: ['t2'] });
+    expect(view.is.open).toBe(true);
+  });
+
+  it('goes back for a new failure that takes an old one’s place', () => {
+    const view = follow({ ...quiet, failed: ['t1'] });
+    view.open();
+    view.with({ failed: ['t2'] });
+    expect(view.is.open).toBe(false);
   });
 });

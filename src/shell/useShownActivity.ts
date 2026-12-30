@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ActivityViewApi } from './useActivityView.ts';
 
 interface Calls {
@@ -6,10 +6,10 @@ interface Calls {
   shown: boolean;
   /** How many approvals and questions wait in the conversation. */
   waiting: number;
-  /** What went wrong, said in the conversation. */
-  error: string | null;
-  /** How many requests in it ended in an error. */
-  failed: number;
+  /** What went wrong, said in the conversation: another value each time it is said, the same words or not. */
+  error: unknown;
+  /** The requests in it that ended in an error. */
+  failed: readonly string[];
 }
 
 /**
@@ -28,7 +28,10 @@ export function useShownActivity(view: ActivityViewApi, { shown, waiting, error,
   useEffect(() => {
     if (error) setOpen(false);
   }, [error, setOpen]);
+  // Only a failure not there before: an old one leaving the conversation is nothing to read.
+  const known = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (failed) setOpen(false);
+    if (failed.some((id) => !known.current.has(id))) setOpen(false);
+    known.current = new Set(failed);
   }, [failed, setOpen]);
 }

@@ -1,10 +1,10 @@
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { describeEvent } from '../shared/activity.ts';
 import { samePage } from '../shared/paths.ts';
 import { emptySays } from './activityView.ts';
 import { ClockIcon } from './icons.tsx';
 import { usePageName } from './pageName.ts';
-import { turnAndFocus } from './panelFocus.ts';
+import { restOn, turnAndFocus } from './panelFocus.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 
 interface Props {
@@ -58,6 +58,14 @@ export function ActivityButton({
   );
 }
 
+/**
+ * A press on a row or a bare part would leave the focus on the body, where Esc and ⌫ are the board's: the list takes it
+ * instead. A button in the list that was pressed has it already.
+ */
+function restInList(e: MouseEvent<HTMLElement>) {
+  if (!e.currentTarget.contains(document.activeElement)) restOn(e.currentTarget, false);
+}
+
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The activity log, newest first: who sent, applied, verified, failed or withdrew each edit. */
@@ -66,14 +74,14 @@ export function ActivityList({ view, failed, page }: Props) {
   const nameOf = usePageName();
   const shown = (onlyPage ? events.filter((e) => samePage(e.page, page)) : events).slice().reverse();
   return (
-    <section className="activity" aria-label="Activity" onKeyDown={(e) => backOnEscape(e, view)}>
+    <section className="activity" aria-label="Activity" onKeyDown={(e) => backOnEscape(e, view)} onClick={restInList}>
       <div className="activity-head">
         <h3>Activity</h3>
         {events.length > 0 && (
           <button
             type="button"
             className="link-btn activity-clear"
-            onClick={view.clear}
+            onClick={() => turnAndFocus(view.clear, '.activity')}
             title="Hide what's listed here"
           >
             Clear
@@ -89,7 +97,7 @@ export function ActivityList({ view, failed, page }: Props) {
       {isCleared && (
         <p className="activity-cleared">
           <span>Earlier activity is hidden.</span>
-          <button type="button" className="link-btn" onClick={view.showEarlier}>
+          <button type="button" className="link-btn" onClick={() => turnAndFocus(view.showEarlier, '.activity')}>
             Show earlier
           </button>
         </p>

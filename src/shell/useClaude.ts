@@ -39,6 +39,8 @@ export interface ClaudeRunsApi extends ClaudeState {
   /** The server has said how things stand: until then `unavailable` only says it's connecting. */
   heard: boolean;
   error: string | null;
+  /** The last thing tried that didn't work, another object each time it is said, in the same words or not. */
+  errorSaid: { text: string } | null;
   working: boolean;
   /** Whether the request reached the server; if not, the panel says why. */
   ask: (request: AskRequest) => Promise<boolean>;
@@ -62,7 +64,8 @@ export interface ClaudeRunsApi extends ClaudeState {
 /** Claude working from the board, as the server has it: current on load, then live. */
 export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const [state, setState] = useState<ClaudeState>(NO_CLAUDE);
-  const [error, setError] = useState<string | null>(null);
+  const [errorSaid, setSaid] = useState<{ text: string } | null>(null);
+  const setError = (text: string | null) => setSaid(text === null ? null : { text });
   const [loadFailed, setLoadFailed] = useState(false);
   const got = useRef(false);
   const [heard, setHeard] = useState(false);
@@ -117,7 +120,8 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
   return {
     ...state,
     heard,
-    error: error ?? (loadFailed ? LOAD_FAILED : null),
+    error: errorSaid?.text ?? (loadFailed ? LOAD_FAILED : null),
+    errorSaid,
     working: state.turns.some(isOpenTurn),
     ask,
     report,

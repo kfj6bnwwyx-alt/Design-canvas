@@ -445,13 +445,20 @@ test('the edits list names a token once', async ({ page }) => {
   expect(((text ?? '').match(/--brand/g) ?? []).length).toBe(1);
 });
 
+/** Send is in the edits' foot, and that foot ends where the panel does, with nothing under it. */
+async function expectAtFoot(page: Page) {
+  const foot = page.locator('.edits-foot');
+  await expect(foot.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeInViewport({ ratio: 1 });
+  const [at, panel] = await Promise.all([foot.boundingBox(), page.locator('.app > .panel').boundingBox()]);
+  if (!at || !panel) throw new Error('not drawn');
+  expect(Math.abs(panel.y + panel.height - (at.y + at.height))).toBeLessThanOrEqual(1);
+}
+
 test('with the panel short, the tokens scroll and Send stays at the panel’s foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await openTwoSizes(page);
   await setBrand(page, '#ff0000');
-  const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
-  await expect(send).toBeVisible();
-  await expect(send).toBeInViewport({ ratio: 1 });
+  await expectAtFoot(page);
 });
 
 test('with no edits the whole token list shows at 900px, with no room taken by an empty Edits block', async ({
@@ -481,7 +488,7 @@ test('at 520px the panel body is one scroll area that reaches the last token, an
   await row(page, '--card-shadow').scrollIntoViewIfNeeded();
   await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
   await setBrand(page, '#ff0000');
-  await expect(page.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeInViewport({ ratio: 1 });
+  await expectAtFoot(page);
 });
 
 /** Writes `value` over the token's declaration in refs.css, as the source change Claude would make. */

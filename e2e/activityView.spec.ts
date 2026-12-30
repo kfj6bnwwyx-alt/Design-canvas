@@ -79,6 +79,45 @@ test('Activity is a button on Claude’s panel, and takes the conversation’s p
   await expect(page.getByRole('radio', { name: 'This page' })).toBeChecked();
 });
 
+test('a press in the list keeps the focus there: Esc goes back and ⌫ deletes nothing', async ({ page }) => {
+  await openBoth(page);
+  await sendAnEdit(page);
+  await page.locator('.device-label').first().click();
+  const chosen = page.locator('.device.is-selected');
+  await expect(chosen).toHaveCount(1);
+  const count = await screens(page).count();
+  // A row, and the bare strip beside the heading.
+  for (const spot of [() => rows(page).first(), () => list(page).getByRole('heading', { name: 'Activity' })]) {
+    await toggle(page).click();
+    await spot().click();
+    await expect(list(page)).toBeFocused();
+    await page.keyboard.press('Backspace');
+    await expect(screens(page)).toHaveCount(count);
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+    await expect(chosen).toHaveCount(1);
+  }
+  // Clear goes as it's pressed, and leaves the focus in the list too.
+  await toggle(page).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(list(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toHaveCount(0);
+  await expect(chosen).toHaveCount(1);
+});
+
+test('the focus on the Activity button goes to the panel as a yes disables it', async ({ page }) => {
+  await openBoth(page);
+  await toggle(page).click();
+  await expect(toggle(page)).toBeFocused();
+  await run(page, 'change the source');
+  await expect(toggle(page)).toBeDisabled();
+  await expect(claude(page)).toBeFocused();
+  await expect(claude(page)).toBeVisible();
+  await page.request.post('/__canvas/api/claude/stop', { data: {} });
+});
+
 test('what’s typed and the place in the conversation are there after Activity', async ({ page }) => {
   await openBoth(page);
   for (let i = 0; i < 3; i++) await run(page, `say ${i} ${'and more '.repeat(80)}`);

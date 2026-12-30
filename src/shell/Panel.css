@@ -1337,7 +1337,10 @@
   margin: 0 8px 4px;
 }
 
-/* The Design panel with nothing chosen: the tips, the tokens and the edits scroll as one, and the Send button stays at its foot. Elsewhere each part keeps the scrolling it had. */
+/*
+ * The Design panel with nothing chosen: the tips, the tokens and the edits scroll as one, and the Send button stays at
+ * its foot. Elsewhere each part keeps the scrolling it had.
+ */
 .panel-body {
   flex: 1 1 auto;
   min-height: 0;
