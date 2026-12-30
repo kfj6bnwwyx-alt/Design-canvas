@@ -564,6 +564,21 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | 5,000 elements in 20 lists | 1.6 ms | 2.3 ms | 7.5 ms |
 
 
+## Making a component
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Only the sizes on the board are looked at | *Nothing moved* is said of the screens there are: a page not on the board, or a width no screen has, isn't looked at | Look at each page at each breakpoint in the headless browser | Medium |
+| Only what shows is compared | Hover, focus, what a press does, and the looks of what is inside a place past its words, pictures, links and colours aren't | Compare pictures of each place too | Medium |
+| The rest of the page isn't compared | A place that pushes something else about is told by its own size only | Measure what is beside each place | Medium |
+| Data that changes by itself | A clock, a price or a list that loads in another order reads as different, or as in another place | None certain | |
+| Edits not yet applied | A place wearing one is measured with it, and one whose element Claude rewrote may lose it, which reads as different | Measure without previews | Small |
+| *Use it instead* needs the source plugin | Without `data-canvas-source` no component is offered in the place of a new one | Match by the component's own classes | Medium |
+| Prop names can't be changed in the form | They come from classes and tags. Claude is told to use them unless they mean something else in the code | A field for each | Small |
+| 50 matches at most | The rest stay as they are, and the form says there are more | Ask again for the rest | |
+| Drafts and variants aren't read | Their matches are outlined but not in the list | Read drafts too | Small |
+| No undo | Claude's run changes several files, and the canvas never runs git | | |
+
 ## The Components view
 
 | Gap | What happens | Way out | Size |
