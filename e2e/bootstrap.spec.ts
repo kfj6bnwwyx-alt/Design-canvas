@@ -1,4 +1,4 @@
-import { inspectorStarted, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screenSettled } from './helpers.ts';
 import { expect, type Locator, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/bootstrap-html, which detection reads as a Bootstrap 5 project.
@@ -35,7 +35,7 @@ test('a colour’s alpha is written as Bootstrap’s opacity class when it is on
   await alpha.fill('37');
   await alpha.press('Enter');
   await expect(header).toHaveCSS('color', 'rgba(13, 110, 253, 0.37)');
-  await expect(change(page, 'color')).toHaveText(/rgba\(13, 110, 253, 0\.37\)$/);
+  await expect(change(page, 'color')).toHaveText(/#0d6efd5e$/);
 
   // Opaque again is the colour the page began with: the change is gone.
   await alpha.fill('100');
@@ -113,7 +113,7 @@ for (const [name, text, fill, hovered] of [
     await expect(page.locator('.sel-name')).toHaveText('button.btn');
     // The board measures the screen after a selection, which measures the selection again while the pointer is on it.
     await windowQuiet(button);
-    const colour = (label: string) => page.locator('label.color').filter({ hasText: label });
+    const colour = (label: string) => page.locator('.field.color').filter({ hasText: label });
     // While the pointer is on it, the hover state is what the page shows.
     await expect(colour('Fill').locator('.color-value')).toHaveText('--bs-btn-hover-bg');
     await page.locator('.sel-name').hover();
@@ -157,7 +157,10 @@ test('sets a border and a shadow in Bootstrap’s classes and verifies them once
   await expect(note).toHaveCSS('border-top-width', '2px');
   await expect(change(page, 'border-width')).toHaveText(/0px\s*border border-2$/);
   await expect(change(page, 'border-style')).toHaveText(/none\s*border$/);
-  await page.locator('input[type="color"][aria-label="Colour"]').fill('#198754');
+  await pickColor(
+    page.locator('.field.color').filter({ has: page.getByRole('button', { name: /^Colour, / }) }),
+    '#198754',
+  );
   await expect(note).toHaveCSS('border-top-color', 'rgb(25, 135, 84)');
   await expect(change(page, 'border-color')).toHaveText(/border-success$/);
   const shadow = page.locator('.field.labelled', { hasText: 'Shadow' }).locator('select');

@@ -17,6 +17,7 @@ function show(radius: string, id = 'e1') {
     createElement(AppearanceGroup, {
       el: {
         id: elId,
+        classes: '',
         styles: {
           'border-radius': value,
           opacity: '1',

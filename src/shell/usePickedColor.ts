@@ -28,6 +28,9 @@ export function readColorName(name: string): string | null {
   return read('#040506') === first ? first : null;
 }
 
+/** A colour that writes an alpha of its own: after a slash, as a fourth value, or in a hex of four or eight. */
+const statesAlpha = (css: string): boolean => /\/|^#([\da-f]{4}|[\da-f]{8})$|^(rgb|hsl)a?\(([^,]*,){3}/i.test(css);
+
 interface Picking {
   color: Oklch;
   format: ColorFormat;
@@ -87,10 +90,13 @@ export function usePickedColor(
     /** A colour typed in any notation; the reason it is refused, else null. */
     type: (typed: string): string | null => {
       const text = typed.trim();
-      const color = toOklch(text) ?? toOklch(readName(text) ?? '');
+      const css = toOklch(text) ? text : (readName(text) ?? '');
+      const color = toOklch(css);
       if (!color) return NOT_A_COLOR;
+      // One typed with no alpha keeps the one the field had, as a pick does.
+      const a = statesAlpha(css) ? color.a : picking.color.a;
       if (fixed) send({ ...picking, color: { ...color, a: 1 } }, likeFor(picking.format));
-      else send({ color, format: formatOf(text) }, text);
+      else send({ color: { ...color, a }, format: formatOf(text) }, text);
       return null;
     },
   };

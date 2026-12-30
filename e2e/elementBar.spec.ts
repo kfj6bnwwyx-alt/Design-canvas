@@ -727,7 +727,7 @@ test.describe('on a page with tokens', () => {
       .filter({ has: page.locator('.token-name', { hasText: /^--brand$/ }) })
       .click();
     await expect(bar(page).locator('.color-value')).toHaveText('--brand');
-    await expect(right(page).locator('label.color').filter({ hasText: 'Text' }).locator('.color-value')).toHaveText(
+    await expect(right(page).locator('.field.color').filter({ hasText: 'Text' }).locator('.color-value')).toHaveText(
       '--brand',
     );
 

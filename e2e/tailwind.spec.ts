@@ -1,4 +1,4 @@
-import { inspectorStarted, screen as screenAt, screenSettled, showComments } from './helpers.ts';
+import { inspectorStarted, pickColor, screen as screenAt, screenSettled, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, which detection reads as a Tailwind 4 project.
@@ -267,7 +267,7 @@ test('typing 16px over a verified 1rem is no change: the page works the rem out'
 
 test('verifies a picked colour Claude mapped to a palette class, which computes to oklch()', async ({ page }) => {
   await selectHeader(page);
-  await page.locator('.field[title^="color"] input[type="color"]').fill('#fb2c36');
+  await pickColor(page.locator('.field[title^="color"]'), '#fb2c36');
   await expect(change(page, 'color')).toHaveText(/text-\[#fb2c36\]$/);
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
@@ -298,7 +298,7 @@ test('sets and keeps a colour’s alpha, written as Tailwind’s modifier', asyn
   await expect(alpha).toHaveValue('50%');
 
   // Picking a colour keeps the alpha it had.
-  await page.locator('.field[title^="color"] input[type="color"]').fill('#1f6feb');
+  await pickColor(page.locator('.field[title^="color"]'), '#1f6feb');
   await expect(header).toHaveCSS('color', 'rgba(31, 111, 235, 0.5)');
   await expect(change(page, 'color')).toHaveText(/text-\[#1f6feb\]\/50$/);
   await expect(alpha).toHaveValue('50%');
@@ -597,7 +597,10 @@ test('sets a border and a shadow in Tailwind’s classes and verifies them once 
   await expect(header).toHaveCSS('border-left-style', 'solid');
   await expect(change(page, 'border-width')).toHaveText(/0px\s*border-2$/);
   await expect(change(page, 'border-style')).toHaveText(/none\s*border-solid$/);
-  await page.locator('input[type="color"][aria-label="Colour"]').fill('#1f6feb');
+  await pickColor(
+    page.locator('.field.color').filter({ has: page.getByRole('button', { name: /^Colour, / }) }),
+    '#1f6feb',
+  );
   await expect(header).toHaveCSS('border-bottom-color', 'rgb(31, 111, 235)');
   await expect(change(page, 'border-color')).toHaveText(/border-\[#1f6feb\]$/);
   await shadowSelect(page).selectOption({ label: 'md' });

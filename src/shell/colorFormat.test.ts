@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elementFormat, formatOf, pickedColor, writeColor, writtenColor } from './colorFormat.ts';
+import { elementFormat, formatOf, withAlphaAs, writeColor, writtenColor } from './colorFormat.ts';
 import { parseColor, sameColor, withAlpha } from './colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 
@@ -81,18 +81,12 @@ describe('a change of alpha alone', () => {
   });
 });
 
-describe('pickedColor', () => {
-  it('keeps the alpha when a colour is picked, but not over nothing', () => {
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0.5)')).toBe('rgba(31, 111, 235, 0.5)');
-    expect(pickedColor('#1f6feb', 'rgb(0, 0, 0)')).toBe('rgb(31, 111, 235)');
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0)')).toBe('rgb(31, 111, 235)');
-  });
-
-  it('writes the pick in the format the colour had, a name’s being hex', () => {
-    expect(pickedColor('#1f6feb', 'oklch(70% 0.1 20)')).toBe('oklch(56.86% 0.2023 259.67)');
-    expect(pickedColor('#1f6feb', '#000000')).toBe('#1f6feb');
-    expect(pickedColor('#1f6feb', 'red')).toBe('#1f6feb');
-    expect(pickedColor('#1f6feb', 'rgb(1, 2, 3)', 'rebeccapurple')).toBe('#1f6feb');
+describe('a field’s alpha', () => {
+  it('is written in the field’s format, a computed rgb() of a hex field as hex', () => {
+    expect(withAlphaAs('rgb(31, 111, 235)', 0.5, 'hex')).toBe('#1f6feb80');
+    expect(withAlphaAs('oklch(0.72 0.11 75)', 0.5, 'oklch', 'oklch(72% 0.11 75)')).toBe('oklch(0.72 0.11 75 / 0.5)');
+    expect(withAlphaAs('rgb(31, 111, 235)', 0.5, 'rgb')).toBe('rgba(31, 111, 235, 0.5)');
+    expect(withAlphaAs('var(--x)', 0.5, 'hex')).toBe('var(--x)');
   });
 });
 

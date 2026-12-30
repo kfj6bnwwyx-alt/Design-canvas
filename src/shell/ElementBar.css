@@ -25,7 +25,7 @@
 }
 
 /* Fields are as narrow as what they hold, and keep that width: a bar that resized would move under the pointer. */
-.element-bar .field input[type="text"]:not(.color-alpha) {
+.element-bar .field input[type="text"]:not(.color-alpha, .picker-text) {
   flex: none;
   width: 6ch;
 }

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { tokenValueProblem } from '../shared/tokens.ts';
 import { AlphaInput } from './AlphaInput.tsx';
-import { pickedColor } from './colorFormat.ts';
-import { alphaPercent, compactRgb, isTransparent, parseColor, wellHex, withAlpha } from './colors.ts';
+import { ColorWell } from './ColorWell.tsx';
+import { type ColorFormat, formatOf } from './colorFormat.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor, withAlpha } from './colors.ts';
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
 import { toOklch } from './oklch.ts';
@@ -19,14 +20,17 @@ interface FieldProps {
 const titleOf = (row: TokenRow): string =>
   [`${row.name}: ${row.value}`, row.follows && !row.edited ? followsNote(row.follows) : ''].filter(Boolean).join('\n');
 
-/**
- * What a pick in the well makes of the token, in the format its value has: a triplet as three numbers for its function,
- * else the whole colour.
- */
-function pickedValue(row: TokenRow, hex: string): string {
-  const picked = pickedColor(hex, row.look ?? row.value, row.value);
-  const color = row.triplet && toOklch(picked);
-  return row.triplet && color ? writeTriplet(row.triplet, color, row.value) : picked;
+/** The format a token's colour is picked in: a triplet's is its function's, another value's the one it is written in. */
+function tokenFormat({ triplet, value }: TokenRow): ColorFormat {
+  if (!triplet) return formatOf(value);
+  if (triplet === 'rgb') return 'rgb';
+  return triplet === 'hsl' || triplet === 'hwb' ? 'hsl' : 'oklch';
+}
+
+/** What a picked colour makes of the token: a triplet as three numbers for its function, else the colour itself. */
+function pickedValue(row: TokenRow, css: string): string {
+  const color = row.triplet && toOklch(css);
+  return row.triplet && color ? writeTriplet(row.triplet, color, row.value) : css;
 }
 
 /** A colour token: the well, the value beside it, and its alpha, written back in the notation a stylesheet would hold. */
@@ -34,15 +38,17 @@ export function TokenColor({ row, onChange }: FieldProps) {
   const { value, name } = row;
   // A name the browser knows or a triplet is painted as the colour it makes and shown as it was written.
   const paint = row.look ?? value;
-  const note = titleOf(row);
   const shown = isTransparent(paint) ? 'None' : row.look ? value : (compactRgb(value) ?? value);
   return (
-    <label className={`field color${row.edited ? ' is-changed' : ''}`} title={note}>
-      <input
-        type="color"
-        aria-label={name}
-        value={wellHex(paint) ?? '#000000'}
-        onChange={(e) => onChange(pickedValue(row, e.target.value))}
+    <div role="group" className={`field color${row.edited ? ' is-changed' : ''}`} title={titleOf(row)}>
+      <ColorWell
+        label={name}
+        value={paint}
+        paint={paint}
+        format={tokenFormat(row)}
+        like={value}
+        alpha={!row.triplet}
+        onValue={(css) => onChange(pickedValue(row, css))}
       />
       <span className="color-value">{shown}</span>
       <AlphaInput
@@ -51,7 +57,7 @@ export function TokenColor({ row, onChange }: FieldProps) {
         disabled={!parseColor(paint) || isTransparent(paint) || !!row.triplet}
         onChange={(percent) => onChange(withAlpha(row.look ? paint : value, percent / 100) ?? value)}
       />
-    </label>
+    </div>
   );
 }
 

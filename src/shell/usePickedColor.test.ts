@@ -104,6 +104,29 @@ describe('what is being picked', () => {
     expect([view.api.current.format, view.onValue.mock.lastCall?.[0]]).toEqual(['hex', '#663399']);
   });
 
+  it('keeps the alpha it had for a colour typed with none, and takes the one a colour says', () => {
+    const view = picking('rgba(0, 0, 0, 0.5)', 'hex');
+    view.type('#1f6feb');
+    expect(view.onValue).toHaveBeenLastCalledWith('#1f6feb80');
+    view.type('rgb(31, 111, 235)');
+    expect(view.onValue).toHaveBeenLastCalledWith('rgba(31, 111, 235, 0.5)');
+    for (const [typed, a] of [
+      ['#1f6febff', 1],
+      ['rgba(31, 111, 235, 0.2)', 0.2],
+      ['oklch(0.7 0.1 20 / 100%)', 1],
+      ['hsl(0 100% 50% / 0.25)', 0.25],
+    ] as const) {
+      view.type(typed);
+      expect(view.api.current.color.a).toBeCloseTo(a, 2);
+    }
+  });
+
+  it('starts opaque for a colour typed over nothing at all', () => {
+    const view = picking('rgba(0, 0, 0, 0)', 'hex');
+    view.type('#1f6feb');
+    expect(view.onValue).toHaveBeenLastCalledWith('#1f6feb');
+  });
+
   it('refuses what is no colour', () => {
     const view = picking('#000000', 'hex');
     for (const text of ['banana', 'var(--x)', 'currentcolor', '']) expect(view.type(text)).toBe(NOT_A_COLOR);

@@ -3,7 +3,7 @@
 
 import type { StyleProp } from '../shared/protocol.ts';
 import { linearToByte, rgbToHsl, round } from './colorSpaces.ts';
-import { hexByte, parseColor } from './colors.ts';
+import { hexByte, parseColor, withAlpha } from './colors.ts';
 import { fitted, linearOf, type Oklch, toOklch } from './oklch.ts';
 
 export type ColorFormat = 'oklch' | 'hex' | 'rgb' | 'hsl';
@@ -87,11 +87,11 @@ export function writeColor(color: Oklch, format: ColorFormat, like = ''): string
 }
 
 /**
- * What picking `hex` in a colour well makes of a property that has `current`: written in the format of `like`, keeping
- * the alpha it had, except over nothing at all (alpha 0), where an invisible pick would show nothing.
+ * A field's colour at another alpha, written in the field's format: its own numbers where the value is already in it,
+ * else converted (a computed `rgb()` of a field that reads hex).
  */
-export function pickedColor(hex: string, current: string, like = current): string {
-  const alpha = parseColor(current)?.a ?? 1;
-  const color = toOklch(hex) as Oklch;
-  return writeColor({ ...color, a: alpha > 0 ? alpha : 1 }, formatOf(like), like);
+export function withAlphaAs(value: string, alpha: number, format: ColorFormat, like?: string): string {
+  const color = formatOf(value) === format ? null : toOklch(value);
+  if (!color) return withAlpha(value, alpha) ?? value;
+  return writeColor({ ...color, a: alpha }, format, like);
 }

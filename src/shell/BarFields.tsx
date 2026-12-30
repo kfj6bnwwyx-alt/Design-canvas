@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { BarAsk } from './AskBar.tsx';
 import { useAgentName } from './agentName.ts';
+import { writtenColor } from './colorFormat.ts';
 import { type BarField, shownSpace, spaceMarks } from './elementBar.ts';
 import { fieldName } from './fieldName.ts';
 import { AskIcon, ControlsIcon } from './icons.tsx';
@@ -51,6 +52,7 @@ function Colour({ group, prop, label }: ColourProps) {
       label={label}
       value={group.el.styles[prop]}
       token={group.el.tokens?.[prop]}
+      written={writtenColor(prop, group.el.classes)}
       changed={group.changed.has(prop)}
       warning={group.warn(prop)}
       colors={group.colors}

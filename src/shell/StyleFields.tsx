@@ -1,8 +1,9 @@
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { sidesDiffer } from './borderShadow.ts';
-import { pickedColor } from './colorFormat.ts';
-import { alphaPercent, compactRgb, isTransparent, parseColor, wellHex, withAlpha } from './colors.ts';
+import { ColorWell } from './ColorWell.tsx';
+import { elementFormat, withAlphaAs, writtenColor } from './colorFormat.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor } from './colors.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { tokenTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
@@ -93,6 +94,7 @@ export function ColorField({ prop, label, el, changed, onChange, warn, colors = 
       label={label}
       value={el.styles[prop]}
       token={el.tokens?.[prop]}
+      written={writtenColor(prop, el.classes)}
       changed={changed.has(prop)}
       warning={warning}
       colors={colors}
@@ -110,6 +112,8 @@ interface ControlProps {
   label: string;
   value: string;
   token?: string;
+  /** The colour the element's own class writes, where it has one. */
+  written?: string;
   changed: boolean;
   warning?: string;
   colors?: readonly TokenChoice[];
@@ -131,6 +135,7 @@ export function ColorControl({
   label,
   value,
   token,
+  written,
   changed,
   warning,
   colors = [],
@@ -138,18 +143,17 @@ export function ColorControl({
   onValue,
 }: ControlProps) {
   const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
+  // How source writes the colour, as far as it is known: its token's value, else the element's own class.
+  const source = colors.find((c) => c.name === token)?.value ?? written;
+  const format = elementFormat(value, source);
   return (
-    <label
+    <div
+      role="group"
       className={`field${kind}${changed ? ' is-changed' : ''}${warning ? ' is-off-scale' : ''}`}
       title={[tokenTitle(prop, value, token), warning].filter(Boolean).join('\n')}
     >
       <span className="color-label">{label}</span>
-      <input
-        type="color"
-        aria-label={label}
-        value={wellHex(value) ?? '#000000'}
-        onChange={(e) => onValue(pickedColor(e.target.value, value))}
-      />
+      <ColorWell label={label} value={value} paint={value} format={format} like={source} alpha onValue={onValue} />
       <TokenMenu
         label={label}
         shown={shownColor(value, token)}
@@ -162,8 +166,8 @@ export function ColorControl({
         prop={alpha ?? prop}
         percent={alphaPercent(value)}
         disabled={!parseColor(value) || isTransparent(value)}
-        onChange={(percent) => onValue(withAlpha(value, percent / 100) ?? value)}
+        onChange={(percent) => onValue(withAlphaAs(value, percent / 100, format, source))}
       />
-    </label>
+    </div>
   );
 }

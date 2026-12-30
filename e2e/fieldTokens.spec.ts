@@ -1,4 +1,4 @@
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screen, screenSettled } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html: fields.html has a card whose fill, padding and corners are each one
@@ -42,8 +42,8 @@ async function selectOn(page: Page, path: string, selector: string, name: string
 const selectCard = (page: Page) => selectOn(page, '/fields.html', '.token-card', 'div.token-card');
 
 const card = (page: Page) => screen(page, 1).locator('.token-card');
-const fill = (page: Page) => page.locator('label.color').filter({ hasText: 'Fill' });
-const textColour = (page: Page) => page.locator('label.color').filter({ hasText: 'Text' });
+const fill = (page: Page) => page.locator('.field.color').filter({ hasText: 'Fill' });
+const textColour = (page: Page) => page.locator('.field.color').filter({ hasText: 'Text' });
 const field = (page: Page, name: string) => page.locator(`input[aria-label="${name}"]`);
 const fieldBox = (page: Page, name: string) => page.locator('label.field').filter({ has: field(page, name) });
 const menuRow = (page: Page, token: string) =>
@@ -157,7 +157,7 @@ test('a plain value over a token warns that it replaces it, in the field and in 
   expect(edit.changes[0]).toMatchObject({ prop: 'padding-top', fromToken: '--card-pad' });
   expect(edit.changes[0].token).toBeUndefined();
 
-  await fill(page).locator('input[type="color"]').fill('#00ff00');
+  await pickColor(fill(page), '#00ff00');
   await expect(fill(page)).toHaveClass(/is-off-scale/);
   await expect(fill(page)).toHaveAttribute('title', /Replaces the token --brand/);
   // Choosing a token for it takes the warning away.

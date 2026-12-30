@@ -210,3 +210,16 @@ export async function showComments(page: Page) {
   await expect(tab).toBeVisible();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
+
+/** A colour field's swatch button, which opens its picker. */
+export const wellOf = (field: Locator): Locator => field.locator('.color-swatch');
+
+/** Picks a colour as a person who types one does: opens the field's picker, types it, and closes it again. */
+export async function pickColor(field: Locator, css: string): Promise<void> {
+  await wellOf(field).click();
+  const box = field.getByRole('textbox', { name: 'Colour value' });
+  await box.fill(css);
+  await box.press('Enter');
+  await box.press('Escape');
+  await expect(field.getByRole('dialog')).toHaveCount(0);
+}

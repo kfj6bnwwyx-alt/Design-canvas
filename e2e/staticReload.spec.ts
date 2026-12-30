@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screenSettled } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/static-edit, served by a static file server with no live reload: an edit Claude
@@ -113,7 +113,7 @@ test('reloads for a token edit too, and verifies when the page declares the new 
   await expect(header(page)).toBeVisible();
   await page.keyboard.press('Escape');
   const brand = page.locator('.token-list li').filter({ has: page.locator('.token-name', { hasText: /^--brand$/ }) });
-  await brand.locator('input[type="color"]').fill('#ff0000');
+  await pickColor(brand, '#ff0000');
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
   claudeEditsStylesheet('--brand: #1f6feb', '--brand: #ff0000');

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { pickColor } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/storybook, which answers as a Storybook does.
@@ -169,7 +170,7 @@ test('a colour changed on a state’s button previews in its screen', async ({ p
   await expect.poll(() => rowStep(page)).toBeLessThan(600);
   await button.click();
   await expect(page.locator('.sel-name')).toHaveText('button.btn');
-  await page.locator('.field[title^="background-color"] input[type="color"]').fill('#198754');
+  await pickColor(page.locator('.field[title^="background-color"]'), '#198754');
   await expect(button).toHaveCSS('background-color', 'rgb(25, 135, 84)');
 });
 

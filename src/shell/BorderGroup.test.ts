@@ -12,7 +12,7 @@ describe('a border whose sides differ in width', () => {
     const styles = { 'border-width': '1px 2px', 'border-color': '#000', 'border-style': 'solid' };
     const view = render(
       createElement(BorderGroup, {
-        el: { id: 'e1', styles } as unknown as ElementSnapshot,
+        el: { id: 'e1', classes: '', styles } as unknown as ElementSnapshot,
         changed: new Set<string>(),
         onChange,
         warn: () => undefined,
