@@ -13,6 +13,7 @@ describe('publishing the docs', () => {
       'plan-controls-step-1.md',
       'plan-controls-step-2.md',
       'plan-controls-step-3.md',
+      'plan-controls-step-4.md',
       'plan-controls.md',
       'plan-hosting.md',
       'plan-layers.md',

@@ -115,27 +115,31 @@ The task list is in [plan-controls-step-3.md](plan-controls-step-3.md).
 
 ## Step 4: New colour tokens
 
+The task list is in [plan-controls-step-4.md](plan-controls-step-4.md). It needs step 3 built first.
+
 **What the person sees**
 
 - A **+** beside *Colours* in the Tokens list. It also shows on a page that declares no tokens.
 - *New token from this colour…* at the end of a colour field's token list. It makes the token and gives it to the field, as one step of undo.
 - A form with a name, a colour (Step 3's picker) and a swatch. The name's start follows the project: `--color-` in Tailwind 4, otherwise whatever its colour tokens share, or nothing.
-- It refuses, with the reason, a name that isn't valid or is taken. Taken means on the page, in the project's stylesheets, or in another waiting edit.
-- The new row is marked *New*. Until it's sent, it can be renamed or removed. Removing one a field uses says so, and puts the field back too.
+- It refuses, with the reason, a name that isn't valid or is taken. Taken means on the page, in the project's stylesheets, in another waiting edit, or one of Tailwind's own colours.
+- The new row is marked *New*. It can be removed, which puts back any field that uses it. To rename one, remove it and add it again.
 
 **How it works**
 
 - A token edit marked as new. It has no `from`, and it carries the file Claude should add it to: the one that declares most of the project's colour tokens.
 - `editParse.ts` stays the one validator. The mark goes through saved edits, undo, merging between browsers, publishing and sending.
 - The preview already works for a token the page doesn't declare, as it writes the property on the root.
-- **In a Tailwind 4 project** a colour picked from the new token is written as its class (`bg-clay`), which only works once the token exists. Both edits go in one send, the token first, and Claude is told to apply it first.
+- **In a Tailwind 4 project** a field that uses the new token is written as `bg-(--color-clay)`, which works whether or not the token exists yet, so the order of the two edits doesn't matter. Claude may write the shorter `bg-clay` once the token is in `@theme`.
 - **Claude's instructions** gain a case: add this declaration, beside the tokens like it, and change no other.
 
-**Checking it landed.** This is the main risk. Tailwind 4 leaves a theme token nothing uses out of the page (seen on 4.1.18 with `@theme`; `@theme static` keeps it, and `@theme inline` never puts it on the page). Today's check reads only the page, so it would wait for ever. Instead:
+**Checking it landed.** This is the main risk. Tailwind 4 leaves a theme token nothing uses out of the page (seen on 4.1.18 with `@theme`; `@theme static` keeps it, and `@theme inline` leaves it out even where `bg-clay` uses it). Today's check reads only the page, so it would wait for ever. Instead:
 
 1. Where an open page declares the token, check it there, as now.
 2. Otherwise look in the project's stylesheets, which the server already reads for tokens. Declared there with the right value, it is verified, and its row says *Added. No open page uses it yet.*
 3. Found in neither, it fails and says so.
+
+**Undo once it's in source.** The canvas can't take a token out of the project, so undo leaves it listed. A field that used it is put back.
 
 **Not in this version:** a separate dark-mode value, size and radius tokens (the same form could make them later), renaming or deleting a token already in source, and tokens in a Tailwind 3 config or Sass. In those last two a new token is a `:root` property, and the form says so.
 
