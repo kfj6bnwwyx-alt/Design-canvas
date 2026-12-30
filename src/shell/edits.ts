@@ -24,6 +24,8 @@ export interface TrackedEdit {
   putBack?: true;
   /** Its element is in a dialog, menu or fixed box (inspector/inLayer.ts). */
   inLayer?: true;
+  /** It said how far it went, and was put on an element whose component isn't known: its row says so (reanchor.ts). */
+  reachDropped?: true;
   edit: Edit;
   /**
    * The raw CSS behind each change, keyed by `changeKey`. The payload may say
@@ -179,8 +181,14 @@ export function editFor(
   ctx: EditContext,
 ): TrackedEdit | undefined {
   const t = findEdit(edits, el, group, ctx.pages);
-  if (!t || t.elementId === el.id || t.edit.element?.selector === el.selector) return t;
+  if (!t || isOwn(t, el, ctx.pages)) return t;
   return ctx.verified?.(t) || ctx.reachOf?.(el)?.reach === 'one' ? undefined : t;
+}
+
+/** Whether the edit was made on this very element, in whatever screen it is. */
+export function isOwn(t: TrackedEdit, el: ElementRef, pages: EditPages = NO_ROUTES): boolean {
+  if (t.elementId === el.id) return true;
+  return t.edit.element?.selector === el.selector && (onPage(t, el.page) || onSiblingOf(t, el, pages));
 }
 
 /** Whether the edit is on an element of this kind, on another address of this one's route. */

@@ -3,7 +3,7 @@
 import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { EditPages } from './editPages.ts';
-import { editFor, onPage, onSiblingOf, type TrackedEdit } from './edits.ts';
+import { editFor, isOwn, type TrackedEdit } from './edits.ts';
 import { elementLabel, tagOf } from './names.ts';
 
 type Reach = ComponentReach['reach'];
@@ -15,12 +15,6 @@ export interface SwitchOn {
   elsewhere: boolean;
   /** It is in the source and checked: a choice is for the change made next. */
   done: boolean;
-}
-
-/** Whether the edit was made on this very element, in whatever screen it is. */
-function isOwn(t: TrackedEdit, el: ElementSnapshot, pages: EditPages): boolean {
-  if (t.elementId === el.id) return true;
-  return t.edit.element?.selector === el.selector && (onPage(t, el.page) || onSiblingOf(t, el, pages));
 }
 
 export function switchOn(

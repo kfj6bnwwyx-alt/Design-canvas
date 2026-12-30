@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { stampReach } from './editReach.ts';
 import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
+import { reachNotes } from './reachRow.ts';
 import { offerable, reanchored } from './reanchor.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
 
 const snap = (over: Partial<ElementSnapshot> = {}) =>
   ({
@@ -52,6 +55,17 @@ describe('reanchored', () => {
     const moved = reanchored(inButton, snap({ source: 'src/pages/Home.tsx:9:3' }), 'f2');
     expect(moved.edit.element?.source).toBe('src/pages/Home.tsx:9:3');
     expect(moved.edit).not.toHaveProperty('componentReach');
+    // The row says so for as long as no component is known of the new one.
+    const said = 'It no longer says how far it goes: which component this element is in can’t be told';
+    expect(reachNotes(moved, [moved], () => false)).toEqual([said]);
+    expect(reachNotes(moved, [moved], () => true)).toEqual([]);
+    const [again] = stampReach([moved], moved.elementId, componentReach, () => true);
+    expect(reachNotes(again, [again], () => false)).toEqual(['Changes only where this one is used']);
+    expect(reachNotes(reanchored(t, snap(), 'f2'), [], () => false)).toEqual([]);
+    // Put on yet another element, or kept in the project, it is still so.
+    expect(reanchored(moved, snap({ id: 'n-9' }), 'f2').reachDropped).toBe(true);
+    const saved = parseSavedEdits({ version: EDITS_VERSION, edits: [moved] });
+    expect(saved[0].reachDropped).toBe(true);
   });
 
   it('is not offered an element another edit is on', () => {

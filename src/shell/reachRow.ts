@@ -37,6 +37,9 @@ function kept(t: TrackedEdit): string | null {
   return props.length ? `Keeps its own ${listed(props.map((c) => c.prop))}` : null;
 }
 
+/** Of an edit put on another element, until a component is known of that one. */
+const DROPPED = 'It no longer says how far it goes: which component this element is in can’t be told';
+
 export function reachNotes(
   t: TrackedEdit,
   edits: readonly TrackedEdit[],
@@ -45,7 +48,7 @@ export function reachNotes(
   capped = false,
 ): string[] {
   const reach = t.edit.componentReach;
-  if (!reach) return [];
+  if (!reach) return t.reachDropped && !inSource(t) ? [DROPPED] : [];
   const first = capped && !inSource(t) ? `Previewed on the first ${MOST_PREVIEWED} of a page only` : null;
   return [reachLine(reach), clash(t, edits, inSource), kept(t), first].filter((s) => s !== null);
 }

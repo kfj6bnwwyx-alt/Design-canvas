@@ -5,6 +5,7 @@ import { setReach, stampReach } from './editReach.ts';
 import { isVerified } from './editSending.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
+import { reanchored } from './reanchor.ts';
 import { recordToken } from './tokenEdits.ts';
 
 const one = ctx();
@@ -126,6 +127,35 @@ describe('merging how far an edit to a component goes', () => {
     const both = { ...every, reach: 'one', usedIn: 'src/H.tsx:4:7' };
     expect(reachOf(mergeEdits(base, learnt, flipped))).toEqual(both);
     expect(reachOf(mergeEdits(base, flipped, learnt))).toEqual(both);
+  });
+
+  it('takes the component of the side that put the edit on another element, whichever saves last', () => {
+    const picked = { ...el('b'), selector: '.b', text: 'Total', html: '<div class="b">' };
+    const moved = base.map((t) => reanchored(t, picked, 'f1'));
+    const card = { name: 'Card', file: 'src/ui/Card.tsx', line: 9, reach: 'every' as const };
+    const known = stampReach(moved, picked.id, card, () => true);
+    // The other tab also learnt that the old element's line moved.
+    const other = stampReach(
+      flipped,
+      base[0].elementId,
+      { ...every, usedIn: 'src/H.tsx:4:7' },
+      () => true,
+      'src/B.tsx:9:1',
+    );
+    for (const [mine, theirs] of [
+      [known, other],
+      [other, known],
+    ]) {
+      const [t] = mergeEdits(base, mine, theirs);
+      expect(t.edit.componentReach).toEqual({ ...card, reach: 'one' });
+      expect(t.edit.element).toEqual(known[0].edit.element);
+    }
+    // Before it is known which component that is in, none is said.
+    for (const [mine, theirs] of [
+      [moved, other],
+      [other, moved],
+    ])
+      expect(reachOf(mergeEdits(base, mine, theirs))).toBeUndefined();
   });
 
   it('never puts together what is said of two components', () => {

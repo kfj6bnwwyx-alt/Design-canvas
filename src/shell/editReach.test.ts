@@ -99,6 +99,17 @@ describe('an edit that goes to every instance', () => {
     expect(reaches(both)).toEqual(['every', 'one']);
   });
 
+  it('is not, for one kept to itself on another page that has the same selector', () => {
+    const list = add([], marked('a'));
+    const there = marked('z', { page: '/orders', selector: list[0].edit.element?.selector });
+    expect(there.page).not.toBe(list[0].edit.element?.page);
+    expect(reaches(add(list, there, of({ ...every, reach: 'one' }), 'width'))).toEqual(['every', 'one']);
+    expect(add(list, there, { ...of(every), verified: () => true }, 'width')).toHaveLength(2);
+    // On its own page, in another screen, it is the edit's own element.
+    const here = marked('z', { selector: there.selector });
+    expect(add(list, here, of({ ...every, reach: 'one' }), 'width')).toHaveLength(1);
+  });
+
   it('is not once it is verified: the next change is of the element it is made on', () => {
     const list = add([], marked('a'));
     const after = add(list, other, { ...of(every), verified: () => true }, 'width');

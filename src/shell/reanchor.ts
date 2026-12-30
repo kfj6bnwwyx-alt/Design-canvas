@@ -30,11 +30,12 @@ export function reanchored(t: TrackedEdit, el: ElementSnapshot, frameId: string)
   if (!old || !samePage(old.page, el.page)) return t;
   const { inLayer: _, ...rest } = t;
   // What was known of its component was the old element's: it is asked again of this one (useReanchor.ts).
-  const { componentReach: __, ...edit } = t.edit;
+  const { componentReach: dropped, ...edit } = t.edit;
   return {
     ...rest,
     frameId,
     elementId: el.id,
+    ...(dropped && { reachDropped: true as const }),
     ...(el.inLayer && { inLayer: true as const }),
     edit: { ...edit, element: { ...old, ...described(el) } },
   };

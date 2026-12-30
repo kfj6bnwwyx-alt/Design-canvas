@@ -68,6 +68,7 @@ function parseSaved(t: unknown): TrackedEdit | null {
     ...(t.notChosen === true && { notChosen: true as const }),
     ...(t.putBack === true && { putBack: true as const }),
     ...(t.inLayer === true && { inLayer: true as const }),
+    ...(t.reachDropped === true && { reachDropped: true as const }),
     edit: { ...withCleanReach(t.edit), status: 'pending' },
     values,
   };

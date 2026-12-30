@@ -65,11 +65,28 @@ function mergedFields<T extends object>(base: T | undefined, mine: T, theirs: T,
 }
 
 /**
+ * The side that put the edit on another element since `base`, or null where neither or both did. An element is told
+ * by what finds it: its line in the source moves under an edit that stays where it is.
+ */
+function reanchoredBy(base: Edit | undefined, mine: Edit, theirs: Edit): Edit | null {
+  if (!base) return null;
+  const on = ({ element }: Edit) => element && [element.selector, element.text, element.html];
+  const moved = [mine, theirs].filter((e) => !sameEdits(on(e), on(base)));
+  return moved.length === 1 ? moved[0] : null;
+}
+
+/**
  * How far an edit to a component goes, from both sides: one tab's choice and what the other learnt of its use both
- * stand. What is said of two different components is never put together.
+ * stand. What is said of two different components is never put together, and of an edit put on another element only
+ * that one's component is said.
  */
 function mergedReach(base: Edit | undefined, mine: Edit, theirs: Edit, prefer: 'mine' | 'theirs') {
   const [b, m, t] = [base?.componentReach, mine.componentReach, theirs.componentReach];
+  const moved = reanchoredBy(base, mine, theirs);
+  if (moved) {
+    const facts = moved.componentReach;
+    return facts && { ...facts, reach: pick(b?.reach, m?.reach, t?.reach, prefer) ?? facts.reach };
+  }
   if (!m || !t || m.name !== t.name || m.file !== t.file) return pick(b, m, t, prefer);
   return mergedFields(b, m, t, prefer);
 }
@@ -78,7 +95,9 @@ function mergedReach(base: Edit | undefined, mine: Edit, theirs: Edit, prefer: '
 function mergedOwn(base: Edit | undefined, mine: Edit, theirs: Edit, prefer: 'mine' | 'theirs'): Edit {
   const own = mergedFields(base, mine, theirs, prefer);
   const componentReach = mergedReach(base, mine, theirs, prefer);
-  return own.element && componentReach ? ({ ...own, componentReach } as Edit) : own;
+  const { componentReach: _, ...rest } = own;
+  const element = reanchoredBy(base, mine, theirs)?.element ?? own.element;
+  return { ...rest, ...(element && { element }), ...(element && componentReach && { componentReach }) } as Edit;
 }
 
 /** The edit `to` with these changes and no others; null with none. */
