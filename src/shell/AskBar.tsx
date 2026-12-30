@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, 
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
+import { askDraft, useKeptText } from './claudeDraft.ts';
 import { AskIcon } from './icons.tsx';
 import { RunPicker } from './RunPicker.tsx';
 import { isSendKey } from './sendKey.ts';
@@ -158,7 +159,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
 export function AskBar(props: Props) {
   const { target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk, bar } = props;
   const agent = useAgentName();
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText(askDraft);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [measure, height] = useMeasuredHeight(ASK_HEIGHT);
   const icon = useRef<HTMLButtonElement>(null);

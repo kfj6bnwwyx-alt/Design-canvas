@@ -65,6 +65,11 @@ export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }:
   const failed = turns.filter((t) => t.error).map((t) => t.id);
   const said = errorSaid ?? error;
   useShownActivity(activity, { shown, waiting: approvals.length, error: said, failed, unavailable });
+  const waiting = (
+    <PartBoundary name="The edits waiting" resetKey={edits.list}>
+      <ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />
+    </PartBoundary>
+  );
   return (
     <aside className="claude-side" aria-label={name} hidden={!shown}>
       <Grabber kind="claude" label={`Resize ${name}'s panel`} />
@@ -85,7 +90,17 @@ export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }:
         </button>
       </header>
       {/* Each of its own: the header's Close stays, and what's typed stays when Activity or the edits' row fail. */}
-      <PartBoundary name="The conversation" resetKey={turns}>
+      <PartBoundary
+        name="The conversation"
+        resetKey={turns}
+        // The Send for what's waiting stays: Controls has none while this panel shows.
+        wrap={(words) => (
+          <>
+            {words}
+            {waiting}
+          </>
+        )}
+      >
         <ClaudePanel
           {...claudeProps(claude)}
           over={
@@ -95,11 +110,7 @@ export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }:
               </PartBoundary>
             )
           }
-          beforeMessage={
-            <PartBoundary name="The edits waiting" resetKey={edits.list}>
-              <ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />
-            </PartBoundary>
-          }
+          beforeMessage={waiting}
         />
       </PartBoundary>
     </aside>

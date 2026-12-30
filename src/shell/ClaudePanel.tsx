@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { AgentSaying } from '../shared/agentStatus.ts';
 import {
   type Approval,
@@ -12,7 +12,7 @@ import type { QuestionAnswer } from '../shared/question.ts';
 import { clip } from '../shared/text.ts';
 import { approvalFor, besideNote, longDetailNote, runGrantNote, runGrantTitle } from './approvalDetail.ts';
 import { boldRuns } from './boldRuns.ts';
-import { claudeDraft } from './claudeDraft.ts';
+import { claudeDraft, useKeptText } from './claudeDraft.ts';
 import { costLine, costTitle, ranLine } from './costLine.ts';
 import { PartBoundary } from './PartBoundary.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
@@ -175,15 +175,6 @@ function Waiting({ approval: a, name, ...props }: { approval: Approval; name: st
   );
 }
 
-/** What's typed in the message box. */
-function useDraft() {
-  const [text, setText] = useState(claudeDraft.text);
-  useEffect(() => {
-    claudeDraft.text = text;
-  }, [text]);
-  return [text, setText] as const;
-}
-
 const OPTION_NAME = /(--[a-z][a-z-]+)/;
 
 /** A message with the command-line options in it kept each on one line, since a narrow panel would break one at its hyphens. */
@@ -203,7 +194,7 @@ const unbroken = (text: string) =>
 export function ClaudePanel(props: Props) {
   const { turns, approvals, unavailable, working, target } = props;
   const name = agentName(props);
-  const [text, setText] = useDraft();
+  const [text, setText] = useKeptText(claudeDraft);
   const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
