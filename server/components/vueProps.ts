@@ -2,7 +2,7 @@
 
 import { unitEnd } from '../detect/jsLiteral.ts';
 import { pastAngles, type Span, splitTop, trimmed } from './codeSpans.ts';
-import type { Declared, Props } from './props.ts';
+import { type Declared, type Props, untypedProp } from './props.ts';
 import { fallbackOf, takeDestructured, takeSlots } from './propsOf.ts';
 import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
@@ -73,7 +73,7 @@ function fromValue(source: SourceCode, at: number, out: Props, budget: ReadBudge
   }
   const names = splitTop(code, [at + 1, end - 1], ',').map((span) => trimmed(code, span)[0]);
   const written = names.filter((from) => /["'`]/.test(code[from]));
-  for (const from of written) out.add({ name: source.string(from), kind: 'other', mayHold: true });
+  for (const from of written) out.add(untypedProp(source.string(from)));
   return written.length === names.length;
 }
 

@@ -8,13 +8,23 @@ export interface Declared {
   values?: string[];
   fallback?: string;
   /**
-   * Of another kind, and what it is given may be put on the page: an element, or what makes one. Only its type says it
-   * can't be, never its name: `title` is an icon as often as words.
+   * Of another kind, and what it is given may be put on the page: an element, or what makes one. Its type says that it
+   * can't be, or, where nothing types it, one of a few names (`untypedProp`).
    */
   mayHold?: true;
 }
 
 const MAX_PROPS = 100;
+
+/** Names that never hold an element, and no others: `title` and `label` are an icon as often as words. */
+const HOLDS_NOTHING = /^(?:className|class|style|key|ref|id|on[A-Z].*)$/s;
+
+/** One that nothing types and that has no default. */
+export const untypedProp = (name: string): Declared => ({
+  name,
+  kind: 'other',
+  ...(!HOLDS_NOTHING.test(name) && { mayHold: true }),
+});
 
 /** The props read so far, in the order met. */
 export class Props {

@@ -143,15 +143,43 @@ describe('what is read of a type', () => {
     expect([props.a.kind, props.b.kind]).toEqual(['other', 'slot']);
   });
 
+  it('goes by a name nothing types only for the few that never hold an element', () => {
+    const holding = (taken: string) =>
+      Object.values(read('Button.tsx', `export function Button({ ${taken} }) { return <button/> }`).props)
+        .filter((p) => p.mayHold)
+        .map((p) => p.name);
+    expect(holding('className, class: c, style, key, ref, id, onClick, onX')).toEqual([]);
+    const others = [
+      'title',
+      'name',
+      'value',
+      'type',
+      'label',
+      'icon',
+      'role',
+      'alt',
+      'on',
+      'once',
+      'ids',
+      'classNames',
+    ];
+    expect(holding(others.join(', '))).toEqual(others);
+    const listed = read('Button.vue', vue("defineProps(['id', 'title'])")).props;
+    expect([listed.id.mayHold, listed.title.mayHold]).toEqual([undefined, true]);
+    // One that is typed goes by its type.
+    const typedAs = read('Button.tsx', typed('type Props = { className: any; onDraw: () => ReactNode };')).props;
+    expect([typedAs.className.mayHold, typedAs.onDraw.mayHold]).toEqual([true, true]);
+  });
+
   it('says which other props may hold something to show', () => {
     const { props } = read(
       'Button.tsx',
-      "export function Button({ icon, title, onClick, size = 'm' }) { return <button/> }",
+      "export function Button({ icon, className, onClick, size = 'm' }) { return <button/> }",
     );
-    expect([props.icon.mayHold, props.title.mayHold, props.onClick.mayHold, props.size.mayHold]).toEqual([
+    expect([props.icon.mayHold, props.className.mayHold, props.onClick.mayHold, props.size.mayHold]).toEqual([
       true,
-      true,
-      true,
+      undefined,
+      undefined,
       undefined,
     ]);
     const { props: known } = read(

@@ -88,15 +88,18 @@ describe('slotsOf', () => {
   });
 });
 
-describe('a slot beside a prop that nothing types', () => {
-  it('is not said to hold what may be the other’s, whatever that is called', () => {
-    const { props } = propsOf('Card.jsx', 'export function Card({ title, children }) { return <b/> }', {
-      name: 'Card',
-      line: 1,
-      end: 1,
-      isDefault: false,
-    });
-    const parts = props.map((p) => ({ ...p, used: [], inCode: 0, unset: 0 }));
-    expect(slotsOf(all, detail(parts), contents([at('Button.tsx:2:1')]))[0].holds).toBeNull();
+describe('a slot beside props that nothing types', () => {
+  const holds = (taken: string, inIt: Contents) => {
+    const text = `export function Card({ ${taken}, children }) { return <b/> }`;
+    const { props } = propsOf('Card.jsx', text, { name: 'Card', line: 1, end: 1, isDefault: false });
+    return slotsOf(all, detail(props.map((p) => ({ ...p, used: [], inCode: 0, unset: 0 }))), inIt)[0].holds;
+  };
+
+  it('is not said to hold what may be another’s: `<Card title={<Icon/>}/>`', () => {
+    expect(holds('title', contents([at('Button.tsx:2:1')]))).toBeNull();
+  });
+
+  it('is said to hold it where the others can’t: `<Card className="x" onClick={f}>Hello</Card>`', () => {
+    expect(holds('className, onClick', contents([at('Home.tsx:5:1', true)]))).toBe('text');
   });
 });

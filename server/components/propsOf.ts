@@ -8,7 +8,7 @@ import { unitEnd } from '../detect/jsLiteral.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
 import { afterEquals, beforeEquals, type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
 import { cvaNames, cvaVariants } from './cvaProps.ts';
-import { type Declared, Props } from './props.ts';
+import { type Declared, Props, untypedProp } from './props.ts';
 import { ReadBudget } from './readBudget.ts';
 import { signatureAt } from './signature.ts';
 import { SourceCode } from './sourceCode.ts';
@@ -33,7 +33,7 @@ export function fallbackOf(source: SourceCode, [from, to]: Span): string | undef
 /** What a destructured name is where nothing types it, by its default alone. */
 function untyped(name: string, fallback: string | undefined, quoted: boolean): Declared {
   if (name === 'children') return { name, kind: 'slot' };
-  if (fallback === undefined) return { name, kind: 'other', mayHold: true };
+  if (fallback === undefined) return untypedProp(name);
   return { name, kind: !quoted && /^(true|false)$/.test(fallback) ? 'state' : 'content', fallback };
 }
 
