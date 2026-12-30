@@ -891,13 +891,13 @@
 .panel-tabs {
   display: flex;
   height: 36px;
-  padding: 0 8px;
+  padding: 0 2px;
   border-bottom: 1px solid var(--line);
+  container-type: inline-size;
 }
 
 .panel-tabs [role="tablist"] {
   display: flex;
-  gap: 2px;
 }
 
 .panel-tabs button {
@@ -919,6 +919,24 @@
 .panel-tabs button.on {
   border-bottom-color: var(--accent);
   color: var(--text);
+}
+
+/* The Comments tab's icon and count, drawn close so the four tabs fit. */
+.panel-tabs [role="tab"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.panel-tabs .count {
+  margin-left: 2px;
+  padding: 0 3px;
+}
+
+/* A narrow panel: the labels keep their whole words. */
+@container (max-width: 220px) {
+  .panel-tabs [role="tab"] {
+    padding: 0 2px;
+  }
 }
 
 /* The way to close the panel, at the far end of the tabs. */
@@ -974,10 +992,6 @@
 .board-corner.is-right {
   right: 12px;
   left: auto;
-}
-
-.panel-comments[aria-pressed="true"] {
-  border-color: var(--accent);
 }
 
 /* The safe mode badge sits under the corner's buttons. */

@@ -6,12 +6,12 @@ import type { Inspectors } from './bridge.ts';
 import type { Size } from './camera.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
 import { isOnHiddenDoc } from './docThreads.ts';
-import type { RightView } from './panels.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';
 import type { Tool } from './Stage.tsx';
 import type { CameraApi } from './useCamera.ts';
 import { type CommentDraft, type FloatingComment, useCommentFocus } from './useCommentFocus.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { PanelsApi } from './usePanels.ts';
 import { usePinTracking } from './usePinTracking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
@@ -34,7 +34,7 @@ interface Options {
   agentMarks?: Record<string, string | null>;
   tool: Tool;
   setTool: (tool: Tool) => void;
-  showRight: (view: RightView) => void;
+  panels: Pick<PanelsApi, 'showRight' | 'commentToolOn' | 'commented' | 'commentToolOff'>;
 }
 
 export interface CommentFlowApi {
@@ -85,9 +85,9 @@ export interface DocFilter {
 
 /** Writing, opening and moving comments: the thread open in the panel, a pin being written, and where pins are. */
 export function useCommentFlow(opts: Options): CommentFlowApi {
-  const { sizes, connected, comments, camera, inspectors, tool, setTool, showRight } = opts;
+  const { sizes, connected, comments, camera, inspectors, tool, setTool, panels } = opts;
   const frames = opts.frames ?? NO_FRAMES;
-  const focus = useCommentFocus(comments.threads, tool, showRight);
+  const focus = useCommentFocus(comments.threads, tool, panels);
   const { openThread, setOpenThread, floating, setFloating, draft, setDraft, repinning, setRepinning } = focus;
   const [commentError, setCommentError] = useState('');
   const [docFilter, setDocFilter] = useState<DocFilter | null>(null);
@@ -113,6 +113,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
 
   const placeComment: CommentFlowApi['placeComment'] = (anchor, at, breakpoint, frameId) => {
     setFloating(null);
+    panels.commented();
     if (repinning) {
       const id = repinning;
       setRepinning(null);
@@ -173,7 +174,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
       if (cardId === null) return;
       setFloating(null);
       setOpenThread(null);
-      showRight('comments');
+      panels.showRight('comments');
     },
     docFilterShown: () => setDocFilter((f) => f && { ...f, fresh: false }),
     dismiss: focus.dismiss,

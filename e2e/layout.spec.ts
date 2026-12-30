@@ -594,7 +594,7 @@ for (const name of ['Board', 'Layers']) {
     const close = await right(page).getByRole('button', { name: 'Hide panel' }).boundingBox();
     if (!close) throw new Error('no close button');
     // The head beside it, which holds nothing to press.
-    await page.mouse.click(close.x - 20, close.y + close.height / 2);
+    await page.mouse.click(close.x - 4, close.y + close.height / 2);
     await typeOn(page);
     await expect(screens(page)).toHaveCount(2);
     await page.keyboard.press('Escape');
@@ -615,42 +615,141 @@ test('a press on the board takes the keys back from the Board list', async ({ pa
   await expect(filter(page)).toHaveValue('');
 });
 
-test('the Comments button shows the threads and how many are open, and a tab leaves them', async ({ page }) => {
-  await open(page);
-  await clearComments(page);
+const commentsTab = (page: Page) => right(page).getByRole('tab', { name: /^Comments(, \d+ open)?$/ });
+const commentTool = (page: Page) => page.getByRole('radio', { name: /^Comment/ });
+const postComment = async (page: Page) => {
   const posted = await page.request.post('/__canvas/api/comments', {
     data: { anchor: { kind: 'canvas', x: 40, y: 40 }, body: 'Too small' },
   });
   expect(await posted.text()).toContain('Too small');
-  await expect(commentsButton(page)).toHaveAccessibleName('Comments, 1 open');
-  await expect(commentsButton(page)).toContainText('1');
-  await expect(right(page).getByRole('tab', { name: /Comments/ })).toHaveCount(0);
+};
 
-  await tab(page, 'Board').click();
-  await commentsButton(page).click();
-  await expect(threads(page)).toBeVisible();
-  await expect(commentsButton(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(right(page).locator('[role="tab"][aria-selected="true"]')).toHaveCount(0);
-  // Pressed again, the tab that showed before.
-  await commentsButton(page).click();
-  await selectedTab(page, 'Board');
-  await expect(threads(page)).toHaveCount(0);
+test('Comments is a tab with the count of open threads, reached with the arrows', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await expect(commentsTab(page)).toHaveAccessibleName('Comments');
+  await postComment(page);
+  await expect(commentsTab(page)).toHaveAccessibleName('Comments, 1 open');
+  await expect(commentsTab(page)).toContainText('1');
+  await expect(commentsButton(page)).toHaveCount(0);
 
-  await commentsButton(page).click();
   await tab(page, 'Controls').click();
-  await expect(threads(page)).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(commentsTab(page)).toBeFocused();
+  await expect(commentsTab(page)).toHaveClass('on');
+  await expect(threads(page)).toBeVisible();
+  await expect(right(page).getByRole('tabpanel', { name: 'Comments, 1 open' })).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('ArrowRight');
+  await selectedTab(page, 'Board');
+  await page.keyboard.press('ArrowLeft');
+  await expect(commentsTab(page)).toBeFocused();
   await clearComments(page);
 });
 
-test('the Comments button and the Comment tool open a closed panel on the threads', async ({ page }) => {
+test('the threads follow the Comment tool, and leaving it goes back', async ({ page }) => {
   await open(page);
-  const hide = () => right(page).getByRole('button', { name: 'Hide panel' }).click();
-  await hide();
+  await clearComments(page);
+  await page.keyboard.press('c');
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+
+  // A comment left on a page brings them back from another tab.
+  await tab(page, 'Controls').click();
+  await pickInPage(page);
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeVisible();
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+
+  // So does the tool pressed again, by its button and by its key.
+  await tab(page, 'Controls').click();
+  await commentTool(page).click();
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await tab(page, 'Controls').click();
+  await page.keyboard.press('c');
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('v');
+  await selectedTab(page, 'Controls');
+
+  // Picked by hand, they stay.
+  await commentsTab(page).click();
+  await page.keyboard.press('c');
+  await page.keyboard.press('v');
+  await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a thread opened in the panel stays when the Comment tool is left', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await postComment(page);
+  await page.keyboard.press('c');
+  await threads(page)
+    .getByRole('button', { name: /Too small/ })
+    .click();
+  const thread = page.getByRole('region', { name: 'Thread' });
+  await expect(thread).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(inspect(page)).toBeChecked();
+  // A key after it, so what leaving the tool does has been done.
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+  await expect(thread).toBeVisible();
+  await clearComments(page);
+});
+
+test('the button over the board shows only while the panel is closed, and opens it on the threads', async ({
+  page,
+}) => {
+  await open(page);
+  await clearComments(page);
+  await postComment(page);
+  await expect(commentsButton(page)).toHaveCount(0);
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await expect(commentsButton(page)).toHaveAccessibleName('Comments, 1 open');
+  await expect(commentsButton(page)).toContainText('1');
   await commentsButton(page).click();
   await expect(threads(page)).toBeVisible();
-  await hide();
+  await expect(commentsTab(page)).toBeFocused();
+  await expect(commentsButton(page)).toHaveCount(0);
+  await clearComments(page);
+});
+
+test('the Comment tool opens a closed panel, and a comment left after closing it again does not', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
   await page.keyboard.press('c');
   await expect(threads(page)).toBeVisible();
+  await right(page).getByRole('button', { name: 'Hide panel' }).click();
+  await pickInPage(page);
+  await expect(page.getByRole('textbox', { name: 'Comment' })).toBeVisible();
+  await expect(right(page)).toBeHidden();
+});
+
+test('the four tabs and the way to close fit the right panel as it opens and at its narrowest', async ({ page }) => {
+  await open(page);
+  await clearComments(page);
+  for (let i = 0; i < 12; i++) await postComment(page);
+  await expect(commentsTab(page)).toHaveAccessibleName('Comments, 12 open');
+  const fits = async () => {
+    const panel = await right(page).boundingBox();
+    const hide = await right(page).getByRole('button', { name: 'Hide panel' }).boundingBox();
+    const last = await commentsTab(page).boundingBox();
+    if (!(panel && hide && last)) throw new Error('not drawn');
+    expect(last.x + last.width).toBeLessThanOrEqual(hide.x);
+    expect(hide.x + hide.width).toBeLessThanOrEqual(panel.x + panel.width);
+    // No label is cut short.
+    const cut = await right(page)
+      .getByRole('tab')
+      .evaluateAll((tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth).map((t) => t.textContent));
+    expect(cut).toEqual([]);
+  };
+  await fits();
+  await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
+  await expect.poll(async () => (await right(page).boundingBox())?.width).toBe(200);
+  await fits();
+  await clearComments(page);
 });
 
 test('with the panel closed, picking an element leaves it closed', async ({ page }) => {

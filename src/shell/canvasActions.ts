@@ -46,6 +46,8 @@ export interface ActionContext {
   /** Something that couldn't be done, said to the person. */
   say: (message: string) => void;
   show: (layer: keyof Layers) => void;
+  /** Turn the right panel to the threads, as the Comment tool does: pressing the tool already chosen changes no state. */
+  showThreads: () => void;
   toggleUi: () => void;
   toggleOutline: () => void;
   /** One screen at a time is shown (StepThrough.tsx): the board's keys and buttons do nothing. */
@@ -111,6 +113,7 @@ export function runCanvasAction(action: Action, ctx: ActionContext) {
       return ctx.setTool('interact');
     case 'tool-comment':
       ctx.show('comments');
+      ctx.showThreads();
       return ctx.setTool('comment');
     case 'tool-connect':
       ctx.show('connectors');

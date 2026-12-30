@@ -37,6 +37,15 @@ describe('runCanvasAction mid-drag', () => {
   });
 });
 
+describe('runCanvasAction Comment', () => {
+  it('shows the threads on every press, the tool already chosen or not', () => {
+    const ctx = { ...context(), tool: 'comment' as const, show: vi.fn(), showThreads: vi.fn() };
+    runCanvasAction('tool-comment', ctx);
+    runCanvasAction('tool-comment', ctx);
+    expect(ctx.showThreads).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('runCanvasAction outline', () => {
   it('opens and closes the outline', () => {
     const ctx = context();

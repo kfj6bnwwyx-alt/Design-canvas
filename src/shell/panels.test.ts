@@ -4,6 +4,9 @@ import {
   BOTH_FIT,
   CLAUDE_OPENS_FROM,
   closeSide,
+  commented,
+  commentToolOff,
+  commentToolOn,
   initialPanels,
   openSide,
   type PanelsState,
@@ -14,7 +17,6 @@ import {
   showRight,
   startPanels,
   summonPanels,
-  toggleComments,
   toggleList,
   turnPanels,
   turnView,
@@ -27,6 +29,7 @@ const both: PanelsState = {
   view: 'controls',
   tab: 'controls',
   listTab: 'board',
+  byTool: false,
 };
 
 describe('initialPanels', () => {
@@ -94,20 +97,40 @@ describe('turnView', () => {
   });
 });
 
-describe('toggleComments', () => {
-  const comments = (s: PanelsState, width = BOTH_FIT) => toggleComments(s, width);
-
-  it('shows the threads, and pressed again the tab that showed before', () => {
-    const threads = comments(showRight(both, 'layers'));
-    expect(threads).toMatchObject({ view: 'comments', tab: 'layers', listTab: 'layers' });
-    expect(comments(threads).view).toBe('layers');
+describe('the Comment tool', () => {
+  const layers = showRight(both, 'layers');
+  it('shows the threads, and goes back to the tab when it is left', () => {
+    const on = commentToolOn(layers);
+    expect(on).toMatchObject({ right: true, view: 'comments', tab: 'layers' });
+    expect(commentToolOff(on, false).view).toBe('layers');
   });
-  it('opens a closed panel on them, even one left on the threads', () => {
-    expect(comments({ ...both, right: false, view: 'comments' })).toMatchObject({ right: true, view: 'comments' });
+  it('brings them back when a comment is left from another tab', () => {
+    const away = showRight(commentToolOn(layers), 'controls');
+    expect(commentToolOff(commented(away), false).view).toBe('controls');
   });
-  it('takes a panel a narrow window hides as closed', () => {
-    const next = comments({ ...both, last: 'claude', view: 'comments' }, BOTH_FIT - 1);
-    expect(next).toMatchObject({ last: 'right', view: 'comments' });
+  it('leaves an open thread, and Comments picked by hand', () => {
+    expect(commentToolOff(commentToolOn(layers), true).view).toBe('comments');
+    expect(commentToolOff(showRight(layers, 'comments'), false).view).toBe('comments');
+  });
+  it('never opens a panel for a comment', () => {
+    expect(commented({ ...both, right: false }).right).toBe(false);
+  });
+  it('still goes back after the tool is pressed again on the threads', () => {
+    expect(commentToolOff(commentToolOn(commentToolOn(layers)), false).view).toBe('layers');
+  });
+  it('forgets it turned the panel once anything else turns it', () => {
+    const on = commentToolOn(layers);
+    expect(showRight(on, 'comments').byTool).toBe(false);
+    expect(turnView(on, 'controls').byTool).toBe(false);
+    expect(pickedInPage(on).byTool).toBe(false);
+  });
+  it('takes a panel a narrow window hides as one to open', () => {
+    expect(commentToolOn({ ...both, last: 'claude' })).toMatchObject({ last: 'right', view: 'comments' });
+    expect(commented({ ...both, last: 'claude' }).last).toBe('claude');
+  });
+  it('is never saved', () => {
+    const held = turnPanels(startPanels({ right: false }, 1600, true), commentToolOn);
+    expect(savedPanels(held)).toEqual({ right: true });
   });
 });
 

@@ -156,7 +156,8 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   await page.keyboard.press('ControlOrMeta+Enter');
 
   // The Comment tool shows the list in the Comments tab; a thread opens from there with everything about it.
-  await expect(page.locator('.panel-comments')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('tab', { name: 'Comments, 1 open' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.panel-comments')).toHaveCount(0);
   await page
     .getByRole('region', { name: 'Comments' })
     .getByRole('button', { name: /Header feels cramped/ })

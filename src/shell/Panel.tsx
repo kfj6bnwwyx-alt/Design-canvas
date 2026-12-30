@@ -58,7 +58,11 @@ export function Panel({ shown, ready, view, board, selection, outline, edits, co
   return (
     <aside className="panel" hidden={!shown} aria-label="Board, layers and controls">
       <Grabber kind="panel" label="Resize the panel" />
-      <PanelViews panels={view.panels} outline={outline}>
+      <PanelViews
+        panels={view.panels}
+        outline={outline}
+        openThreads={comments.threads.filter((t) => !t.resolved).length}
+      >
         {showing === 'comments' && (
           <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
         )}

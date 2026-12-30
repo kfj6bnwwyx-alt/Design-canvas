@@ -3,6 +3,9 @@ import {
   BOTH_FIT,
   type Choice,
   closeSide,
+  commented,
+  commentToolOff,
+  commentToolOn,
   type Held,
   openSide,
   type PanelsState,
@@ -14,7 +17,6 @@ import {
   showRight,
   startPanels,
   summonPanels,
-  toggleComments,
   toggleList,
   turnPanels,
   turnView,
@@ -52,7 +54,12 @@ export interface PanelsApi {
   closeRight: () => void;
   pickedInPage: () => void;
   toggleList: () => void;
-  toggleComments: () => void;
+  /** The Comment tool pressed (`panels.ts`). With the interface hidden it only changes what the panel will hold. */
+  commentToolOn: () => void;
+  /** A comment left with the Comment tool. */
+  commented: () => void;
+  /** The Comment tool left, with or without a thread open in the panel. */
+  commentToolOff: (threadOpen: boolean) => void;
 }
 
 const onResize = (changed: () => void) => {
@@ -90,7 +97,9 @@ export function usePanels(claudeRuns: boolean | null, hidden = false): PanelsApi
       closeRight: () => turn((s) => closeSide(s, 'right')),
       pickedInPage: () => turn(pickedInPage),
       toggleList: () => turn((s) => toggleList(s, window.innerWidth)),
-      toggleComments: () => turn((s) => toggleComments(s, window.innerWidth)),
+      commentToolOn: () => turn(unseen.current ? commented : commentToolOn),
+      commented: () => turn(commented),
+      commentToolOff: (threadOpen: boolean) => turn((s) => commentToolOff(s, threadOpen)),
     }),
     [turn, unseen],
   );

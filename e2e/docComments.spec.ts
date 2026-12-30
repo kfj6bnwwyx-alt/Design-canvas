@@ -1,6 +1,15 @@
 // A comment on a document as a whole: left on its card with the Comment tool, following it as it moves or is renamed.
 import fs from 'node:fs/promises';
-import { addFromMenu, clearBoardBeforeEach, clearComments, connectClaude, dragTo, middle, open } from './helpers.ts';
+import {
+  addFromMenu,
+  clearBoardBeforeEach,
+  clearComments,
+  connectClaude,
+  dragTo,
+  middle,
+  open,
+  showComments,
+} from './helpers.ts';
 import { expect, type Locator, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
@@ -57,6 +66,8 @@ test('a comment left on a document card follows it, survives a rename and is Cla
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   await expect(page.locator('.comment-pin.is-selected')).toHaveCount(0);
+  // Leaving the Comment tool leaves the threads too.
+  await showComments(page);
   const before = await pinFromCard(page);
   const from = await middle(page, '.doc-card .doc-card-head');
   await dragTo(page, from, { x: from.x - 150, y: from.y + 90 });
