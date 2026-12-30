@@ -118,6 +118,11 @@ export class Previews {
     return this.overrides.pageStyle(el);
   }
 
+  /** Whether any of them is on this element. */
+  wears(el: Element): boolean {
+    return this.overrides.props(el).length > 0;
+  }
+
   private apply(msg: SetStyle): boolean {
     const el = this.registry.find(msg.id, msg);
     if (!el) return false;

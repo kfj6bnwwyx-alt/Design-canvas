@@ -1,0 +1,100 @@
+// How a piece of a page looks, inside and out, so that two can be compared (src/shell/compareLooks.ts): the box and the
+// styles of it and of each element in it, its words as they read, and what its pictures and links are. It says nothing
+// of where it was read, so the two may be on different pages. A page answers with these, so what it says is checked
+// here. Pure.
+
+import { isObject } from './guards.ts';
+import { STYLE_PROPS } from './protocol.ts';
+
+/** What is compared of each element: what the panel knows, and a few more that show and it doesn't. */
+export const LOOK_PROPS = [
+  ...STYLE_PROPS,
+  'background-image',
+  'fill',
+  'font-family',
+  'font-style',
+  'letter-spacing',
+  'object-fit',
+  'stroke',
+  'text-decoration-line',
+  'text-transform',
+  'transform',
+  // What a stylesheet draws before and after its words.
+  '::before',
+  '::after',
+] as const;
+
+/** How many elements of one are read, itself included, and how long a value may be once it's shortened (`whole`). */
+export const MAX_LOOK_ELEMENTS = 300;
+const MAX_START = 180;
+export const MAX_LOOK_VALUE = 220;
+
+/** Why one couldn't be read whole: private, too much in it, something no page can read, or an edit's preview on it. */
+export const UNREAD = ['private', 'long', 'closed', 'preview'] as const;
+export type Unread = (typeof UNREAD)[number];
+
+export interface LookElement {
+  tag: string;
+  /** How deep in it: 0 for the piece itself. In document order, these give its whole build. */
+  depth: number;
+  /** x, y, width and height, from the top left corner of the piece. */
+  box: [number, number, number, number];
+  /** Which of `styles` it has. */
+  style: number;
+}
+
+export interface PlaceLook {
+  elements: LookElement[];
+  /** Each different set of values the elements have, by `LOOK_PROPS`. */
+  styles: string[][];
+  /** Its words in the order they are read, its spaces as one, with a space where blocks break. */
+  words: string;
+  /** The addresses of its pictures, and the outlines of its drawings. */
+  pictures: string[];
+  links: string[];
+  /** Not all of it was read, so that nothing is known to be the same. */
+  unread?: Unread;
+}
+
+/** A number that differs, for all that matters here, where the text does. */
+function digest(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/** A value short enough to send that is still another where any of it is: its start, its length and its digest. */
+export const whole = (s: string): string =>
+  s.length <= MAX_START ? s : `${s.slice(0, MAX_START)}… (${s.length}, ${digest(s)})`;
+
+const short = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_LOOK_VALUE;
+const listOf = (v: unknown, most: number, is: (one: unknown) => boolean): boolean =>
+  Array.isArray(v) && v.length <= most && v.every(is);
+const index = (v: unknown, below: number): boolean =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < below;
+
+const isElement = (v: unknown, styles: number): boolean =>
+  isObject(v) &&
+  short(v.tag) &&
+  index(v.depth, MAX_LOOK_ELEMENTS) &&
+  index(v.style, styles) &&
+  Array.isArray(v.box) &&
+  v.box.length === 4 &&
+  v.box.every((n) => Number.isFinite(n));
+
+const isStyle = (v: unknown): boolean =>
+  listOf(v, LOOK_PROPS.length, short) && (v as unknown[]).length === LOOK_PROPS.length;
+
+/** Whether a page's answer is one the inspector would give. */
+export function isPlaceLook(v: unknown): v is PlaceLook {
+  if (!isObject(v) || !listOf(v.styles, MAX_LOOK_ELEMENTS, isStyle)) return false;
+  const styles = (v.styles as unknown[]).length;
+  return (
+    listOf(v.elements, MAX_LOOK_ELEMENTS, (el) => isElement(el, styles)) &&
+    (v.elements as unknown[]).length > 0 &&
+    short(v.words) &&
+    listOf(v.pictures, MAX_LOOK_ELEMENTS, short) &&
+    listOf(v.links, MAX_LOOK_ELEMENTS, short) &&
+    (v.unread === undefined || UNREAD.includes(v.unread as Unread))
+  );
+}

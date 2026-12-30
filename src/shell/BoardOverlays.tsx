@@ -213,7 +213,9 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
         {board.trouble.text && !board.openDoc && (
           <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
         )}
-        {claude.moved.notice && <MovedNotice {...claude.moved} notice={claude.moved.notice} />}
+        {claude.moved.notices.map((n) => (
+          <MovedNotice key={n.key} notice={n} goTo={claude.moved.goTo} dismiss={claude.moved.dismiss} />
+        ))}
         {told.map((n) => (
           <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
         ))}

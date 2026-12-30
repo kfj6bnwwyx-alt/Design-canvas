@@ -273,7 +273,7 @@ export interface ClaudeDomain
   target: AskTarget | null;
   pickOption: (id: string) => Promise<void>;
   /** Whether anything moved where Claude put a new component. */
-  moved: Pick<MovedCheckApi, 'notice' | 'goTo' | 'dismiss'>;
+  moved: Pick<MovedCheckApi, 'notices' | 'goTo' | 'dismiss'>;
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */

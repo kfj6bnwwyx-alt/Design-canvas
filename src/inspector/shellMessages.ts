@@ -34,7 +34,7 @@ export interface InspectorParts {
   send: (msg: InspectorMessage) => void;
   setMode: (mode: InspectMode) => void;
   registry: Pick<ElementRegistry, 'own' | 'idOf'>;
-  previews: Pick<Previews, 'set' | 'reset' | 'props'>;
+  previews: Pick<Previews, 'set' | 'reset' | 'props' | 'wears'>;
   picker: Pick<
     Picker,
     'clearHover' | 'pointAt' | 'pointTo' | 'pressAt' | 'report' | 'select' | 'selectParent' | 'selectChild'
@@ -105,12 +105,12 @@ function answerMeasureAt({ send }: InspectorParts, msg: Extract<ShellMessage, { 
 
 /** Read what Show similar has here, or the ones asked about again. */
 function answerMatches(
-  { send, similar }: InspectorParts,
+  { send, similar, previews }: InspectorParts,
   { requestId, again }: Extract<ShellMessage, { type: 'read-matches' }>,
 ): void {
   if (!similar) return;
   const els = again ? [] : similar.matches();
-  const matches = again ? readAgain(again) : readMatches(els);
+  const matches = again ? readAgain(again, (el) => previews.wears(el)) : readMatches(els);
   send({ type: 'matches-read', requestId, matches, ...(els.length > matches.length && { count: els.length }) });
 }
 

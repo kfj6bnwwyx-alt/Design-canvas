@@ -1,21 +1,21 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchRead } from '../shared/makeComponent.ts';
-import { match } from './makeForm.testing.ts';
+import { looks, match, seen } from './makeForm.testing.ts';
 import { headline } from './movedCheck.ts';
-import { type CheckDoors, checkMoved, lookAt, type MadeLook, parseLooks } from './movedRun.ts';
+import { type CheckDoors, checkMoved, findOut, lookAt, type MadeLook, parseLooks, startOver } from './movedRun.ts';
 
 beforeEach(() => void vi.useFakeTimers({ now: 100_000 }));
 afterEach(() => void vi.useRealTimers());
 
-const A = match('.a', 'Lamp');
-const B = match('.b', 'Desk');
-const taller = (m: MatchRead): MatchRead => ({ ...m, rect: { ...m.rect, height: 99 } });
+const A = seen('.a', 'Lamp');
+const B = seen('.b', 'Desk');
+const taller = (m: MatchRead): MatchRead => ({ ...m, look: looks(m.parts[0].value, [100, 99]) });
 const look = (more: Partial<MadeLook> = {}): MadeLook => ({
   key: 'k1',
   name: 'OrderCard',
   sentAt: 50_000,
   asked: [A, B].map(({ page, selector }) => ({ page, selector })),
-  screens: [{ frameId: 'f', matches: [A, B] }],
+  screens: [{ frameId: 'f', size: 'Laptop', matches: [A, B] }],
   ...more,
 });
 
@@ -24,7 +24,10 @@ function doors(more: Partial<CheckDoors> = {}) {
   const d = {
     now: () => Date.now(),
     read: vi.fn(async (): Promise<(MatchRead | null)[] | null> => [A, B]),
-    has: vi.fn(() => true),
+    sizeOf: vi.fn((): string | null => 'Laptop'),
+    hears: vi.fn((): 'yes' | 'no' | 'deployed' => 'yes'),
+    isMade: vi.fn(async (): Promise<boolean | null> => true),
+    changedBetween: vi.fn(() => false),
     lastChange: vi.fn((): number | null => 90_000),
     hasCode: vi.fn((id: string, at: number) => (loaded.get(id) ?? 0) > at),
     wake: vi.fn(async () => {}),
@@ -88,14 +91,40 @@ it('loads a page again that has not taken the code, and reads it only then', asy
   expect(d.reload).toHaveBeenCalledTimes(1);
 });
 
-it('checks nothing of a screen that is in use and has the old code, is gone, or never loads again', async () => {
+it('checks nothing of a screen that can’t show the new code, and says why', async () => {
   const stale = { hasCode: () => false };
-  for (const more of [{ ...stale, inUse: () => true }, { has: () => false }, { ...stale, reload: vi.fn() }]) {
+  for (const [more, why] of [
+    [{ ...stale, inUse: () => true }, 'inUse'],
+    [{ sizeOf: () => null }, 'offBoard'],
+    [{ ...stale, reload: vi.fn() }, 'oldCode'],
+  ] as const) {
     const d = doors(more);
-    expect(headline((await run(look(), d))!)).toBe('2 not checked');
+    const got = (await run(look(), d))!;
+    expect([headline(got), got.why]).toEqual(['2 not checked', { [why]: 2 }]);
     expect(d.read).not.toHaveBeenCalled();
   }
-  expect(headline((await run(look(), doors({ read: vi.fn(async () => null) })))!)).toBe('2 not checked');
+  expect((await run(look(), doors({ read: vi.fn(async () => null) })))?.why).toEqual({ silent: 2 });
+});
+
+it('checks nothing of a screen that has another size by now, even while it is read', async () => {
+  let size = 'Laptop';
+  const read = vi.fn(async () => {
+    size = 'Phone';
+    return [taller(A), B];
+  });
+  expect(await run(look(), doors({ sizeOf: () => size, read }))).toMatchObject({ differ: [], why: { resized: 2 } });
+});
+
+it('wakes and loads two screens at a time', async () => {
+  let [now, most] = [0, 0];
+  const wake = vi.fn(async () => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, 1000));
+    now--;
+  });
+  const screens = ['a', 'b', 'c', 'd', 'e'].map((frameId) => ({ frameId, size: 'Laptop', matches: [A, B] }));
+  expect(headline((await run(look({ screens }), doors({ wake, hasCode: () => true })))!)).toBe('Nothing moved');
+  expect(most).toBe(2);
 });
 
 it('looks again from the start when the code changes meanwhile', async () => {
@@ -115,7 +144,75 @@ it('is done in the end with code that never stops changing, and claims nothing o
   const d = doors({ lastChange: () => Date.now(), hasCode: () => true });
   const done = checkMoved(look(), d);
   await vi.advanceTimersByTimeAsync(300_000);
-  expect(headline((await done)!)).toBe('2 not checked');
+  expect((await done)?.why).toEqual({ changing: 2 });
+});
+
+it('says that it can’t tell where no change to the code would be heard of, and looks at nothing', async () => {
+  for (const [hears, is] of [
+    ['deployed', 'deployed'],
+    ['no', 'unheard'],
+  ] as const) {
+    const d = doors({ hears: () => hears, lastChange: () => null });
+    expect(await findOut(look(), d)).toEqual({ is });
+    expect(d.read).not.toHaveBeenCalled();
+  }
+});
+
+it('asks whether there is a component of the name once the code is still', async () => {
+  const d = doors({ isMade: vi.fn(async () => false) });
+  const done = findOut(look(), d);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await done).toMatchObject({ is: 'moved', made: false, moved: { same: 2 } });
+  expect(d.isMade).toHaveBeenCalledWith('OrderCard');
+});
+
+describe('one that waited behind other work', () => {
+  const again = async (d: CheckDoors, sawStart = true) => {
+    const done = startOver(look({ waited: true }), d, sawStart);
+    await vi.advanceTimersByTimeAsync(60_000);
+    return done;
+  };
+
+  it('is measured again once the pages have what that work changed, and goes by changes since', async () => {
+    const order: string[] = [];
+    const d = doors({
+      changedBetween: () => true,
+      hasCode: () => order.includes('reload'),
+      reload: () => void order.push('reload'),
+      read: vi.fn(async () => {
+        order.push('read');
+        return [taller(A), B];
+      }),
+    });
+    const got = await again(d);
+    expect(order).toEqual(['reload', 'read']);
+    expect(got).toMatchObject({ sentAt: 100_000, screens: [{ matches: [taller(A), B] }] });
+    expect(got.waited).toBeUndefined();
+  });
+
+  it('keeps the look it had where nothing changed meanwhile', async () => {
+    const d = doors();
+    const { waited: _, ...same } = look();
+    expect(await again(d)).toEqual(same);
+    expect(d.read).not.toHaveBeenCalled();
+  });
+
+  it('is not checked where its own run had begun to change the code, or may have', async () => {
+    const changed = { changedBetween: () => true };
+    let n = 0;
+    for (const [d, saw] of [
+      [doors({ ...changed, lastChange: () => 100_900 }), true],
+      [doors({ ...changed, lastChange: () => (n++ ? 103_000 : 90_000) }), true],
+      [doors({ ...changed, read: vi.fn(async () => null) }), true],
+      [doors(), false],
+    ] as const) {
+      vi.setSystemTime(100_000);
+      const got = await again(d, saw);
+      expect(got.screens).toMatchObject([{ late: true }]);
+      expect((await run(got, doors({ lastChange: () => 110_000, hasCode: () => true })))?.why).toEqual({ late: 2 });
+    }
+    expect((await again(doors({ lastChange: () => null }), false)).screens[0].late).toBeUndefined();
+  });
 });
 
 it('takes a look of the matches chosen, in each screen that has them', async () => {
@@ -124,7 +221,9 @@ it('takes a look of the matches chosen, in each screen that has them', async () 
     { frameId: 'f', refs: [A, B] },
     { frameId: 'gone', refs: [A] },
   ];
-  expect(await lookAt(plan, read)).toEqual([{ frameId: 'f', matches: [A] }]);
+  expect(await lookAt(plan, { read, sizeOf: () => 'Laptop' })).toEqual([
+    { frameId: 'f', size: 'Laptop', matches: [A] },
+  ]);
 });
 
 it('reads back only what it could have kept', () => {
@@ -137,6 +236,7 @@ it('reads back only what it could have kept', () => {
     JSON.stringify([{ ...look(), sentAt: 'x' }]),
     JSON.stringify([{ ...look(), screens: [{ frameId: 'f', matches: [{ selector: '.a' }] }] }]),
     JSON.stringify([{ ...look(), asked: [{ page: 1 }] }]),
+    JSON.stringify([{ ...look(), screens: [{ frameId: 'f', size: '', matches: [match('.a', 'x')] }] }]),
   ])
     expect(parseLooks(bad)).toEqual([]);
 });

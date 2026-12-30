@@ -18,6 +18,7 @@ import { clip } from '../shared/text.ts';
 import { around } from './contents.ts';
 import { inLayer } from './inLayer.ts';
 import { markedPrivate, underPrivate } from './pagePrivate.ts';
+import { readLook } from './readLook.ts';
 import { selectorFor } from './selectorFor.ts';
 import { counts } from './similarMarks.ts';
 import { resolveSelector, styleValue } from './snapshot.ts';
@@ -193,12 +194,13 @@ export const readMatches = (els: readonly Element[]): MatchRead[] => els.slice(0
 /**
  * The same ones read again, in their order, with null for one that's gone. The component may have given them other
  * classes, so one its selector doesn't find is looked for where it was: there, and of the same tag, or not at all.
+ * These are to be compared, so each has its look; `wears` says which elements have the preview of an edit on them.
  */
-export function readAgain(refs: readonly MatchRef[]): (MatchRead | null)[] {
+export function readAgain(refs: readonly MatchRef[], wears?: (el: Element) => boolean): (MatchRead | null)[] {
   return refs.slice(0, MAX_READ_MATCHES).map(({ selector, ambiguous, at }) => {
     const named = ambiguous ? null : resolveSelector(selector);
     const tag = at.split(' ')[1];
     const el = named && (!tag || real(named, 'localName') === tag) ? named : atPlace(at);
-    return el && readMatch(el);
+    return el && { ...readMatch(el), look: readLook(el, wears) };
   });
 }

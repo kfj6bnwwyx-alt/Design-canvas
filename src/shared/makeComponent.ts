@@ -5,6 +5,7 @@
 import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { isPlaceLook, type PlaceLook } from './placeLook.ts';
 import { type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
 import { isSourcePlace } from './sourcePlace.ts';
 
@@ -47,6 +48,8 @@ export interface MatchRead {
   more?: true;
   /** In a dialog, menu or fixed box, which a page loaded again may not have open. */
   inLayer?: true;
+  /** How it looks inside and out, of one that was asked about by what finds it. */
+  look?: PlaceLook;
 }
 
 /** What finds a match again. */
@@ -100,7 +103,8 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
   v.parts.every(isPart) &&
   flag(v.ambiguous) &&
   flag(v.more) &&
-  flag(v.inLayer);
+  flag(v.inLayer) &&
+  (v.look === undefined || isPlaceLook(v.look));
 
 /** What a page answers `read-matches` with: null in the place of one it no longer finds. */
 export const isMatchList = (v: unknown): boolean =>
