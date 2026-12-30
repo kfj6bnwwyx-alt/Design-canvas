@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { describeEvent } from '../shared/activity.ts';
 import { samePage } from '../shared/paths.ts';
+import { emptySays } from './activityView.ts';
 import { Grabber } from './Grabber.tsx';
 import { usePageName } from './pageName.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
@@ -53,26 +54,7 @@ export function ActivityList({ view, failed, page }: Props) {
       </div>
       <div className="activity-collapse" id={bodyId} inert={!open}>
         <div className="activity-inner">
-          <div className="scope" role="radiogroup" aria-label="Activity on">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!onlyPage}
-              className={!onlyPage ? 'on' : ''}
-              onClick={() => setOnlyPage(false)}
-            >
-              All pages
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={onlyPage}
-              className={onlyPage ? 'on' : ''}
-              onClick={() => setOnlyPage(true)}
-            >
-              {page}
-            </button>
-          </div>
+          {events.length > 0 && <PageScope onlyPage={onlyPage} onChange={setOnlyPage} page={nameOf(page)} />}
           {failed && (
             <p className="comment-error" role="alert">
               Couldn't load the earlier activity. Trying again.
@@ -107,14 +89,45 @@ export function ActivityList({ view, failed, page }: Props) {
               ))}
             </ol>
           ) : (
-            !failed && (
-              <p className="hint activity-empty">
-                {isCleared ? 'Nothing since you cleared it.' : 'Nothing yet: sending an edit starts the log.'}
-              </p>
-            )
+            !failed && <p className="hint activity-empty">{emptySays(onlyPage && events.length > 0, isCleared)}</p>
           )}
         </div>
       </div>
     </section>
+  );
+}
+
+/** Whether the list is of every page's events or the active screen's, whose name is the second tab's title. */
+function PageScope({
+  onlyPage,
+  onChange,
+  page,
+}: {
+  onlyPage: boolean;
+  onChange: (onlyPage: boolean) => void;
+  page: string;
+}) {
+  return (
+    <div className="scope" role="radiogroup" aria-label="Activity on">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={!onlyPage}
+        className={!onlyPage ? 'on' : ''}
+        onClick={() => onChange(false)}
+      >
+        All pages
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={onlyPage}
+        className={onlyPage ? 'on' : ''}
+        onClick={() => onChange(true)}
+        title={page}
+      >
+        This page
+      </button>
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import type { ActivityEvent } from '../shared/activity.ts';
 import {
   type ActivityPrefs,
   cleared,
+  emptySays,
   FRESH_PREFS,
   markSeen,
   newestAt,
@@ -90,5 +91,14 @@ describe('newestAt', () => {
   it('is the latest time', () => {
     expect(newestAt([events[1], events[2], events[0]])).toBe(at(3));
     expect(newestAt([])).toBeNull();
+  });
+});
+
+describe('emptySays', () => {
+  it('an empty list says why it is empty', () => {
+    expect(emptySays(false, false)).toBe('Nothing yet: sending an edit starts the log.');
+    expect(emptySays(false, true)).toBe('Nothing since you cleared it.');
+    expect(emptySays(true, false)).toBe('Nothing on this page yet.');
+    expect(emptySays(true, true)).toBe('Nothing on this page since you cleared it.');
   });
 });

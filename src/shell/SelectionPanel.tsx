@@ -99,7 +99,7 @@ interface ScopeProps {
 /** Whether edits apply at every width or only this device's range. */
 function ScopeSwitch({ scoped, device, onChange }: ScopeProps) {
   return (
-    <div className="scope" role="radiogroup" aria-label="Edits apply to">
+    <div className="scope limits" role="radiogroup" aria-label="Edits apply to">
       <button
         type="button"
         role="radio"

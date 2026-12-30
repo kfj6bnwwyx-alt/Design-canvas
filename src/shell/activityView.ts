@@ -62,6 +62,12 @@ export function cleared(prefs: ActivityPrefs, events: ActivityEvent[], now: stri
 /** Bring back what was cleared. */
 export const shownEarlier = (prefs: ActivityPrefs): ActivityPrefs => ({ ...prefs, clearedAt: null });
 
+/** What the section says with nothing to list: on this page alone, or in the whole log. */
+export function emptySays(onlyPage: boolean, isCleared: boolean): string {
+  if (onlyPage) return isCleared ? 'Nothing on this page since you cleared it.' : 'Nothing on this page yet.';
+  return isCleared ? 'Nothing since you cleared it.' : 'Nothing yet: sending an edit starts the log.';
+}
+
 const key = (project: string) => `canvas:activity:${project}`;
 
 export function loadPrefs(project: string): ActivityPrefs {
