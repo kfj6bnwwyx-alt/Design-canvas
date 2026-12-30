@@ -447,6 +447,8 @@ An element's fields name the token a value comes from, a token can be chosen for
 
 ## Flaky tests
 
+`.github/workflows/check.yml` has not run on GitHub yet, and the tests have only run on a Mac, so expect some to fail on Linux at first. Once it runs, list here the tests that needed a retry, and fix those that needed one in more than two runs of ten.
+
 - The causes of the flaky flows and unit tests found so far are fixed (see the `test:` and `fix:` commits merged with pull request 3). One `e2e/fitLoops.spec.ts` flow other than the feed and list ones failed once in a 15-minute run on a busy machine and was not reproduced: the old code passed 46 of 46 at a load of 6 and 69 of 69 at a load of 12.
 - `e2e/hoverBox.spec.ts` ("the hover box goes when the pointer leaves the page's window") failed about one run in ten: the box was cleared, but the two pictures differed by one pixel, one shade of 255, on the card's rounded corner. It now compares the header without its curved ends. Why Chrome draws that pixel differently after the hover box is not known.
 - `e2e/docs.spec.ts` ("a file renamed by hand in the folder takes its card along") fails now and then in a whole run on a busy machine and passes alone (8 of 8, and 10 of 10 another time): the card stays under the old name, *missing*. A rename is followed only when the file that went and the one that appeared are seen within three seconds (`server/docRenames.ts`), which a loaded machine's late file events can miss; not confirmed by a captured failure.

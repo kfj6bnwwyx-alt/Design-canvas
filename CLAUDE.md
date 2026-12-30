@@ -126,6 +126,7 @@ The side panels (SPEC.md "Side panels"): a pick on a page or a click on a thing 
 ## Working in this repo
 
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. See README.md "Developing the canvas" for what each covers and the code conventions.
+- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, and its token only reads.
 - `README.md` and `docs/index.html` explain how to use the canvas, to people and to AI agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo, which GitHub Pages serves, leaving out `gaps.md` and the `plan-*.md` files. Publish after changing it, and write the rest for anyone to read.
 - The canvas's files in a project go through `server/ownFile.ts`, and new routes on the canvas's port get its Origin check without asking: leave both that way.
 - A project's source is written only through `server/sourceFile.ts`, which can only put one class where another was. Never give it a function that takes text to write.

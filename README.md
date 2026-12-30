@@ -557,6 +557,7 @@ npm test
 npm run test:e2e
 ```
 
+- On GitHub, `.github/workflows/check.yml` runs these on every pull request and push to `main`: `quick` (lint, types, unit tests) and `browser` (the browser flows in six parts, each retried twice, with the report kept when a part fails).
 - `npm run lint` is Biome (linting, hook dependency rules, formatting check). `npm run format` applies its fixes. Deliberate exceptions are documented in `biome.jsonc` or next to the code.
 - `npm test` runs unit and integration tests with Vitest: pure logic, the proxy against a fake upstream, and the inspector's DOM logic under happy-dom.
 - `npm run test:e2e` builds the canvas and drives it in your installed Google Chrome against the React fixture, on ports 4410 and 5174 so it doesn't clash with servers you have running.
