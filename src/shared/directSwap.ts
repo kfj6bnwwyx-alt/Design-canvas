@@ -133,6 +133,7 @@ export const NOT_PLACED = {
   outside: 'the one place is in a folder outside the project',
   generated: 'the one place is in a file that looks generated',
   file: "the one place is in a file the canvas doesn't write",
+  everyElsewhere: 'it is for every one, and the one place is outside the component, so only some would change',
 } as const;
 export type NotPlaced = keyof typeof NOT_PLACED;
 

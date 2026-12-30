@@ -112,3 +112,50 @@ describe('where the page says an element is written', () => {
     expect(await placed('src/none.tsx:9:9')).toBe('src/B.tsx:2');
   });
 });
+
+describe('a change for every use of a component', () => {
+  const BUTTON =
+    'export function Button({className,children}) {\n  return <button className={className}>{children}</button>;\n}\n';
+  const every = (more: object = {}): Edit => {
+    const base = edit('src/Button.tsx:2:10', {
+      selector: 'button',
+      classes: 'btn p-4',
+      text: 'Save',
+      html: '<button class="btn p-4">',
+    });
+    const componentReach = { name: 'Button', file: 'src/Button.tsx', line: 1, reach: 'every' as const, ...more };
+    return { ...base, componentReach } as Edit;
+  };
+  const said = async (e: Edit) => {
+    const answer = await planFor(root, e);
+    return 'refused' in answer ? answer.refused : `${answer.plan.file}:${answer.plan.line}`;
+  };
+  beforeEach(async () => {
+    await put('src/Button.tsx', BUTTON);
+    await put('src/Home.tsx', 'const Home = () => (\n <Button className="btn p-4">Save</Button>\n);\n');
+  });
+
+  it('is never written at one of its uses, where a change with no reach still is', async () => {
+    expect(await said(every())).toMatchObject({
+      reason: 'everyElsewhere',
+      why: expect.stringContaining('outside the component'),
+    });
+    const { componentReach: _, ...plain } = every() as Edit & { componentReach?: object };
+    expect(await said(plain as Edit)).toBe('src/Home.tsx:2');
+  });
+
+  it('is written in the component’s own lines, and not in another’s in its file', async () => {
+    await fs.rm(path.join(root, 'src/Home.tsx'));
+    const list = BUTTON.replace('{className}>', '"btn p-4">').replace('({className,', '({');
+    await put('src/Button.tsx', list);
+    expect(await said(every())).toBe('src/Button.tsx:2');
+    await put(
+      'src/Button.tsx',
+      `${BUTTON}export const Save = () => (\n  <Button className="btn p-4">Save</Button>\n);\n`,
+    );
+    expect(await said(every())).toMatchObject({ reason: 'everyElsewhere' });
+    // Not where the component can't be found in its file any more, either.
+    await put('src/Button.tsx', list.replace('Button(', 'Push('));
+    expect(await said(every())).toMatchObject({ reason: 'everyElsewhere' });
+  });
+});
