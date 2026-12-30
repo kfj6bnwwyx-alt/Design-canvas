@@ -428,10 +428,14 @@ async function followsScroll(page: Page, dy: number) {
   await isAbove(page, title(page));
   const [over, at] = [await box(bar(page)), await box(title(page))];
   await scrollPage(page, dy);
+  // As far as the element went, to within the gap: that narrows where the name tag goes under an element near the top.
+  const gapOf = (b: { y: number; height: number }, element: { y: number }) => element.y - b.y - b.height;
+  const before = gapOf(over, at);
   await expect(async () => {
-    const moved = at.y - (await box(title(page))).y;
-    expect(moved).toBeGreaterThan(10);
-    expect(Math.abs(over.y - (await box(bar(page))).y - moved)).toBeLessThan(2);
+    const [now, then] = [await box(title(page)), await box(bar(page))];
+    expect(at.y - now.y).toBeGreaterThan(before);
+    expect(gapOf(then, now)).toBeGreaterThan(9);
+    expect(gapOf(then, now)).toBeLessThan(before + 1);
   }).toPass();
 }
 
