@@ -1,61 +1,37 @@
-// Where a selected element is written (SPEC.md "The component label"): the place the page's source mark names, else the
-// one place its class list is certainly written. What a page says is untrusted, a name that merely matches is never
-// enough, and `sourceWithin` is never used, being only the nearest element around it that says.
+// What the place a selected element is written in belongs to (SPEC.md "The component label"): a component, a page, or
+// what can't be told. What a page says is untrusted, and `sourceWithin` is never used, being only the nearest element
+// around it that says.
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import type { ComponentIndex, ElementAsked, Owner, UnknownWhy } from '../../src/shared/components.ts';
-import { parseSourcePlace, type SourcePlace } from '../../src/shared/sourcePlace.ts';
-import { wantedOf } from '../direct/candidates.ts';
-import { searchSource } from '../direct/sourceSearch.ts';
-import type { SearchOutcome } from '../direct/swapPlan.ts';
-
-/** The most classes an element is searched by, and the longest list read at all. */
-const MAX_CLASSES = 60;
-const MAX_CLASS_TEXT = 4000;
-/** A tag of HTML's own: a component's tag (`Card`, `motion.div`) renders what it likes, a package's included. */
-const HOST_TAG = /^[a-z][a-z0-9-]*$/;
+import type { ElementAsked, FoundComponent, Owner, UnknownWhy } from '../../src/shared/components.ts';
+import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
+import { markedPlace, searchedPlace } from './placeOf.ts';
+import type { ProjectRead } from './projectRead.ts';
 
 const unknown = (why: UnknownWhy): Owner => ({ kind: 'unknown', why });
 
+const isOn = (line: number) => (c: Pick<FoundComponent, 'line' | 'end'>) => c.line <= line && line <= c.end;
+
 /** What a place in the project's source belongs to. */
-function at(index: ComponentIndex, { file, line }: { file: string; line: number }): Owner {
-  const inside = index.components.filter((c) => c.file === file && c.line <= line && line <= c.end);
-  const [component] = inside;
-  if (inside.length === 1 && !component.page) {
+function at({ index, graph }: ProjectRead, { file, line }: { file: string; line: number }): Owner {
+  const facts = graph.files.get(file);
+  if (!facts || facts.unsure.some(([from, to]) => from <= line && line <= to)) return unknown('notFound');
+  if (facts.inner.some(isOn(line))) return unknown('notExported');
+  const component = index.components.find((c) => c.file === file && isOn(line)(c));
+  if (component?.maybePage) return unknown('mayBePage');
+  if (component && !component.page) {
+    // What wasn't read may show it as a page, or use it.
+    if (!index.complete) return unknown('incomplete');
     const { id, name, uses } = component;
-    return { kind: 'component', id, name, file, line: component.line, uses: uses.length };
+    return { kind: 'component', id, name, file, line, declaredAt: component.line, uses: uses.length };
   }
-  return index.pages.includes(file) ? { kind: 'page', file, line } : unknown('notFound');
+  if (index.pages.includes(file)) return { kind: 'page', file, line };
+  return unknown(index.maybePages.includes(file) ? 'mayBePage' : 'notFound');
 }
 
-/** Whether a source place names a file of the project itself, wherever links would lead. */
-async function isOwnFile(root: string, { file }: SourcePlace): Promise<boolean> {
-  const real = await fs.realpath(path.join(root, file)).catch(() => null);
-  const own = await fs.realpath(root).catch(() => root);
-  return !!real?.startsWith(own + path.sep) && (await fs.stat(real)).isFile();
-}
-
-/** The place a search is certain of, or why it isn't. */
-function certain({ incomplete, conditional, count, sole }: SearchOutcome): { file: string; line: number } | Owner {
-  if (incomplete) return unknown('incomplete');
-  if (conditional || (!sole && count > 1)) return unknown('several');
-  const host = typeof sole?.tag === 'string' && HOST_TAG.test(sole.tag);
-  if (!sole?.file || !host || sole.kind === 'part' || sole.commented) return unknown('notFound');
-  return { file: sole.file, line: sole.line };
-}
-
-async function byClasses(root: string, index: ComponentIndex, el: ElementAsked): Promise<Owner> {
-  const classes = [...new Set(el.classes.split(/\s+/).filter(Boolean))];
-  if (!classes.length) return unknown('noSource');
-  if (classes.length > MAX_CLASSES || el.classes.length > MAX_CLASS_TEXT) return unknown('incomplete');
-  // Every class is looked for: a condition or a helper that gives any of them makes the place uncertain.
-  const found = certain(await searchSource(root, wantedOf({ ...el, source: null }, classes)));
-  return 'kind' in found ? found : at(index, found);
-}
-
-export async function ownerOf(root: string, index: ComponentIndex, el: ElementAsked): Promise<Owner> {
-  const place = parseSourcePlace(el.source);
-  if (place && (await isOwnFile(root, place))) return at(index, place);
-  return byClasses(root, index, el);
+export async function ownerOf(root: string, project: ProjectRead, el: ElementAsked): Promise<Owner> {
+  const mark = parseSourcePlace(el.source);
+  // A mark that names no file read here says nothing, so its classes are gone by as for an element with none.
+  const place =
+    mark && project.graph.files.has(mark.file) ? await markedPlace(root, el, mark) : await searchedPlace(root, el);
+  return 'why' in place ? unknown(place.why) : at(project, place);
 }

@@ -68,4 +68,12 @@ describe('localExports', () => {
       { local: 'B', exported: 'C' },
     ]);
   });
+
+  it('reads a clause of any shape, with a comment in it', () => {
+    expect(localExports('export {\n  // the card\n  A, /* b */ B as C,\n};')).toHaveLength(2);
+    expect(importsIn("import /* it */ {\n\n\n  A } from\n\n './a';")).toEqual([
+      { from: './a', names: [name('A')], passesOn: false },
+    ]);
+    expect(importsIn("import.meta.env;\nconst a = b.import;\nexport const from = 'x';")).toEqual([]);
+  });
 });

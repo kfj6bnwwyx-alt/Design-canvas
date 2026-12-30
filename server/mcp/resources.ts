@@ -1,6 +1,7 @@
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
+import { draftSlug } from '../../src/shared/drafts.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
@@ -80,9 +81,9 @@ function registerProjectContext(server: McpServer, context: () => Promise<Projec
   );
 }
 
-/** Where the edit's element is written, or null where that isn't known. */
-const ownerFor = async ({ element }: Edit, owner?: (el: ElementAsked) => Promise<Owner>) => {
-  if (!element || !owner) return null;
+/** Where the edit's element is written, or null where that isn't known. A draft's elements are in no source file. */
+export const ownerFor = async ({ element }: Edit, owner?: (el: ElementAsked) => Promise<Owner>) => {
+  if (!element || !owner || draftSlug(element.page) !== null) return null;
   const { classes, html, text, source = null } = element;
   return owner({ classes, html, text, source }).catch(() => null);
 };
@@ -183,8 +184,8 @@ const componentFiles = (component: { file: string } | null, guessed: { file: str
 /** The component an edit's element is written in, when that is certain. */
 function componentIn(owner: Owner | null) {
   if (owner?.kind !== 'component') return null;
-  const { name, file, line, uses } = owner;
-  return { name, file, line, uses };
+  const { name, file, declaredAt, uses } = owner;
+  return { name, file, line: declaredAt, uses };
 }
 
 /**

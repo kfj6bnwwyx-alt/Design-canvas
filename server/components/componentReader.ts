@@ -1,42 +1,88 @@
-// What the canvas answers about components, with the index kept until the project's code changes.
+// What the canvas answers about components. The project is read once and kept, with its modules, until its code changes,
+// and so are the answers. One search goes at a time, each being over the whole project.
 
-import type { ComponentIndex, ElementAsked, Owner } from '../../src/shared/components.ts';
-import { componentIndex } from './componentIndex.ts';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
+import { LastAnswers } from './lastAnswers.ts';
 import { ownerOf } from './ownerOf.ts';
+import { type ProjectRead, readProject } from './projectRead.ts';
 
-/** How long an index stands where nobody hears the project's code change. */
-const UNHEARD_FOR = 5000;
+/** How long what was read stands where nobody hears the code change, or when there wasn't time to read it all. */
+const UNSURE_FOR = 5000;
+const MAX_ANSWERS = 200;
 
 interface Kept {
   stamp: number | null;
   at: number;
-  index: Promise<ComponentIndex>;
+  /** Null until it has been read. */
+  read: ProjectRead | null;
+  project: Promise<ProjectRead>;
+  answers: LastAnswers<Promise<Owner>>;
+}
+
+/** How a project is read and asked about, and the time: given by tests. */
+export interface Reading {
+  read: (root: string) => Promise<ProjectRead>;
+  ask: typeof ownerOf;
+  now: () => number;
 }
 
 export class ComponentReader {
   private kept: Kept | null = null;
+  private last: Promise<unknown> = Promise.resolve();
+  private readonly by: Reading;
 
   /** `stamp` counts the changes to the project's code, and is null while nobody is listening for them. */
   constructor(
     private readonly root: string,
     private readonly stamp: () => number | null,
-    private readonly read: () => Promise<ComponentIndex> = () => componentIndex(root),
-    private readonly now: () => number = Date.now,
-  ) {}
-
-  /** The index, read once however many ask while it is being read. */
-  index(): Promise<ComponentIndex> {
-    const stamp = this.stamp();
-    const stands =
-      this.kept && this.kept.stamp === stamp && (stamp !== null || this.now() - this.kept.at < UNHEARD_FOR);
-    if (this.kept && stands) return this.kept.index;
-    const index = this.read();
-    this.kept = { stamp, at: this.now(), index };
-    index.catch(() => (this.kept = null));
-    return index;
+    by: Partial<Reading> = {},
+  ) {
+    this.by = { read: readProject, ask: ownerOf, now: Date.now, ...by };
   }
 
-  async owner(el: ElementAsked): Promise<Owner> {
-    return ownerOf(this.root, await this.index(), el);
+  /** The project's components and the modules they are in, read once however many ask while they are being read. */
+  project(): Promise<ProjectRead> {
+    return this.current().project;
+  }
+
+  private current(): Kept {
+    const stamp = this.stamp();
+    if (this.kept && this.stands(this.kept, stamp)) return this.kept;
+    const project = this.by.read(this.root);
+    const kept: Kept = { stamp, at: this.by.now(), read: null, project, answers: new LastAnswers(MAX_ANSWERS) };
+    this.kept = kept;
+    project.then(
+      (read) => {
+        kept.read = read;
+        kept.at = this.by.now();
+      },
+      () => {
+        if (this.kept === kept) this.kept = null;
+      },
+    );
+    return kept;
+  }
+
+  private stands({ stamp, at, read }: Kept, now: number | null): boolean {
+    if (stamp !== now) return false;
+    return (now !== null && !read?.hurried) || this.by.now() - at < UNSURE_FOR;
+  }
+
+  /** Where an element is written. Nothing is kept of an answer that fails. */
+  owner(el: ElementAsked): Promise<Owner> {
+    const kept = this.current();
+    const key = JSON.stringify([el.classes, el.html, el.text, el.source]);
+    const known = kept.answers.get(key);
+    if (known) return known;
+    const answer = this.inTurn(async () => this.by.ask(this.root, await kept.project, el));
+    kept.answers.set(key, answer);
+    answer.catch(() => kept.answers.clear());
+    return answer;
+  }
+
+  private inTurn(ask: () => Promise<Owner>): Promise<Owner> {
+    const answer = this.last.then(ask);
+    this.last = answer.catch(() => {});
+    return answer;
   }
 }

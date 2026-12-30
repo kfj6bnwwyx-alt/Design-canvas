@@ -256,6 +256,19 @@ export class SourceLists {
     return from ? startsWithText(this.text, from, phrase) : false;
   }
 
+  /**
+   * Whether an element like the one looked for may get some of its classes from a place that works them out: from a
+   * helper or a named list, which any tag may be given, or from what is worked out on a tag like its own.
+   */
+  worksOut({ kind, start, tag }: Candidate, wanted: Wanted): boolean {
+    if (kind === 'string' || kind === 'helper' || this.isJudged(start)) return true;
+    if (kind !== 'part' || typeof tag === 'string') return false;
+    const before = this.text.slice(Math.max(0, start - 80), start);
+    const attribute = /[\w:.@[\]-]+\s*=\s*["'{]?\s*["'`]$/.exec(before);
+    const on = attribute && tagRound(this.text, start - attribute[0].length);
+    return !!on && fitsTag(on.name, wanted.tag);
+  }
+
   /** Whether a place is on the tag that opens at exactly this line and column. */
   isOnTagAt({ start, tag }: Candidate, { line, column }: SourcePlace): boolean {
     const open = tag ? tagRound(this.text, this.attributeAt(start)) : null;

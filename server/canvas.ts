@@ -18,6 +18,7 @@ import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
+import { canMarkSource } from './components/canMarkSource.ts';
 import { ComponentReader } from './components/componentReader.ts';
 import { contextCache } from './context.ts';
 import type { RouteReport } from './detect/routes.ts';
@@ -111,8 +112,10 @@ interface CanvasConfig {
   noApp: boolean;
   /** Whether this canvas can write simple class swaps itself (`directSwapsOn`); the person still has to turn it on. */
   direct: boolean;
-  /** Whether this canvas says which component an element is in (`componentsOn`). */
-  components: boolean;
+  /** Whether this canvas says which component an element is in (`saysComponents`). */
+  componentsOn: boolean;
+  /** Whether the project's build can say where each element is written (`canMarkSource`), for the advice to turn it on. */
+  canMarkSource: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
@@ -187,7 +190,7 @@ function firstConfig(
   person: string,
   root: string,
   direct: boolean,
-  components: boolean,
+  components: Pick<CanvasConfig, 'componentsOn' | 'canMarkSource'>,
 ): CanvasConfig {
   return {
     project: projectKey(root),
@@ -201,7 +204,7 @@ function firstConfig(
     deployed: keepsCookies && !noApp,
     noApp,
     direct,
-    components,
+    ...components,
     person,
     notice: null,
     notices: [],
@@ -293,7 +296,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
     person.name,
     root,
     directSwapsOn(opts, proxy, root),
-    componentsOn(opts, proxy, keepsNothing),
+    { componentsOn: saysComponents(opts, proxy, keepsNothing), canMarkSource: await canMarkSource(root) },
   );
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
@@ -371,7 +374,7 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
  * Whether this canvas says which component an element is in: only where the screens show the project's own source, or
  * someone said with `--source-here` that the source here is the site's.
  */
-const componentsOn = (opts: CanvasOptions, proxy: Pick<TargetProxy, 'keepsCookies'>, keepsNothing: boolean) =>
+const saysComponents = (opts: CanvasOptions, proxy: Pick<TargetProxy, 'keepsCookies'>, keepsNothing: boolean) =>
   !opts.review && !opts.noApp && !keepsNothing && (!proxy.keepsCookies || !!opts.sourceHere);
 
 /**
@@ -532,7 +535,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const readRoutes = ownRoutes(named.project);
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
-  const components = config.components ? new ComponentReader(root, project.code.stamp) : null;
+  const components = config.componentsOn ? new ComponentReader(root, project.code.stamp) : null;
   const mcp = mcpEndpoint({
     ...(components && { owner: (el: ElementAsked) => components.owner(el) }),
     // Only a site elsewhere holds a draft to what was asked for, so only there is anything read for it.

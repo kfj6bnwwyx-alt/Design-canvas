@@ -1,60 +1,107 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { componentIndex } from './componentIndex.ts';
-import { ComponentReader } from './componentReader.ts';
-import { removeProject, writeProject } from './project.testing.ts';
+import { describe, expect, it } from 'vitest';
+import type { ComponentIndex, ElementAsked, Owner } from '../../src/shared/components.ts';
+import { ComponentReader, type Reading } from './componentReader.ts';
+import { ModuleGraph } from './moduleGraph.ts';
+import type { ProjectRead } from './projectRead.ts';
 
-const made: string[] = [];
-afterEach(async () => {
-  await Promise.all(made.splice(0).map(removeProject));
+const NONE: ComponentIndex = { components: [], pages: [], maybePages: [], routes: {}, complete: true };
+const projectOf = (more: Partial<ProjectRead> = {}): ProjectRead => ({
+  index: NONE,
+  graph: new ModuleGraph('/project', new Map(), () => []),
+  hurried: false,
+  ...more,
 });
 
-const at = (file: string) => ({ classes: '', html: '<div>', text: '', source: `${file}:1:1` });
-const project = { 'src/Card.tsx': 'export function Card() {}\n' };
+const el = (classes: string): ElementAsked => ({ classes, html: '<p>', text: '', source: null });
+const pageAt = (line: number): Owner => ({ kind: 'page', file: 'src/A.tsx', line });
 
-async function reader(stamp: () => number | null, now = () => 0) {
-  const root = await writeProject(project);
-  made.push(root);
-  let reads = 0;
-  const read = () => {
-    reads++;
-    return componentIndex(root);
+/** A reader that counts its reads and its questions. */
+function reader(stamp: () => number | null, by: Partial<Reading> = {}) {
+  const counts = { reads: 0, asks: 0 };
+  const read = async () => {
+    counts.reads++;
+    return projectOf();
   };
-  return { root, reads: () => reads, reader: new ComponentReader(root, stamp, read, now) };
+  const ask = async () => pageAt(++counts.asks);
+  return { counts, reader: new ComponentReader('/project', stamp, { read, ask, ...by }) };
 }
 
-describe('ComponentReader: the index is kept until the code changes', () => {
+describe('ComponentReader: the project is kept until its code changes', () => {
   it('reads once for questions asked together, and again only after a change', async () => {
     let changes = 0;
-    const { reader: r, reads } = await reader(() => changes);
-    await Promise.all([r.owner(at('src/Card.tsx')), r.owner(at('src/Card.tsx'))]);
-    await r.owner(at('src/Card.tsx'));
-    expect(reads()).toBe(1);
+    const { reader: r, counts } = reader(() => changes);
+    await Promise.all([r.owner(el('a')), r.owner(el('b'))]);
+    const project = await r.project();
+    await r.owner(el('c'));
+    expect(counts.reads).toBe(1);
+    expect(await r.project()).toBe(project);
     changes = 1;
-    await r.owner(at('src/Card.tsx'));
-    expect(reads()).toBe(2);
-  });
-
-  it('answers from the new code after a change', async () => {
-    let changes = 0;
-    const { reader: r, root } = await reader(() => changes);
-    expect(await r.owner(at('src/Card.tsx'))).toMatchObject({ name: 'Card' });
-    await writeProject({ 'src/Card.tsx': 'export function Panel() {}\n' }, root);
-    changes = 1;
-    expect(await r.owner(at('src/Card.tsx'))).toMatchObject({ name: 'Panel' });
+    await r.owner(el('a'));
+    expect(counts.reads).toBe(2);
   });
 
   it('keeps it a few seconds only where nobody hears the code change', async () => {
     let time = 0;
-    const { reader: r, reads } = await reader(
-      () => null,
-      () => time,
-    );
-    await r.owner(at('src/Card.tsx'));
+    const { reader: r, counts } = reader(() => null, { now: () => time });
+    await r.owner(el('a'));
     time = 4000;
-    await r.owner(at('src/Card.tsx'));
-    expect(reads()).toBe(1);
+    await r.owner(el('b'));
+    expect(counts.reads).toBe(1);
     time = 6000;
-    await r.owner(at('src/Card.tsx'));
-    expect(reads()).toBe(2);
+    await r.owner(el('c'));
+    expect(counts.reads).toBe(2);
+  });
+
+  it('reads again a project there was no time to read whole', async () => {
+    let time = 0;
+    let reads = 0;
+    const read = async () => projectOf({ hurried: ++reads === 1 });
+    const { reader: r } = reader(() => 1, { read, now: () => time });
+    await r.owner(el('a'));
+    await r.owner(el('b'));
+    expect(reads).toBe(1);
+    time = 6000;
+    await r.owner(el('a'));
+    time = 60_000;
+    await r.owner(el('b'));
+    expect(reads).toBe(2);
+  });
+
+  it('keeps nothing of a read that failed', async () => {
+    let reads = 0;
+    const read = async () => {
+      if (++reads === 1) throw new Error('gone');
+      return projectOf();
+    };
+    const { reader: r } = reader(() => 1, { read });
+    await expect(r.owner(el('a'))).rejects.toThrow('gone');
+    expect(await r.owner(el('a'))).toEqual(pageAt(1));
+  });
+});
+
+describe('ComponentReader: what was asked is remembered', () => {
+  it('asks once for the same element, until the code changes', async () => {
+    let changes = 0;
+    const { reader: r, counts } = reader(() => changes);
+    expect(await r.owner(el('a'))).toEqual(pageAt(1));
+    expect(await r.owner(el('a'))).toEqual(pageAt(1));
+    expect(await r.owner({ ...el('a'), text: 'Other' })).toEqual(pageAt(2));
+    changes = 1;
+    expect(await r.owner(el('a'))).toEqual(pageAt(3));
+    expect(counts.asks).toBe(3);
+  });
+
+  it('looks for one element at a time', async () => {
+    let going = 0;
+    let most = 0;
+    const ask = async () => {
+      most = Math.max(most, ++going);
+      await new Promise((done) => setTimeout(done, 1));
+      going--;
+      return pageAt(1);
+    };
+    const { reader: r } = reader(() => 1, { ask });
+    await Promise.all(['a', 'b', 'c'].map((c) => r.owner(el(c))));
+    expect(most).toBe(1);
   });
 });

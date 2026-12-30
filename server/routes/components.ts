@@ -1,6 +1,6 @@
 import type { ElementAsked } from '../../src/shared/components.ts';
 import { str } from '../../src/shared/guards.ts';
-import { fail, fromOwnPage, json } from '../http.ts';
+import { fromOwnPage, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, onBody, type Route } from './route.ts';
 
@@ -25,7 +25,8 @@ export function componentRoutes({ components }: RouteOptions): Route[] {
   const owner = onBody((body, res) =>
     components.owner(elementOf(body)).then(
       (found) => json(res, found),
-      (err: Error) => fail(res, err),
+      // What went wrong may name a folder of the machine, which is nobody's to read here.
+      () => json(res, { error: 'The project’s source couldn’t be read.' }, 500),
     ),
   );
   return [

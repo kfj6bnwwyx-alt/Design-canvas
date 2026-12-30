@@ -119,7 +119,7 @@ export async function buildContext(
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
   const declaredIn = tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) })));
-  const components = await componentIndex(root, project.framework === 'angular');
+  const components = await componentsByFileName(root, project.framework === 'angular');
   const generated = await findGenerated(root, [...Object.values(declaredIn).flat(), ...components.map((c) => c.file)]);
 
   return {
@@ -248,7 +248,8 @@ async function collectComponents(
   }
 }
 
-async function componentIndex(root: string, angular: boolean): Promise<Component[]> {
+/** A guess at the project's components, by the names of the files in its component folders (`canvas://context`). */
+async function componentsByFileName(root: string, angular: boolean): Promise<Component[]> {
   const out: Component[] = [];
   for (const d of COMPONENT_DIRS) await collectComponents(root, path.join(root, d), 6, out, angular);
   return out;

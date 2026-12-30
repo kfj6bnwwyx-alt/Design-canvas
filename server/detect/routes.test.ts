@@ -254,13 +254,43 @@ describe('routeReport', () => {
 });
 
 describe('routeFilesOf', () => {
-  it('names the files that are pages, dynamic ones included', async () => {
+  const made: string[] = [];
+  afterEach(async () => {
+    for (const root of made.splice(0)) await fs.rm(root, { recursive: true, force: true });
+  });
+  const filesOf = async (dependency: string, files: string[]) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-route-files-'));
-    await fs.writeFile(path.join(root, 'package.json'), '{ "dependencies": { "next": "1" } }');
-    await fs.mkdir(path.join(root, 'app/orders/[id]'), { recursive: true });
-    await fs.writeFile(path.join(root, 'app/orders/[id]/page.tsx'), '');
-    await fs.writeFile(path.join(root, 'app/orders/Row.tsx'), '');
-    expect(await routeFilesOf(root)).toEqual(['app/orders/[id]/page.tsx']);
-    await fs.rm(root, { recursive: true, force: true });
+    made.push(root);
+    await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { [dependency]: '1' } }));
+    for (const file of files) {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), '');
+    }
+    return routeFilesOf(root);
+  };
+
+  it('names the files that are pages with their addresses, dynamic ones included', async () => {
+    expect(
+      await filesOf('next', [
+        'app/page.tsx',
+        'app/orders/[id]/page.tsx',
+        'app/[...all]/page.tsx',
+        'app/orders/Row.tsx',
+      ]),
+    ).toEqual([
+      { file: 'app/[...all]/page.tsx', around: false, route: null },
+      { file: 'app/orders/[id]/page.tsx', around: false, route: '/orders/:id' },
+      { file: 'app/page.tsx', around: false, route: '/' },
+    ]);
+  });
+
+  it('tells what goes round pages from the pages', async () => {
+    expect(await filesOf('next', ['app/layout.tsx', 'pages/_app.tsx', 'app/_parts/page.tsx'])).toEqual([
+      { file: 'app/layout.tsx', around: true, route: null },
+      { file: 'pages/_app.tsx', around: true, route: null },
+    ]);
+    expect(await filesOf('@sveltejs/kit', ['src/routes/+layout.svelte'])).toEqual([
+      { file: 'src/routes/+layout.svelte', around: true, route: null },
+    ]);
   });
 });

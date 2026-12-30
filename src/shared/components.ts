@@ -34,18 +34,24 @@ export interface ComponentInfo {
   file: string;
   line: number;
   end: number;
-  /** A route's file, or what the app starts from, rather than a part pages are made of. */
+  /** What a route shows by itself, or what the app starts from, rather than a part pages are made of. */
   page: boolean;
+  /** It may be either: a layout, a guard round a page, one of several an entry shows, or a page something else uses. */
+  maybePage: boolean;
   /** The files that import it, each once, never its own. */
   uses: string[];
 }
 
 export interface ComponentIndex {
-  /** The most used first. */
+  /** Every one found, the most used first, pages among them. */
   components: ComponentInfo[];
   /** The files that are pages. */
   pages: string[];
-  /** Whether everything was read. */
+  /** The files that may be pages, and aren't known to be. */
+  maybePages: string[];
+  /** The addresses each page's file is known to be shown at (`/orders/:id`): fewer than there are, never a guess. */
+  routes: Record<string, string[]>;
+  /** Whether everything was read. If not, uses may be missing, and what isn't a page here may be one. */
   complete: boolean;
 }
 
@@ -57,11 +63,29 @@ export interface ElementAsked {
   source: string | null;
 }
 
-/** Why the canvas can't tell where an element is written. */
-export type UnknownWhy = 'noSource' | 'several' | 'incomplete' | 'notFound';
+/**
+ * Why the canvas can't tell where an element is written: nothing on it says (`noSource`), its page's word doesn't fit
+ * the file (`stale`), its classes are found but nothing ties it to them (`onlyClasses`) or are in several places
+ * (`several`) or in none (`notFound`), not everything could be read (`incomplete`), or it is found, in what may be a page
+ * or a part (`mayBePage`) or in a part its file doesn't export (`notExported`).
+ */
+export const UNKNOWN_WHYS = [
+  'noSource',
+  'stale',
+  'onlyClasses',
+  'several',
+  'notFound',
+  'incomplete',
+  'mayBePage',
+  'notExported',
+] as const;
+export type UnknownWhy = (typeof UNKNOWN_WHYS)[number];
 
-/** Where an element is written: in a component's file, in a page's, or somewhere that can't be told. */
+/**
+ * Where an element is written: in a component, in a page, or somewhere that can't be told. `line` is always the
+ * element's own; a component's first line is `declaredAt`.
+ */
 export type Owner =
-  | { kind: 'component'; id: string; name: string; file: string; line: number; uses: number }
+  | { kind: 'component'; id: string; name: string; file: string; line: number; declaredAt: number; uses: number }
   | { kind: 'page'; file: string; line: number }
   | { kind: 'unknown'; why: UnknownWhy };

@@ -151,7 +151,7 @@ export async function readAll(
 }
 
 /** A file that has one of the classes, as it was read. */
-interface ReadFile extends SourceFile {
+export interface ReadFile extends SourceFile {
   bytes: Buffer;
 }
 
@@ -187,13 +187,13 @@ export async function listSource(root: string, budget: Budget, now?: () => numbe
   return walk;
 }
 
-/** Look for the one place in the project's source that gives an element its classes. */
-export async function searchSource(
+/** Every place in the project's source that may give an element its classes, and why some may have been missed. */
+export async function placesIn(
   root: string,
   wanted: Wanted,
   budget: Budget = BUDGET,
   now?: () => number,
-): Promise<SearchOutcome> {
+): Promise<{ found: Found<ReadFile>[]; incomplete: SearchOutcome['incomplete'] }> {
   const walk = await listSource(root, budget, now);
   const found: Found<ReadFile>[] = [];
   await readAll(walk, budget, (file, bytes) => {
@@ -204,6 +204,17 @@ export async function searchSource(
     const read = { ...file, bytes };
     found.push(...lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate })));
   });
+  return { found, incomplete: walk.incomplete };
+}
+
+/** Look for the one place in the project's source that gives an element its classes. */
+export async function searchSource(
+  root: string,
+  wanted: Wanted,
+  budget: Budget = BUDGET,
+  now?: () => number,
+): Promise<SearchOutcome> {
+  const { found, incomplete } = await placesIn(root, wanted, budget, now);
   const { sole, ...choice } = choose(found, wanted, ({ base, rel }, file) => base === root && rel === file);
-  return { ...choice, incomplete: walk.incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
+  return { ...choice, incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentsIn } from './exportsOf.ts';
+import { componentsIn, declarationsIn } from './exportsOf.ts';
 
 const names = (text: string, file = 'src/Card.tsx') => componentsIn(file, text).map((c) => c.name);
 
@@ -102,5 +102,13 @@ describe('componentsIn: the components a file exports', () => {
   it('cuts a name to 100 characters', () => {
     const long = `A${'b'.repeat(300)}`;
     expect(componentsIn('x.tsx', `export function ${long}() {}\n`)[0]?.name).toHaveLength(100);
+  });
+
+  it('keeps apart what a file has and does not export, or exports in a way that is not read', () => {
+    const inner = (text: string) => declarationsIn('src/App.tsx', text).inner.map((c) => [c.name, c.line, c.end]);
+    expect(inner('function Pill() {\n  return <b />;\n}\nexport function App() {}\n')).toEqual([['Pill', 1, 3]]);
+    expect(inner('export const App = observer(() => <p />);\n')).toEqual([['App', 1, 1]]);
+    expect(inner('export class Old extends React.Component {\n}\n')).toEqual([['Old', 1, 2]]);
+    expect(inner('const SIZES = [1];\nconst Theme = createContext(null);\n')).toEqual([]);
   });
 });

@@ -1,52 +1,122 @@
 // What tells a page apart from a component in a file's text: what a router shows at an address, and what the app starts
-// from. Read as text, never run. Only what is certain is taken, since a component taken for a page reads *One-off*.
+// from. Read as text, never run. A component taken for a page reads *One-off*, and a page for a component says how far
+// a change goes when it goes nowhere, so what may be either is said to be that (`maybe`).
 
-import { unitEnd } from '../detect/jsLiteral.ts';
-import { maskSource } from './maskSource.ts';
+import { routeObjects } from './routeObjects.ts';
+import { routeTags } from './routeTags.ts';
+import type { Named, RouteShown } from './routeValue.ts';
+import { codeOf, type SourceCode } from './sourceCode.ts';
 
 /** A file that has a router in it. Without one, `component:` and `element:` mean anything. */
-const ROUTING = /<Route\b|\bcreate\w*Router\b|\buseRoutes\b|\bRouteObject\b|\bRouteRecordRaw\b|\broutes\s*[:=]/;
-const ELEMENT = /(?<![\w$.])element\s*[=:]\s*\{?\s*\(?\s*<([A-Z][\w$]*(?:\.[\w$]+)?)/g;
-const COMPONENT = /(?<![\w$.])[Cc]omponent\s*(?::\s*|=\s*\{\s*)([A-Z][\w$]*(?:\.[\w$]+)?)(?![\w$.]|\s*[(<])/g;
-const LAZY = /(?<![\w$.])(?:[Cc]omponent|lazy)\s*:\s*(?:async\s*)?(?:\(\s*\)\s*=>\s*)?import\s*\(\s*(["'])/g;
+const ROUTING =
+  /<\w*Route\b|\bcreate\w*Rout(?:e|er)\b|\buseRoutes\b|\bRouteObject\b|\bRouteRecordRaw\b|\broutes\s*[:=]/;
 
-/** Whether the tag whose attributes start at `at` closes itself, so it has nothing inside. */
-function closesItself(mask: string, at: number): boolean {
-  let i = at;
-  while (i < mask.length && mask[i] !== '>') {
-    if (mask.startsWith('/>', i)) return true;
-    i = mask[i] === '{' ? unitEnd(mask, i) : i + 1;
-  }
-  return false;
+/** What a routing file shows at an address: components by the names it has for them, and the files it loads lazily. */
+export interface Routed extends Named {
+  /** What it shows with something else: round a page (a layout, a guard), or one of several. */
+  maybe?: Named;
+  /** A route was given something that couldn't be read. */
+  unread?: true;
+  /** The address of each name or file, where the route has it whole. */
+  addresses?: Record<string, string>;
 }
 
-/** The components a routing file shows at an address, by the names it has for them, and the files it loads lazily. */
-export function routedIn(text: string): { names: string[]; specifiers: string[] } {
-  const mask = maskSource(text);
-  if (!ROUTING.test(mask)) return { names: [], specifiers: [] };
-  const elements = Array.from(mask.matchAll(ELEMENT)).filter((m) => closesItself(mask, m.index + m[0].length));
-  const names = [...elements, ...mask.matchAll(COMPONENT)].sort((a, b) => a.index - b.index).map((m) => m[1]);
-  const specifiers = Array.from(mask.matchAll(LAZY), (m) => {
-    const quote = m.index + m[0].length - 1;
-    return text.slice(quote + 1, text.indexOf(text[quote], quote + 1));
+const joined = (all: Named[]): Named => ({
+  names: [...new Set(all.flatMap((n) => n.names))],
+  specifiers: [...new Set(all.flatMap((n) => n.specifiers))],
+});
+
+const isNone = ({ names, specifiers }: Named): boolean => !names.length && !specifiers.length;
+
+/** Only a path that starts at the root is a whole address: any other goes on from its parent's. */
+function addressesOf(pages: { shown: Named; address: string | null }[]): Record<string, string> {
+  const found: Record<string, string> = Object.create(null);
+  for (const { shown, address } of pages) {
+    if (address?.startsWith('/')) for (const key of [...shown.names, ...shown.specifiers]) found[key] ??= address;
+  }
+  return found;
+}
+
+function routedBy(routes: RouteShown[]): Routed {
+  const pages: { shown: Named; address: string | null }[] = [];
+  const others: Named[] = [];
+  let unread = false;
+  for (const { value, alone, address } of routes) {
+    if (value.kind === 'unread') unread = true;
+    else if (value.kind === 'one' && alone) pages.push({ shown: value.shown, address });
+    else if (value.kind !== 'nothing') others.push(value.shown);
+  }
+  const maybe = joined(others);
+  const addresses = addressesOf(pages);
+  return {
+    ...joined(pages.map((p) => p.shown)),
+    ...(!isNone(maybe) && { maybe }),
+    ...(unread && { unread }),
+    ...(Object.keys(addresses).length > 0 && { addresses }),
+  };
+}
+
+export function routedIn(text: string | SourceCode): Routed {
+  const source = codeOf(text);
+  if (!ROUTING.test(source.code)) return { names: [], specifiers: [] };
+  return routedBy([...routeTags(source), ...routeObjects(source)]);
+}
+
+/** The calls of React Router's `routes.ts`, as far as the file each names; `route`'s is its second. */
+const FRAMEWORK =
+  /(?<![\w$.])(?:(index|layout)\s*\(|route\s*\(\s*(?:(["'`])[^"'`]*["'`]|[^,()"'`]{1,200})\s*,)\s*(["'`])[^"'`]*["'`]\s*/g;
+
+/** What one of those calls shows; `depth` is how many lists it is in. */
+function frameworkRoute(source: SourceCode, m: RegExpExecArray, depth: number): RouteShown {
+  const call = m[0].trimEnd();
+  const named = source.string(m.index + call.lastIndexOf(m[3], call.length - 2));
+  const rest = source.code.slice(m.index + m[0].length, m.index + m[0].length + 500);
+  // Options may stand between the file and what is inside: `route('a', 'a.tsx', { id: 'a' }, [ … ])`.
+  const inside = /^,\s*(?:\{[^{}]*\}\s*,\s*)?\[/.test(rest);
+  const path = m[1] === 'index' ? '' : m[2] ? source.string(m.index + call.indexOf(m[2])).replace(/^\//, '') : null;
+  return {
+    value: { kind: 'one', shown: { names: [], specifiers: [/^[./]/.test(named) ? named : `./${named}`] } },
+    alone: m[1] !== 'layout' && !inside,
+    // In another's list, or in `prefix`'s, its path goes on from that.
+    address: depth === 1 && path !== null ? `/${path}` : null,
+  };
+}
+
+/** The files a React Router `routes.ts` names, relative to it: a layout, or one with others inside, may be a page. */
+export function frameworkRoutes(text: string | SourceCode): Routed {
+  const source = codeOf(text);
+  let depth = 0;
+  let from = 0;
+  const routes = Array.from(source.code.matchAll(FRAMEWORK), (m) => {
+    for (const c of source.code.slice(from, m.index)) depth += c === '[' ? 1 : c === ']' ? -1 : 0;
+    from = m.index;
+    return frameworkRoute(source, m, depth);
   });
-  return { names: [...new Set(names)], specifiers };
+  return routedBy(routes);
 }
 
 /** The `src` of each module script of a page: what a Vite app starts from. */
 export function entryScripts(html: string): string[] {
-  return Array.from(html.matchAll(/<script\b[^>]*>/gi)).flatMap(([tag]) => {
+  return Array.from(html.matchAll(/<script\b[^<>]*>/gi)).flatMap(([tag]) => {
     const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag);
     return /\btype\s*=\s*["']module["']/i.test(tag) && src ? [src[1]] : [];
   });
 }
 
-/** The names an entry puts on the page: the tags it writes, and what it hands to `createApp` or `mount`. */
-export function renderedIn(text: string): string[] {
-  const mask = maskSource(text);
-  const tags = Array.from(mask.matchAll(/<([A-Z][\w$]*(?:\.[\w$]+)?)(?=[\s/>])/g), (m) => m[1]);
+const PUTS_ON_PAGE =
+  /(?<![\w$.])(?:createRoot|hydrateRoot|createApp|createSSRApp|ReactDOM\s*\.\s*(?:render|hydrate))\s*\(|\bnew\s+Vue\s*\(/;
+
+/** Whether a file puts something on the page itself, as what an app starts from does, and a pop-up may too. */
+export const mountsIn = (text: string | SourceCode): boolean => PUTS_ON_PAGE.test(codeOf(text).code);
+
+/** The names an entry puts on the page: the tags it writes, and what it hands to `createApp`, `mount` and the like. */
+export function renderedIn(text: string | SourceCode): string[] {
+  const { code } = codeOf(text);
+  const tags = Array.from(code.matchAll(/<([A-Z][\w$]*(?:\.[\w$]+)?)(?=[\s/>])/g), (m) => m[1]);
   const given = Array.from(
-    mask.matchAll(/(?<![\w$])(?:createApp|mount|new)\s*\(?\s*([A-Z][\w$]*)\s*[(,)]/g),
+    code.matchAll(
+      /(?<![\w$])(?:createApp|createSSRApp|createElement|hydrate|mount|new|h)\s*\(?\s*([A-Z][\w$]*)\s*[(,)]/g,
+    ),
     (m) => m[1],
   );
   return [...new Set([...tags, ...given])];

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUDGET } from '../direct/sourceSearch.ts';
-import { componentIndex } from './componentIndex.ts';
+
 import { removeProject, writeProject } from './project.testing.ts';
+import { readProject } from './projectRead.ts';
+import { MAX_CODE } from './sourceCode.ts';
 
 const made: string[] = [];
 afterEach(async () => {
@@ -11,14 +13,14 @@ afterEach(async () => {
 async function index(files: Record<string, string>, budget = BUDGET) {
   const root = await writeProject(files);
   made.push(root);
-  return componentIndex(root, budget);
+  return (await readProject(root, budget)).index;
 }
 
 const component = (name: string) => `export function ${name}() {\n  return <div />;\n}\n`;
 const usesOf = async (files: Record<string, string>, id: string) =>
   (await index(files)).components.find((c) => c.id === id)?.uses;
 
-describe('componentIndex: who uses what', () => {
+describe('readProject: who uses what', () => {
   it('lists each component with its file, lines and the files that import it, each once', async () => {
     const found = await index({
       'src/ui/Button.tsx': component('Button'),
@@ -32,6 +34,7 @@ describe('componentIndex: who uses what', () => {
         line: 1,
         end: 3,
         page: false,
+        maybePage: false,
         uses: ['src/A.tsx'],
       },
     ]);
@@ -63,7 +66,7 @@ describe('componentIndex: who uses what', () => {
       },
       'src/Card.tsx#Card',
     );
-    expect(uses).toContain('src/A.tsx');
+    expect(uses).toEqual(['src/A.tsx']);
   });
 
   it('counts a namespace import for those it writes', async () => {
@@ -93,11 +96,18 @@ describe('componentIndex: who uses what', () => {
     expect(uses).toEqual(['src/A.tsx']);
   });
 
-  it('keeps at most 500, the most used first', async () => {
+  it('keeps every component, the most used first', async () => {
     const many = Array.from({ length: 510 }, (_, i) => component(`Part${i}x`)).join('');
     const found = await index({ 'src/many.tsx': many, 'src/A.tsx': "import { Part509x } from './many';\n" });
-    expect(found.components).toHaveLength(500);
+    expect(found.components).toHaveLength(510);
     expect(found.components[0]?.name).toBe('Part509x');
+  });
+
+  it('reads past a large file only when it uses nothing', async () => {
+    const files = { 'src/A.tsx': component('Alpha'), 'src/lib.js': 'x();'.repeat(MAX_CODE / 4 + 1) };
+    expect((await index(files)).complete).toBe(true);
+    const using = { ...files, 'src/lib.js': `import { Alpha } from './A';\n${files['src/lib.js']}` };
+    expect((await index(using)).complete).toBe(false);
   });
 
   it('says it is not complete when it ran out of budget', async () => {
@@ -110,10 +120,16 @@ describe('componentIndex: who uses what', () => {
   });
 });
 
-describe('componentIndex: which files are pages', () => {
+describe('readProject: which files are pages', () => {
   const pagesOf = async (files: Record<string, string>) => {
     const found = await index(files);
-    return { pages: found.pages, flagged: found.components.filter((c) => c.page).map((c) => c.name) };
+    const named = (which: 'page' | 'maybePage') => found.components.filter((c) => c[which]).map((c) => c.name);
+    return {
+      pages: found.pages,
+      flagged: named('page'),
+      maybe: [found.maybePages, named('maybePage').sort()],
+      routes: found.routes,
+    };
   };
 
   it('takes a route file', async () => {
@@ -123,7 +139,12 @@ describe('componentIndex: which files are pages', () => {
         'app/orders/[id]/page.tsx': 'export default function Order() {\n  return <div />;\n}\n',
         'app/Card.tsx': component('Card'),
       }),
-    ).toEqual({ pages: ['app/orders/[id]/page.tsx'], flagged: ['Order'] });
+    ).toEqual({
+      pages: ['app/orders/[id]/page.tsx'],
+      flagged: ['Order'],
+      maybe: [[], []],
+      routes: { 'app/orders/[id]/page.tsx': ['/orders/:id'] },
+    });
   });
 
   it('takes the component a router names, lazily loaded or not', async () => {
@@ -150,6 +171,13 @@ describe('componentIndex: which files are pages', () => {
     ).toEqual({
       pages: ['src/About.tsx', 'src/Home.tsx', 'src/Late.tsx', 'src/Lazy.tsx'],
       flagged: ['About', 'Home', 'Late', 'Lazy'],
+      maybe: [[], []],
+      routes: {
+        'src/About.tsx': ['/about'],
+        'src/Home.tsx': ['/'],
+        'src/Late.tsx': ['/late'],
+        'src/Lazy.tsx': ['/slow'],
+      },
     });
   });
 
@@ -160,10 +188,10 @@ describe('componentIndex: which files are pages', () => {
         'src/main.tsx': "import { App } from './App';\ncreateRoot(el).render(<StrictMode><App /></StrictMode>);\n",
         'src/App.tsx': component('App'),
       }),
-    ).toEqual({ pages: ['src/App.tsx', 'src/main.tsx'], flagged: ['App'] });
+    ).toEqual({ pages: ['src/App.tsx', 'src/main.tsx'], flagged: ['App'], maybe: [[], []], routes: {} });
   });
 
-  it('takes no component of an entry that renders two', async () => {
+  it('says that each of two an entry renders may be the page', async () => {
     expect(
       await pagesOf({
         'index.html': '<script type="module" src="/src/main.tsx"></script>',
@@ -175,6 +203,81 @@ describe('componentIndex: which files are pages', () => {
         'src/App.tsx': component('App'),
         'src/Theme.tsx': component('Theme'),
       }),
-    ).toEqual({ pages: ['src/main.tsx'], flagged: [] });
+    ).toEqual({
+      pages: ['src/main.tsx'],
+      flagged: [],
+      maybe: [
+        ['src/App.tsx', 'src/Theme.tsx'],
+        ['App', 'Theme'],
+      ],
+      routes: {},
+    });
+  });
+
+  const routed = (routes: string) => ({
+    'src/App.tsx': `import { Dash } from './Dash';\nimport { Around } from './Around';\nexport const App = () => (\n  <Routes>${routes}</Routes>\n);\n`,
+    'src/Dash.tsx': component('Dash'),
+    'src/Around.tsx': component('Around'),
+  });
+
+  it('says of a layout the same whichever router has it', async () => {
+    const layout = await pagesOf(routed('<Route element={<Around />}><Route path="/" element={<Dash />} /></Route>'));
+    expect(layout).toMatchObject({ flagged: ['Dash'], maybe: [['src/Around.tsx'], ['Around']] });
+    const next = await pagesOf({
+      'package.json': '{ "dependencies": { "next": "1" } }',
+      'app/page.tsx': 'export default function Page() {}\n',
+      'app/layout.tsx': 'export default function Around() {}\n',
+    });
+    expect(next).toMatchObject({ flagged: ['Page'], maybe: [['app/layout.tsx'], ['Around']] });
+  });
+
+  it('says that both a guard and the page it is round may be the page', async () => {
+    const found = await pagesOf(routed('<Route path="/" element={<Around><Dash /></Around>} />'));
+    expect(found).toMatchObject({
+      flagged: [],
+      maybe: [
+        ['src/Around.tsx', 'src/Dash.tsx'],
+        ['Around', 'Dash'],
+      ],
+    });
+  });
+
+  it('says that a page another file uses as well may be a part', async () => {
+    const found = await pagesOf({
+      ...routed('<Route path="/" element={<Dash />} />'),
+      'src/Other.tsx': "import { Dash } from './Dash';\nexport const Other = () => <Dash />;\n",
+    });
+    expect(found.maybe[1]).toEqual(['Dash']);
+  });
+
+  it("reads React Router's routes.ts, with the root round them all", async () => {
+    const found = await pagesOf({
+      'app/routes.ts':
+        "import { index } from '@react-router/dev/routes';\nexport default [index('routes/home.tsx')];\n",
+      'app/root.tsx': 'export default function Root() {}\n',
+      'app/routes/home.tsx': 'export default function Home() {}\n',
+    });
+    expect(found).toEqual({
+      pages: ['app/routes/home.tsx'],
+      flagged: ['Home'],
+      maybe: [['app/root.tsx'], ['Root']],
+      routes: { 'app/routes/home.tsx': ['/'] },
+    });
+  });
+
+  it('says that any file of a folder of routes read by its names may be a page', async () => {
+    const found = await pagesOf({
+      'app/routes.ts': "import { flatRoutes } from '@react-router/fs-routes';\nexport default flatRoutes();\n",
+      'app/routes/home.tsx': 'export default function Home() {}\n',
+    });
+    expect(found.maybe[1]).toEqual(['Home']);
+  });
+
+  it('says that what a file with an entry of its own shows may be the page, or a pop-up', async () => {
+    const found = await pagesOf({
+      'src/index.tsx': "import { App } from './App';\ncreateRoot(el).render(<App />);\n",
+      'src/App.tsx': component('App'),
+    });
+    expect(found).toMatchObject({ pages: [], maybe: [['src/App.tsx', 'src/index.tsx'], ['App']] });
   });
 });
