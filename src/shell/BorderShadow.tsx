@@ -30,6 +30,7 @@ export function BorderGroup(props: GroupProps) {
           warn={warn('border-width')}
           token={el.tokens?.['border-width']}
           choices={sizes}
+          prop="border-width"
         />
         <ColorField {...props} prop="border-color" label="Colour" />
       </div>

@@ -66,6 +66,7 @@ function Length({
       warn={warn(prop)}
       token={el.tokens?.[prop]}
       choices={sizes}
+      prop={prop}
     />
   );
 }
@@ -203,6 +204,7 @@ export function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupP
             warn={warn(prop)}
             token={el.tokens?.[prop]}
             choices={sizes}
+            prop={prop}
           />
         );
       })}

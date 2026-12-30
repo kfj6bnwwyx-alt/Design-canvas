@@ -34,6 +34,7 @@ function Length({ group, prop, label, named }: LengthProps) {
       warn={group.warn(prop)}
       token={el.tokens?.[prop]}
       choices={group.sizes}
+      prop={prop}
     />
   );
 }

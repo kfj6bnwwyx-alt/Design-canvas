@@ -198,3 +198,70 @@ describe('NumberField arrows through a token family', () => {
     expect(view.host.querySelector('label')?.title).toContain('go through the --space tokens');
   });
 });
+
+describe('NumberField’s list, with the tokens that fit the field first', () => {
+  const openList = (input: HTMLInputElement) =>
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    });
+  const names = (host: HTMLElement) =>
+    [...host.querySelectorAll('[role="menuitemradio"] .token-name')].map((n) => n.textContent);
+  const mixed = [
+    { name: '--card-pad', value: '16px' },
+    { name: '--radius-lg', value: '12px' },
+    { name: '--radius-sm', value: '4px' },
+    { name: '--gap', value: '8px' },
+  ];
+
+  it('opens on the tokens that fit the field, with the others closed and counted', () => {
+    const { input, view } = field('4px', { choices: mixed, prop: 'border-radius' });
+    openList(input);
+    expect(names(view.host)).toEqual(['--radius-sm', '--radius-lg']);
+    const others = view.host.querySelector<HTMLElement>('.token-others');
+    expect(others?.textContent).toContain('Other sizes');
+    expect(others?.textContent).toContain('2');
+    expect(others?.getAttribute('aria-expanded')).toBe('false');
+    act(() => others?.click());
+    expect(others?.getAttribute('aria-expanded')).toBe('true');
+    expect(names(view.host)).toEqual(['--radius-sm', '--radius-lg', '--gap', '--card-pad']);
+  });
+
+  it('opens the other sizes from the start when the field’s token is one of them', () => {
+    const { input, view } = field('8px', { choices: mixed, prop: 'border-radius', token: '--gap' });
+    openList(input);
+    expect(names(view.host)).toHaveLength(4);
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('has no headings where the field has no use or nothing fits', () => {
+    for (const over of [{ prop: 'width' }, {}, { prop: 'font-size' }]) {
+      const { input, view } = field('4px', { choices: mixed, ...over });
+      openList(input);
+      expect(names(view.host)).toHaveLength(4);
+      expect(view.host.querySelector('.token-group, .token-others')).toBeNull();
+    }
+  });
+
+  it('goes through a family with the arrows whichever group it is in', () => {
+    const choices = [...mixed, { name: '--step-1', value: '4px' }, { name: '--step-2', value: '8px' }];
+    const { input, onChange } = field('4px', { choices, prop: 'border-radius', token: '--step-1' });
+    press(input, 'ArrowUp');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('var(--step-2)');
+  });
+
+  it('keeps Other sizes under the focus as it is pressed, and searches every token with no headings', () => {
+    const many = [...mixed, ...Array.from({ length: 6 }, (_, i) => ({ name: `--step-${i}`, value: `${i + 1}px` }))];
+    const { input, view } = field('4px', { choices: many, prop: 'border-radius' });
+    openList(input);
+    const others = view.host.querySelector<HTMLElement>('.token-others');
+    act(() => {
+      others?.focus();
+      others?.click();
+    });
+    expect(document.activeElement).toBe(others);
+    act(() => others?.click());
+    type(view.host.querySelector('input[type="search"]') as HTMLInputElement, 'gap');
+    expect(names(view.host)).toEqual(['--gap']);
+    expect(view.host.querySelector('.token-group, .token-others')).toBeNull();
+  });
+});

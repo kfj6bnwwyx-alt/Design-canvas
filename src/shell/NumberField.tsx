@@ -14,9 +14,8 @@ import {
 import { PreferredSide } from './menuSideContext.ts';
 import type { MenuSpot } from './menuSpot.ts';
 import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
-import { SEARCH_FROM } from './sizeTokens.ts';
 import { fromToken, tokenEntry } from './tokenField.ts';
-import { rowsTall, type TokenChoice } from './tokenRows.ts';
+import type { TokenChoice } from './tokenRows.ts';
 import { useFieldToken } from './useFieldToken.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
@@ -48,6 +47,8 @@ interface Props {
   token?: string;
   /** The page's tokens this field takes by name: typing one (`--card-pad`) and pressing Enter gives it `var(--card-pad)`. */
   choices?: readonly TokenChoice[];
+  /** The CSS property the field sets, which says which of its tokens are listed first. */
+  prop?: string;
   /** What an unreadable value reads as, instead of the value itself (`Mixed` where sides differ). */
   placeholder?: string;
 }
@@ -87,6 +88,7 @@ export function NumberField({
   withUnit,
   token,
   choices = [],
+  prop,
   placeholder,
 }: Props) {
   const names = choices.map((c) => c.name);
@@ -142,9 +144,7 @@ export function NumberField({
 
   useDraftCommit(input, commit);
 
-  const openMenu = () =>
-    button.current &&
-    setSpot(sizeMenuSpot(button.current, rowsTall(choices) + 1, choices.length > SEARCH_FROM, prefer));
+  const openMenu = () => button.current && setSpot(sizeMenuSpot(button.current, choices, prop, prefer));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const key = fieldKey(e);
@@ -185,6 +185,7 @@ export function NumberField({
       <SizeTokenMenu
         label={name ?? title ?? label}
         options={choices}
+        prop={prop}
         current={token}
         spot={spot}
         setSpot={setSpot}

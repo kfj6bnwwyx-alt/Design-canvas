@@ -998,6 +998,36 @@
   gap: 8px;
 }
 
+/* The tokens named for a field, under what they are for; the rest behind a row that opens them. */
+.token-group {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.token-choices .token-others {
+  gap: 6px;
+  color: var(--muted);
+}
+
+.token-choices .token-others svg {
+  flex: none;
+}
+
+.token-choices .token-others[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.token-others-words {
+  flex: 1;
+  text-align: left;
+}
+
+.token-choices .token-others:hover:not(:disabled) {
+  color: #fff;
+}
+
 .token-swatch {
   flex: none;
   width: 12px;
