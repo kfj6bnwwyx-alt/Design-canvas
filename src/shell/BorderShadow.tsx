@@ -23,7 +23,7 @@ export function BorderGroup(props: GroupProps) {
           title={`border-width: all four sides${sidesDiffer(width) ? ` (${width})` : ''}`}
           name={fieldName('border-width')}
           value={width}
-          placeholder={sidesDiffer(width) ? 'Mixed' : undefined}
+          mixed={sidesDiffer(width)}
           onChange={setWidth}
           step={step('border-width')}
           changed={changed.has('border-width') || changed.has('border-style')}

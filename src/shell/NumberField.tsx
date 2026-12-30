@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useContext, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useContext, useRef, useState } from 'react';
 import { useDraftCommit } from './draftCommit.ts';
 import { fieldKey } from './fieldKeys.ts';
 import {
@@ -49,8 +49,12 @@ interface Props {
   choices?: readonly TokenChoice[];
   /** The CSS property the field sets, which says which of its tokens are listed first. */
   prop?: string;
-  /** What an unreadable value reads as, instead of the value itself (`Mixed` where sides differ). */
-  placeholder?: string;
+  /** Sides or corners differ: the field reads Mixed, and arrows and scrubbing leave them as they are. */
+  mixed?: boolean;
+  /** A value arrows and scrubbing would flatten (an oval corner): only typing and the token list change it. */
+  stepless?: boolean;
+  /** What stands for the label, where a picture says it better. */
+  icon?: ReactNode;
 }
 
 /** The field's classes: what has changed, a warning on it, being off, and a token its value comes from. */
@@ -63,6 +67,12 @@ const fieldClasses = (f: { changed?: boolean; warn?: string; disabled?: boolean;
 function shownValue(parsed: ReturnType<typeof parseField>, withUnit: boolean | undefined, fieldUnit: string): string {
   if (!parsed) return '';
   return withUnit ? `${parsed.n}${parsed.unit}` : showField(parsed, fieldUnit);
+}
+
+/** What a value that is no one number reads as. */
+function placeholderFor(value: string, read: boolean, mixed?: boolean): string | undefined {
+  if (read) return undefined;
+  return mixed ? 'Mixed' : value;
 }
 
 /** What the arrows do on a value from a token with others of its family. */
@@ -89,8 +99,12 @@ export function NumberField({
   token,
   choices = [],
   prop,
-  placeholder,
+  mixed,
+  stepless,
+  icon,
 }: Props) {
+  // Arrows and scrubbing would flatten sides that differ, or an oval corner.
+  const still = mixed || stepless;
   const names = choices.map((c) => c.name);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -119,7 +133,7 @@ export function NumberField({
   };
   const stepTo = (n: number) => send(`${n}${unit}`, n);
   const scrubbing = useScrubLabel({
-    disabled,
+    disabled: disabled || still,
     from: () => stepStartNamed(value, fallback, named),
     stepBy,
     onStep: stepTo,
@@ -153,6 +167,7 @@ export function NumberField({
     if (key === null) return;
     e.preventDefault();
     if (key === 'menu') return openMenu();
+    if (still) return;
     // Along the token's family unless Alt is held; a token with no family goes on as a plain value.
     if (!key.alt && tokens.along(key.arrow)) return;
     stepTo(stepBy(start(), key.arrow * (key.shift ? 10 : 1)));
@@ -166,7 +181,7 @@ export function NumberField({
         .join('\n')}
     >
       <span className="field-label" {...scrubbing}>
-        {label}
+        {icon ?? label}
       </span>
       <input
         type="text"
@@ -177,7 +192,7 @@ export function NumberField({
         data-canvas-undo={draft === null ? 'true' : undefined}
         disabled={disabled}
         value={draft ?? shown}
-        placeholder={parsed ? undefined : (placeholder ?? value)}
+        placeholder={placeholderFor(value, !!parsed, mixed)}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={onKeyDown}
