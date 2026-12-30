@@ -64,6 +64,23 @@ function mergedFields<T extends object>(base: T | undefined, mine: T, theirs: T,
   return out as T;
 }
 
+/**
+ * How far an edit to a component goes, from both sides: one tab's choice and what the other learnt of its use both
+ * stand. What is said of two different components is never put together.
+ */
+function mergedReach(base: Edit | undefined, mine: Edit, theirs: Edit, prefer: 'mine' | 'theirs') {
+  const [b, m, t] = [base?.componentReach, mine.componentReach, theirs.componentReach];
+  if (!m || !t || m.name !== t.name || m.file !== t.file) return pick(b, m, t, prefer);
+  return mergedFields(b, m, t, prefer);
+}
+
+/** One edit's own fields from both sides. */
+function mergedOwn(base: Edit | undefined, mine: Edit, theirs: Edit, prefer: 'mine' | 'theirs'): Edit {
+  const own = mergedFields(base, mine, theirs, prefer);
+  const componentReach = mergedReach(base, mine, theirs, prefer);
+  return own.element && componentReach ? ({ ...own, componentReach } as Edit) : own;
+}
+
 /** The edit `to` with these changes and no others; null with none. */
 function withEntries(to: TrackedEdit, entries: Entries): TrackedEdit | null {
   if (entries.size === 0) return null;
@@ -108,7 +125,7 @@ function mergedEdit(
   if (!mine || !theirs) return withEntries(either, entries);
   const whole = {
     ...mergedFields(base, mine, theirs, prefer),
-    edit: mergedFields(base?.edit, mine.edit, theirs.edit, prefer),
+    edit: mergedOwn(base?.edit, mine.edit, theirs.edit, prefer),
   };
   return withEntries(whole, entries);
 }

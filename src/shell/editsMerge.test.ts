@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ComponentReach } from '../shared/edit.ts';
 import { ctx, el, same } from './editFixtures.ts';
+import { setReach, stampReach } from './editReach.ts';
 import { isVerified } from './editSending.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
@@ -107,5 +109,29 @@ describe('mergeEdits', () => {
     const theirs = token('pink', 'var(--x)', 'black', true);
     expect(mergeEdits(was, mine, theirs)[1]).toEqual(mine[1]);
     expect(mergeEdits(was, was, theirs)[1]).toEqual(theirs[1]);
+  });
+});
+
+describe('merging how far an edit to a component goes', () => {
+  const every: ComponentReach = { name: 'Button', file: 'src/ui/Button.tsx', line: 3, reach: 'every' };
+  const base = recordChange([], el('a'), 'gap', same('1px', '2px'), same('1px', '2px'), {
+    ...ctx(),
+    reachOf: () => every,
+  });
+  const flipped = setReach(base, base[0].elementId, 'one');
+  const reachOf = (list: TrackedEdit[]) => list[0].edit.componentReach;
+
+  it('keeps one tab’s choice and what the other learnt of its use, whichever saves last', () => {
+    const learnt = stampReach(base, base[0].elementId, { ...every, usedIn: 'src/H.tsx:4:7' }, () => true);
+    const both = { ...every, reach: 'one', usedIn: 'src/H.tsx:4:7' };
+    expect(reachOf(mergeEdits(base, learnt, flipped))).toEqual(both);
+    expect(reachOf(mergeEdits(base, flipped, learnt))).toEqual(both);
+  });
+
+  it('never puts together what is said of two components', () => {
+    const card = { ...every, name: 'Card', file: 'src/ui/Card.tsx', line: 9 };
+    const other = base.map((t) => ({ ...t, edit: { ...t.edit, componentReach: card } }));
+    expect(reachOf(mergeEdits(base, other, flipped))).toEqual(card);
+    expect(reachOf(mergeEdits(base, flipped, other))).toEqual({ ...every, reach: 'one' });
   });
 });
