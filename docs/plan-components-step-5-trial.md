@@ -1,6 +1,6 @@
 # The component sheet: the trial
 
-**Task 1 of [step 5](plan-components-step-5.md), measured on 30 December 2026. Step 5 stops here for the owner's answer: more than half the components showed in both projects tried, but only one of the two is a Vite app.**
+**Task 1 of [step 5](plan-components-step-5.md), measured on 30 December 2026. More than half the components showed in both projects tried, so step 5 goes on. Only one of the two is a Vite app, which is left as an open question.**
 
 ## The two projects
 
@@ -49,10 +49,8 @@ So a config that lists the page does ship it, the app's offline cache included. 
 
 `npx tsx scripts/trySheet.ts <copy> --components <a copy without the sheet>` counts the cells of a sheet written by hand in a copy, then builds the copy and searches the output. Its first run, with no sheet in the copy, fails. Project B's Storybook was built and searched by hand.
 
-## The question for the owner
+## What was decided
 
-Which of these?
+Step 5 goes on, with the five points above as requirements of its plan.
 
-1. **Go on with all of step 5** on project A's 10 of 12, with the five points above added to the plan.
-2. **Name another Vite React app** to try first.
-3. **Keep the Storybook part alone.** Then a sheet is offered only where the canvas's target is a Storybook.
+**Still open:** which other Vite React app to try this on. Project A's 10 of 12 is the only count from an app.
