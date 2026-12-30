@@ -5,6 +5,7 @@ import type { TrackedEdit } from '../../src/shell/edits.ts';
 import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
 import { parseEdits } from '../edits.ts';
 import { canvasFile, readOwnFile } from '../ownFile.ts';
+import { borrowedTokens } from '../unusedTokens.ts';
 import { withStyle } from './draftStyle.ts';
 import type { Plan } from './sources.ts';
 import { editsFor, type UnsentStyle, unsentStyle } from './unsentCss.ts';
@@ -12,6 +13,8 @@ import { editsFor, type UnsentStyle, unsentStyle } from './unsentCss.ts';
 export interface UnsentRead {
   /** The edits in `.canvas/tracked-edits.json` that aren't in `.canvas/edits.json`, so weren't sent. */
   edits: TrackedEdit[];
+  /** New tokens sent and verified that no page uses yet, which one of `edits` does: worn with them, not counted. */
+  borrowed?: TrackedEdit[];
   notices: string[];
 }
 
@@ -34,8 +37,11 @@ export async function readUnsent(root: string): Promise<UnsentRead> {
       edits: [],
       notices: ['.canvas/tracked-edits.json or .canvas/edits.json couldn’t be read, so no unsent edits are published.'],
     };
-  const sentIds = new Set(parseEdits(sent).map((e) => e.id));
-  return { edits: parseSavedEdits(tracked).filter((t) => !sentIds.has(t.edit.id)), notices: [] };
+  const byId = new Map(parseEdits(sent).map((e) => [e.id, e]));
+  const all = parseSavedEdits(tracked);
+  const edits = all.filter((t) => !byId.has(t.edit.id));
+  const borrowed = borrowedTokens(all, (id) => byId.get(id), edits);
+  return { edits, ...(borrowed.length && { borrowed }), notices: [] };
 }
 
 /** What `--unsent-edits` did, to say before publishing. */
@@ -77,13 +83,17 @@ export function withUnsentEdits(
   board: Board,
   plans: Map<string, Plan>,
   edits: TrackedEdit[],
+  borrowed: TrackedEdit[] = [],
 ): { plans: Map<string, Plan>; report: UnsentReport } {
   const out = new Map(plans);
   const report: UnsentReport = { applied: [], notApplied: [], insideDrafts: [], tokens: 0 };
   for (const frame of board.frames) {
     const plan = plans.get(frame.id);
     if (!plan || !editsFor(edits, frame).length) continue;
-    out.set(frame.id, dress(plan, unsentStyle(edits, frame), frame.id, report));
+    const style = unsentStyle([...borrowed, ...edits], frame);
+    out.set(frame.id, dress(plan, style, frame.id, report));
   }
+  // A borrowed token is no unsent edit, so the summary doesn't count it among them.
+  report.tokens = Math.max(0, report.tokens - borrowed.length);
   return { plans: out, report };
 }
