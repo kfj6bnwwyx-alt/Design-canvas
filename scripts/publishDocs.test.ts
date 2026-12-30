@@ -15,6 +15,7 @@ describe('publishing the docs', () => {
       'plan-components-step-2.md',
       'plan-components-step-3.md',
       'plan-components-step-4.md',
+      'plan-components-step-5-trial.md',
       'plan-components-step-5.md',
       'plan-components-step-6.md',
       'plan-components.md',

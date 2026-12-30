@@ -1,6 +1,6 @@
 # The component sheet: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: Task 1 is done, and the rest waits for the owner’s answer. [The trial](plan-components-step-5-trial.md) says why.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
