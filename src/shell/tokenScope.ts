@@ -111,13 +111,18 @@ const FIELDS: readonly Field[] = [
   colorField('border-color', 'border', 'Border colours'),
 ];
 
+const fieldOf = (prop: string | undefined) => (prop === undefined ? undefined : FIELDS.find((f) => f.is(prop)));
+
+/** Whether a token is named for what this property's field takes. */
+export const fitsField = (prop: string, name: string): boolean => !!fieldOf(prop)?.fits(name);
+
 /** Named for the field, or a raw value that a token named for it points at. */
 const isFor = (field: Field, c: TokenChoice): boolean =>
   field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits));
 
 /** A field's tokens in groups, or null where the list stays as one. Each keeps the order given. */
 export function scoped(choices: readonly TokenChoice[], prop: string | undefined): Scoped | null {
-  const field = prop === undefined ? undefined : FIELDS.find((f) => f.is(prop));
+  const field = fieldOf(prop);
   if (!field) return null;
   const named = choices.filter((c) => isFor(field, c));
   const meant = named.filter((c) => !isRaw(c));
