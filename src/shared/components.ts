@@ -25,3 +25,26 @@ export interface ImportLine {
   names: ImportedName[];
   passesOn: boolean;
 }
+
+export interface ComponentInfo {
+  /** `src/ui/Button.tsx#Button`. */
+  id: string;
+  name: string;
+  /** Relative to the project, with `/`. */
+  file: string;
+  line: number;
+  end: number;
+  /** A route's file, or what the app starts from, rather than a part pages are made of. */
+  page: boolean;
+  /** The files that import it, each once, never its own. */
+  uses: string[];
+}
+
+export interface ComponentIndex {
+  /** The most used first. */
+  components: ComponentInfo[];
+  /** The files that are pages. */
+  pages: string[];
+  /** Whether everything was read. */
+  complete: boolean;
+}

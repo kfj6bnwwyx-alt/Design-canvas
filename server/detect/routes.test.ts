@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { kindsOf, patternOf, routeFilePaths, routeOf, routeReport } from './routes.ts';
+import { kindsOf, patternOf, routeFilePaths, routeFilesOf, routeOf, routeReport } from './routes.ts';
 
 describe('routeOf', () => {
   it('reads Astro pages by their names', () => {
@@ -250,5 +250,17 @@ describe('routeReport', () => {
       'src/main.tsx': 'createBrowserRouter([{ path: "/" }, { path: ":a/:b" }, { path: "orders/:id" }])',
     });
     expect((await routeReport(dir)).patterns).toEqual(['/orders/:id', '/:a/:b']);
+  });
+});
+
+describe('routeFilesOf', () => {
+  it('names the files that are pages, dynamic ones included', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-route-files-'));
+    await fs.writeFile(path.join(root, 'package.json'), '{ "dependencies": { "next": "1" } }');
+    await fs.mkdir(path.join(root, 'app/orders/[id]'), { recursive: true });
+    await fs.writeFile(path.join(root, 'app/orders/[id]/page.tsx'), '');
+    await fs.writeFile(path.join(root, 'app/orders/Row.tsx'), '');
+    expect(await routeFilesOf(root)).toEqual(['app/orders/[id]/page.tsx']);
+    await fs.rm(root, { recursive: true, force: true });
   });
 });

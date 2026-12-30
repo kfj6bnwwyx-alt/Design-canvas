@@ -124,6 +124,22 @@ async function* routeFiles(root: string, kinds: RouteKind[], budget: { left: num
   }
 }
 
+/** The files that are pages by where they are (dynamic ones too), relative to the project, with `/`. */
+export async function routeFilesOf(root: string): Promise<string[]> {
+  const pkg = await readJson(path.join(root, 'package.json'));
+  const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
+  const budget = { left: LIMITS.entries };
+  const found = new Set<string>();
+  for (const kind of kindsOf((name) => name in deps)) {
+    for (const dir of LAYOUTS[kind].dirs) {
+      for (const parts of await walk(path.join(root, dir), budget)) {
+        if (LAYOUTS[kind].file(parts[parts.length - 1]) !== null) found.add([dir, ...parts].join('/'));
+      }
+    }
+  }
+  return [...found].sort();
+}
+
 /** The pages the project's route files make, for the frameworks it has. */
 async function fileRoutes(root: string, has: (name: string) => boolean): Promise<FileRoutes> {
   const budget = { left: LIMITS.entries };

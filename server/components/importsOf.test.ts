@@ -57,6 +57,11 @@ describe('importsIn', () => {
 });
 
 describe('localExports', () => {
+  it('reads a name made the default', () => {
+    expect(localExports('export default Card;\n')).toEqual([{ local: 'Card', exported: 'default' }]);
+    expect(localExports('export default function Card() {}\n')).toEqual([]);
+  });
+
   it('reads names exported without a from, by what they are exported as', () => {
     expect(localExports("function A() {}\nexport { A, B as C };\nexport { D } from './d';")).toEqual([
       { local: 'A', exported: 'A' },

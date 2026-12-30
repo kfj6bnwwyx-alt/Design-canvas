@@ -70,7 +70,15 @@ export function importsIn(text: string): ImportLine[] {
 /** The names a file exports without saying from where (`export { A, B as C }`): its own, or ones it imported. */
 export function localExports(text: string): { local: string; exported: string }[] {
   const mask = maskSource(text);
-  return Array.from(mask.matchAll(/(?<![\w$.])export\s*\{([^}]*)\}(?!\s*from\b)/g)).flatMap((m) =>
+  const lists = Array.from(mask.matchAll(/(?<![\w$.])export\s*\{([^}]*)\}(?!\s*from\b)/g)).flatMap((m) =>
     listed(m[1]).map(({ imported, local }) => ({ local: imported, exported: local })),
   );
+  const byDefault = Array.from(
+    mask.matchAll(/(?<![\w$.])export\s+default\s+([A-Za-z_$][\w$]*)\s*(?:;|\r?\n|$)/g),
+    (m) => ({
+      local: m[1],
+      exported: 'default',
+    }),
+  );
+  return [...lists, ...byDefault];
 }
