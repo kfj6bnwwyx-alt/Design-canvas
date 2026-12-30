@@ -25,6 +25,13 @@ describe('addedVerdict', () => {
     });
   });
 
+  it.each(['var(--clay, #fff)', 'var( --clay )'])('takes %s in a stylesheet for the reference asked for', (value) => {
+    const ref = { name: '--action', want: 'var(--clay)' };
+    expect(addedVerdict(ref, null, file(value))).toEqual({ kind: 'verified', reason: ADDED_UNUSED });
+    expect(addedVerdict(ref, null, file('var(--other)')).kind).toBe('failed');
+    expect(addedVerdict(ref, null, file('#cd6f49')).kind).toBe('failed');
+  });
+
   it('takes no declaration off the root for another value', () => {
     const dark = [{ file: 'src/app.css', value: '#000', where: '.dark' }];
     expect(addedVerdict(want, null, dark)).toEqual({ kind: 'wait', reason: NOT_FOUND });

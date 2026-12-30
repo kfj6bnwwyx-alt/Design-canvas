@@ -2,7 +2,7 @@
 // it are asked as for any token; where none does, the project's stylesheets are.
 
 import type { Edit } from '../shared/edit.ts';
-import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
+import { type LiveToken, type TokenDeclaration, tokenUse } from '../shared/tokens.ts';
 import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Finding } from './reloadForCheck.ts';
@@ -64,6 +64,12 @@ export type AddedVerdict =
   | { kind: 'failed'; reason: string }
   | { kind: 'wait'; reason?: string };
 
+/** A reference is asked for by the token it names, however its `var()` is spaced or what it falls back to. */
+function declaresIt(want: string, value: string): boolean {
+  const target = tokenUse(want, true)?.name;
+  return target ? tokenUse(value, true)?.name === target : sameTokenValue(want, value);
+}
+
 export function addedVerdict(
   { name, want }: Want,
   page: string[] | null,
@@ -73,7 +79,7 @@ export function addedVerdict(
   if (!declared) return { kind: 'wait' };
   // Only the root's own declaration is what was asked for; a theme's or a query's says nothing of it.
   const files = declared.filter((d) => !d.where);
-  if (files.some((f) => sameTokenValue(want, f.value))) return { kind: 'verified', reason: ADDED_UNUSED };
+  if (files.some((f) => declaresIt(want, f.value))) return { kind: 'verified', reason: ADDED_UNUSED };
   const [other] = files;
   if (!other) return { kind: 'wait', reason: NOT_FOUND };
   return { kind: 'failed', reason: `${name}: wanted ${want}, declared as ${other.value} in ${other.file}` };
