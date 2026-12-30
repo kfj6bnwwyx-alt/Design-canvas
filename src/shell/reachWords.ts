@@ -13,20 +13,21 @@ export interface ReachWords {
   oneNote: string | null;
 }
 
-const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
+const files = (n: number, partial: boolean) => `${partial ? 'at least ' : ''}${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** What can be said of the board, or null for nothing. */
-function onTheBoard(on: OnBoard | null): string | null {
+function onTheBoard(on: OnBoard | null, partial: boolean): string | null {
   if (!on) return null;
   if (on.unmarked) return 'can’t count these here';
   if (on.count === 0) return null;
-  const hedge = on.atLeast || on.waiting > 0 ? 'at least ' : on.unsure ? 'about ' : '';
+  const hedge = partial || on.atLeast || on.waiting > 0 ? 'at least ' : on.unsure ? 'about ' : '';
   return `${hedge}${on.count} found on the board`;
 }
 
 export function reachWords({
   name,
   uses,
+  partial,
   on,
   marked,
   inList,
@@ -34,12 +35,14 @@ export function reachWords({
   name: string;
   /** How many files use the component. */
   uses: number;
+  /** Some uses may be missing or can't be told, so that both counts may be low. */
+  partial: boolean;
   on: OnBoard | null;
   /** The page says where the element is written, so every instance can be previewed. */
   marked: boolean;
   inList: boolean;
 }): ReachWords {
-  const said = marked ? [onTheBoard(on), files(uses)] : [files(uses), 'preview on this one'];
+  const said = marked ? [onTheBoard(on, partial), files(uses, partial)] : [files(uses, partial), 'preview on this one'];
   return {
     every: `Every ${name}`,
     everyNote: said.filter((s) => s !== null).join(', '),

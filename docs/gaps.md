@@ -583,7 +583,7 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
 | Needs the source plugin to reach every instance | Without `data-canvas-source` only the selected element previews, and the others are not checked | More adapters | Medium |
-| *Every row of this list* is told from the page | More elements side by side than tags written is taken as a loop; it is offered only where every use was read; a list of one, or rows apart, is offered *Only this one*, and Claude then changes the loop's one use | Have the adapter mark a use | Medium |
+| *Every row of this list* is told from the page | More elements side by side than tags written is taken as a loop; it is offered only where every use was read and every instance can be told on a page; a list of one, or rows apart, is offered *Only this one*, and Claude then changes the loop's one use | Have the adapter mark a use | Medium |
 | An edit sent before the owner was known | Picked, changed and sent within a moment, it carries no reach and previews on the one element, until a choice on the switch gives it one (*Changed since sent*) | | |
 | Only the screens on the board are looked at | Instances on other pages, or in states no screen shows, are neither previewed nor checked | | |
 | *Only this one* after a reload of the canvas, or applied before the others were read | The reading from before is in memory only, so the row says the others weren't compared | Keep the reading with the edit | Small |

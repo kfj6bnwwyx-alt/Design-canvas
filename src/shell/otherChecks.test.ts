@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentDetail } from '../shared/components.ts';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
 import { Baselines, lookAtOthers, type OthersDeps } from './otherChecks.ts';
@@ -158,8 +159,27 @@ describe('the check of the others after a change to only one', () => {
     return look(t, edits, b, d);
   };
   const t = mk('a', 'one');
-  const known = { file: 'src/B.tsx', line: 3, end: 9, partial: false };
-  const detail: OthersDeps['detail'] = async () => known as never;
+  const known: ComponentDetail = {
+    id: 'src/B.tsx#B',
+    name: 'B',
+    file: 'src/B.tsx',
+    line: 3,
+    end: 9,
+    page: false,
+    maybePage: false,
+    uses: ['src/Home.tsx', 'src/Orders.tsx'],
+    about: null,
+    parts: [],
+    unread: false,
+    partial: false,
+    countable: 'yes',
+    tokens: [],
+    usedIn: [
+      { file: 'src/Home.tsx', count: 1 },
+      { file: 'src/Orders.tsx', count: 1 },
+    ],
+  };
+  const detail: OthersDeps['detail'] = async () => known;
   const wrote = (...files: string[]): Partial<OthersDeps> => ({ detail, filesSince: () => files });
 
   it('says nothing where the others stayed as they were', async () => {
@@ -212,7 +232,7 @@ describe('the check of the others after a change to only one', () => {
     expect(await applied(t, [t], two, answers, wrote('src/B.tsx', 'src/SaveB.tsx'))).toEqual({ note });
     expect(await applied(t, [t], two, answers, { detail, filesSince: () => null })).toEqual({ note });
     for (const more of [{ partial: true }, { usedInside: true }]) {
-      const unsure: OthersDeps['detail'] = async () => ({ ...known, ...more }) as never;
+      const unsure: OthersDeps['detail'] = async () => ({ ...known, ...more });
       expect(await applied(t, [t], two, answers, { ...wrote('src/B.tsx'), detail: unsure })).toEqual({ note });
     }
   });

@@ -24,24 +24,43 @@ describe('what is known of an element’s component', () => {
     expect(store.reachOf({ id: 'a' })).not.toHaveProperty('usedIn');
   });
 
+  /** What the switch takes an element for once a page says three of its component are side by side. */
+  const answered = (written: number, more: Partial<Parameters<typeof askingFor>[1]> = {}) => {
+    reachStore.note('row', null);
+    reachStore.note('row', button);
+    reachCounts.start('k', { file: button.file, from: 3, to: 9, users: ['src/Home.tsx'] });
+    const usedIn = [{ file: 'src/Home.tsx', count: written }];
+    askingFor('row', { usedIn, partial: false, countable: 'yes', ...more });
+    reachAnswered('f', {
+      type: 'reach-counted',
+      requestId: reachCounts.ask()?.requestId ?? '',
+      count: 3,
+      unsure: true,
+      capped: false,
+      marked: true,
+      settled: true,
+      place: { usedIn: 'src/Home.tsx:4:7', together: 3 },
+    });
+    return reachStore.reachOf({ id: 'row' });
+  };
+
   it('calls an element one of a list only where all the uses were read', () => {
-    const answer = (partial: boolean) => {
-      reachStore.note('row', partial ? { ...button, name: 'Some' } : button);
-      reachCounts.start(`k${partial}`, { file: button.file, from: 3, to: 9, users: ['src/Home.tsx'] });
-      const requestId = reachCounts.ask()?.requestId ?? '';
-      askingFor('row', 2, partial);
-      reachAnswered('f', {
-        type: 'reach-counted',
-        requestId,
-        count: 3,
-        capped: false,
-        marked: true,
-        settled: true,
-        place: { usedIn: 'src/Home.tsx:4:7', together: 3 },
-      });
-      return reachStore.reachOf({ id: 'row' })?.inList;
-    };
-    expect(answer(false)).toBe(true);
-    expect(answer(true)).toBeUndefined();
+    expect(answered(2)?.inList).toBe(true);
+    expect(answered(3)?.inList).toBeUndefined();
+    expect(answered(2, { partial: true })?.inList).toBeUndefined();
+  });
+
+  it('does not call it one of a list where not every instance can be told, but keeps the place it is used', () => {
+    for (const countable of ['some', 'no'] as const) {
+      const said = answered(1, { countable });
+      expect(said?.inList).toBeUndefined();
+      expect(said?.usedIn).toBe('src/Home.tsx:4:7');
+    }
+  });
+
+  it('keeps what the page said of its count, unsure included', () => {
+    answered(3);
+    const standing = { now: Date.now(), appUp: true, isResting: () => false };
+    expect(reachCounts.summary([{ id: 'f' }], standing)).toMatchObject({ count: 3, unsure: true, unmarked: false });
   });
 });

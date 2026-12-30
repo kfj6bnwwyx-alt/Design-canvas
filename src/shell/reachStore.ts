@@ -2,6 +2,7 @@
 // is what an edit is given as it is made (`Edit.componentReach`), and what the switch shows. View state only: the choice
 // is saved as part of an edit.
 
+import type { ComponentDetail } from '../shared/components.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { InstanceCounts } from './instanceCounts.ts';
@@ -83,14 +84,21 @@ export class ReachStore {
 }
 
 /**
- * The element the count in hand is for, and how many tags the project writes for its component: no number where not all
- * the uses were read, since more side by side than were found may then be a use each.
+ * The element the count in hand is for, and how many tags the project writes for its component. No number where not all
+ * the uses were read, since more side by side than were found may then be a use each, nor where not every instance can be
+ * told on a page, since what is counted may then be parts of one.
  */
 let asked: { elementId: string; written: number | null } | null = null;
 
-export const askingFor = (elementId: string, written: number, partial = false): void => {
-  asked = { elementId, written: partial ? null : written };
-};
+/** Say which element the count is for, and what is known of its component. Gives how many tags of it were read. */
+export function askingFor(
+  elementId: string,
+  detail: Pick<ComponentDetail, 'usedIn' | 'partial' | 'countable'>,
+): number {
+  const written = detail.usedIn.reduce((sum, u) => sum + u.count, 0);
+  asked = { elementId, written: detail.partial || detail.countable !== 'yes' ? null : written };
+  return written;
+}
 
 /** A screen's answer to the count in hand; the selected element's says where its instance is used. */
 export function reachAnswered(frameId: string, msg: Counted): void {

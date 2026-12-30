@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OnBoard } from './instanceCounts.ts';
+import { type OnBoard, ofCountable, onBoardText } from './instanceCounts.ts';
 import { reachLine, reachWords } from './reachWords.ts';
 
 const on = (more: Partial<OnBoard>): OnBoard => ({
@@ -13,18 +13,18 @@ const on = (more: Partial<OnBoard>): OnBoard => ({
   ...more,
 });
 const note = (o: OnBoard | null, more: object = {}) =>
-  reachWords({ name: 'Button', uses: 14, on: o, marked: true, inList: false, ...more }).everyNote;
+  reachWords({ name: 'Button', uses: 14, partial: false, on: o, marked: true, inList: false, ...more }).everyNote;
 
 describe('the switch’s words', () => {
   it('names both ways', () => {
-    const words = reachWords({ name: 'Button', uses: 14, on: on({}), marked: true, inList: false });
+    const words = reachWords({ name: 'Button', uses: 14, partial: false, on: on({}), marked: true, inList: false });
     expect(words).toEqual({
       every: 'Every Button',
       everyNote: '9 found on the board, 14 files',
       one: 'Only this one',
       oneNote: 'the one place it’s used',
     });
-    expect(reachWords({ name: 'Row', uses: 1, on: null, marked: true, inList: true })).toMatchObject({
+    expect(reachWords({ name: 'Row', uses: 1, partial: false, on: null, marked: true, inList: true })).toMatchObject({
       everyNote: '1 file',
       one: 'Every row of this list',
       oneNote: null,
@@ -37,6 +37,23 @@ describe('the switch’s words', () => {
     expect(note(on({ unsure: true }))).toBe('about 9 found on the board, 14 files');
     expect(note(on({ count: 0 }))).toBe('14 files');
     expect(note(on({ count: 0, unmarked: true }))).toBe('can’t count these here, 14 files');
+  });
+
+  it('says no more than the component’s page where not every one can be told', () => {
+    expect(note(ofCountable(on({}), 'no'))).toBe('can’t count these here, 14 files');
+    expect(note(ofCountable(on({ count: 0, atLeast: false }), 'no'))).toBe('can’t count these here, 14 files');
+    expect(note(ofCountable(on({}), 'some'))).toBe('at least 9 found on the board, 14 files');
+    expect(note(ofCountable(on({ count: 0 }), 'some'))).toBe('14 files');
+    // Wherever the page hedges, so does the switch.
+    for (const one of [on({ atLeast: true }), on({ unsure: true }), on({ atLeast: true, unsure: true })]) {
+      const hedge = onBoardText(one).split(' 9 ')[0].toLowerCase();
+      expect(note(one)).toBe(`${hedge} 9 found on the board, 14 files`);
+    }
+  });
+
+  it('says at least that many, of both, where not all the uses could be read, as the component’s page does', () => {
+    expect(note(on({}), { partial: true })).toBe('at least 9 found on the board, at least 14 files');
+    expect(note(on({}), { partial: true, marked: false })).toBe('at least 14 files, preview on this one');
   });
 
   it('says the preview is on this one where the page doesn’t say where elements are written', () => {

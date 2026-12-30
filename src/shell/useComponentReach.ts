@@ -10,6 +10,7 @@ import type { Inspectors } from './bridge.ts';
 import { askComponent } from './componentsAsk.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
+import { ofCountable } from './instanceCounts.ts';
 import { askingFor, reachCounts, reachStore } from './reachStore.ts';
 import { type SwitchOn, standsAt, switchNote, switchOn } from './reachSwitch.ts';
 import { type ReachWords, reachWords } from './reachWords.ts';
@@ -80,16 +81,17 @@ function useCount(detail: ComponentDetail | null, selected: ElementSelection | n
   const key = detail && elementId !== null ? [detail.id, detail.line, detail.end, elementId].join('\n') : null;
   const [tick, setTick] = useState(0);
   const standing = { now: Date.now(), appUp: snapshotStore.isAppUp(), isResting: () => false };
-  const on = key !== null && key === reachCounts.key() ? reachCounts.summary(o.frames, standing) : null;
+  const counted = detail && key === reachCounts.key();
+  // As the component's own page says it, where not every one can be told.
+  const on = counted ? ofCountable(reachCounts.summary(o.frames, standing), detail.countable) : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked for each element, and again while screens are to say
   useEffect(() => {
     if (!detail || !selected || key === null) return reachCounts.stop();
-    const { file, line: from, end: to, uses: users, usedIn } = detail;
+    const { file, line: from, end: to, uses: users } = detail;
     if (key !== reachCounts.key()) reachCounts.start(key, { file, from, to, users });
     const ask = reachCounts.ask();
     if (!ask) return;
-    const written = usedIn.reduce((sum, u) => sum + u.count, 0);
-    askingFor(selected.el.id, written, detail.partial);
+    const written = askingFor(selected.el.id, detail);
     const { selector, text, html } = selected.el;
     for (const f of o.frames) {
       const at = f.id === selected.frameId ? { at: { selector, text, html } } : {};
@@ -166,6 +168,7 @@ export function useComponentReach(o: Options): ReachSwitchModel | null {
     words: reachWords({
       name: owner.name,
       uses: owner.uses,
+      partial: !!detail?.partial,
       on,
       marked: parseSourcePlace(el.source)?.file === owner.file,
       inList: !!said?.inList,
