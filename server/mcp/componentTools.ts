@@ -15,7 +15,10 @@ export function listedComponents({ components, complete, more }: ListedParts) {
   const notes = [
     components.length === 0 && 'No component was found, or none has that in its name or file.',
     more > 0 && `There are ${plural(more, 'more', 'more')}: give query to find them.`,
-    !complete && 'Not all of the code could be read, so some may be missing.',
+    components.some((c) => c.partsUnread) &&
+      'partsUnread: it may have more props than are listed, or more to one of them; read its file.',
+    components.some((c) => c.parts === null) && 'parts: null means its file could not be read.',
+    !complete && 'Not all of the code could be read, so some may be missing, and more files may use one than it says.',
   ].filter(Boolean);
   return notes.length ? { components, note: notes.join(' ') } : components;
 }
