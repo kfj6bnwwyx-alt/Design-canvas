@@ -1,6 +1,6 @@
 # Controls: tidy the side panels, radius per corner, OKLCH, new colour tokens
 
-**Status: steps 1 to 3 are built. Step 4 is a plan to review.** Once approved, each gets its own task list before any code.
+**Status: all four steps are built.**
 
 **Goal:** Let a designer do more of the work in *Controls*: set one corner on its own, pick colours in OKLCH, and add a colour token without leaving the canvas.
 
@@ -13,7 +13,7 @@ Four steps, each a branch and pull request of its own.
 | 1 | Tidy the side panels: Activity, Comments and page names | Small to medium | |
 | 2 | Radius per corner (built) | Medium | |
 | 3 | The OKLCH colour picker (built) | Medium | |
-| 4 | New colour tokens | Largest | Step 3's picker |
+| 4 | New colour tokens (built) | Largest | Step 3's picker |
 
 ## Decided
 
@@ -113,7 +113,7 @@ The task list is in [plan-controls-step-3.md](plan-controls-step-3.md).
 
 **Checks:** unit tests that go there and back in each format. Browser flows: an OKLCH token stays OKLCH after a pick and after an alpha change; a hex one stays hex; the picker by keyboard alone.
 
-## Step 4: New colour tokens
+## Step 4: New colour tokens (built)
 
 The task list is in [plan-controls-step-4.md](plan-controls-step-4.md). It needs step 3 built first.
 
