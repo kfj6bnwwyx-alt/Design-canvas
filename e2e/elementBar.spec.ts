@@ -93,6 +93,54 @@ test('a heading at the top of a screen leaves the screen’s name readable', asy
   }
 });
 
+/** A title taller than the board, brought up under its top, so the bar at it has room only inside it. */
+async function tallTitle(page: Page) {
+  await open(page);
+  await inspectorStarted(page, 0);
+  await screenSettled(page, 0);
+  await title(page).evaluate((h1) => {
+    h1.style.height = '3000px';
+  });
+  await screenSettled(page, 0);
+  await panTo(page, title(page), { x: middle(await box(title(page))).x, y: 80 });
+}
+
+test('the second click of a double-click goes through a bar that has come up inside its element', async ({ page }) => {
+  await tallTitle(page);
+  const at = await box(title(page));
+  // How many presses the bar is given: a press the page is given isn't heard by the canvas's window.
+  await page.evaluate(() => {
+    const w = window as { barPresses?: number };
+    w.barPresses = 0;
+    addEventListener(
+      'pointerdown',
+      (e) => {
+        if ((e.target as Element).closest('.element-bar')) w.barPresses = (w.barPresses ?? 0) + 1;
+      },
+      true,
+    );
+  });
+  const presses = () => page.evaluate(() => (window as { barPresses?: number }).barPresses);
+  // Under where the bar will be.
+  const spot = { x: at.x + at.width / 2, y: at.y + 28 };
+  await page.mouse.click(spot.x, spot.y);
+  await expect(bar(page)).toBeVisible();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  expect(await presses()).toBe(0);
+
+  // Then it is a bar like any other, under the same pointer.
+  const over = await box(bar(page));
+  expect(spot.y).toBeGreaterThan(over.y);
+  expect(spot.y).toBeLessThan(over.y + over.height);
+  await expect
+    .poll(() => page.evaluate((p) => !!document.elementFromPoint(p.x, p.y)?.closest('.element-bar'), spot))
+    .toBe(true);
+  await barSize(page).click();
+  await expect(barSize(page)).toBeFocused();
+  expect(await presses()).toBe(1);
+});
+
 test('a card gets fill, radius and space, and its margin changes from Space', async ({ page }) => {
   await pick(page, '.card-header');
   await right(page).getByRole('button', { name: 'Select parent' }).click();

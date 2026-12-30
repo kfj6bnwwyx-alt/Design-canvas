@@ -50,13 +50,13 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }, stays
     change,
     tokens: { rows: [] },
   };
-  const at = (y: number, scrolls = 0, of: ElementSelection = sel) =>
+  const at = (y: number, scrolls = 0, of: ElementSelection = sel, height = 40) =>
     createElement(ElementBar, {
       // As the board keys it: another element is another bar.
       key: of.el.id,
       sel: of,
       stays,
-      box: { x: 100, y, width: 100, height: 40 },
+      box: { x: 100, y, width: 100, height },
       view: { x: 0, y: 0, z: 1 },
       stage,
       screen,
@@ -272,5 +272,24 @@ describe('the bar at an element', () => {
     const { button } = bar();
     expect(button('Space').title).toBe('Space, padding: 16');
     expect(button('Space').textContent).toBe('Space 16');
+  });
+
+  it('takes no pointer for a double-click’s time where it came up inside its element', () => {
+    vi.useFakeTimers();
+    const { view, find } = bar(true, { x: 0, y: 0, width: 800, height: 2000 });
+    const deaf = () => (find('.element-bar') as HTMLElement).style.pointerEvents;
+    // Above its element it is nowhere the first click was.
+    expect(deaf()).toBe('');
+    view.unmount();
+
+    const tall = bar(true, { x: 0, y: 0, width: 800, height: 2000 });
+    tall.view.rerender(tall.at(20, 0, { ...sel, el: { ...el, id: 'e2' } }, 1500));
+    const inside = () => (tall.find('.element-bar') as HTMLElement).style.pointerEvents;
+    expect(inside()).toBe('none');
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(inside()).toBe('');
+    vi.useRealTimers();
   });
 });
