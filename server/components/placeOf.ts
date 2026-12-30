@@ -4,9 +4,11 @@
 import path from 'node:path';
 import type { ElementAsked, UnknownWhy } from '../../src/shared/components.ts';
 import type { SourcePlace } from '../../src/shared/sourcePlace.ts';
+import { readJsxTag } from '../detect/jsxTag.ts';
 import { choose, type Wanted, wantedOf } from '../direct/candidates.ts';
 import { classLiterals, lineOf } from '../direct/classLiterals.ts';
-import { placesIn } from '../direct/sourceSearch.ts';
+import { startsWithText } from '../direct/ownText.ts';
+import { BUDGET, placesIn } from '../direct/sourceSearch.ts';
 import { isCommented, ownTag, tagRound } from '../direct/tags.ts';
 import { readOwnFile } from '../ownFile.ts';
 import { MAX_CODE } from './sourceCode.ts';
@@ -30,6 +32,29 @@ function listOn(text: string, at: number): string[] | null {
   return own ? own.classes.map((c) => c.name) : null;
 }
 
+/** The names a tag's class list goes by: React's, Vue's bound one, Svelte's and Angular's by name, Astro's. */
+const CLASS_ATTRIBUTE = /^(?:(?::|v-bind:)?class(?:Name)?|class:[\w-]+|ngClass)$/i;
+
+/**
+ * Whether a tag that opens at `at` may be the element's, going by what it says for classes: one with no class attribute
+ * and no spread gives none, and where they are worked out its own words, written out, must be the element's.
+ */
+function mayBeOn(text: string, at: number, tag: string, el: ElementAsked): boolean {
+  const own = listOn(text, at);
+  const classes = classesOf(el);
+  if (own) return own.every((name) => classes.includes(name));
+  const { parts, end } = readJsxTag(text, at + 1 + tag.length);
+  const given = parts.some((p) => p.spread || p.name === 'v-bind' || CLASS_ATTRIBUTE.test(p.name));
+  return (given || !classes.length) && !saysOtherwise(text, end, el.text);
+}
+
+/** Whether a tag whose content starts at `from` certainly holds other words than the element's. */
+function saysOtherwise(text: string, from: number, said: string): boolean {
+  return said !== '' && text[from - 2] !== '/' && /^\s*[^\s<{]/.test(text.slice(from, from + 200))
+    ? startsWithText(text, from, said) === false && !/^[^<{]*\{/.test(text.slice(from, from + 2000))
+    : false;
+}
+
 /** Where a line and column are in a text, or null when it has no such place. */
 function offsetOf(text: string, { line, column }: SourcePlace): number | null {
   const starts = [0, ...Array.from(text.matchAll(/\r\n|\r|\n/g), (m) => m.index + m[0].length)];
@@ -47,9 +72,7 @@ export async function markedPlace(root: string, el: ElementAsked, place: SourceP
   if (text === null || at === null) return { why: 'stale' };
   const tag = /^<([A-Za-z][\w.-]*)(?=[\s/>])/.exec(text.slice(at, at + 200))?.[1];
   if (!tag || tag.toLowerCase() !== ownTag(el.html)) return { why: 'stale' };
-  const classes = classesOf(el);
-  const fits = (listOn(text, at) ?? []).every((name) => classes.includes(name));
-  return fits ? { file: place.file, line: place.line } : { why: 'stale' };
+  return mayBeOn(text, at, tag, el) ? { file: place.file, line: place.line } : { why: 'stale' };
 }
 
 type Search = Awaited<ReturnType<typeof placesIn>>;
@@ -78,5 +101,6 @@ export async function searchedPlace(root: string, el: ElementAsked): Promise<Pla
   const wanted = wantedOf({ ...el, source: null }, classes);
   // Without a text that tells it apart nothing could make a place certain, so the project isn't read for it.
   if (wanted.phrase === null) return { why: 'onlyClasses' };
-  return certain(root, await placesIn(root, wanted), wanted);
+  // A file too large to be one that is written by hand is not read through: it counts as unread.
+  return certain(root, await placesIn(root, wanted, BUDGET, undefined, MAX_CODE), wanted);
 }

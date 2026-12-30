@@ -71,7 +71,8 @@ describe('ownerOf: where an element is written', () => {
       declaredAt: 1,
       uses: 1,
     });
-    expect(await ask({ ...h2, source: 'src/Card.tsx:8:10' })).toMatchObject({ name: 'CardTitle', uses: 0 });
+    // Nothing imports it, so it may as well be a page of a router that isn't read.
+    expect(await ask({ ...h2, source: 'src/Card.tsx:8:10' })).toEqual(unknown('mayBePage'));
   });
 
   it('takes a page file for a page, its component included', async () => {
@@ -143,13 +144,13 @@ describe('ownerOf: where an element is written', () => {
     }
   });
 
-  it('says nothing of a part of a project that could not all be read, but for a page it is sure of', async () => {
+  it('says nothing of a project that could not all be read, a page included', async () => {
     const { root, project } = await setup();
     const index = { ...project.index, complete: false };
     const ask = (el: object) =>
       ownerOf(root, { ...project, index }, { classes: '', html: '', text: '', source: null, ...el });
     expect(await ask({ ...card, source: 'src/Card.tsx:2:10' })).toEqual(unknown('incomplete'));
-    expect(await ask({ ...lead, source: 'src/App.tsx:7:9' })).toMatchObject({ kind: 'page' });
+    expect(await ask({ ...lead, source: 'src/App.tsx:7:9' })).toEqual(unknown('incomplete'));
   });
 });
 
@@ -263,5 +264,82 @@ describe('ownerOf: a page or a part', () => {
         "export function Alpha() {\n  return <p>Tom's {a} `tick</p>;\n}\n\nexport function Beta() {\n  return <p>x</p>;\n}\nexport function Gamma() {\n  return <p>`</p>;\n}\nconst re = /['\"`]/;\nexport function Delta() {\n  return <p>x</p>;\n}\n",
     });
     expect(await ask({ html: '<p>', source: 'src/X.tsx:6:10' })).toEqual({ kind: 'unknown', why: 'notFound' });
+  });
+});
+
+const PAGE = "export default function Index(){\n return <h1 className='h'>x</h1>\n}\n";
+const H1 = { html: '<h1 class="h">', classes: 'h' };
+
+describe('ownerOf: a page whose router is not read', () => {
+  it.each([
+    ['Remix’s own routes folder', '{"dependencies":{"@remix-run/react":"2"}}', 'app/routes/_index.tsx'],
+    ['Gatsby’s pages', '{"dependencies":{"gatsby":"5"}}', 'src/pages/index.tsx'],
+    ['an app under apps/web', '{"workspaces":["apps/*"]}', 'apps/web/app/page.tsx'],
+  ])('is not called a component: %s', async (_, pkg, file) => {
+    const { ask } = await setup({
+      'package.json': pkg,
+      'apps/web/package.json': '{"dependencies":{"next":"1"}}',
+      [file]: PAGE,
+    });
+    expect(await ask({ ...H1, source: `${file}:2:9` })).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('is not called a component when loaded by import.meta.glob', async () => {
+    const { ask } = await setup({
+      'src/app.tsx':
+        'createInertiaApp({resolve: name => import.meta.glob("./Pages/**/*.tsx")[`./Pages/$' + '{name}.tsx`]()})\n',
+      'src/Pages/Home.tsx': PAGE,
+    });
+    expect(await ask({ ...H1, source: 'src/Pages/Home.tsx:2:9' })).toMatchObject({ kind: 'unknown' });
+  });
+});
+
+describe('ownerOf: a declaration hidden by a comment that is not one', () => {
+  it('gives no line after it to the component before', async () => {
+    const { ask } = await setup({
+      ...main,
+      'src/App.tsx': "import { Alpha } from './X';\nexport function App(){\n return <main><Alpha/></main>\n}\n",
+      'src/X.tsx':
+        "export function Alpha({ href }) {\n  const to = href.replace(/\\/*$/, '');\n  return <a href={to}>one</a>;\n}\n\nexport function Gamma() {\n  return (\n    <section>\n      {/* the title */}\n      <h2>x</h2>\n    </section>\n  );\n}\n",
+    });
+    expect(await ask({ html: '<h2>', source: 'src/X.tsx:10:7' })).toEqual({ kind: 'unknown', why: 'notFound' });
+  });
+});
+
+describe('ownerOf: a source mark that is out of date', () => {
+  const app = (x: string) => ({
+    ...main,
+    'src/App.tsx':
+      "import { Card, Badge } from './X';\nexport function App(){\n return <main><Card/><Badge/></main>\n}\n",
+    'src/X.tsx': x,
+  });
+  const card = { html: '<div class="card">', classes: 'card' };
+
+  it('is refused on a tag with no class for an element with one', async () => {
+    const { ask } = await setup(
+      app(
+        'export function Card() {\n  return <div className="card">a</div>;\n}\nexport function Badge() {\n  return <div>b</div>;\n}\n',
+      ),
+    );
+    expect(await ask({ ...card, source: 'src/X.tsx:5:10' })).toEqual({ kind: 'unknown', why: 'stale' });
+  });
+
+  it('is refused where classes are worked out and the tag’s own words differ', async () => {
+    const { ask } = await setup(
+      app(
+        'export function Card({ c }) {\n  return <div className={c}>apple</div>;\n}\nexport function Badge({ c }) {\n  return <div className={c}>pear</div>;\n}\n',
+      ),
+    );
+    expect(await ask({ ...card, text: 'apple', source: 'src/X.tsx:5:10' })).toEqual({ kind: 'unknown', why: 'stale' });
+    expect(await ask({ ...card, text: 'pear', source: 'src/X.tsx:5:10' })).toMatchObject({ name: 'Badge' });
+  });
+
+  it('is taken on a tag that may be given its classes', async () => {
+    const { ask } = await setup(
+      app(
+        'export function Card(p) {\n  return <div {...p}>a</div>;\n}\nexport function Badge() {\n  return <div>b</div>;\n}\n',
+      ),
+    );
+    expect(await ask({ ...card, source: 'src/X.tsx:2:10' })).toMatchObject({ name: 'Card' });
   });
 });

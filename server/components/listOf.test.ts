@@ -15,7 +15,12 @@ const one = (name: string, more: Partial<ComponentInfo> = {}): ComponentInfo => 
 });
 
 it('lists no page, nor what may be one, and counts the files that use each', () => {
-  const components = [one('Card'), one('Home', { page: true }), one('Layout', { maybePage: true })];
+  const components = [
+    one('Card'),
+    one('Home', { page: true }),
+    one('Layout', { maybePage: true }),
+    one('Unused', { uses: [] }),
+  ];
   const index = { components, pages: [], maybePages: [], routes: {}, complete: false };
   expect(listOf(index)).toEqual({
     components: [{ id: 'a.tsx#Card', name: 'Card', file: 'a.tsx', uses: 1 }],

@@ -193,11 +193,18 @@ export async function placesIn(
   wanted: Wanted,
   budget: Budget = BUDGET,
   now?: () => number,
+  /**
+   * A larger file with one of the classes is not read through, and counts as unread. With one given, the time is looked
+   * at between the files of a batch too.
+   */
+  most = Number.POSITIVE_INFINITY,
 ): Promise<{ found: Found<ReadFile>[]; incomplete: SearchOutcome['incomplete'] }> {
   const walk = await listSource(root, budget, now);
   const found: Found<ReadFile>[] = [];
   await readAll(walk, budget, (file, bytes) => {
     if (!wanted.from.some((name) => bytes.includes(name))) return;
+    if (bytes.length > most) return walk.missed('unread');
+    if (most < Number.POSITIVE_INFINITY && !walk.goesOn()) return;
     const text = decodeUtf8(bytes);
     if (text === null) return walk.missed('unread');
     const lists = new SourceLists(text);

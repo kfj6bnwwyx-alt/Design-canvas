@@ -101,8 +101,9 @@ export class SourceCode {
   /** The code, with nothing in its strings and comments and no long blanks. A line that began at the margin still does. */
   readonly code: string;
   /**
-   * The lines, from and to, of each string or comment with a declaration at the margin in it: a lone backtick in markup
-   * opens one that isn't there. What such lines belong to can't be told.
+   * The lines, from and to, of each string or comment with a declaration at the margin in it, and on to the next one
+   * that can be seen: a lone backtick in markup, or `/*` in a pattern, opens one that isn't there, and what comes after
+   * a declaration it hides isn't the one's before. What such lines belong to can't be told.
    */
   readonly unsure: [number, number][] = [];
   /** Where the file is again a fixed way ahead of the code: from this place in the code, and in the file. */
@@ -119,6 +120,8 @@ export class SourceCode {
     const { text } = this;
     const hidden = new Hidden(text);
     const out: string[] = [];
+    /** The hidden stretches with a declaration in them. */
+    const hiding: [from: number, to: number][] = [];
     let kept = 0;
     for (let at = 0; at < text.length; ) {
       const found = hidden.at(at);
@@ -128,12 +131,29 @@ export class SourceCode {
       }
       const [from, to, next] = found;
       const inside = text.slice(from, to);
-      if (AT_MARGIN.test(inside)) this.unsure.push([this.lineOf(from), this.lineOf(to)]);
+      if (AT_MARGIN.test(inside)) hiding.push([from, to]);
       out.push(text.slice(kept, from), blank(inside));
       kept = to;
       at = next;
     }
-    return out.join('') + text.slice(kept);
+    const masked = out.join('') + text.slice(kept);
+    this.markUnsure(masked, hiding);
+    return masked;
+  }
+
+  /** Each stretch is in order, so the search for what is declared after it never goes back. */
+  private markUnsure(masked: string, stretches: [number, number][]): void {
+    const declared = new RegExp(AT_MARGIN.source, 'g');
+    let next = -1;
+    for (const [from, to] of stretches) {
+      if (next < to) {
+        declared.lastIndex = to;
+        const found = declared.exec(masked);
+        next = found ? found.index + found[0].search(/\w/) : masked.length;
+      }
+      const end = next < masked.length ? this.lineOf(next) - 1 : this.lineOf(next);
+      this.unsure.push([this.lineOf(from), Math.max(this.lineOf(to), end)]);
+    }
   }
 
   private squeezed(mask: string): string {

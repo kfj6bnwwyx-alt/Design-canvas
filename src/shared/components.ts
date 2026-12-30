@@ -138,3 +138,9 @@ export interface ComponentList {
   /** How many more there are than are listed. */
   more: number;
 }
+
+/**
+ * Whether a component may be a page. One that no file imports can't be told from a page of a router that isn't read, so
+ * it isn't called a component either.
+ */
+export const mayBeAPage = (c: ComponentInfo): boolean => c.maybePage || (!c.page && c.uses.length === 0);

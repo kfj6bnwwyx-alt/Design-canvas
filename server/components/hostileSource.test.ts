@@ -6,6 +6,8 @@ import { aboutOf } from './aboutOf.ts';
 import { factsOf } from './fileFacts.ts';
 import { importsIn, localExports } from './importsOf.ts';
 import { entryScripts, routedIn } from './pageFiles.ts';
+import { searchedPlace } from './placeOf.ts';
+import { removeProject, writeProject } from './project.testing.ts';
 import { propsOf } from './propsOf.ts';
 import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { usesIn } from './usesOf.ts';
@@ -62,6 +64,19 @@ describe('reading a hostile file', () => {
     expect(timeOf(() => importsIn(`export ${' '.repeat(10_000)}(`))).toBeLessThan(1000);
     expect(timeOf(() => localExports('export{'.repeat(40_000)))).toBeLessThan(1000);
     expect(timeOf(() => routedIn(full('<Route element={')))).toBeLessThan(1000);
+  });
+});
+
+describe('a class search for the label', () => {
+  const button = { classes: 'btn a', html: '<button class="btn a">', text: 'Save all changes', source: null };
+  const list = 'class="btn a" ';
+
+  it('does not read through a file far past the size cap', async () => {
+    const root = await writeProject({ 'package.json': '{}', 'a.js': list.repeat(150_000) });
+    const before = process.cpuUsage().user;
+    expect(await searchedPlace(root, button)).toEqual({ why: 'incomplete' });
+    expect((process.cpuUsage().user - before) / 1000).toBeLessThan(1000);
+    await removeProject(root);
   });
 });
 

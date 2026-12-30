@@ -2,7 +2,13 @@
 // what can't be told. What a page says is untrusted, and `sourceWithin` is never used, being only the nearest element
 // around it that says.
 
-import type { ElementAsked, FoundComponent, Owner, UnknownWhy } from '../../src/shared/components.ts';
+import {
+  type ElementAsked,
+  type FoundComponent,
+  mayBeAPage,
+  type Owner,
+  type UnknownWhy,
+} from '../../src/shared/components.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { markedPlace, searchedPlace } from './placeOf.ts';
 import type { ProjectRead } from './projectRead.ts';
@@ -17,10 +23,10 @@ function at({ index, graph }: ProjectRead, { file, line }: { file: string; line:
   if (!facts || facts.unsure.some(([from, to]) => from <= line && line <= to)) return unknown('notFound');
   if (facts.inner.some(isOn(line))) return unknown('notExported');
   const component = index.components.find((c) => c.file === file && isOn(line)(c));
-  if (component?.maybePage) return unknown('mayBePage');
+  // What wasn't read may show it as a page, or use it: no verdict is given as if from the whole project.
+  if (!index.complete) return unknown('incomplete');
+  if (component && mayBeAPage(component)) return unknown('mayBePage');
   if (component && !component.page) {
-    // What wasn't read may show it as a page, or use it.
-    if (!index.complete) return unknown('incomplete');
     const { id, name, uses } = component;
     return { kind: 'component', id, name, file, line, declaredAt: component.line, uses: uses.length };
   }
