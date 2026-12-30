@@ -1,6 +1,7 @@
 import { type ElementAsked, isContents } from '../../src/shared/components.ts';
 import { str } from '../../src/shared/guards.ts';
 import { fromOwnPage, json } from '../http.ts';
+import { usedInOwnFile } from '../ownMentions.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, onBody, type Route } from './route.ts';
 
@@ -22,7 +23,7 @@ const elementOf = (body: Record<string, unknown>): ElementAsked => ({
  * files, and not there at all where the screens don't show the project's source. All are posts, so that a browser says
  * which page asks.
  */
-export function componentRoutes({ components }: RouteOptions): Route[] {
+export function componentRoutes({ components, root }: RouteOptions): Route[] {
   if (!components) return [];
   const answered = (name: string, read: (body: Record<string, unknown>) => Promise<unknown>): Route => {
     const handle = onBody((body, res) =>
@@ -38,11 +39,15 @@ export function componentRoutes({ components }: RouteOptions): Route[] {
       'POST',
     );
   };
+  const one = async (id: string) => {
+    const detail = await components.detail(id);
+    return detail && { ...detail, usedInside: await usedInOwnFile(root, detail) };
+  };
   return [
     answered('components/owner', (body) => components.owner(elementOf(body))),
     answered('components/list', () => components.list()),
     // The id is looked up in the index, and never used as a path.
-    answered('components/one', (body) => components.detail(str(body.id) ? body.id : '')),
+    answered('components/one', (body) => one(str(body.id) ? body.id : '')),
     answered('components/slots', (body) =>
       isContents(body.contents) ? components.slots(str(body.id) ? body.id : '', body.contents) : Promise.resolve(null),
     ),

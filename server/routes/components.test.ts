@@ -5,8 +5,8 @@ import type { RouteOptions } from '../routes.ts';
 import { componentRoutes } from './components.ts';
 
 /** A server with the routes, and what `post` says to it from its own page or from another. */
-async function served(components: object) {
-  const routes = componentRoutes({ components } as unknown as RouteOptions);
+async function served(components: object, root = '/nowhere') {
+  const routes = componentRoutes({ components, root } as unknown as RouteOptions);
   const server = http.createServer((req, res) => {
     const route = routes.find((r) => r.matches((req.url ?? '').split('?')[0], req.url ?? '', req.method));
     if (route) void route.handle(req, res);
@@ -29,13 +29,14 @@ it('lists and describes components for the canvas’s own page only, by an id it
     list: async () => ({ components: [], complete: true, more: 0 }),
     detail: async (id: string) => {
       asked.push(id);
-      return id === 'a#A' ? { id } : null;
+      return id === 'a#A' ? { id, name: 'A', file: 'a.tsx', line: 1, end: 1 } : null;
     },
   });
   expect(await (await post('list', {})).json()).toEqual({ components: [], complete: true, more: 0 });
   expect((await post('list', {}, 'http://elsewhere.test')).status).toBe(403);
   expect((await post('one', { id: 'a#A' }, 'http://elsewhere.test')).status).toBe(403);
-  expect(await (await post('one', { id: 'a#A' })).json()).toEqual({ id: 'a#A' });
+  // Its file can't be read here, so it may be used in it.
+  expect(await (await post('one', { id: 'a#A' })).json()).toMatchObject({ id: 'a#A', usedInside: true });
   expect((await post('one', { id: 7 })).status).toBe(404);
   expect(asked).toEqual(['a#A', '']);
   close();

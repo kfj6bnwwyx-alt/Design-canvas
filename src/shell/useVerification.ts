@@ -9,6 +9,7 @@ import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { type SendState, sendState } from './editSending.ts';
 import { isTokenTracked, type TrackedEdit } from './edits.ts';
 import { HeldChecks } from './heldChecks.ts';
+import { DEPLOYED_OTHERS } from './otherInstances.ts';
 import {
   afterReload,
   type Finding,
@@ -339,13 +340,15 @@ export function useVerification(opts: Options): Verification {
     // It may have moved on while they were read.
     const now = latest.current.edits.find((e) => e.edit.id === t.edit.id);
     if (!now || sendState(now, latest.current.sent[t.edit.id]) !== 'applied') return;
-    if (said.failed === undefined) {
-      // The row shows one of the two, so what is said of the others is added to Claude's own note.
-      const note = said.note && [latest.current.sent[t.edit.id]?.note, said.note].filter(Boolean).join(' · ');
-      return void (await latest.current.setStatus(t.edit.id, 'verified', note));
-    }
+    if (said.failed === undefined) return void (await passed(t, said.note));
     latest.current.restorePreview(t);
     await latest.current.setStatus(t.edit.id, 'failed', said.failed);
+  };
+
+  /** Verified. The row shows one of the two, so what is said of the others is added to Claude's own note. */
+  const passed = (t: TrackedEdit, said: string | undefined) => {
+    const note = said && [latest.current.sent[t.edit.id]?.note, said].filter(Boolean).join(' · ');
+    return latest.current.setStatus(t.edit.id, 'verified', note);
   };
 
   /** The screens whose page reloaded by itself after the apply with the edit's element on it. */
@@ -373,7 +376,7 @@ export function useVerification(opts: Options): Verification {
     const verdict = verdictOf({ found, checks, expected: expectedIn(checks), reloaded: [], before: found });
     if (verdict.kind === 'held' && !verdict.unshown) return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind !== 'verified') latest.current.restorePreview(t);
-    else await latest.current.setStatus(t.edit.id, 'verified', undefined);
+    else await passed(t, t.edit.componentReach && DEPLOYED_OTHERS);
   };
 
   /** An edit that isn't applied any more is held for nothing; what its last check saw stands while that is its answer. */

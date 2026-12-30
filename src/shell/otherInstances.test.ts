@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
-import { changedToo, differing, expectedOn, type Instance, judged, othersNote } from './otherInstances.ts';
+import { differing, expectedOn, type Instance, judged, movesOf, saidOfEvery } from './otherInstances.ts';
 import { DEVICES } from './viewport.ts';
 
 const PLACE = 'src/Button.tsx:5:5';
 const phone = DEVICES[3];
 const edit = (reach: 'every' | 'one', more: object = {}, changes: object[] = [{ prop: 'gap' }], values = {}) =>
   ({
+    group: '',
     edit: {
+      id: reach,
       element: { source: PLACE },
       componentReach: { name: 'B', file: 'src/Button.tsx', line: 3, reach, ...more },
       changes,
@@ -29,24 +31,28 @@ describe('the other instances', () => {
     expect(expectedOn(t, frame('Desktop'))).toEqual({ gap: '8px' });
   });
 
-  it('are judged for a change to a component, not for a list’s rows or beside a change to every one', () => {
+  it('are judged for a change to a component, with why where they can’t be', () => {
     expect(judged(edit('every'), [])).toBe('every');
     expect(judged(edit('one'), [])).toBe('one');
-    expect(judged(edit('one', { inList: true }), [])).toBeNull();
-    expect(judged(edit('one'), [edit('every')])).toBeNull();
+    expect(judged(edit('one', { inList: true }), [])).toEqual({ why: 'the rows of a list change together' });
+    const every = edit('every');
+    expect(judged(edit('one'), [every])).toEqual({ why: 'another edit changes the same for every B' });
+    expect(judged(edit('one'), [edit('every', {}, [{ prop: 'width' }])])).toBe('one');
+    expect(judged(edit('one'), [every], (t) => t === every)).toBe('one');
     expect(judged({ edit: { element: { source: PLACE } }, values: {} } as unknown as TrackedEdit, [])).toBeNull();
   });
 
   it('that differ are only said', () => {
-    const others = differing([{ want, instances: [at('8px'), at('1px'), at('1px')] }]);
-    expect(othersNote(others)).toBe('2 of 3 look different, perhaps a variant');
-    expect(othersNote({ looked: 3, differ: 0 })).toBeUndefined();
+    const seen = differing([{ want, instances: [at('8px'), at('1px'), at('1px')] }]);
+    expect(saidOfEvery(seen)).toEqual({ note: '2 of 3 others look different, perhaps a variant' });
+    expect(saidOfEvery(differing([{ want, instances: [at('8px')] }]))).toEqual({});
   });
 
   it('changed too only where they moved to what was wanted', () => {
-    expect(changedToo(want, [at('1px'), at('1px')], [at('8px'), at('1px')])).toBe(1);
-    expect(changedToo(want, [at('8px')], [at('8px')])).toBe(0);
-    expect(changedToo(want, [at('1px')], [at('2px')])).toBe(0);
-    expect(changedToo(want, [at('1px')], [at('8px'), at('8px')])).toBe(0);
+    const changed = (before: Instance[], after: Instance[]) => movesOf(want, before, after)?.changed.length;
+    expect(changed([at('1px'), at('1px')], [at('8px'), at('1px')])).toBe(1);
+    expect(changed([at('8px')], [at('8px')])).toBe(0);
+    expect(changed([at('1px')], [at('2px')])).toBe(0);
+    expect(movesOf(want, [at('1px')], [at('8px'), at('8px')])).toBeNull();
   });
 });

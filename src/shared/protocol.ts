@@ -308,8 +308,10 @@ export type InspectorMessage =
    */
   | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
   /**
-   * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
-   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
+   * The answer to `measure-at`: the other instances of a component's element, in the page's order. `own` marks one that
+   * another edit changes by itself, `like` one still of the kind the edit was made on, `usedIn` the nearest marked
+   * element around one that another file wrote. For the edited element itself, where it is here: where it is written
+   * now (`at`) and used. `more`: there are more than were measured. `lost`: the line moved, and which is theirs can't be told.
    */
   | {
       type: 'measured-at';
@@ -317,8 +319,16 @@ export type InspectorMessage =
       instances: {
         styles: Partial<Record<StyleProp, string>>;
         wanted: Partial<Record<StyleProp, ResolvedValue>>;
+        usedIn?: string;
+        own?: true;
+        like?: true;
       }[];
+      at?: string;
+      usedIn?: string;
+      more?: true;
+      lost?: true;
     }
+  /** The answer to `count-instances`, with where the element asked about is used, on the page that has it. */
   | {
       type: 'reach-counted';
       requestId: string;
@@ -329,6 +339,10 @@ export type InspectorMessage =
       settled: boolean;
       place?: ReachPlace;
     }
+  /**
+   * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
+   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
+   */
   | {
       type: 'instances-found';
       requestId: string;
@@ -414,7 +428,8 @@ export type ShellMessage =
   | { type: 'count-instances'; ask: ReachAsk; at?: { selector: string; text: string; html: string } }
   /**
    * Measure the other instances of a component's element: those written at `place` with that tag (measureAt.ts), less
-   * the element `not` anchors.
+   * the element `not` anchors. `html` is the edited element's, for its kind; `owns` anchors those that another edit
+   * changes by itself; `range` is the component's lines now, for where the element's own moved.
    */
   | {
       type: 'measure-at';
@@ -422,8 +437,10 @@ export type ShellMessage =
       place: string;
       tag: string;
       range?: { file: string; from: number; to: number };
+      html: string;
       want: Partial<Record<StyleProp, string>>;
       not?: { selector: string; text: string; html: string };
+      owns?: { selector: string; text: string; html: string }[];
     }
   | { type: 'select'; id: string }
   /**

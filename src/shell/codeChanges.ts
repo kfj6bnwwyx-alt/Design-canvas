@@ -80,8 +80,15 @@ export class CodeChanges {
     return this.changes.some((c) => c.at >= since && c.from <= until + CLOCK_SLACK);
   }
 
+  /** The files written after `since`, each once; null where any change since then may have been of others. */
+  filesSince(since: number): string[] | null {
+    if (this.unknownAt >= since) return null;
+    const files = this.changes.filter((c) => c.at >= since).map((c) => c.files);
+    return files.some((f) => f === undefined) ? null : [...new Set(files.flatMap((f) => f ?? []))];
+  }
+
   /**
-   * The same, of the changes that may show in one page: `mayShow` says of the files of each, undefined when they aren't
+   * `settled`, of the changes that may show in one page: `mayShow` says of the files of each, undefined when they aren't
    * known (pageModules.ts).
    */
   settledIn(now: number, mayShow: (files: string[] | undefined) => boolean): number | null {

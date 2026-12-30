@@ -113,6 +113,15 @@ const liveToken = shape({
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
 
+const isTrue: Check = (v) => v === true;
+const measuredInstance = shape({
+  styles: someProps(str),
+  wanted: someProps(resolved),
+  usedIn: optional(isSourcePlace),
+  own: optional(isTrue),
+  like: optional(isTrue),
+});
+
 // Spelled out so a new action has to be added here: the type system can't check a string at run time.
 const ACTIONS: Record<Action, true> = {
   'tool-inspect': true,
@@ -184,10 +193,11 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
   'measured-at': {
     requestId: str,
-    instances: (v) =>
-      Array.isArray(v) &&
-      v.length <= MAX_MATCHES &&
-      v.every((i) => isObject(i) && someProps(str)(i.styles) && someProps(resolved)(i.wanted)),
+    instances: (v) => Array.isArray(v) && v.length <= MAX_MATCHES && v.every(measuredInstance),
+    at: optional(isSourcePlace),
+    usedIn: optional(isSourcePlace),
+    more: optional(isTrue),
+    lost: optional(isTrue),
   },
   'tokens-read': {
     requestId: str,

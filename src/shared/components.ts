@@ -122,6 +122,8 @@ export interface ComponentDetail extends ComponentInfo {
   tokens: string[];
   /** The files that import it, and how often each writes it; `route` for a page whose address is written whole. */
   usedIn: { file: string; count: number; route?: string }[];
+  /** Its own file names it somewhere else, so may use it too: added to the answer the shell asks for (server/ownMentions.ts). */
+  usedInside?: boolean;
 }
 
 /** One row of the list of components. A page is not one, nor is what may be a page. */

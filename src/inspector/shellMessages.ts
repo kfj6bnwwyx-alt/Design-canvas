@@ -8,7 +8,7 @@ import { findLater } from './findLater.ts';
 import type { InstanceMarks } from './instances.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
-import { instancesAt } from './measureAt.ts';
+import { readAt } from './measureAt.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
@@ -93,12 +93,13 @@ function answerReach(
 }
 
 function answerMeasureAt({ send }: InspectorParts, msg: Extract<ShellMessage, { type: 'measure-at' }>): void {
-  const not = msg.not ? (resolveAnchor(msg.not)?.el ?? null) : null;
-  const instances = instancesAt(msg, not).map((el) => {
+  const find = (at: NonNullable<typeof msg.not>) => resolveAnchor(at)?.el ?? null;
+  const { found, ...about } = readAt(msg, msg.not ? find(msg.not) : null, msg.owns?.map(find));
+  const instances = found.map(({ el, ...how }) => {
     const { styles, wanted } = measureStyles(el, msg.want);
-    return { styles, wanted };
+    return { styles, wanted, ...how };
   });
-  send({ type: 'measured-at', requestId: msg.requestId, instances });
+  send({ type: 'measured-at', requestId: msg.requestId, instances, ...about });
 }
 
 /** Offer the elements most like one that can't be found, for a person to pick from. */
