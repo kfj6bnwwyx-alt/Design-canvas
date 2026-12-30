@@ -11,6 +11,7 @@ import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { CommentStore } from './comments.ts';
+import type { ComponentReader } from './components/componentReader.ts';
 import type { RouteReport } from './detect/routes.ts';
 import type { DevServer } from './devServer.ts';
 import type { DocFiles } from './documents.ts';
@@ -24,6 +25,7 @@ import type { RouteSettingFile } from './routeSetting.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { commentRoutes } from './routes/comments.ts';
+import { componentRoutes } from './routes/components.ts';
 import { directRoutes } from './routes/direct.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
@@ -40,6 +42,8 @@ export interface RouteOptions {
   config: () => unknown;
   /** The project's folder: its images are served to the documents that show them. */
   root: string;
+  /** Which component an element is in; null where this canvas doesn't say. */
+  components: ComponentReader | null;
   /** Whether this canvas has direct class swaps. */
   direct: boolean;
   events: EventStream;
@@ -90,6 +94,7 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...commentRoutes(o),
     ...editRoutes(o),
     ...directRoutes(o),
+    ...componentRoutes(o),
     ...snapshotRoutes(o),
     ...mcpRoutes(o),
   ];

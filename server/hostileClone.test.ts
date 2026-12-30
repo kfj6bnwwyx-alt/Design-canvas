@@ -188,4 +188,23 @@ describe('a clone that brings something odd', () => {
     expect(await write('b.html:1:1')).toMatchObject({ written: { file: 'b.html', line: 1 } });
     expect(await fs.readFile(path.join(root, 'a.html'), 'utf8')).toBe(files['a.html']);
   });
+
+  it('names no component through a link, nor a file outside the project', async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-clone-')));
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-theirs-')));
+    await fs.writeFile(path.join(outside, 'Theirs.tsx'), 'export function Theirs() {}\n');
+    await fs.writeFile(path.join(root, 'package.json'), '{}');
+    await fs.symlink(outside, path.join(root, 'src'));
+    const { port } = (await start({ target: 'http://localhost:1/' })).address() as { port: number };
+    const own = `http://localhost:${port}`;
+    const theirs = `../${path.basename(outside)}/Theirs.tsx`;
+    for (const source of ['src/Theirs.tsx:1:1', `${theirs}:1:1`, `${outside}/Theirs.tsx:1:1`]) {
+      const body = JSON.stringify({ classes: '', html: '<div>', text: '', source });
+      const init = { method: 'POST', headers: { origin: own }, body };
+      const said = await (await fetch(`${own}/__canvas/api/components/owner`, init)).text();
+      expect(JSON.parse(said)).toMatchObject({ kind: 'unknown' });
+      expect(said).not.toContain('Theirs');
+    }
+    await fs.rm(outside, { recursive: true, force: true });
+  });
 });

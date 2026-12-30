@@ -497,6 +497,7 @@ type BoardOptions = Required<
     | 'claim'
     | 'pictures'
     | 'who'
+    | 'owner'
     | 'routes'
   >
 > &

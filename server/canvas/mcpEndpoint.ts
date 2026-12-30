@@ -1,4 +1,5 @@
 import type { Actor } from '../../src/shared/activity.ts';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
@@ -71,6 +72,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   visitor?: VisitorCookie;
   /** A run may only load the pages the board shows or the project names: the target is a deployed site (knownPages.ts). */
   onlyKnownPages?: boolean;
+  /** Which component an element is in; absent where this canvas doesn't say. */
+  owner?: (el: ElementAsked) => Promise<Owner>;
   /** The stories a Storybook target lists (stories.ts). */
   stories: () => Promise<Story[]>;
   /** What the project's sitemap, route files and router name. */
@@ -89,6 +92,7 @@ export function mcpEndpoint({
   draftPort,
   routes,
   stories,
+  owner,
   editRoutes,
   pageHeaders,
   asked,
@@ -169,6 +173,7 @@ export function mcpEndpoint({
       catchAll: async () => !promote.noApp && answersEveryPath(promote.target.live),
       routes,
       stories,
+      owner,
       whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
       boardNotes: claude.boardNotes,
       propose: claude.propose,

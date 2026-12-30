@@ -205,6 +205,23 @@ describe('the API', () => {
   });
 });
 
+describe('where an element is written', () => {
+  const ask = (headers: Record<string, string>) =>
+    fetch(`${shell}/__canvas/api/components/owner`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ classes: '', html: '<div>', text: '', source: 'package.json:1:1' }),
+    });
+
+  it("is told to the canvas's own page only", async () => {
+    expect((await ask({})).status).toBe(403);
+    expect((await ask({ origin: 'http://localhost:1' })).status).toBe(403);
+    const answer = await ask({ origin: shell });
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).not.toContain(path.basename(root));
+  });
+});
+
 describe('answering for the person', () => {
   const approve = (headers: Record<string, string>) =>
     fetch(`${shell}/__canvas/api/claude/approve`, {

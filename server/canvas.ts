@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { AgentId } from '../src/shared/claude.ts';
 import type { CodeChange } from '../src/shared/codeChange.ts';
 import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
+import type { ElementAsked } from '../src/shared/components.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
@@ -17,6 +18,7 @@ import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
+import { ComponentReader } from './components/componentReader.ts';
 import { contextCache } from './context.ts';
 import type { RouteReport } from './detect/routes.ts';
 import { viteHmrPath } from './detect/viteHmr.ts';
@@ -109,6 +111,8 @@ interface CanvasConfig {
   noApp: boolean;
   /** Whether this canvas can write simple class swaps itself (`directSwapsOn`); the person still has to turn it on. */
   direct: boolean;
+  /** Whether this canvas says which component an element is in (`componentsOn`). */
+  components: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
@@ -183,6 +187,7 @@ function firstConfig(
   person: string,
   root: string,
   direct: boolean,
+  components: boolean,
 ): CanvasConfig {
   return {
     project: projectKey(root),
@@ -196,6 +201,7 @@ function firstConfig(
     deployed: keepsCookies && !noApp,
     noApp,
     direct,
+    components,
     person,
     notice: null,
     notices: [],
@@ -210,6 +216,7 @@ function firstConfig(
 function tellOfCode(root: string, on: boolean, events: EventStream) {
   let last: CodeChange | null = null;
   let closed = false;
+  let listening = false;
   let stopWatching = () => {};
   const changed = (change: CodeChange) => {
     last = change;
@@ -218,11 +225,14 @@ function tellOfCode(root: string, on: boolean, events: EventStream) {
   // Not waited for: folder by folder, a big project takes a moment.
   if (on)
     void watchProjectCode(root, changed).then((stop) => {
-      if (closed) stop();
-      else stopWatching = stop;
+      if (closed) return stop();
+      listening = true;
+      stopWatching = stop;
     });
   return {
     last: () => last,
+    /** How many changes have been heard, or null while nothing is listening. */
+    stamp: () => (listening ? (last?.count ?? 0) : null),
     stop: () => {
       closed = true;
       stopWatching();
@@ -283,6 +293,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
     person.name,
     root,
     directSwapsOn(opts, proxy, root),
+    componentsOn(opts, proxy, keepsNothing),
   );
   const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
   return { proxy, root, keepsNothing, person, config, code };
@@ -357,6 +368,13 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
 }
 
 /**
+ * Whether this canvas says which component an element is in: only where the screens show the project's own source, or
+ * someone said with `--source-here` that the source here is the site's.
+ */
+const componentsOn = (opts: CanvasOptions, proxy: Pick<TargetProxy, 'keepsCookies'>, keepsNothing: boolean) =>
+  !opts.review && !opts.noApp && !keepsNothing && (!proxy.keepsCookies || !!opts.sourceHere);
+
+/**
  * Whether this canvas has direct class swaps (SPEC.md section 6b). Not with `--no-direct`, and only where the
  * project's source is what the screens show: not for a deployed or remote site, a board of drafts, or a home or root
  * folder. Each project's switch, off until someone turns it on, is the board's own (src/shell/directSetting.ts).
@@ -381,6 +399,7 @@ interface Parts {
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
+  components: ComponentReader | null;
   /** What a site elsewhere has been asked for by its own pages (askedPaths.ts). */
   asked: AskedPaths;
   shellPort: () => number;
@@ -405,6 +424,7 @@ async function buildServers(parts: Parts) {
     asked,
   } = parts;
   const { proxy, root, config, person } = project;
+  const { components } = parts;
   const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
   const app = appServer({
@@ -433,6 +453,7 @@ async function buildServers(parts: Parts) {
     config: () => config,
     root,
     direct: config.direct,
+    components,
     events,
     claude,
     runs,
@@ -511,7 +532,9 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const readRoutes = ownRoutes(named.project);
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
+  const components = config.components ? new ComponentReader(root, project.code.stamp) : null;
   const mcp = mcpEndpoint({
+    ...(components && { owner: (el: ElementAsked) => components.owner(el) }),
     // Only a site elsewhere holds a draft to what was asked for, so only there is anything read for it.
     ...(proxy.keepsCookies && { asked }),
     stores,
@@ -534,6 +557,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     asked,
+    components,
     opts,
     project,
     events,

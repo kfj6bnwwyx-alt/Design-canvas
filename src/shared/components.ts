@@ -48,3 +48,20 @@ export interface ComponentIndex {
   /** Whether everything was read. */
   complete: boolean;
 }
+
+/** What the canvas asks about a selected element, as its page said it. Untrusted. */
+export interface ElementAsked {
+  classes: string;
+  html: string;
+  text: string;
+  source: string | null;
+}
+
+/** Why the canvas can't tell where an element is written. */
+export type UnknownWhy = 'noSource' | 'several' | 'incomplete' | 'notFound';
+
+/** Where an element is written: in a component's file, in a page's, or somewhere that can't be told. */
+export type Owner =
+  | { kind: 'component'; id: string; name: string; file: string; line: number; uses: number }
+  | { kind: 'page'; file: string; line: number }
+  | { kind: 'unknown'; why: UnknownWhy };

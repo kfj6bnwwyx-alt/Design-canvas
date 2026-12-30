@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { AddHeadingRequest } from '../../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../../src/shared/lineCommands.ts';
@@ -54,6 +55,8 @@ export interface McpOptions {
   addNote?: (r: AddNoteRequest) => Promise<Refusable>;
   /** Put a heading on the open canvas's board; says the heading's id, or why it couldn't. */
   addHeading?: (r: AddHeadingRequest) => Promise<Refusable>;
+  /** Which component an element is in, for an edit's context; absent where the canvas doesn't say. */
+  owner?: (el: ElementAsked) => Promise<Owner>;
   /** The stories a Storybook target lists; none when the app isn't one (stories.ts). */
   stories?: () => Promise<Story[]>;
   /** Whether the app answers for a page. */
@@ -126,6 +129,7 @@ export function createMcpServer(
     pageExists = async () => true,
     catchAll = async () => false,
     stories = async () => [],
+    owner,
     routes,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
@@ -181,6 +185,6 @@ export function createMcpServer(
   const shown = activity && {
     recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
   };
-  registerResources(server, store, context, shown, pictures, stories);
+  registerResources(server, store, context, shown, pictures, stories, owner);
   return server;
 }

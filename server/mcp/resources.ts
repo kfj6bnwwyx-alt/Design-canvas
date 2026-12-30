@@ -1,4 +1,5 @@
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
@@ -25,11 +26,12 @@ export function registerResources(
   activity: Pick<ActivityLog, 'recent'> | undefined,
   pictures?: Pick<EditPictures, 'get'>,
   stories: () => Promise<Story[]> = async () => [],
+  owner?: (el: ElementAsked) => Promise<Owner>,
 ) {
   registerGuides(server);
   if (activity) registerActivity(server, activity);
   registerProjectContext(server, context);
-  registerEditContext(server, store, context, stories);
+  registerEditContext(server, store, context, stories, owner);
   if (pictures) registerEditPicture(server, pictures);
 }
 
@@ -78,6 +80,13 @@ function registerProjectContext(server: McpServer, context: () => Promise<Projec
   );
 }
 
+/** Where the edit's element is written, or null where that isn't known. */
+const ownerFor = async ({ element }: Edit, owner?: (el: ElementAsked) => Promise<Owner>) => {
+  if (!element || !owner) return null;
+  const { classes, html, text, source = null } = element;
+  return owner({ classes, html, text, source }).catch(() => null);
+};
+
 /** The stories, asked for only where the edit is on a story's page. */
 const storiesFor = async (e: Edit, stories: () => Promise<Story[]>) =>
   e.element && storyId(e.element.page) !== null ? await storiesSoon(stories, STORY_PATIENCE) : [];
@@ -87,6 +96,7 @@ function registerEditContext(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   stories: () => Promise<Story[]>,
+  owner?: (el: ElementAsked) => Promise<Owner>,
 ) {
   server.registerResource(
     'edit-context',
@@ -104,7 +114,8 @@ function registerEditContext(
     async (uri, { id }) => {
       const e = store.get(String(id));
       if (!e) throw new Error(`No edit with id ${id}.`);
-      return resource(uri.href, editContext(e, await context(), await storiesFor(e, stories)));
+      const [ctx, on, found] = await Promise.all([context(), storiesFor(e, stories), ownerFor(e, owner)]);
+      return resource(uri.href, editContext(e, ctx, on, found));
     },
   );
 }
@@ -158,11 +169,30 @@ function sourceHint({ element }: Edit) {
   return place && { ...place, of: own ? 'the element' : 'the nearest element around it that says', note: HINT };
 }
 
+/** Where the element is written, when that is certain; `components` is only a guess by name, and says so. */
+const componentsSaid = (component: ReturnType<typeof componentIn>, guessed: ProjectContext['components']) => ({
+  ...(component && { component }),
+  components: guessed.map((c) => ({ ...c, guessed: true })),
+});
+
+const componentFiles = (component: { file: string } | null, guessed: { file: string }[]): string[] => [
+  ...guessed.map((c) => c.file),
+  ...(component ? [component.file] : []),
+];
+
+/** The component an edit's element is written in, when that is certain. */
+function componentIn(owner: Owner | null) {
+  if (owner?.kind !== 'component') return null;
+  const { name, file, line, uses } = owner;
+  return { name, file, line, uses };
+}
+
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
-export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = []) {
+export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [], owner: Owner | null = null) {
+  const component = componentIn(owner);
   const components = componentsFor(e, ctx.components);
   // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
   const wanted = new Set(
@@ -184,7 +214,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [])
   const generated = generatedAmong(e, ctx.generated, [
     ...(token?.declaredIn ?? []),
     ...Object.values(changeTokens).flat(),
-    ...components.map((c) => c.file),
+    ...componentFiles(component, components),
   ]);
   const folders = ctx.generated?.folders ?? {};
   const hint = sourceHint(e);
@@ -203,7 +233,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [])
     // What Show similar counted over every page on the board, where the person had it look.
     similarOnBoard: e.similar ?? null,
     sharedComponentLikely: (e.element?.similar ?? 1) > 1 || (e.similar?.count ?? 1) > 1,
-    components,
+    ...componentsSaid(component, components),
     tokens,
     // Where each token a change uses or replaces is declared, for writing the token rather than its value.
     changeTokens,

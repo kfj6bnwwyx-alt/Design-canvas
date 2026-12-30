@@ -23,7 +23,9 @@ export const GUIDES = {
    route's component, and never write anything that depends on the id. The text and html are that one record's, so
    find the element by its classes and structure. element.alsoOn lists other addresses the canvas found it on; it
    checks those the board shows too, and an edit fails only on the address it was made on. On a Storybook story,
-   canvas://edits/{id}/context may have "story". The change belongs in the
+   canvas://edits/{id}/context may have "component": the component the element is written in, with its file and how
+   many files use it, given only when that is certain (the entries of "components" are guesses by name, and say
+   "guessed"). On a Storybook story it may have "story". The change belongs in the
    component's file, not its story, unless the story itself sets the value (story.component is the component's file,
    story.file the stories file, where Storybook says). Never change a build's output, which
    the next build overwrites: canvas://edits/{id}/context lists "looksGenerated" (files it names that look made by a
