@@ -1,20 +1,23 @@
+import fs from 'node:fs/promises';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // Under the selected element's name, Controls says whether it is a component, a one-off or something repeated
-// (fixtures/components, whose dev build marks each element with where it is written).
+// (fixtures/components, whose dev build marks each element with where it is written, and fixtures/components-plain,
+// whose doesn't, so that only an element's classes and words can say).
 
 const AT = 'http://localhost:4730';
+const PLAIN = 'http://localhost:4740';
 
 test.afterEach(async ({ request }) => {
-  await request.delete(`${AT}/__canvas/api/board/saved`);
+  for (const at of [AT, PLAIN]) await request.delete(`${at}/__canvas/api/board/saved`);
 });
 
 const label = (page: Page) => page.locator('.component-label');
 const name = (page: Page) => page.locator('.sel-name');
 
-async function open(page: Page) {
-  await page.goto(`${AT}/__canvas/`);
+async function open(page: Page, at = AT) {
+  await page.goto(`${at}/__canvas/`);
   await inspectorStarted(page, 0);
   await screenSettled(page, 0);
 }
@@ -27,13 +30,13 @@ async function pick(page: Page, selector: string, expected: string) {
 test('a button, the text a page put in a card and a row are told apart', async ({ page }) => {
   await open(page);
   await pick(page, '.btn', 'button.btn');
-  await expect(label(page)).toHaveText('Component: ButtonUsed in 1 file');
+  await expect(label(page)).toHaveText('Component: Button Used in 1 file');
 
   await pick(page, '.note', 'p.note');
   await expect(label(page)).toHaveText('One-off');
 
   await pick(page, '.order-row', 'li.order-row');
-  await expect(label(page)).toHaveText('Component: OrderRowUsed in 2 files');
+  await expect(label(page)).toHaveText('Component: OrderRow Used in 2 files');
 });
 
 test('selecting the parent of a button reaches the card', async ({ page }) => {
@@ -41,5 +44,58 @@ test('selecting the parent of a button reaches the card', async ({ page }) => {
   await pick(page, '.btn', 'button.btn');
   await page.getByRole('button', { name: 'Select parent' }).click();
   await expect(name(page)).toHaveText('section.card');
-  await expect(label(page)).toHaveText('Component: CardUsed in 2 files');
+  await expect(label(page)).toHaveText('Component: Card Used in 2 files');
+});
+
+test('with no marks, an element is told by its classes with its own words', async ({ page }) => {
+  await open(page, PLAIN);
+  await pick(page, '.intro', 'p.intro');
+  await expect(label(page)).toHaveText('One-off');
+
+  await pick(page, '.notice', 'p.notice');
+  await expect(label(page)).toHaveText('Component: Notice Used in 1 file');
+});
+
+test('with no marks, one of two buttons with the same classes is not sure, and says why', async ({ page }) => {
+  await open(page, PLAIN);
+  // One is the page's and one the component's: neither is said to be either. The first's classes and words are both in
+  // the page, though Button's could come to the same; the second's words are in no tag with its classes.
+  for (const [words, why] of [
+    ['Ask us about an order', /More than one place in the code/],
+    ['Track a delivery today', /classes alone/],
+  ] as const) {
+    await pick(page, '.intro', 'p.intro');
+    await screen(page, 0).getByRole('button', { name: words }).click();
+    await expect(name(page)).toHaveText('button.btn');
+    // The page has two alike, so it says that before anything else.
+    await expect(label(page)).toContainText('Looks repeated');
+    await expect(label(page)).toHaveAttribute('title', why);
+  }
+});
+
+test('with no marks, what is worked out in a loop looks repeated, and a list with only classes is not sure', async ({
+  page,
+}) => {
+  await open(page, PLAIN);
+  await pick(page, '.stock-row', 'li.stock-row');
+  await expect(label(page)).toContainText('Looks repeated 2 alike');
+
+  await page.getByRole('button', { name: 'Select parent' }).click();
+  await expect(name(page)).toHaveText('ul.stock');
+  await expect(label(page)).toContainText('Not sure');
+  await expect(label(page)).toHaveAttribute('title', /classes alone.*visual-canvas\/vite/);
+});
+
+test('the label follows the code while its element stays selected', async ({ page }) => {
+  const second = 'fixtures/components-plain/src/ui/Second.tsx';
+  await open(page, PLAIN);
+  await pick(page, '.notice', 'p.notice');
+  await expect(label(page)).toHaveText('Component: Notice Used in 1 file');
+  try {
+    // Nothing on the page shows this file, so only the code's own change can bring the new count.
+    await fs.writeFile(second, "import { Notice } from './Notice.tsx';\n\nexport const Second = () => <Notice />;\n");
+    await expect(label(page)).toHaveText('Component: Notice Used in 2 files');
+  } finally {
+    await fs.rm(second, { force: true });
+  }
 });

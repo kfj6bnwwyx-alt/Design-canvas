@@ -1,0 +1,18 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+main {
+  padding: 16px;
+}
+.btn {
+  padding: 8px 16px;
+}
+.stock {
+  padding: 0;
+  list-style: none;
+}
+.stock-row {
+  padding: 8px;
+  border-bottom: 1px solid #eee;
+}

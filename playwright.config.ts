@@ -187,6 +187,16 @@ export default defineConfig({
         'node bin/canvas.js --target http://localhost:5232 --port 4730 --app-port 4731 --draft-port 4732 --project fixtures/components',
       url: 'http://localhost:4730/__canvas/',
     },
+    // The same without the source plugin, so elements are found by their classes and text.
+    {
+      command: 'vite fixtures/components-plain --port 5233 --strictPort',
+      url: 'http://localhost:5233',
+    },
+    {
+      command:
+        'node bin/canvas.js --target http://localhost:5233 --port 4740 --app-port 4741 --draft-port 4742 --project fixtures/components-plain',
+      url: 'http://localhost:4740/__canvas/',
+    },
     // A stand-in for a Storybook, for adding a component's states from its stories (e2e/stories.spec.ts).
     {
       command: 'node fixtures/storybook/serve.mjs 5230',
