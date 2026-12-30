@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { clearBoardBeforeEach, clearComments, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
@@ -514,6 +515,41 @@ test.describe('where Claude cannot run', () => {
     await loaded;
     await expect(bar(page).getByRole('button', { name: 'All controls' })).toBeVisible();
     await expect(bar(page).getByRole('button', { name: 'Ask' })).toHaveCount(0);
+  });
+});
+
+test.describe('with a notice over the board', () => {
+  const PORT = 4766;
+  let canvas: ChildProcess;
+  let project: string;
+  test.use({ baseURL: `http://localhost:${PORT}` });
+
+  // A project in the system's temporary folder is one the board says can be lost.
+  test.beforeAll(async () => {
+    project = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-barnotice-')));
+    canvas = await startCanvas(PORT, 'http://localhost:5174', project);
+  });
+  test.afterAll(async () => {
+    canvas?.kill();
+    await fs.rm(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+
+  test('the notice is over the bar, and can be dismissed', async ({ page }) => {
+    await pickTitle(page);
+    const notice = page.getByRole('alert').filter({ hasText: 'temporary folder' });
+    const dismiss = notice.getByRole('button');
+    const at = middle(await box(dismiss));
+    // The element comes just under the button, so that the bar above it lies where the button is.
+    await panTo(page, title(page), { x: at.x, y: Math.max(116, at.y + 30) });
+    const over = await box(bar(page));
+    expect(at.y).toBeGreaterThan(over.y);
+    expect(at.y).toBeLessThan(over.y + over.height);
+    expect(at.x).toBeGreaterThan(over.x);
+    expect(at.x).toBeLessThan(over.x + over.width);
+    const hit = await dismiss.evaluate((b, p) => b.contains(document.elementFromPoint(p.x, p.y)), at);
+    expect(hit).toBe(true);
+    await dismiss.click();
+    await expect(notice).toHaveCount(0);
   });
 });
 

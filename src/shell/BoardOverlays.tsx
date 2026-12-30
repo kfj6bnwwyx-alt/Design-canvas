@@ -185,6 +185,16 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
   return (
     <>
       <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
+      {/* Before the notices and the pins, so that they and an open comment card are drawn over the bar at an element. */}
+      <Ask
+        board={ready.board}
+        sizes={board.sizes}
+        view={view}
+        selection={selection}
+        edits={edits}
+        claude={claude}
+        camera={camera}
+      />
       <div className="notice-stack">
         <AppDownNotice target={config.target} />
         {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
@@ -211,16 +221,6 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
           </div>
         )}
       </div>
-      {/* Before the pins, so that an open comment card is drawn over the bar at an element. */}
-      <Ask
-        board={ready.board}
-        sizes={board.sizes}
-        view={view}
-        selection={selection}
-        edits={edits}
-        claude={claude}
-        camera={camera}
-      />
       <Pins
         drawn={ready.board}
         board={board}
