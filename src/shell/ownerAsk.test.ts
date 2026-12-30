@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askOwner, ownerKey } from './ownerAsk.ts';
+import { askOwner, ownerKey, ownerSubject } from './ownerAsk.ts';
 
 const el = { id: 'n1', selector: '.a', classes: 'a', source: null, html: '<p>', text: 'x' };
 const answer =
@@ -9,18 +9,36 @@ const answer =
 
 describe('asking where an element is written', () => {
   it('asks again only for another element, or one that changed', () => {
-    expect(ownerKey('f1', el)).toBe(ownerKey('f1', { ...el, text: 'y' }));
+    const key = (frameId: string, over = {}) => ownerKey({ frameId, el: { ...el, ...over } });
+    expect(key('f1')).toBe(key('f1', { text: 'y' }));
     for (const other of [{ id: 'n2' }, { classes: 'b' }, { source: 'a.tsx:1:1' }]) {
-      expect(ownerKey('f1', { ...el, ...other })).not.toBe(ownerKey('f1', el));
+      expect(key('f1', other)).not.toBe(key('f1'));
     }
-    expect(ownerKey('f2', el)).not.toBe(ownerKey('f1', el));
+    expect(key('f2')).not.toBe(key('f1'));
   });
 
   it('gives the server’s answer, and nothing for one it cannot read', async () => {
     const page = { kind: 'page', file: 'a', line: 1 };
     expect(await askOwner(el, answer(page))).toEqual(page);
-    expect(await askOwner(el, answer({ kind: 'other' }))).toBeNull();
+    for (const odd of [{ kind: 'other' }, { kind: 'unknown', why: 'odd' }, { ...page, kind: 'component' }]) {
+      expect(await askOwner(el, answer(odd))).toBeNull();
+    }
     expect(await askOwner(el, answer(page, false))).toBeNull();
     expect(await askOwner(el, async () => Promise.reject(new Error('down')))).toBeNull();
+  });
+
+  it('asks nothing of a draft, or where the canvas does not say', () => {
+    const on = { componentsOn: true, canMarkSource: true };
+    const frames = [
+      { id: 'f1', path: '/' },
+      { id: 'f2', path: '/__canvas-draft/idea' },
+    ];
+    expect(ownerSubject({ frameId: 'f1', el }, frames, on)).toEqual({ frameId: 'f1', el, couldMark: true });
+    expect(ownerSubject({ frameId: 'f2', el }, frames, on)).toBeNull();
+    expect(ownerSubject({ frameId: 'f1', el }, frames, { ...on, componentsOn: false })).toBeNull();
+    expect(ownerSubject(null, frames, on)).toBeNull();
+    // A page that marks its elements has the plugin already.
+    const within = { ...el, sourceWithin: 'src/A.tsx:1:1' };
+    expect(ownerSubject({ frameId: 'f1', el: within }, frames, on)?.couldMark).toBe(false);
   });
 });

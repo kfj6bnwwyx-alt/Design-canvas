@@ -7,18 +7,25 @@ export interface Label {
   kind: 'component' | 'repeated' | 'one-off' | 'unsure';
   title: string;
   note?: string;
-  /** For the tooltip: why it can't tell, and what would help. */
+  /** For the tooltip and a screen reader: why it can't tell, and what would help. */
   why?: string;
 }
 
-const PLUGIN = 'the source mapping plugin (visual-canvas/vite)';
-
 const WHY: Record<UnknownWhy, string> = {
-  noSource: `It has no classes and the page doesn’t say where it is written. With ${PLUGIN} the page would say.`,
-  several: `Its classes are written in more than one place, or given by a condition. With ${PLUGIN} the page would say which.`,
-  incomplete: `Not all of the source could be searched. With ${PLUGIN} no search is needed.`,
-  notFound: `It isn’t written in one place the canvas can see: it may come from a package, or its classes may be worked out in code. With ${PLUGIN} the canvas can tell more.`,
+  noSource: 'It has no classes, and its page doesn’t say where it is written.',
+  stale: 'Where its page says it is written doesn’t match the file. The page may be older than the code.',
+  onlyClasses: 'Its classes alone don’t say which element in the code it is.',
+  several: 'More than one place in the code could give it its classes.',
+  notFound: 'It isn’t in one place the canvas can read. It may come from a package, or be worked out in code.',
+  incomplete: 'Not all of the project’s code could be read.',
+  mayBePage: 'What it is written in may be a page or a part of one, such as a layout.',
+  notExported: 'It is in a part that its file keeps to itself.',
 };
+const NO_ANSWER = 'The canvas couldn’t be asked. Select it again to try once more.';
+
+/** What a page that says where its elements are written would settle. */
+const MARKS_HELP: UnknownWhy[] = ['noSource', 'onlyClasses', 'several', 'notFound'];
+const HELP = 'The source mapping plugin (visual-canvas/vite) would let the page say.';
 
 const usedIn = (files: number): string =>
   files === 0 ? 'No uses found' : `Used in ${files} ${files === 1 ? 'file' : 'files'}`;
@@ -29,12 +36,22 @@ const usedIn = (files: number): string =>
  */
 export const alikeOf = (onPage: number, reach: number | null): number => Math.max((reach ?? onPage) - 1, 0);
 
-export function labelFor(owner: Owner | null, alike: number): Label | null {
-  if (!owner) return null;
-  if (owner.kind === 'component') {
+/** Why it can't be told, and what would help where the project could have it (`couldMark`). */
+function whyOf(owner: Owner | null, couldMark: boolean): string | undefined {
+  if (!owner) return NO_ANSWER;
+  if (owner.kind !== 'unknown') return undefined;
+  return couldMark && MARKS_HELP.includes(owner.why) ? `${WHY[owner.why]} ${HELP}` : WHY[owner.why];
+}
+
+/** What to say of an element: `owner` is null when the server couldn't be asked. */
+export function labelFor(owner: Owner | null, alike: number, couldMark: boolean): Label {
+  if (owner?.kind === 'component') {
     return { kind: 'component', title: `Component: ${owner.name}`, note: usedIn(owner.uses) };
   }
-  const why = owner.kind === 'unknown' ? { why: WHY[owner.why] } : {};
-  if (alike > 0) return { kind: 'repeated', title: 'Looks repeated', note: `${alike} alike`, ...why };
-  return owner.kind === 'page' ? { kind: 'one-off', title: 'One-off' } : { kind: 'unsure', title: 'Not sure', ...why };
+  const why = whyOf(owner, couldMark);
+  const said = why === undefined ? {} : { why };
+  if (alike > 0) return { kind: 'repeated', title: 'Looks repeated', note: `${alike} alike`, ...said };
+  return owner?.kind === 'page'
+    ? { kind: 'one-off', title: 'One-off' }
+    : { kind: 'unsure', title: 'Not sure', ...said };
 }

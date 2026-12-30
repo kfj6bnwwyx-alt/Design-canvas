@@ -70,12 +70,6 @@ describe('SelectionPanel', () => {
     expect(host.querySelector<HTMLButtonElement>('button[aria-label="Select parent"]')?.disabled).toBe(false);
     unmount();
   });
-
-  it('says what a last-seen snapshot’s element is too', () => {
-    const { host, unmount } = panel(true, { label: createElement('p', { className: 'component-label' }, 'One-off') });
-    expect(host.querySelector('.component-label')?.textContent).toBe('One-off');
-    unmount();
-  });
 });
 
 describe('SelectionPanel with design tokens', () => {

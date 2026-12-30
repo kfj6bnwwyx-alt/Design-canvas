@@ -17,7 +17,8 @@ interface CanvasConfig {
   deployed?: boolean;
   noApp?: boolean;
   direct?: boolean;
-  components?: boolean;
+  componentsOn?: boolean;
+  canMarkSource?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
@@ -42,7 +43,9 @@ export interface ShellConfig {
   /** The canvas may write simple class swaps itself (not `--no-direct`, and the source is what the screens show). */
   direct: boolean;
   /** The canvas says which component an element is in (the screens show the project's own source). */
-  components: boolean;
+  componentsOn: boolean;
+  /** The project's dev build could mark its elements with where they are written, if it had the plugin. */
+  canMarkSource: boolean;
   /** Your name, for @mentions. */
   me: string;
   project: ProjectInfo;
@@ -71,7 +74,8 @@ export function useCanvasConfig(): ShellConfig {
   const [deployed, setDeployed] = useState(false);
   const [noApp, setNoApp] = useState(false);
   const [direct, setDirect] = useState(false);
-  const [components, setComponents] = useState(false);
+  const [componentsOn, setComponentsOn] = useState(false);
+  const [canMarkSource, setCanMarkSource] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
@@ -93,7 +97,8 @@ export function useCanvasConfig(): ShellConfig {
         setDeployed(!!c.deployed);
         setNoApp(!!c.noApp);
         setDirect(c.direct === true);
-        setComponents(c.components === true);
+        setComponentsOn(c.componentsOn === true);
+        setCanMarkSource(c.canMarkSource === true);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
         setNotices(textsOf(c.notices));
@@ -119,7 +124,8 @@ export function useCanvasConfig(): ShellConfig {
     deployed,
     noApp,
     direct,
-    components,
+    componentsOn,
+    canMarkSource,
     me,
     project,
     context,

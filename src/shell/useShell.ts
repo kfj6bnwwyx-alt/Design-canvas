@@ -22,6 +22,7 @@ import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
+import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
 import { appLayout } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
@@ -65,6 +66,7 @@ import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
+import { useOwner } from './useOwner.ts';
 import { usePanelShift } from './usePanelShift.ts';
 import { usePanels } from './usePanels.ts';
 import { usePointing } from './usePointing.ts';
@@ -186,6 +188,7 @@ export function useShell(): ShellView {
     sendFocus(frameId);
     similar.tell(frameId);
   };
+  const owner = useOwner(ownerSubject(elementSel, frames, config));
   const snapshots = useSnapshotReading(status.connected, selection);
   const actions = useBoardActions({
     boards,
@@ -592,7 +595,7 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, config.components),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner),
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),
