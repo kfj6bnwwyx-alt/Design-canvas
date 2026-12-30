@@ -2,7 +2,7 @@
 // `hsl(var(--primary))`: shown as the colour it makes and written back in the same form.
 
 import { isTriplet, type TripletFn } from '../shared/tripletColors.ts';
-import { rgbToLab, toLinear } from './colorSpaces.ts';
+import { rgbToLab, rgbToOklab, toLinear } from './colorSpaces.ts';
 import { parseColor } from './colors.ts';
 
 const SPACE_ONLY: readonly TripletFn[] = ['lab', 'lch', 'hwb'];
@@ -33,19 +33,9 @@ function toHsl(r: number, g: number, b: number): [number, number, number] {
   return [(h * 60 + 360) % 360, s * 100, l * 100];
 }
 
-function toOklab(r: number, g: number, b: number): [number, number, number] {
-  const [lr, lg, lb] = [r, g, b].map((c) => toLinear(c / 255));
-  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
-  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
-  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
 type Rgb = [number, number, number];
+
+const linearOf = (rgb: Rgb): Rgb => rgb.map((c) => toLinear(c / 255)) as Rgb;
 
 /** A polar pair from a rectangular one: the chroma and the hue in degrees. */
 const polar = (a: number, b: number): [number, number] => [
@@ -66,9 +56,9 @@ const WRITERS: Record<TripletFn, (rgb: Rgb, like: string) => string[]> = {
     const black = 100 - (Math.max(...rgb) / 255) * 100;
     return [String(round(h, 1)), `${round(white, 1)}%`, `${round(black, 1)}%`];
   },
-  oklab: (rgb) => toOklab(...rgb).map((n) => String(round(n, 4))),
+  oklab: (rgb) => rgbToOklab(linearOf(rgb)).map((n) => String(round(n, 4))),
   oklch: (rgb) => {
-    const [l, a, b] = toOklab(...rgb);
+    const [l, a, b] = rgbToOklab(linearOf(rgb));
     return [round(l, 4), ...polar(a, b)].map(String);
   },
   lab: (rgb, like) => {
@@ -80,8 +70,6 @@ const WRITERS: Record<TripletFn, (rgb: Rgb, like: string) => string[]> = {
     return [lightness(l, like), ...polar(a, b).map((n) => String(round(n, 2)))];
   },
 };
-
-const linearOf = (rgb: Rgb): Rgb => rgb.map((c) => toLinear(c / 255)) as Rgb;
 
 /** Lab's lightness, with a percent where the token's first number had one (0 to 100 either way). */
 const lightness = (l: number, like: string): string => `${round(l, 2)}${/^[^\s,]*%/.test(like.trim()) ? '%' : ''}`;

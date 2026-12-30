@@ -302,6 +302,15 @@ describe('tailwindScale colours with alpha', () => {
     expect(to('rgba(200, 0, 0, 0.3)', was('bg-(--surface)/50'))).toBe('bg-[#c80000]/30');
   });
 
+  it('does not keep the name for another vivid colour that clips to the same one', () => {
+    const named = tailwindScale({ version: 4, colors: ['brand'] });
+    const was = { cls: 'bg-brand/50', value: 'oklch(0.50 0.2 120 / 0.5)' };
+    expect(named.describe('background-color', 'oklch(0.50 0.2 120 / 0.3)', null, was)).toBe('bg-brand/30');
+    expect(named.describe('background-color', 'oklch(0.50 0.24 120 / 0.5)', null, was)).toBe(
+      'bg-[oklch(0.50_0.24_120_/_0.5)]',
+    );
+  });
+
   it('writes the new colour as before when the colour changed, or the class names none', () => {
     const named = tailwindScale({ version: 4, colors: ['brand'] });
     const w = (cls: string | null) => ({ cls, value: 'rgba(31, 111, 235, 0.5)' });

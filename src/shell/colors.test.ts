@@ -88,6 +88,16 @@ describe('sameColor', () => {
     expect(sameColor('transparent', 'rgba(255, 255, 255, 0)')).toBe(true);
   });
 
+  it('tells two vivid colours apart, though a standard screen clips them to one', () => {
+    expect(sameColor('oklch(0.50 0.2 120)', 'oklch(0.50 0.24 120)')).toBe(false);
+    expect(sameColor('oklch(0.50 0.24 120)', 'oklch(50% 0.24 120)')).toBe(true);
+    expect(sameColor('color(display-p3 0 1 0)', 'oklch(0.8664 0.2948 142.5)')).toBe(false);
+  });
+
+  it('still takes a vivid palette colour for the hex a page or a build tool gives for it', () => {
+    expect(sameColor('oklch(0.637 0.237 25.331)', '#fb2c36')).toBe(true);
+  });
+
   it("says when it can't tell", () => {
     expect(sameColor('red', 'rgb(255, 0, 0)')).toBeNull();
   });

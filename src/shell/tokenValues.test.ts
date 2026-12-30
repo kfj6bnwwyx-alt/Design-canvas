@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sameTokenValue, sameTokenValueExactly } from './tokenValues.ts';
+import { sameCssValue, sameTokenValue, sameTokenValueExactly } from './tokenValues.ts';
 
 describe('sameTokenValue', () => {
   it('takes the same text, whatever the case and spacing', () => {
@@ -37,5 +37,14 @@ describe('sameTokenValueExactly', () => {
     expect(sameTokenValueExactly('#ff0000', '#fe0000')).toBe(false);
     expect(sameTokenValueExactly('16px', '16.4px')).toBe(false);
     expect(sameTokenValueExactly('1.5', '1.51')).toBe(false);
+  });
+});
+
+describe('vivid colours', () => {
+  it('are two values where only a screen’s clipping makes them one', () => {
+    const [was, now] = ['oklch(0.50 0.2 120)', 'oklch(0.50 0.21 120)'];
+    expect(sameTokenValueExactly(was, now)).toBe(false);
+    expect(sameCssValue(was, now)).toBe(false);
+    expect(sameTokenValueExactly(was, 'oklch(50% 0.2 120)')).toBe(true);
   });
 });
