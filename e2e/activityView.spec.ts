@@ -332,6 +332,14 @@ test.describe('a draft with a long name', () => {
       await expect(list(page)).not.toContainText('__canvas-draft');
     }
 
+    // The note on a draft's screen gives its file, whose name breaks nowhere either.
+    const note = page.locator('.draft-hint');
+    for (const key of ['End', 'Home']) {
+      await page.getByRole('separator', { name: 'Resize the panel' }).press(key);
+      await expect(note).toContainText(`${LONG.toLowerCase()}.html`);
+      expect(await note.evaluate(fitsAcross)).toBe(true);
+    }
+
     await showComments(page);
     const comments = page.locator('.app > .panel .comments');
     for (const key of ['Home', 'End']) {

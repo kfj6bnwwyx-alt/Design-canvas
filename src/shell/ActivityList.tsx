@@ -114,8 +114,7 @@ export function ActivityList({ view, failed, page }: Props) {
               <span className="activity-what">
                 {describeEvent(e)}
                 <span className="activity-where">
-                  {e.text || e.selector}
-                  {e.variant ? ` · ${e.variant}` : ''} · {nameOf(e.page)}
+                  {[e.text || e.selector, e.variant, nameOf(e.page)].filter(Boolean).join(' · ')}
                 </span>
                 {e.detail && <span className="activity-detail">{e.detail}</span>}
               </span>

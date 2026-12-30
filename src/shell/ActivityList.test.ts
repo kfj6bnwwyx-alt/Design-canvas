@@ -102,6 +102,18 @@ describe('ActivityList', () => {
     expect(where(view.host)).toBe('h1 · Draft · Order placed');
     expect(view.host.querySelector('li')?.outerHTML).not.toContain(path);
   });
+
+  it('a row about no element starts with where, not with a dot', () => {
+    const where = (over: Partial<ActivityEvent>) => {
+      const view = show('/a', { shown: [{ ...event, selector: '', text: '', ...over }] });
+      const said = view.host.querySelector('.activity-where')?.textContent;
+      done();
+      done = () => {};
+      return said;
+    };
+    expect(where({})).toBe('/a');
+    expect(where({ variant: 'Variant A' })).toBe('Variant A · /a');
+  });
 });
 
 describe('ActivityButton', () => {

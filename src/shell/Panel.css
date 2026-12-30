@@ -552,6 +552,11 @@
   line-height: 1.4;
 }
 
+/* A draft's file is named for the draft, which may have no space to break at. */
+.draft-hint code {
+  overflow-wrap: anywhere;
+}
+
 /* A line's ends: which end, and what it's on. */
 .line-end {
   display: grid;
