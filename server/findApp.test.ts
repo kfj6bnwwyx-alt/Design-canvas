@@ -1,8 +1,10 @@
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type FindProbes, findApp } from './findApp.ts';
+import { type FindProbes, findApp, pageAt } from './findApp.ts';
 import type { Listening } from './listening.ts';
 
 const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-find-')));
@@ -25,14 +27,21 @@ interface World {
   pages?: number[];
   /** The ports of a canvas's own server. */
   canvases?: number[];
+  /** The ports something holds that the system's list doesn't have. */
+  taken?: number[];
+  /** The ports that haven't answered in time. */
+  late?: number[];
 }
 
-function probes({ servers = [], pages, canvases = [] }: World): FindProbes {
+function probes({ servers = [], pages, canvases = [], taken = [], late = [] }: World): FindProbes {
   return {
     listening: async () => servers,
-    servesPage: async (url) => (pages ?? (servers ?? []).map((s) => s.port)).includes(Number(url.port)),
+    servesPage: async (url) =>
+      late.includes(Number(url.port))
+        ? 'late'
+        : (pages ?? (servers ?? []).map((s) => s.port)).includes(Number(url.port)),
     isCanvas: async (url) => canvases.includes(Number(url.port)),
-    answers: async (port) => (servers ?? []).some((s) => s.port === port),
+    answers: async (port) => taken.includes(port) || (servers ?? []).some((s) => s.port === port),
     home: path.join(work, 'home'),
   };
 }
@@ -79,6 +88,29 @@ describe('a running app', () => {
     const home = project(undefined, 'home');
     const other = project(undefined, 'home/other');
     expect(await found(home, { servers: [on(5173, other)] })).toEqual({ kind: 'none' });
+  });
+
+  it('is none in a home folder or a root, though a server was started right there', async () => {
+    const home = project({ scripts: { dev: 'vite' } }, 'home');
+    expect(await found(home, { servers: [on(5173, home)] })).toEqual({ kind: 'none' });
+    expect(await found('/', { servers: [on(5173, '/')] })).toEqual({ kind: 'none' });
+  });
+
+  it('is opened, and said to be late, where this folder’s server hasn’t answered yet', async () => {
+    const shop = project({ scripts: { dev: 'vite' } });
+    expect(await found(shop, { servers: [on(5173, shop)], late: [5173] })).toEqual({
+      kind: 'running',
+      url: 'http://localhost:5173/',
+      late: true,
+    });
+  });
+
+  it('is the one that answered, where another of this folder’s is late', async () => {
+    const shop = project();
+    expect(await found(shop, { servers: [on(3000, shop), on(5173, shop)], late: [3000] })).toEqual({
+      kind: 'running',
+      url: 'http://localhost:5173/',
+    });
   });
 
   it('is the one that serves a page, not the one that answers with JSON', async () => {
@@ -154,12 +186,41 @@ describe('an app that isn’t running', () => {
     expect(await startsAt(dev('vite'), world)).toBe('dev http://localhost:5175/');
   });
 
-  it('goes by the script alone where the system can’t say what is running', async () => {
+  it('goes by the script where the system can’t say what is running and the port is free', async () => {
     expect(await startsAt(dev('vite'), { servers: null })).toBe('dev http://localhost:5173/');
+  });
+
+  it('never takes a port that answers where the system can’t say whose it is, and says which', async () => {
+    const app = await found(project(dev('vite')), { servers: null, taken: [5173] });
+    expect(app).toEqual({ kind: 'startable', script: 'dev', url: 'http://localhost:5174/', unsure: 5173 });
+  });
+
+  it('is none where every port it could take answers', async () => {
+    const taken = Array.from({ length: 50 }, (_, i) => 5173 + i);
+    expect(await found(project(dev('vite')), { servers: null, taken })).toEqual({ kind: 'none' });
   });
 
   it('is none with no package.json, or no dev or start script', async () => {
     expect(await found(project(), {})).toEqual({ kind: 'none' });
     expect(await found(project({ scripts: { build: 'vite build' } }), {})).toEqual({ kind: 'none' });
+  });
+});
+
+describe('pageAt', () => {
+  const served = async (handler: http.RequestListener, wait: number) => {
+    const server = http.createServer(handler);
+    await new Promise<void>((up) => server.listen(0, '127.0.0.1', up));
+    try {
+      return await pageAt(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`), wait);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  };
+
+  it('tells a server that hasn’t answered in time from one that serves no page', async () => {
+    expect(await served(() => {}, 100)).toBe('late');
+    expect(await served((_q, res) => res.writeHead(404).end(), 2000)).toBe(false);
+    expect(await served((_q, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(), 2000)).toBe(true);
   });
 });

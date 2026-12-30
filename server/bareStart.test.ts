@@ -22,8 +22,29 @@ describe('bareStart', () => {
   it('lists several as commands to copy, with what was typed, and ends with 1', () => {
     const several = bareStart({ kind: 'several', urls: [url(3000), url(5173)] }, ['--safe']);
     expect(several).toMatchObject({ code: 1 });
-    expect(several.say).toContain('\n  canvas --target http://localhost:3000 --safe\n');
-    expect(several.say).toContain('\n  canvas --target http://localhost:5173 --safe');
+    expect(several.say).toContain('\n  canvas --target http://localhost:3000 --safe --open\n');
+    expect(several.say).toContain('\n  canvas --target http://localhost:5173 --safe --open');
+  });
+
+  it('quotes an address a shell would read otherwise, and leaves --open or --no-open as typed', () => {
+    const urls = [new URL('http://[::1]:5173/'), url(3000)];
+    expect(bareStart({ kind: 'several', urls }, []).say).toContain("canvas --target 'http://[::1]:5173' --open");
+    expect(bareStart({ kind: 'several', urls }, ['--no-open']).say).not.toContain('--open ');
+    expect(bareStart({ kind: 'several', urls }, ['--open']).say).not.toContain('--open --open');
+  });
+
+  it('says a late app may still be starting', () => {
+    const plan = bareStart({ kind: 'running', url: url(5173), late: true }, []);
+    expect(plan.say).toBe(
+      "Your app at http://localhost:5173 hasn't answered yet: it may still be starting. The board is on it.",
+    );
+  });
+
+  it('says where it couldn’t tell whose app holds the usual port', () => {
+    const plan = bareStart({ kind: 'startable', url: url(5174), script: 'dev', unsure: 5173 }, []);
+    expect(plan.say).toContain("Couldn't tell whose app is on port 5173");
+    expect(plan.say).toContain('canvas --target http://localhost:5173');
+    expect(plan.say).not.toContain("isn't running");
   });
 
   it('says there is no app here, without the list of options, and ends with 1', () => {
@@ -69,6 +90,7 @@ function looks(over: Partial<Looks> = {}): Looks {
     running: async () => null,
     find: async (): Promise<FoundApp> => ({ kind: 'running', url: url(5173) }),
     taken: async () => false,
+    safe: async () => false,
     ...over,
   };
 }
@@ -88,8 +110,22 @@ describe('planBare', () => {
   });
 
   it('says to stop it first where other options were asked for', async () => {
-    const plan = await planBare({ ...ask, args: ['--safe'] }, looks({ running: async () => 4400 }));
+    const plan = await planBare({ ...ask, args: ['--no-claude'] }, looks({ running: async () => 4400 }));
     expect(plan.say).toContain('stop that one first');
+  });
+
+  it('doesn’t open a canvas that isn’t in safe mode for someone who asked for it', async () => {
+    const plan = await planBare({ ...ask, args: ['--safe'] }, looks({ running: async () => 4400 }));
+    expect(plan).toMatchObject({ code: 1 });
+    expect(plan).not.toHaveProperty('open');
+    expect(plan.say).toContain('without safe mode');
+  });
+
+  it('opens one that is in safe mode', async () => {
+    const safe = looks({ running: async () => 4400, safe: async () => true });
+    const plan = await planBare({ ...ask, args: ['--safe'] }, safe);
+    expect(plan).toMatchObject({ code: 0, open: 'http://localhost:4400/__canvas/' });
+    expect(plan.say).not.toContain('stop that one');
   });
 
   it('keeps the usual port, and says only what it found', async () => {
