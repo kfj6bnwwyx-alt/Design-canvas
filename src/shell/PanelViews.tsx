@@ -2,26 +2,29 @@
 // One wrapper holds the tabs and all of it, so switching moves no tab, and its keys are the list's while one shows.
 
 import { type KeyboardEvent, type ReactNode, useEffect, useId } from 'react';
+import { componentsKeys } from './componentsKeys.ts';
 import type { OutlineDomain } from './domains.ts';
 import { LayersTree, useLayersKeys } from './LayersTree.tsx';
 import { BoardList, useBoardList } from './OutlineBody.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import { listShows, type RightView } from './panels.ts';
 import { RightTabs, tabId } from './RightTabs.tsx';
+import type { ComponentsApi } from './useComponents.ts';
 import type { PanelsApi } from './usePanels.ts';
 import './LayersTree.css';
 
 interface Props {
   panels: PanelsApi;
   outline: OutlineDomain;
+  components: ComponentsApi;
   /** How many threads are still open, on the Comments tab. */
   openThreads: number;
   /** What Controls or Comments shows. */
   children: ReactNode;
 }
 
-/** The two lists' state and keys. */
-function useLists(panels: PanelsApi, outline: OutlineDomain) {
+/** The two lists' state and keys, and the keys of the Components view. */
+function useLists(panels: PanelsApi, outline: OutlineDomain, components: ComponentsApi) {
   // Esc in a list goes back to the controls, with the focus on their tab rather than on the page, where ⌫ is the board's.
   const close = () => turnAndFocus(() => panels.showRight('controls'), '.panel-tabs [aria-selected="true"]');
   const board = useBoardList({
@@ -42,8 +45,11 @@ function useLists(panels: PanelsApi, outline: OutlineDomain) {
   const onKeyDown: Partial<Record<RightView, (e: KeyboardEvent) => void>> = {
     board: board.onKeyDown,
     layers: layers.onKeyDown,
+    components: componentsKeys(components, close),
   };
-  return { board, layers, listed, onKeyDown: onKeyDown[panels.view] };
+  // Where a bare click must not leave the focus on the page, where ⌫ is the board's.
+  const held = listed || panels.view === 'components';
+  return { board, layers, held, onKeyDown: onKeyDown[panels.view] };
 }
 
 /** The board's count, or how much of it the filter leaves: the sighted person's, as the status line is read out. */
@@ -55,8 +61,8 @@ function BoardCount({ shown, all, filtered }: { shown: number; all: number; filt
   );
 }
 
-export function PanelViews({ panels, outline, openThreads, children }: Props) {
-  const { board, layers, listed, onKeyDown } = useLists(panels, outline);
+export function PanelViews({ panels, outline, components, openThreads, children }: Props) {
+  const { board, layers, held, onKeyDown } = useLists(panels, outline, components);
   const id = useId();
   const { view } = panels;
   return (
@@ -64,9 +70,9 @@ export function PanelViews({ panels, outline, openThreads, children }: Props) {
       className="panel-views"
       aria-label="Panel contents"
       // A click on a bare part of a list focuses this, so ⌫ isn't the board's there.
-      tabIndex={listed ? -1 : undefined}
+      tabIndex={held ? -1 : undefined}
       // A press on the board lets go of what has the focus in a list, or the letters typed next go to its filter.
-      data-let-go={listed ? '' : undefined}
+      data-let-go={held ? '' : undefined}
       onKeyDown={onKeyDown}
     >
       <RightTabs
@@ -75,6 +81,7 @@ export function PanelViews({ panels, outline, openThreads, children }: Props) {
         onTab={panels.showRight}
         onHide={() => turnAndFocus(panels.closeRight, '.panel-open.is-right')}
         panel={id}
+        components={components.on}
       />
       <div className="tab-panel" id={id} role="tabpanel" aria-labelledby={tabId(id, view)}>
         {view === 'board' && (

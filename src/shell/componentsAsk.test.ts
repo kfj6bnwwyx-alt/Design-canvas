@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { askComponent, askComponents } from './componentsAsk.ts';
+
+const answers = (status: number, body: unknown) => {
+  const asked: { url: string; body: unknown }[] = [];
+  const ask = (async (url: string, init: RequestInit) => {
+    asked.push({ url, body: JSON.parse(String(init.body)) });
+    return { ok: status === 200, status, json: async () => body };
+  }) as unknown as typeof fetch;
+  return { ask, asked };
+};
+
+describe('asking for components', () => {
+  it('posts for the list and for one by its id', async () => {
+    const list = { components: [], complete: true, more: 0 };
+    const a = answers(200, list);
+    expect(await askComponents(a.ask)).toEqual(list);
+    const b = answers(404, {});
+    expect(await askComponent('a#A', b.ask)).toBe('gone');
+    expect([a.asked[0].url, b.asked[0]]).toEqual([
+      '/__canvas/api/components/list',
+      { url: '/__canvas/api/components/one', body: { id: 'a#A' } },
+    ]);
+  });
+
+  it('is null for a failure or an answer that is not one', async () => {
+    expect(await askComponents(answers(500, {}).ask)).toBeNull();
+    expect(await askComponents(answers(200, { components: 'x' }).ask)).toBeNull();
+    expect(await askComponent('a#A', answers(200, { name: 'A' }).ask)).toBeNull();
+    expect(await askComponents((() => Promise.reject(new Error('down'))) as unknown as typeof fetch)).toBeNull();
+  });
+});

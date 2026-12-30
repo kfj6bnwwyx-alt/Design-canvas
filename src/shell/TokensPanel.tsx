@@ -9,6 +9,7 @@ import { TokenValue } from './TokenFields.tsx';
 import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
 import { TokenScope } from './TokenScope.tsx';
+import { takeTokenJump } from './tokenJump.ts';
 import { linkChoices, offersLink } from './tokenLinks.ts';
 import { followsNote, groupRows, omittedNotice, searchRows, unreadableNotice } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
@@ -73,6 +74,12 @@ export function TokensPanel({
     setQuery('');
     setGoing(name);
   };
+  // Asked for from a component's page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: taken as the list is drawn
+  useEffect(() => {
+    const name = takeTokenJump();
+    if (name) goTo(name);
+  }, []);
   const names = new Set(rows.map((r) => r.name));
   const found = searchRows(rows, query);
   const groups = groupRows(found);

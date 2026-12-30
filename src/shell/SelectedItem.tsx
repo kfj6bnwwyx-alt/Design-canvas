@@ -25,7 +25,7 @@ import { useDragSize } from './useItemDragView.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'owner'>;
+  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent'>;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -64,7 +64,12 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       similar={selection.similar}
       label={
         selection.owner && (
-          <ComponentLabel answer={selection.owner} onPage={elementSel.el.similar} reach={selection.similar.reach} />
+          <ComponentLabel
+            answer={selection.owner}
+            onPage={elementSel.el.similar}
+            reach={selection.similar.reach}
+            onOpen={selection.openComponent}
+          />
         )
       }
     />

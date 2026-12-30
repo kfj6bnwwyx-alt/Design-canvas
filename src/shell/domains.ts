@@ -28,6 +28,7 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ComponentsApi } from './useComponents.ts';
 import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
@@ -165,6 +166,8 @@ export interface SelectionDomain
   similar: SimilarApi;
   /** Where the selected element is written; null for no element, a draft's, or a canvas that doesn't say. */
   owner: OwnerAnswer | null;
+  /** Show a component's page in the Components view. */
+  openComponent: (id: string) => void;
   /** Why Show similar went off, when its element went. */
   similarLetGo: SimilarLetGoApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
@@ -275,6 +278,7 @@ export interface ShellDomains {
   edits: EditsDomain;
   comments: CommentsDomain;
   claude: ClaudeDomain;
+  components: ComponentsApi;
 }
 
 /** What the canvas learned of the project, with what it read from the live page added to the detection notes. */
@@ -419,6 +423,7 @@ export function selectionDomain(
   similar: SimilarApi,
   similarLetGo: SimilarLetGoApi,
   owner: OwnerAnswer | null,
+  openComponent: (id: string) => void,
 ): SelectionDomain {
   const doors = {
     send: inspectors.send,
@@ -429,6 +434,7 @@ export function selectionDomain(
     similar,
     similarLetGo,
     owner,
+    openComponent,
     selected: selection.selection,
     canvasSel: selection.canvasSel,
     elementSel: selection.elementSel,

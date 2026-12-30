@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react';
 import { CommentsPanel } from './CommentsPanel.tsx';
+import { ComponentsView } from './ComponentsView.tsx';
 import { openCount } from './commentsList.ts';
+import { componentPageProps } from './componentPageProps.ts';
 import { DesignPanel } from './DesignPanel.tsx';
 import type { CommentsDomain, EditsDomain, ShellDomains } from './domains.ts';
 import { sendState } from './editSending.ts';
@@ -52,14 +54,21 @@ function commentsProps(
   };
 }
 
-/** The right panel: the board's list, the element tree, Controls (properties, edits, activity) or Comments. */
-export function Panel({ shown, ready, view, board, selection, outline, edits, comments, claude }: PanelProps) {
+/** The right panel: the board's list, the element tree, Controls (properties, edits, activity), Components or Comments. */
+export function Panel(props: PanelProps) {
+  const { shown, ready, view, board, selection, outline, edits, comments, claude, components } = props;
   const showing = view.panels.view;
   // Closed, it stays mounted: what's asked of it as it opens (a name to copy, a label to write) finds it there.
   return (
     <aside className="panel" hidden={!shown} aria-label="Board, layers and controls">
       <Grabber kind="panel" label="Resize the panel" />
-      <PanelViews panels={view.panels} outline={outline} openThreads={openCount(comments.threads)}>
+      <PanelViews
+        panels={view.panels}
+        outline={outline}
+        components={components}
+        openThreads={openCount(comments.threads)}
+      >
+        {showing === 'components' && <ComponentsView components={components} page={componentPageProps(ready, props)} />}
         {showing === 'comments' && (
           <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
         )}

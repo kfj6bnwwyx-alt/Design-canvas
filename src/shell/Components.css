@@ -1,0 +1,158 @@
+/* The Components view. Purple marks components, so that blue still means selected. */
+.components {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--text);
+  font-size: var(--small);
+}
+
+.components-search {
+  flex: none;
+  margin: 8px 8px 4px;
+}
+
+.components-list,
+.component-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.components ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.components-list button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.components-list button:hover {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.component-name {
+  overflow: hidden;
+  min-width: 0;
+  color: #b79cf5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.component-uses {
+  flex: none;
+  color: var(--muted);
+}
+
+.components-note {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: var(--prose);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.component-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.component-head h3 {
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #2f2a42;
+  color: #b79cf5;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+.component-page .copy-name,
+.component-page .copy-name input {
+  max-width: 100%;
+}
+
+.component-page > .copy-name {
+  margin: 6px 6px 0;
+}
+
+.components .components-about {
+  display: block;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: var(--prose);
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.component-page section {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.component-page h4 {
+  margin: 0 0 6px;
+  font-size: var(--small);
+  font-weight: 600;
+}
+
+.component-page section .components-note {
+  padding: 0 0 6px;
+}
+
+.component-page li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.part-name {
+  margin-right: 8px;
+  font-family: var(--mono);
+}
+
+.part-takes {
+  color: var(--muted);
+}
+
+.part-used {
+  display: block;
+  color: var(--muted);
+}
+
+.part-token,
+.used-file {
+  font-family: var(--mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.used-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.used-count {
+  flex: none;
+  color: var(--muted);
+}

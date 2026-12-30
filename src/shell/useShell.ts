@@ -43,6 +43,7 @@ import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
+import { useComponents } from './useComponents.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
@@ -225,6 +226,9 @@ export function useShell(): ShellView {
     activityView.setOpen(false);
     panels.summonClaude();
   };
+  const components = useComponents(config.componentsOn, panels.view === 'components', () =>
+    panels.showRight('components'),
+  );
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -595,7 +599,8 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show),
+      components,
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),

@@ -254,3 +254,14 @@ describe('appLayout', () => {
     });
   });
 });
+
+describe('the Components view', () => {
+  const on = showRight(initialPanels(null, 1600, true), 'components');
+
+  it('gives way to Controls as something is picked, and is not what O goes to', () => {
+    expect(on.view).toBe('components');
+    expect(on.tab).toBe('components');
+    expect(pickedInPage(on).view).toBe('controls');
+    expect(toggleList(on, 1600).view).toBe('board');
+  });
+});

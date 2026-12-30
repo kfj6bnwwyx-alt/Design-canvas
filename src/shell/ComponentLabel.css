@@ -24,3 +24,13 @@
   background: #2f2a42;
   color: #b79cf5;
 }
+
+button.component-title {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.component-title:hover {
+  text-decoration: underline;
+}

@@ -1,7 +1,7 @@
 // Which side panels show: Claude's on the left, and the right one with what it is showing. The person's view of the
 // canvas, so it is kept in the browser and changes nothing in the board or undo (as `panelSizes.ts` is).
 
-export type RightTab = 'board' | 'layers' | 'controls';
+export type RightTab = 'board' | 'layers' | 'controls' | 'components';
 export type RightView = RightTab | 'comments';
 export type Side = 'claude' | 'right';
 
