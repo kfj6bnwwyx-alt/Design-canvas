@@ -19,10 +19,11 @@ import type {
 import { ElementBar } from './ElementBar.tsx';
 import { barTarget } from './elementBar.ts';
 import type { ElementEdits } from './elementFields.ts';
+import { noticesKey } from './noticesKey.ts';
 import { floating, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
-import { screenBox, selectionBox } from './selection.ts';
+import { screenBox, selectionBox, selectionKey } from './selection.ts';
 import { selectionRects, withRect } from './selectionRect.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
@@ -185,13 +186,24 @@ interface BoardOverlaysProps {
 export function BoardOverlays({ ready, config, view, board, selection, edits, comments, claude }: BoardOverlaysProps) {
   const camera = useView(view.store);
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
+  const said = noticesKey([
+    config.target,
+    config.notice,
+    ...told.map((n) => n.text),
+    !!board.saveConflict,
+    board.saveTrouble,
+    board.mergedNotice?.text,
+    board.keptNotice?.text,
+    board.editsNotice?.text,
+    board.trouble.text,
+  ]);
   return (
     <>
       <PartBoundary name="The status line" resetKey={claude.status} wrap={floating}>
         <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
       </PartBoundary>
       {/* Before the notices and the pins, so that they and an open comment card are drawn over the bar at an element. */}
-      <PartBoundary name="The box for asking" resetKey={selection.selected} wrap={floating}>
+      <PartBoundary name="The box for asking" resetKey={selectionKey(selection.selected)} wrap={floating}>
         <Ask
           board={ready.board}
           sizes={board.sizes}
@@ -202,7 +214,7 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
           camera={camera}
         />
       </PartBoundary>
-      <PartBoundary name="The notices" resetKey={config} wrap={floating}>
+      <PartBoundary name="The notices" resetKey={said} wrap={floating}>
         <div className="notice-stack">
           <AppDownNotice target={config.target} />
           {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
@@ -240,14 +252,12 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
           camera={camera}
         />
       </PartBoundary>
-      <PartBoundary name="The new screen form" resetKey={board.newScreen} wrap={floating}>
-        <DrawnChooser
-          frames={ready.board.frames}
-          view={camera}
-          stage={view.viewport.current}
-          newScreen={board.newScreen}
-        />
-      </PartBoundary>
+      <DrawnChooser
+        frames={ready.board.frames}
+        view={camera}
+        stage={view.viewport.current}
+        newScreen={board.newScreen}
+      />
     </>
   );
 }

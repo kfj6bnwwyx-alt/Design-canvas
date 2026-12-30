@@ -4,6 +4,7 @@ import type { FrameModel } from './board.ts';
 import { chooserSpot } from './chooserSpot.ts';
 import type { Drawn } from './drawnSize.ts';
 import { NewScreenForm } from './NewScreenForm.tsx';
+import { floating, PartBoundary } from './PartBoundary.tsx';
 import { screenDraw } from './screenDraw.ts';
 import type { Point } from './shapes.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
@@ -31,7 +32,12 @@ export function DrawnChooser(props: Props) {
   const pending = useSyncExternalStore(screenDraw.subscribe, screenDraw.pending);
   if (pending?.phase !== 'chosen') return null;
   const { drawn, anchor, why } = pending;
-  return <Chooser {...props} drawn={drawn} anchor={anchor} why={why} />;
+  return (
+    // Drawn again for another rectangle: that is the one thing here that stays the same between renders.
+    <PartBoundary name="The new screen form" resetKey={pending} wrap={floating}>
+      <Chooser {...props} drawn={drawn} anchor={anchor} why={why} />
+    </PartBoundary>
+  );
 }
 
 type ChooserProps = Props & { drawn: Drawn; anchor?: Point; why?: string | null };
