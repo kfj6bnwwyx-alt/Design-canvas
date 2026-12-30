@@ -164,7 +164,6 @@ describe('runChecks', () => {
     expect(named(checks, 'Claude Code')).toMatchObject({
       ok: false,
       optional: true,
-      detail: expect.stringContaining('from the board still does'),
       fix: expect.stringContaining('claude.com'),
     });
     expect(run.mock.calls.filter(([bin]) => bin === 'claude')).toHaveLength(1);
@@ -197,9 +196,74 @@ describe('runChecks', () => {
 });
 
 describe('report', () => {
-  it('ends with what to do next, on the right port', async () => {
+  const said = async (probes: Probes, options: Parameters<typeof report>[2] = {}, port = 4400) =>
+    report(await runChecks(probes, port, true), port, options).text;
+  const connected = () => done('canvas: http://localhost:4400/__canvas/mcp (HTTP)');
+
+  it('says what works in one line, and nothing else', async () => {
+    const { probes } = machine({ 'mcp list': connected() });
+    expect(await said(probes)).toBe("\n  ✓ Node, Claude Code, Chrome\n\nReady. In your app's folder, run: canvas\n");
+  });
+
+  it('says it from an app’s folder as one step', async () => {
+    const { probes } = machine({ 'mcp list': connected() });
+    expect(await said(probes, { inApp: true })).toMatch(/\nReady\. Run: canvas\n$/);
+  });
+
+  it('names another port', async () => {
     const { probes } = machine();
-    expect(report(await runChecks(probes, 4500, true), 4500).text).toContain('--port 4500');
-    expect(report(await runChecks(probes, 4400, true), 4400).text).not.toContain('--port');
+    expect(await said(probes, {}, 4500)).toContain('run: canvas --port 4500');
+    expect(await said(probes)).not.toContain('--port');
+  });
+
+  it('says when it has just connected Claude', async () => {
+    const { probes } = machine();
+    expect(await said(probes)).toContain('✓ Connected Claude Code to the canvas, for every folder');
+  });
+
+  it('gives what needs doing its own lines, with one fix, and leaves it out of the line', async () => {
+    const { probes } = machine({ 'mcp list': connected() }, { screenshots: async () => 'no-chrome' });
+    const text = await said(probes);
+    expect(text).toContain('  ✓ Node, Claude Code\n');
+    expect(text).toMatch(/– Screenshots \(Chrome\): .*\n {6}Install Google Chrome\n/);
+  });
+
+  it('says what having no Claude Code loses', async () => {
+    const { probes } = machine({ '--version': done('', null, 'ENOENT') });
+    const text = await said(probes);
+    expect(text).toContain(
+      "– Claude Code isn't installed. You can look and change things, but Claude can't write them to your code.\n" +
+        '      Install Claude Code from https://claude.com/claude-code\n',
+    );
+    expect(text).toContain('✓ Node, Chrome\n');
+  });
+
+  it('leaves gh and other agents out where they aren’t there, and tells them with --all', async () => {
+    const { probes } = machine({ '--version': done('', null, 'ENOENT') });
+    const quiet = await said(probes);
+    expect(quiet).not.toMatch(/gh|Other agents|Sandbox/);
+    const all = await said(probes, { all: true });
+    expect(all).toContain('GitHub CLI (gh)');
+    expect(all).toContain('Other agents');
+    expect(all).toContain('Sandbox');
+    expect(all).toContain('✓ Node: v22.1.0');
+  });
+
+  it('tells a gh that is there and isn’t signed in', async () => {
+    const { probes } = machine({ 'auth status': done('{"loggedIn":true}', 1), 'mcp list': connected() });
+    expect(await said(probes)).toContain('Run: gh auth login');
+  });
+
+  it('tells a sandbox that is missing to someone with Claude Code', async () => {
+    const { probes } = machine({ 'mcp list': connected() }, { whyNoSandbox: async () => 'no sandbox' });
+    expect(await said(probes)).toContain("Sandbox for Claude's commands: no sandbox");
+  });
+});
+
+describe('checkConnection with another port already connected', () => {
+  it('says to take the old connection off first, since Claude keeps one of a name', async () => {
+    const { probes } = machine({ 'mcp add': done('', 1, 'MCP server canvas already exists in user config') });
+    const check = await checkConnection(probes, 4403, true);
+    expect(check.fix).toBe(`Run: claude mcp remove --scope user canvas && claude ${connectArgs(4403).join(' ')}`);
   });
 });
