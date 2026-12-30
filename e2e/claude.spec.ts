@@ -1,4 +1,4 @@
-import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, openClaude, screen } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
@@ -59,6 +59,7 @@ test('marks a screen ready for dev, and Claude can read it', async ({ page }) =>
   const ready = (await events()).filter((e) => e.event === 'ready').at(-1);
   expect(ready?.who.kind).toBe('person');
   expect(Number.isNaN(Date.parse(ready?.at ?? ''))).toBe(false);
+  await openClaude(page);
   await page.getByRole('button', { name: /^Activity/ }).click();
   await expect(page.locator('.activity-list li').first()).toContainText('marked a screen ready for dev');
 

@@ -1,13 +1,15 @@
 import type { ComponentProps } from 'react';
+import { ActivityButton, ActivityList } from './ActivityList.tsx';
 import { useAgentName } from './agentName.ts';
 import { ClaudePanel } from './ClaudePanel.tsx';
-import type { ClaudeDomain, EditsDomain } from './domains.ts';
+import type { BoardDomain, ClaudeDomain, EditsDomain } from './domains.ts';
 import { Grabber } from './Grabber.tsx';
 import { LeftPanelIcon } from './icons.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import { ReadyEdits } from './ReadyEdits.tsx';
 import { RunPicker } from './RunPicker.tsx';
 import type { PanelsApi } from './usePanels.ts';
+import { useShownActivity } from './useShownActivity.ts';
 import './Claude.css';
 
 interface Props {
@@ -17,6 +19,9 @@ interface Props {
   panels: PanelsApi;
   claude: ClaudeDomain;
   edits: ComponentProps<typeof ReadyEdits>['edits'] & Pick<EditsDomain, 'list'>;
+  board: Pick<BoardDomain, 'activityView' | 'activityFailed'>;
+  /** The active screen's page, for Activity's "This page". */
+  page: string;
 }
 
 function claudeProps({ runs, sayings, target, ask }: ClaudeDomain): ComponentProps<typeof ClaudePanel> {
@@ -52,8 +57,12 @@ function Picker({ runs }: Pick<ClaudeDomain, 'runs'>) {
 }
 
 /** Claude's panel, on the left. It stays mounted while closed, so what's typed and the place in the log are kept. */
-export function ClaudeSide({ shown, alone, panels, claude, edits }: Props) {
+export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }: Props) {
   const name = useAgentName();
+  const activity = board.activityView;
+  const { approvals, turns, error } = claude.runs;
+  const failed = turns.filter((t) => t.error).length;
+  useShownActivity(activity, { shown, waiting: approvals.length, error, failed });
   return (
     <aside className="claude-side" aria-label={name} hidden={!shown}>
       <Grabber kind="claude" label={`Resize ${name}'s panel`} />
@@ -61,6 +70,7 @@ export function ClaudeSide({ shown, alone, panels, claude, edits }: Props) {
         <h2>{name}</h2>
         {/* Out of sight it goes altogether: its open menu would go on taking Esc. */}
         {shown && <Picker runs={claude.runs} />}
+        <ActivityButton view={activity} name={name} waiting={approvals.length > 0} />
         <button
           type="button"
           className="icon claude-close"
@@ -74,6 +84,7 @@ export function ClaudeSide({ shown, alone, panels, claude, edits }: Props) {
       </header>
       <ClaudePanel
         {...claudeProps(claude)}
+        over={activity.open && <ActivityList view={activity} failed={board.activityFailed} page={page} />}
         beforeMessage={<ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />}
       />
     </aside>

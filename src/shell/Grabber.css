@@ -76,34 +76,6 @@
   height: 28px;
 }
 
-.grabber.is-activity {
-  top: -4px;
-  right: 0;
-  left: 0;
-  height: 9px;
-  cursor: row-resize;
-}
-
-.grabber.is-activity::before {
-  top: 4px;
-  right: 0;
-  left: 0;
-  height: 1px;
-}
-
-.grabber.is-activity:hover::before,
-.grabber.is-activity.is-dragging::before {
-  top: 3px;
-  height: 3px;
-}
-
-.grabber.is-activity::after {
-  top: 3px;
-  left: calc(50% - 14px);
-  width: 28px;
-  height: 3px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .grabber::before,
   .grabber::after {

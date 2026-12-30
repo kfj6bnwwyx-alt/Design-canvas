@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ActivityEvent } from '../shared/activity.ts';
 import { draftPage } from '../shared/drafts.ts';
-import { ActivityList } from './ActivityList.tsx';
+import { ActivityButton, ActivityList } from './ActivityList.tsx';
 import { PageNameContext, pageName } from './pageName.ts';
 import { render } from './testRender.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
@@ -21,6 +21,9 @@ const event: ActivityEvent = {
 const api = (over: Partial<ActivityViewApi> = {}): ActivityViewApi => ({
   open: true,
   setOpen: () => {},
+  onlyPage: false,
+  setOnlyPage: () => {},
+  see: () => {},
   shown: [event],
   unseen: 0,
   isCleared: false,
@@ -29,7 +32,13 @@ const api = (over: Partial<ActivityViewApi> = {}): ActivityViewApi => ({
   ...over,
 });
 
-const list = (page: string, over?: Partial<ActivityViewApi>) => createElement(ActivityList, { view: api(over), page });
+/** The list with the tab chosen kept, as the hook keeps it. */
+function Kept({ page, over }: { page: string; over?: Partial<ActivityViewApi> }) {
+  const [onlyPage, setOnlyPage] = useState(false);
+  return createElement(ActivityList, { view: api({ ...over, onlyPage, setOnlyPage }), page });
+}
+
+const list = (page: string, over?: Partial<ActivityViewApi>) => createElement(Kept, { page, over });
 
 let done = () => {};
 afterEach(() => done());
@@ -92,5 +101,41 @@ describe('ActivityList', () => {
     view.rerender(createElement(PageNameContext.Provider, { value: nameOf }, list('/a', drafted)));
     expect(where(view.host)).toBe('h1 · Draft · Order placed');
     expect(view.host.querySelector('li')?.outerHTML).not.toContain(path);
+  });
+});
+
+describe('ActivityButton', () => {
+  function button(over: Partial<ActivityViewApi>, waiting = false) {
+    const view = render(createElement(ActivityButton, { view: api(over), name: 'Claude', waiting }));
+    done = view.unmount;
+    return view.host.querySelector('button') as HTMLButtonElement;
+  }
+  const badge = (b: Element) => b.querySelector('.activity-new')?.textContent;
+
+  it('is named Activity, and says whether it shows', () => {
+    const shut = button({ open: false });
+    expect(shut.getAttribute('aria-label')).toBe('Activity');
+    expect(shut.getAttribute('aria-pressed')).toBe('false');
+    expect(badge(shut)).toBeUndefined();
+    done();
+    expect(button({ open: true, unseen: 2 }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('counts what is new while the list is not shown', () => {
+    const b = button({ open: false, unseen: 2 });
+    expect(b.getAttribute('aria-label')).toBe('Activity, 2 new');
+    expect(badge(b)).toBe('2');
+  });
+
+  it('past 99 the badge says 99+, and the name keeps the number', () => {
+    const b = button({ open: false, unseen: 100 });
+    expect(b.getAttribute('aria-label')).toBe('Activity, 100 new');
+    expect(badge(b)).toBe('99+');
+  });
+
+  it('cannot cover a yes Claude waits for', () => {
+    const b = button({ open: false }, true);
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe('Answer Claude first');
   });
 });

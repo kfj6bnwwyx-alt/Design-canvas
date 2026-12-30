@@ -29,11 +29,13 @@ const prefs = (over: Partial<ActivityPrefs>): ActivityPrefs => ({ ...FRESH_PREFS
 describe('parsePrefs', () => {
   it('reads only what is well formed', () => {
     expect(parsePrefs(null)).toEqual(FRESH_PREFS);
-    expect(parsePrefs({ open: 'yes', seenAt: 'soon', clearedAt: 5 })).toEqual(FRESH_PREFS);
-    expect(parsePrefs({ open: true, seenAt: at(1), clearedAt: at(2) })).toEqual({
-      open: true,
+    expect(parsePrefs({ seenAt: 'soon', clearedAt: 5 })).toEqual(FRESH_PREFS);
+    expect(parsePrefs({ seenAt: at(1), clearedAt: at(2) })).toStrictEqual({ seenAt: at(1), clearedAt: at(2) });
+  });
+  it('ignores whether it was open, which was saved once', () => {
+    expect(parsePrefs({ open: true, seenAt: at(1), clearedAt: null })).toStrictEqual({
       seenAt: at(1),
-      clearedAt: at(2),
+      clearedAt: null,
     });
   });
 });

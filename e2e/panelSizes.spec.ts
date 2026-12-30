@@ -105,25 +105,3 @@ test('Claude’s panel has a grabber too, and keeps its width', async ({ page })
   await grabber(page, 'Resize Claude').dblclick();
   await expect(grabber(page, 'Resize Claude')).toHaveAttribute('aria-valuenow', '320');
 });
-
-test('the boundary above Activity resizes its list', async ({ page }) => {
-  // Without the opening transition the grabber is where it will stay as soon as the section is open.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page);
-  await expect(grabber(page, 'Resize the activity list')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Activity/ }).click();
-  const list = grabber(page, 'Resize the activity list');
-  await expect(list).toHaveAttribute('aria-orientation', 'horizontal');
-  await expect(list).toHaveAttribute('aria-valuenow', '200');
-  const maxHeight = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--activity-h'));
-
-  await list.focus();
-  await page.keyboard.press('ArrowUp');
-  await expect(list).toHaveAttribute('aria-valuenow', '216');
-  await expect.poll(maxHeight).toBe('216px');
-
-  await drag(page, 'Resize the activity list', 0, -50);
-  await expect(list).toHaveAttribute('aria-valuenow', '266');
-  await list.dblclick();
-  await expect(list).toHaveAttribute('aria-valuenow', '200');
-});

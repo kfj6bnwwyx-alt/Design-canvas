@@ -157,6 +157,129 @@
   font-weight: 600;
 }
 
+/* The header's Activity button, with the count of what is new (ActivityList.tsx). The model menu gives up width to it
+   before it does. */
+.claude-head button.activity-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  min-width: 28px;
+}
+
+.claude-head button.activity-toggle[aria-pressed="true"] {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.claude-head button.activity-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* White on --accent-fill, which --accent itself can't carry. */
+.activity-new {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The activity log, in place of the conversation. */
+.activity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.activity-head h3 {
+  margin: 0;
+  font-size: var(--prose);
+  font-weight: 600;
+}
+
+.activity-clear {
+  flex: none;
+  color: var(--muted);
+}
+
+.activity-cleared {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 12px 6px;
+  color: var(--muted);
+  font-size: var(--prose);
+}
+
+.activity .scope {
+  margin: 0 12px 6px;
+}
+
+.activity-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.activity-list li {
+  display: flex;
+  gap: 6px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.activity-time {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.activity-list .is-verified .activity-what {
+  color: var(--safe);
+}
+
+.activity-list .is-failed .activity-what {
+  color: var(--warn);
+}
+
+.activity-where,
+.activity-detail {
+  color: var(--faint);
+}
+
+.activity-empty {
+  margin: 0 12px 8px;
+}
+
 /* What waits to be sent, above the message box (ReadyEdits.tsx) */
 .ready-edits {
   display: flex;

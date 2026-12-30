@@ -1,6 +1,5 @@
-import { ActivityList } from './ActivityList.tsx';
 import { clipboardSink } from './delivery.ts';
-import type { BoardDomain, CommentsDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import type { CommentsDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { EditsList } from './EditsList.tsx';
 import { SelectedItem, type SelectedItemProps } from './SelectedItem.tsx';
 import { SimilarLetGo } from './SimilarLetGo.tsx';
@@ -9,7 +8,7 @@ const SCALE_NAMES = { tailwind: 'Tailwind', bootstrap: 'Bootstrap', none: '' } a
 
 interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   view: SelectedItemProps['view'] & Pick<ViewDomain, 'panels'>;
-  board: SelectedItemProps['board'] & Pick<BoardDomain, 'activityView' | 'activityFailed'>;
+  board: SelectedItemProps['board'];
   selection: SelectedItemProps['selection'] & Pick<SelectionDomain, 'selectInPage' | 'similarLetGo'>;
   edits: SelectedItemProps['edits'] &
     Pick<
@@ -43,7 +42,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
   onScreen: boolean;
 }
 
-/** The panel's Design view: what's selected, the edits waiting, and what's happened. */
+/** The panel's Design view: what's selected, and the edits waiting. */
 export function DesignPanel({
   ready,
   view,
@@ -94,18 +93,14 @@ export function DesignPanel({
       }}
     />
   );
-  const activity = <ActivityList view={board.activityView} failed={board.activityFailed} page={ready.active.path} />;
-  // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button and Activity stay
-  // at the foot. The wrapper is always there, so choosing something remounts nothing: with something chosen it lays
+  // With nothing chosen the tips, the tokens and the edits are one body that scrolls; the Send button stays at its
+  // foot. The wrapper is always there, so choosing something remounts nothing: with something chosen it lays
   // nothing out itself (`panel-flow`).
   return (
-    <>
-      <div className={selected ? 'panel-flow' : 'panel-body'}>
-        <SimilarLetGo api={selection.similarLetGo} />
-        {item}
-        {list}
-      </div>
-      {activity}
-    </>
+    <div className={selected ? 'panel-flow' : 'panel-body'}>
+      <SimilarLetGo api={selection.similarLetGo} />
+      {item}
+      {list}
+    </div>
   );
 }

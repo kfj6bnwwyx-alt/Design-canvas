@@ -1,13 +1,14 @@
-import { useId, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { describeEvent } from '../shared/activity.ts';
 import { samePage } from '../shared/paths.ts';
 import { emptySays } from './activityView.ts';
-import { Grabber } from './Grabber.tsx';
+import { ClockIcon } from './icons.tsx';
 import { usePageName } from './pageName.ts';
+import { turnAndFocus } from './panelFocus.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 
 interface Props {
-  /** Open or collapsed, what is listed, what is new and what was cleared. */
+  /** What is listed, which tab is chosen and what was cleared. */
   view: ActivityViewApi;
   /** The earlier events couldn't be loaded, so the list may be missing some. */
   failed?: boolean;
@@ -15,33 +16,60 @@ interface Props {
   page: string;
 }
 
+/** The most the button's badge counts; its name keeps the number. */
+const BADGE_MOST = 99;
+
+/** Esc on the list or its button goes back to the conversation, and is not the board's too. */
+function backOnEscape(e: KeyboardEvent, view: ActivityViewApi) {
+  if (e.key !== 'Escape' || !view.open) return;
+  e.preventDefault();
+  e.stopPropagation();
+  turnAndFocus(() => view.setOpen(false), '.activity-toggle');
+}
+
+/** The button in the panel's header that shows the list in place of the conversation, counting what is new. */
+export function ActivityButton({
+  view,
+  name,
+  waiting,
+}: {
+  view: ActivityViewApi;
+  /** The agent's. */
+  name: string;
+  /** A yes or an answer is waited for in the conversation, which the list must not cover. */
+  waiting: boolean;
+}) {
+  const news = !view.open && view.unseen > 0;
+  const label = news ? `Activity, ${view.unseen} new` : 'Activity';
+  return (
+    <button
+      type="button"
+      className="icon activity-toggle"
+      aria-pressed={view.open}
+      aria-label={label}
+      title={waiting ? `Answer ${name} first` : 'Activity'}
+      disabled={waiting}
+      onClick={() => view.setOpen(!view.open)}
+      onKeyDown={(e) => backOnEscape(e, view)}
+    >
+      <ClockIcon />
+      {news && <span className="activity-new">{view.unseen > BADGE_MOST ? `${BADGE_MOST}+` : view.unseen}</span>}
+    </button>
+  );
+}
+
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The activity log, newest first: who sent, applied, verified, failed or withdrew each edit. */
 export function ActivityList({ view, failed, page }: Props) {
-  const { open, setOpen, shown: events, unseen, isCleared } = view;
-  const [onlyPage, setOnlyPage] = useState(false);
+  const { shown: events, onlyPage, isCleared } = view;
   const nameOf = usePageName();
-  const bodyId = useId();
   const shown = (onlyPage ? events.filter((e) => samePage(e.page, page)) : events).slice().reverse();
-  const news = !open && unseen > 0;
   return (
-    <section className={`activity${open ? ' is-open' : ''}`}>
-      {open && <Grabber kind="activity" label="Resize the activity list" />}
+    <section className="activity" aria-label="Activity" onKeyDown={(e) => backOnEscape(e, view)}>
       <div className="activity-head">
-        <button
-          type="button"
-          className="activity-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          aria-label={news ? `Activity, ${unseen} new` : 'Activity'}
-          onClick={() => setOpen(!open)}
-        >
-          <span className="activity-chevron" aria-hidden="true" />
-          <span>Activity</span>
-          {news && <span className="activity-new">{unseen}</span>}
-        </button>
-        {open && events.length > 0 && (
+        <h3>Activity</h3>
+        {events.length > 0 && (
           <button
             type="button"
             className="link-btn activity-clear"
@@ -52,47 +80,43 @@ export function ActivityList({ view, failed, page }: Props) {
           </button>
         )}
       </div>
-      <div className="activity-collapse" id={bodyId} inert={!open}>
-        <div className="activity-inner">
-          {events.length > 0 && <PageScope onlyPage={onlyPage} onChange={setOnlyPage} page={nameOf(page)} />}
-          {failed && (
-            <p className="comment-error" role="alert">
-              Couldn't load the earlier activity. Trying again.
-            </p>
-          )}
-          {isCleared && (
-            <p className="activity-cleared">
-              <span>Earlier activity is hidden.</span>
-              <button type="button" className="link-btn" onClick={view.showEarlier}>
-                Show earlier
-              </button>
-            </p>
-          )}
-          {shown.length ? (
-            <ol className="activity-list">
-              {shown.map((e) => (
-                <li
-                  key={`${e.at}-${e.edit ?? e.thread ?? e.screen}-${e.event}`}
-                  className={`is-${e.event}`}
-                  title={e.detail}
-                >
-                  <span className="activity-time">{time(e.at)}</span>
-                  <span className="activity-what">
-                    {describeEvent(e)}
-                    <span className="activity-where">
-                      {e.text || e.selector}
-                      {e.variant ? ` · ${e.variant}` : ''} · {nameOf(e.page)}
-                    </span>
-                    {e.detail && <span className="activity-detail">{e.detail}</span>}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            !failed && <p className="hint activity-empty">{emptySays(onlyPage && events.length > 0, isCleared)}</p>
-          )}
-        </div>
-      </div>
+      {events.length > 0 && <PageScope onlyPage={onlyPage} onChange={view.setOnlyPage} page={nameOf(page)} />}
+      {failed && (
+        <p className="comment-error" role="alert">
+          Couldn't load the earlier activity. Trying again.
+        </p>
+      )}
+      {isCleared && (
+        <p className="activity-cleared">
+          <span>Earlier activity is hidden.</span>
+          <button type="button" className="link-btn" onClick={view.showEarlier}>
+            Show earlier
+          </button>
+        </p>
+      )}
+      {shown.length ? (
+        <ol className="activity-list">
+          {shown.map((e) => (
+            <li
+              key={`${e.at}-${e.edit ?? e.thread ?? e.screen}-${e.event}`}
+              className={`is-${e.event}`}
+              title={e.detail}
+            >
+              <span className="activity-time">{time(e.at)}</span>
+              <span className="activity-what">
+                {describeEvent(e)}
+                <span className="activity-where">
+                  {e.text || e.selector}
+                  {e.variant ? ` · ${e.variant}` : ''} · {nameOf(e.page)}
+                </span>
+                {e.detail && <span className="activity-detail">{e.detail}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        !failed && <p className="hint activity-empty">{emptySays(onlyPage && events.length > 0, isCleared)}</p>
+      )}
     </section>
   );
 }

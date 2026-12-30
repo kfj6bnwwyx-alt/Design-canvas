@@ -1,8 +1,8 @@
 // How big the canvas's own panels are. Chrome the person arranges for themselves, so it is saved per browser and
 // changes nothing Claude reads, nothing in the board and nothing undo knows of (as `layers.ts` is).
 
-/** The sizes a grabber can set: the right panel's and Claude panel's widths and the Activity list's height. */
-export type DockKind = 'panel' | 'claude' | 'activity';
+/** The sizes a grabber can set: the right panel's and Claude panel's widths. */
+export type DockKind = 'panel' | 'claude';
 
 export interface Limits {
   min: number;
@@ -20,22 +20,20 @@ export interface WindowSize {
 export const DOCK_VARS: Record<DockKind, string> = {
   panel: '--panel',
   claude: '--claude-w',
-  activity: '--activity-h',
 };
 
 const FIXED = {
   panel: { min: 200, max: 560, initial: 240 },
   claude: { min: 260, max: 560, initial: 320 },
-  activity: { min: 80, max: 480, initial: 200 },
 } as const;
 
-/** The share of the window a thing may take, so the board always keeps room. */
-const SHARE = { panel: 0.4, claude: 0.4, activity: 0.5 } as const;
+/** The share of the window a side panel may take, so the board always keeps room. */
+const SHARE = 0.4;
 
 /** What a size may be in a window this big. The window can only lower the top, never below the minimum. */
 export function limitsFor(kind: DockKind, win: WindowSize): Limits {
   const f = FIXED[kind];
-  const room = Math.floor((kind === 'activity' ? win.height : win.width) * SHARE[kind]);
+  const room = Math.floor(win.width * SHARE);
   return { min: f.min, max: Math.max(f.min, Math.min(f.max, room)), initial: f.initial };
 }
 
@@ -49,25 +47,14 @@ export function clampSize(kind: DockKind, value: number, win: WindowSize): numbe
 export const KEY_STEP = 16;
 export const KEY_STEP_BIG = 64;
 
-type Direction = { axis: 'x' | 'y'; sign: 1 | -1 };
-
-/** Which way a key moves the separator, in screen terms: a left arrow takes it left, and so on. */
-const DIRECTION: Record<string, Direction> = {
-  ArrowLeft: { axis: 'x', sign: -1 },
-  ArrowRight: { axis: 'x', sign: 1 },
-  ArrowUp: { axis: 'y', sign: -1 },
-  ArrowDown: { axis: 'y', sign: 1 },
-};
+/** Which way a key moves the separator across the screen. */
+const DIRECTION: Record<string, 1 | -1> = { ArrowLeft: -1, ArrowRight: 1 };
 
 /**
- * How each size grows with its separator's move on the screen: the right panel and the Activity list grow when
- * their separator moves towards the board (left, up), Claude's panel when it moves away from its edge (right).
+ * How each width grows with its separator's move on the screen: the right panel grows when its separator moves
+ * towards the board (left), Claude's panel when it moves away from its edge (right).
  */
-const GROWS_WITH: Record<DockKind, Direction> = {
-  panel: { axis: 'x', sign: -1 },
-  claude: { axis: 'x', sign: 1 },
-  activity: { axis: 'y', sign: -1 },
-};
+const GROWS_WITH: Record<DockKind, 1 | -1> = { panel: -1, claude: 1 };
 
 /** The size a key sets from `current`, or null when the key is no business of a grabber. Home is the smallest, End the largest. */
 export function keyedSize(
@@ -81,15 +68,14 @@ export function keyedSize(
   if (key === 'Home') return limits.min;
   if (key === 'End') return limits.max;
   const dir = DIRECTION[key];
-  const grows = GROWS_WITH[kind];
-  if (!dir || dir.axis !== grows.axis) return null;
-  const step = (shift ? KEY_STEP_BIG : KEY_STEP) * dir.sign * grows.sign;
+  if (!dir) return null;
+  const step = (shift ? KEY_STEP_BIG : KEY_STEP) * dir * GROWS_WITH[kind];
   return clampSize(kind, current + step, win);
 }
 
-/** The size a drag sets: where the pointer started and is now, along the grabber's axis. */
+/** The size a drag sets: where the pointer started and is now, across the screen. */
 export function draggedSize(kind: DockKind, start: number, from: number, to: number, win: WindowSize): number {
-  return clampSize(kind, start + (to - from) * GROWS_WITH[kind].sign, win);
+  return clampSize(kind, start + (to - from) * GROWS_WITH[kind], win);
 }
 
 export type SavedSizes = Partial<Record<DockKind, number>>;

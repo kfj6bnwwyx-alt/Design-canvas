@@ -29,6 +29,8 @@ export function App() {
               panels={view.panels}
               claude={claude}
               edits={edits}
+              board={shared.board}
+              page={ready.active.path}
             />
             <BoardArea ready={ready} config={config} edits={edits} {...shared} />
             {!view.uiHidden && <Panel shown={layout.right} ready={ready} edits={edits} {...shared} />}

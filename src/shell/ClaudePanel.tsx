@@ -37,6 +37,8 @@ interface Props extends ClaudeState {
   onReword: (id: string, prompt: string) => Promise<boolean>;
   onUnqueue: (id: string) => void;
   onClear: () => void;
+  /** What shows in place of the conversation, which stays as it was behind it. */
+  over?: ReactNode;
   /** What goes between the queue and the message box. */
   beforeMessage?: ReactNode;
 }
@@ -189,12 +191,15 @@ export function ClaudePanel(props: Props) {
 
   return (
     <div className="claude-panel">
-      <RunsStrip
-        rows={rows}
-        onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
-        onStop={props.onStop}
-      />
-      <div ref={log} className="claude-log" role="log" aria-label="Conversation">
+      <div hidden={!!props.over}>
+        <RunsStrip
+          rows={rows}
+          onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
+          onStop={props.onStop}
+        />
+      </div>
+      {props.over}
+      <div ref={log} className="claude-log" role="log" aria-label="Conversation" hidden={!!props.over}>
         {!turns.length && (
           <p className="claude-empty">
             {unavailable

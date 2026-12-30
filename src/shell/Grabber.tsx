@@ -19,7 +19,7 @@ export function Grabber({ kind, label }: Props) {
       role="separator"
       tabIndex={0}
       aria-label={label}
-      aria-orientation={kind === 'activity' ? 'horizontal' : 'vertical'}
+      aria-orientation="vertical"
       aria-valuenow={size}
       aria-valuemin={limits.min}
       aria-valuemax={limits.max}

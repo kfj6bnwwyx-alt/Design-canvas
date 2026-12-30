@@ -69,13 +69,13 @@ export function useDockSize(kind: DockKind): DockSizeApi {
     if (e.button !== 0) return;
     e.preventDefault();
     const start = latest.current.size;
-    const from = kind === 'activity' ? e.clientY : e.clientX;
+    const from = e.clientX;
     setDragging(true);
     let last = start;
     trackPointer(
       e,
       (ev) => {
-        last = draggedSize(kind, start, from, kind === 'activity' ? ev.clientY : ev.clientX, latest.current.win);
+        last = draggedSize(kind, start, from, ev.clientX, latest.current.win);
         setSaved(last);
       },
       () => {
