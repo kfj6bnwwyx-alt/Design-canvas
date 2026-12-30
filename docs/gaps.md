@@ -564,6 +564,17 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | 5,000 elements in 20 lists | 1.6 ms | 2.3 ms | 7.5 ms |
 
 
+## The Components view
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Counting needs the source plugin | Without `data-canvas-source` the page says *The canvas can't count these here*, and only *Show similar* outlines anything | More adapters | Medium |
+| Instances are told from the DOM alone | A component with no element of its own around its contents (a fragment, or one whose root is another component) has its parts side by side taken as one, and a list it draws with `map` there can be counted per item. Where parts differ the count says *About* | Have the adapter mark a component's call | Medium |
+| A slot holding what the caller didn't write | A component the component also renders, a plain wrapper element, or text written straight between the tags leaves the slot's content unsaid | Mark call sites | Medium |
+| Which of several slots a thing is in | Can't be told from the page: the rows say what code usually puts there | Mark slots in the adapter | Medium |
+| Only React, JSX, Vue, Svelte and Astro props are read | Props from another file's type are *See the file* | Follow imported types | Medium |
+| A list of over 1,000 | The rest is counted, not listed | | |
+
 ## The component label
 
 | Gap | What happens | Way out | Size |
