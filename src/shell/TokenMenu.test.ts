@@ -104,3 +104,25 @@ it('gives a new token to what Add was pressed for, though the field is another�
   expect(first).toHaveBeenCalledExactlyOnceWith('--clay');
   expect(later).not.toHaveBeenCalled();
 });
+
+it('lists a field’s raw colours last, open, and says what a pointing one points at', () => {
+  const list = [
+    { name: '--surface', value: '#ffffff', pointsAt: '--surface-0' },
+    { name: '--surface-0', value: '#ffffff', usedBy: ['--surface'] },
+    { name: '--brand', value: '#1f6feb' },
+  ];
+  const host = open({ options: list, sets: 'background-color' });
+  expect(headings(host)).toEqual(['Background colours', 'Other colours', 'Raw values']);
+  expect(names(host)).toEqual(['--surface', '--brand', '--surface-0']);
+  const row = host.querySelector<HTMLElement>('[role="menuitemradio"]');
+  expect(row?.querySelector('.token-part')?.textContent).toBe('→ --surface-0');
+  expect(row?.title).toBe('--surface: #ffffff, → --surface-0');
+});
+
+it('has no heading for other colours where there are none', () => {
+  const list = [
+    { name: '--surface', value: '#fff', pointsAt: '--surface-0' },
+    { name: '--surface-0', value: '#fff', usedBy: ['--surface'] },
+  ];
+  expect(headings(open({ options: list, sets: 'background-color' }))).toEqual(['Background colours', 'Raw values']);
+});

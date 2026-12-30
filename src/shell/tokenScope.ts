@@ -1,6 +1,7 @@
 // What a token's name says it's for, and a field's tokens split by it: the ones named for the field, and the rest. It
 // only orders a list. Names are read by their words, so a token with a name of no known use is simply one of the rest.
 
+import { isRaw } from './tokenLayers.ts';
 import type { TokenChoice } from './tokenRows.ts';
 
 export type SizeUse = 'radius' | 'space' | 'text' | 'leading' | 'border';
@@ -71,6 +72,8 @@ export interface Scoped {
   /** The heading over the tokens that fit: `Radius`. */
   title: string;
   fits: TokenChoice[];
+  /** Those that fit but are raw values, which others point at: after the ones that say what they are for. */
+  raw: TokenChoice[];
   /** `Other sizes` or `Other colours`. */
   otherTitle: string;
   others: TokenChoice[];
@@ -108,12 +111,20 @@ const FIELDS: readonly Field[] = [
   colorField('border-color', 'border', 'Border colours'),
 ];
 
-/** A field's tokens in two groups, or null where the list stays as one. Both keep the order given. */
+/** Named for the field, or a raw value that a token named for it points at. */
+const isFor = (field: Field, c: TokenChoice): boolean =>
+  field.fits(c.name) || (isRaw(c) && !!c.usedBy?.some(field.fits));
+
+/** A field's tokens in groups, or null where the list stays as one. Each keeps the order given. */
 export function scoped(choices: readonly TokenChoice[], prop: string | undefined): Scoped | null {
   const field = prop === undefined ? undefined : FIELDS.find((f) => f.is(prop));
   if (!field) return null;
-  const fits = choices.filter((c) => field.fits(c.name));
+  const named = choices.filter((c) => isFor(field, c));
+  const meant = named.filter((c) => !isRaw(c));
+  // With nothing but raw values to fit the field, they are the ones that fit.
+  const fits = meant.length ? meant : named;
   if (!fits.length || fits.length === choices.length) return null;
-  const others = choices.filter((c) => !field.fits(c.name));
-  return { title: field.title, fits, otherTitle: field.otherTitle, others };
+  const raw = meant.length ? named.filter(isRaw) : [];
+  const others = choices.filter((c) => !isFor(field, c));
+  return { title: field.title, fits, raw, otherTitle: field.otherTitle, others };
 }

@@ -353,9 +353,9 @@ export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[]
 /** What a list says of a token that is a part of the page's. */
 export const partNote = (part: string): string => `set in ${part}`;
 
-/** How many rows' height a list of choices takes: one of a part has a second, smaller line saying which. */
+/** How many rows' height a list of choices takes: one of a part, or one that points, has a second, smaller line. */
 export const rowsTall = (choices: readonly TokenChoice[]): number =>
-  choices.reduce((tall, c) => tall + (c.part ? 1.5 : 1), 0);
+  choices.reduce((tall, c) => tall + (c.part || c.pointsAt ? 1.5 : 1), 0);
 
 /** What the panel says of stylesheets it couldn't read, naming their hosts and the fix; nothing for none. */
 export function unreadableNotice(hosts: readonly string[]): string {

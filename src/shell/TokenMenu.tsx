@@ -64,16 +64,25 @@ export function useClosedByMoving(open: boolean, ref: { current: HTMLElement | n
   });
 }
 
-export const choiceTitle = ({ name, value, part }: TokenChoice): string =>
-  `${name}: ${value}${part ? `, ${partNote(part)}` : ''}`;
+/** What a choice's second line says: the part of the page it's set on, or the token it points at. */
+const noteOf = ({ part, pointsAt }: Pick<TokenChoice, 'part' | 'pointsAt'>): string | null => {
+  if (part) return partNote(part);
+  return pointsAt ? `→ ${pointsAt}` : null;
+};
 
-/** A choice's name, over the part of the page it's set on when it's one only elements there have. */
-export function ChoiceName({ name, part }: Pick<TokenChoice, 'name' | 'part'>) {
-  if (!part) return <span className="token-name">{name}</span>;
+export const choiceTitle = (c: TokenChoice): string => {
+  const note = noteOf(c);
+  return `${c.name}: ${c.value}${note ? `, ${note}` : ''}`;
+};
+
+/** A choice's name, over its second line when it has one. */
+export function ChoiceName({ name, part, pointsAt }: Pick<TokenChoice, 'name' | 'part' | 'pointsAt'>) {
+  const note = noteOf({ part, pointsAt });
+  if (!note) return <span className="token-name">{name}</span>;
   return (
     <span className="token-of-part">
       <span className="token-name">{name}</span>
-      <span className="token-part">{partNote(part)}</span>
+      <span className="token-part">{note}</span>
     </span>
   );
 }
@@ -85,29 +94,30 @@ interface RowsProps {
 }
 
 function ColorRows({ rows, current, pick }: RowsProps) {
-  return rows.map(({ name, value, part }) => (
+  return rows.map(({ name, value, part, pointsAt }) => (
     <button
       type="button"
       key={name}
       role="menuitemradio"
       aria-checked={name === current}
-      title={choiceTitle({ name, value, part })}
+      title={choiceTitle({ name, value, part, pointsAt })}
       onClick={() => pick(name)}
     >
       <span className="token-swatch" style={{ background: value }} />
-      <ChoiceName name={name} part={part} />
+      <ChoiceName name={name} part={part} pointsAt={pointsAt} />
       <span className="token-tick">{name === current ? '✓' : ''}</span>
     </button>
   ));
 }
 
-/** The colours named for the field under one heading, and every other one under a second, both open. */
+/** The colours named for the field under one heading, every other one under a second and the raw ones last, all open. */
 function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsProps, 'rows'>) {
   const id = useId();
   const parts = [
     { title: groups.title, rows: groups.fits },
     { title: groups.otherTitle, rows: groups.others },
-  ];
+    { title: 'Raw values', rows: groups.raw },
+  ].filter((p) => p.rows.length > 0);
   return parts.map(({ title, rows }, i) => (
     <div role="group" key={title} aria-labelledby={`${id}${i}`}>
       <p className="token-group" id={`${id}${i}`}>
@@ -159,6 +169,12 @@ function formSpot(button: Element | null | undefined, prefer: MenuSide | undefin
   return button ? menuSpot(button.getBoundingClientRect(), FORM_HEIGHT, view, FORM_WIDTH, prefer) : null;
 }
 
+/** How many rows the headings of a list in groups take; none for a list in one. */
+export function headingsOf(groups: Scoped | null): number {
+  if (!groups) return 0;
+  return [groups.fits, groups.raw, groups.others].filter((list) => list.length > 0).length;
+}
+
 /** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
 export function TokenMenu({ label, shown, options, current, sets, color, onPick }: Props) {
   const prefer = useContext(PreferredSide);
@@ -169,8 +185,8 @@ export function TokenMenu({ label, shown, options, current, sets, color, onPick 
   const canMake = !!tokens && !!color && shown !== 'None' && shown !== 'Mixed';
   if (!options.length && !canMake) return <span className="color-value">{shown}</span>;
   const groups = scoped(options, sets);
-  // A row for each of the two headings, where there are two groups, and one for a new token.
-  const rows = rowsTall(options) + (groups ? 2 : 0) + (canMake ? 1 : 0);
+  // A row for each heading, where the list is in groups, and one for a new token.
+  const rows = rowsTall(options) + headingsOf(groups) + (canMake ? 1 : 0);
   const pick = (name: string) => {
     close();
     if (name !== current) onPick(name);

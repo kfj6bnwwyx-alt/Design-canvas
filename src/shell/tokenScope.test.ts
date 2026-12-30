@@ -44,6 +44,7 @@ it('puts the tokens a radius field fits first, and keeps the order in each group
     fits: [c('--radius-2'), part],
     otherTitle: 'Other sizes',
     others: [c('--gap'), c('--step-1')],
+    raw: [],
   });
 });
 
@@ -63,4 +64,34 @@ it('groups colours the same way', () => {
   expect(out?.title).toBe('Background colours');
   expect(out?.fits.map((t) => t.name)).toEqual(['--surface']);
   expect(out?.otherTitle).toBe('Other colours');
+});
+
+const layered = [
+  { name: '--radius-control', value: '8px', pointsAt: '--radius-8' },
+  { name: '--radius-8', value: '8px', usedBy: ['--radius-control'] },
+  { name: '--gap', value: '8px' },
+];
+const namesOf = (s: ReturnType<typeof scoped>) => s && [s.fits, s.raw, s.others].map((list) => list.map((t) => t.name));
+
+it('takes the raw values that fit out of those that fit and the rest', () => {
+  expect(namesOf(scoped(layered, 'border-radius'))).toEqual([['--radius-control'], ['--radius-8'], ['--gap']]);
+  expect(namesOf(scoped(layered.slice(0, 2), 'border-radius'))).toEqual([['--radius-control'], ['--radius-8'], []]);
+});
+
+it('takes a raw value whose name says nothing by what points at it', () => {
+  const list = [
+    { name: '--size-8', value: '8px', usedBy: ['--radius-control'] },
+    { name: '--radius-control', value: '8px', pointsAt: '--size-8' },
+    { name: '--gap', value: '8px' },
+  ];
+  expect(namesOf(scoped(list, 'border-radius'))).toEqual([['--radius-control'], ['--size-8'], ['--gap']]);
+  expect(namesOf(scoped(list, 'padding-top'))).toEqual([['--gap'], [], ['--size-8', '--radius-control']]);
+});
+
+it('lists raw values as the ones that fit where nothing else does', () => {
+  const list = [
+    { name: '--radius-8', value: '8px', usedBy: ['--card'] },
+    { name: '--gap', value: '8px' },
+  ];
+  expect(namesOf(scoped(list, 'border-radius'))).toEqual([['--radius-8'], [], ['--gap']]);
 });
