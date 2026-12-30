@@ -1,6 +1,6 @@
 # Easy install: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: Tasks 1 to 5 are built, but for Task 5's trial with a fresh Claude Code session (Step 5). Nothing is released, and Task 6 is not started.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -95,7 +95,7 @@ export type FoundApp =
 export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - A server started from this folder, or from a folder inside it, is this folder's. One from a parent, a sibling (`shop` and `shop-2`) or anywhere else isn't. Links in both paths are followed first.
   - One that serves a page wins over one that answers with JSON. Two pages are `several`, in port order.
   - The canvas's own servers are never found.
@@ -103,10 +103,10 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
   - That port is taken by another project: the next free one is used, so its app isn't shown.
   - No `package.json` and nothing running: `none`.
   - `listening()` reads `lsof` on macOS, and `/proc` on Linux. Missing, slow (2 s) or unreadable gives null, and `findApp` then goes by the script alone.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/findApp.test.ts server/listening.test.ts`
-- [ ] **Step 3: Implement.** `lsof` is run with a list of arguments and no shell. Reading the project is text only.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: find the app that runs from this folder`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/findApp.test.ts server/listening.test.ts`
+- [x] **Step 3: Implement.** `lsof` is run with a list of arguments and no shell. Reading the project is text only.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: find the app that runs from this folder`
 
 ---
 
@@ -118,7 +118,7 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 - Consumes: Task 1.
 - Produces: `bareStart(found, …): { target: URL } | { noApp: true } | { say: string; code: number }`; options `--open` and `--no-open`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `running`: says `Found your app at http://localhost:5173`, and starts on it.
   - `startable`: says `Your app isn't running. Start it from the board.`, and starts. The board's own notice has the *Run* button.
   - `several`: lists each as a command to copy (`canvas --target http://localhost:3000`), and ends with code 1.
@@ -127,10 +127,10 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
   - A canvas already running for this folder: gives its address, opens it, and ends with code 0. For another folder on the same port: the next free set of three ports is used and said, since the default was the canvas's choice and not the person's.
   - The browser opens for `canvas` alone in a terminal, or with `--open`. Never with `--no-open`, with `--target`, or with no terminal. Failing to open is no error.
   - The lines printed at the start are the board's address and the app's. The rest shows with `--target`, as now.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/bareStart.test.ts server/openBrowser.test.ts`
-- [ ] **Step 3: Implement.** `open` on macOS, `xdg-open` on Linux, with the address as an argument and no shell. On another port the board still works; Claude's own session is connected to 4400, so the message gives `canvas setup --port` too.
-- [ ] **Step 4: See them pass**, then the browser flow: a fixture app started from its folder is found, and one that isn't running is started with *Run*.
-- [ ] **Step 5: Commit** `feat: canvas alone opens the board on this folder's app`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/bareStart.test.ts server/openBrowser.test.ts`
+- [x] **Step 3: Implement.** `open` on macOS, `xdg-open` on Linux, with the address as an argument and no shell. On another port the board still works; Claude's own session is connected to 4400, so the message gives `canvas setup --port` too.
+- [x] **Step 4: See them pass**, then the browser flow: a fixture app started from its folder is found, and one that isn't running is started with *Run*.
+- [x] **Step 5: Commit** `feat: canvas alone opens the board on this folder's app`
 
 ---
 
@@ -141,16 +141,16 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 **Interfaces:**
 - Produces: `dist/THIRD-PARTY-NOTICES.txt`, in `REQUIRED`; `engines.node` `>=22`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Every package whose code is in a built bundle is in the notices, with its version and its licence's text. The list comes from what the bundlers say they included, not from `package.json`.
   - A bundled package with no licence file fails the build and names it.
   - `checkNode` refuses 20 and 21, and accepts 22 and 24.
   - `test:pack` also installs over a link from a clone: `canvas --version` is the new one's, and the clone's files are unchanged.
   - `test:pack` also runs `canvas --no-open` in a folder with a small app, and finds it.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run scripts/notices.test.ts server/setup/checks.test.ts`
-- [ ] **Step 3: Implement.** In `release.yml`, a first job runs `test:pack` on Ubuntu and macOS with Node 22 and 24, and the package is attached only when all four pass. Let it also be started by hand, which attaches nothing.
-- [ ] **Step 4: See them pass**, with `npm run test:pack`.
-- [ ] **Step 5: Commit** `feat: the package carries its notices, and is tested where it runs`
+- [x] **Step 2: See them fail.** Run: `npx vitest run scripts/notices.test.ts server/setup/checks.test.ts`
+- [x] **Step 3: Implement.** In `release.yml`, a first job runs `test:pack` on Ubuntu and macOS with Node 22 and 24, and the package is attached only when all four pass. Let it also be started by hand, which attaches nothing.
+- [x] **Step 4: See them pass**, with `npm run test:pack`.
+- [x] **Step 5: Commit** `feat: the package carries its notices, and is tested where it runs`
 
 ---
 
@@ -158,16 +158,16 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 
 **Files:** Modify `server/setup/checks.ts`, `server/setup/index.ts` and tests.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - What works is one line: `✓ Node, Claude Code, Chrome`. Only what needs doing gets lines of its own, each with one fix.
   - `gh`, the sandbox and other agents are told only with `--all`, or when something is wrong with one the person has.
   - It ends: `Ready. In your app's folder, run: canvas`. Run from an app's folder, it's `Ready. Run: canvas`.
   - With no Claude Code: `Claude Code isn't installed. You can look and change things, but Claude can't write them to your code.`
   - `--check` still changes nothing, and the exit codes are as now.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/setup`
-- [ ] **Step 3: Implement.** Keep the checks. Change only what is said.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: setup says less, and what to do next`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/setup`
+- [x] **Step 3: Implement.** Keep the checks. Change only what is said.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: setup says less, and what to do next`
 
 ---
 
@@ -175,16 +175,24 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 
 **Files:** Modify `plugin/skills/canvas/SKILL.md`, `README.md`, `docs/index.html`, `PRD.md`, `SPEC.md`, `docs/gaps.md`, `CLAUDE.md`, `scripts/publishDocs.test.ts`.
 
-- [ ] **Step 1:** The skill installs with the release address after the person agrees, falls back to `--prefix ~/.local` when npm refuses permission, and starts with `canvas --open` in the background. The clone is only for working on the canvas itself. It updates by the same install command.
-- [ ] **Step 2:** The README starts with *What the person does* above, then the two plugin commands as an extra. A line near the top, for Claude, says to follow that section when asked to install. Everything about cloning moves to *Developing the canvas*.
-- [ ] **Step 3:** The public page's install section is the sentence, the command and a picture of the first board. It says macOS and Linux, and Node 22.
-- [ ] **Step 4:** Correct `docs/gaps.md`: releases exist, but none has the package. Close what this plan closes.
+- [x] **Step 1:** The skill installs with the release address after the person agrees, falls back to `--prefix ~/.local` when npm refuses permission, and starts with `canvas --open` in the background. The clone is only for working on the canvas itself. It updates by the same install command.
+- [x] **Step 2:** The README starts with *What the person does* above, then the two plugin commands as an extra. A line near the top, for Claude, says to follow that section when asked to install. Everything about cloning moves to *Developing the canvas*.
+- [x] **Step 3:** The public page's install section is the sentence, the command and a picture of the first board. It says macOS and Linux, and Node 22.
+- [x] **Step 4:** Correct `docs/gaps.md`: releases exist, but none has the package. Close what this plan closes.
 - [ ] **Step 5:** Try the sentence for real: a new Claude Code session, an empty home folder and a small app, with a local address standing in for the release. Write down every question it asked and every place it stopped, and fix those.
-- [ ] **Step 6:** Run the whole check. **Commit** `docs: installing takes one line`
+- [x] **Step 6:** Run the whole check. **Commit** `docs: installing takes one line`
 
 Don't publish the docs before the release is out: they would point at an address with nothing there.
 
 ---
+
+### Where the build differs
+
+- `Listening` also gives the process's id, so that all three ports of a running canvas can be left out.
+- `bareStart` has no `{ noApp: true }` answer: `--no-app` never comes to it.
+- `--open` opens the board with `--target` too; without it, `--target` opens nothing.
+- The notices are `scripts/notices.mjs`, not `.ts`, since the build runs it, and the list of what ships moved to `scripts/bundled.mjs` (`shippedPackages`), which the audit reads too.
+- Setup also says when it has just connected Claude, and gives the command that takes an old connection off where Claude refuses a second one.
 
 ### Task 6: Release it, then watch someone use it
 

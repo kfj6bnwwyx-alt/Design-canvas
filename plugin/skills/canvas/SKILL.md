@@ -11,23 +11,29 @@ The canvas is a local command that shows a running web app on a board. The perso
 
 Do these in order, and stop at the first one you can't finish. Installing and signing in are the person's to do or agree to.
 
-1. **Is it already running?** Try `curl -s -o /dev/null -w '%{http_code}' http://localhost:4400/__canvas/`. A `200` means yes: tell them to open <http://localhost:4400/__canvas/> and go to "Working with it".
-2. **Is it installed?** Run `canvas setup --check`. If there's no `canvas` command, ask whether to install it:
+1. **Is it installed?** Run `canvas --version`. If there's no `canvas` command (try `~/.local/bin/canvas` too), ask whether to install it, and after they agree:
 
    ```bash
-   git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas && cd ~/canvas && npm install && npm link
+   npm install -g https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz
    ```
 
-   If it fails on access, say so, and don't try another source. If `npm link` is refused permission, don't use sudo: use `node ~/canvas/bin/canvas.js` in place of `canvas`. Don't use `npx canvas`, which is an unrelated package.
-3. **Does the machine have what it needs?** Read what `canvas setup --check` prints, and pass on each `✗` with its fix. A `–` only costs a feature.
-4. **Is the app running?** Find the dev server's address from the project's scripts or from what's already listening. If it isn't running, the canvas can offer to start it, so go ahead. With no app at all, use `canvas --no-app`.
-5. **Start it**, from the app's folder, as a background command, since it keeps running:
+   If npm refuses permission, never use sudo: run `npm install -g --prefix ~/.local https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz`. Then, if `~/.local/bin` isn't on their PATH, tell them, and use `~/.local/bin/canvas` wherever this says `canvas`. If the address doesn't answer, say so, and don't try another source. Don't use `npx canvas`, which is an unrelated package. Don't clone the repository: a clone is only for working on the canvas itself.
+2. **Does the machine have what it needs?** Run `canvas setup`, which also connects Claude Code to the canvas (`--check` only looks). Pass on each `✗` with its fix. A `–` only costs a feature.
+3. **Start it**, from the app's folder, as a background command, since it keeps running:
 
    ```bash
-   canvas --target http://localhost:5173
+   canvas --open
    ```
 
-   Then tell them to open <http://localhost:4400/__canvas/>.
+   It finds the app running from this folder, opens the board in their browser, and prints the board's address: read what it printed, and tell them that address. If it says:
+   - the app isn't running: ask them to press *Run* on the board.
+   - more than one app is running: it lists a `canvas --target …` command for each. Ask which, and run it.
+   - no app here: you're in the wrong folder, or there's none. Go to the app's folder, or use `canvas --no-app --open` for drafts only.
+   - a canvas is already open for this folder: give them its address. There's nothing to start.
+
+   For an app at an address you already know, or a deployed preview, use `canvas --target <url> --open`.
+
+**To update**, run the install command again, the same way, and restart the canvas.
 
 If you started it in this session and the MCP tools still aren't there, the connection was made before the canvas was up: ask them to run `/mcp` and reconnect `canvas`.
 
@@ -37,9 +43,9 @@ When you're connected, the server's own instructions say how to work, and those 
 
 Where the app is a Storybook, `list_stories` gives its components' states and their pages. To show pages, the order is `list_screens`, `add_screens` with the real paths and the sizes they want, `remove_screen` for anything left over (by `name` from `list_screens` when two screens show one page), then `arrange_screens`, with `hide_controls` only if they're presenting. These need the canvas open in a browser, so if a tool says it isn't, ask them to open it. Check a page with `screenshot_page`: a single-page app answers every path, so a wrong one still gets added. `add_screens` answers with what it `added`, what it `skipped` because the board already showed it (that screen was reloaded) and what it `refused`, with why: a page the app doesn't serve is refused, usually with the right path, unless you pass `allow_missing` for a page you're about to build. Say what you're doing with `set_status` (give it the `page`, and the `selector` when you work on one element), and put a sentence beside a screen with `add_note`.
 
-If the tools don't include `add_screens`, the installed canvas is older than this plugin: ask whether to update it the way it was installed (for a clone, `git pull && npm install` in its folder) and restart it.
+If the tools don't include `add_screens`, the installed canvas is older than this plugin: ask whether to update it (the install command above again; for a clone, `git pull && npm install` in its folder) and restart it.
 
-Only one canvas uses port 4400. If it's taken by something else, this plugin can't reach another port: tell them to use `canvas setup --port <port>` and `canvas --port <port>`, which connects Claude separately.
+Only one canvas uses port 4400. If it's taken, `canvas` takes the next free ports and says which, and this plugin's tools can't reach that one: tell them what it printed (`canvas setup --port <port>` connects Claude to it).
 
 ## Documents
 

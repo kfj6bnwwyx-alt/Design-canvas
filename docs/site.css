@@ -294,6 +294,18 @@ h1 {
   box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.55);
 }
 
+/* The board as it first opens, inside the install section. */
+.first-board {
+  margin: 1.5rem 0;
+}
+.first-board img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+}
+
 /* Sections: a heading on the left that stays in view, the content on the right. */
 
 main {

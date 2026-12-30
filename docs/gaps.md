@@ -306,9 +306,12 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| No install without a clone yet | `npm pack` makes a tarball that installs with `npm install -g <address>` or runs with `npx <address>`, with no build, and `npm run test:pack` proves it here. Nothing serves one yet: `.github/workflows/release.yml` attaches it to a release when a tag `v*` is pushed, and has not run (not on Linux, and no release has the file). The package is `private` and not on npm | The owner tags a version, or publishes to npm | Small |
-| The tarball carries no notices for what is bundled in it | The server, the shell and the viewer hold the code of the packages they're built from (React, Tiptap, micromark, the MCP SDK and more), and the tarball holds only the canvas's own `LICENSE` | Write a third-party notices file at build time, before handing the tarball out | Small |
-| Old versions of Node | `engines` says Node 20; the installed tarball was run on Node 24 only | Run `test:pack` under 20, or raise `engines` | Small |
+| The package isn't released | The install address in the README and the plugin's skill answers 404: earlier releases hold no package. `.github/workflows/release.yml` tests the tarball on Ubuntu and macOS with Node 22 and 24 and attaches it when a tag `v*` is pushed, and has not run | Task 6 of [plan-install.md](plan-install.md): tag, publish the draft, then publish the docs | Small |
+| Linux hasn't been tried | Finding the running app reads `/proc` there, which only unit tests with a made-up `/proc` have done | The release workflow's Ubuntu jobs run `test:pack`, which does it for real | Small |
+| Nobody has watched it | The sentence to Claude hasn't been tried in a fresh session with an empty home, and no designer has tried the two ways in | Tasks 5 (step 5) and 6 of the plan | |
+| A published board has no notices | The package carries `dist/THIRD-PARTY-NOTICES.txt`; the folder `canvas publish` writes holds the viewer's bundled React and more, with no notices beside it | Copy the viewer's share of the notices into the published folder | Small |
+| `canvas` alone on another port | It takes the next free ports and says `canvas setup --port <port>`, which Claude Code refuses while a `canvas` server of another port is connected; setup then says how to take that one off | Connect under a name per port, or let setup replace it | Small |
+| An app `canvas` can't see | One started from a parent folder, in a container, or on another machine isn't found; the board then offers to start the script, at a free port | `--target` | |
 
 ## Going online
 

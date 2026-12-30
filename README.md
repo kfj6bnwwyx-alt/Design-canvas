@@ -2,6 +2,8 @@
 
 A visual board in front of your running web app. Point it at any dev server (React, Vue, Angular, Svelte, plain HTML) or a deployed preview, lay out screens at different sizes, change what you see live, comment, and sketch draft screens. Claude Code then applies the changes to your source, and the canvas checks that they landed. It works through a local proxy, so there's nothing to add to your app.
 
+**Claude, if you were asked to install the canvas:** follow [Run it](#run-it). Install it from the release address there, never from a clone, after the person agrees.
+
 Where to start:
 
 - **People:** [Run it](#run-it), then [Using the canvas](#using-the-canvas). [docs/index.html](docs/index.html) is the same in one page.
@@ -12,6 +14,7 @@ Where to start:
 
 ## Requirements
 
+- macOS or Linux. Windows has never been tried.
 - Node 22 or newer.
 - [Claude Code](https://claude.com/claude-code), signed in, for Claude to work from the board. Everything else works without it.
 - Google Chrome, for `screenshot_page`, the pictures `canvas publish` takes, and the browser tests.
@@ -19,34 +22,49 @@ Where to start:
 
 ## Run it
 
-Install it, then let it check your machine and connect Claude Code:
+**With Claude**, in your app's folder, paste this:
+
+> Install the design canvas from https://github.com/kfj6bnwwyx-alt/Design-canvas and open it on this app.
+
+Claude installs it, checks your machine, starts it and opens the board.
+
+**Or in a terminal**, once:
 
 ```bash
-git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas && cd ~/canvas && npm install && npm link
-canvas setup
+npm install -g https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz && canvas setup
 ```
 
-If `npm link` is refused permission, your global npm folder isn't yours: run `node ~/canvas/bin/canvas.js` wherever these say `canvas`, or install Node through a version manager. Don't use `npm install -g github:…`: npm 11 leaves that with no `canvas` command.
+Then, in any app's folder:
 
-`canvas setup` says what works in one line, gives each thing that needs doing its own line with one fix, and connects Claude for every folder. It ends by saying to run `canvas`. Only what the canvas can't run without (Node) fails it: Claude Code and its sign-in, Chrome for screenshots and the sandbox are told as optional, with what won't work without them. `gh` (for `canvas issues`) and other agents are told when something is wrong with one you have, and always with `--all`, which lists every check. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
+```bash
+canvas
+```
 
-To update later, run `git pull && npm install` in `~/canvas` and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
+The board opens in your browser.
 
-Start your app's dev server as usual, then from its folder point the canvas at it:
+If npm refuses permission, don't use `sudo`: your global npm folder isn't yours. Install into your own instead, with `npm install -g --prefix ~/.local https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz`; if `~/.local/bin` isn't on your PATH, type `~/.local/bin/canvas` wherever these say `canvas`. Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm.
+
+`canvas` with no address looks for an app running from this folder, or a folder inside it, and opens the board on it. It runs nothing of your project's to do so. If nothing is running and `package.json` has a `dev` or `start` script, the board offers to run it. With two apps running it lists a command for each. A canvas already open for the folder is opened again rather than started twice, and if port 4400 is taken by something else, the board takes the next free ports and says which.
+
+`canvas setup` says what works in one line, gives each thing that needs doing its own line with one fix, and connects Claude Code for every folder. Only what the canvas can't run without (Node) fails it: Claude Code and its sign-in, Chrome for screenshots and the sandbox are told as optional, with what won't work without them. `gh` (for `canvas issues`) and other agents are told when something is wrong with one you have, and always with `--all`, which lists every check. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
+
+To update later, run the same install command again and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
+
+To show an app that isn't run from this folder, or a deployed preview, give its address:
 
 ```bash
 canvas --target http://localhost:5173
 ```
 
-Open <http://localhost:4400/__canvas/>. The target can also be given bare, as `canvas http://localhost:5173`. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
+Then open <http://localhost:4400/__canvas/> (`--open` does it for you). The target can also be given bare, as `canvas http://localhost:5173`. Run it from your app's folder, or pass `--project <dir>`, so it can read the app's framework and CSS scale. Use `--port` to change the canvas port. Draft screens get another port again (`--draft-port`). The app itself is served on its own origin at the next port up (4401), which the canvas frames; `--app-port` changes it.
 
 The canvas runs your real app against its real backend, so a click in Interact mode can change your dev data. Add `--safe` to refuse the app's writes (POST, PUT, PATCH, DELETE and its own websockets; HMR keeps working, at the address your Vite, Astro or SvelteKit config or the dev script's `--base` gives too). A badge shows safe mode is on, and each refused request shows a notice and a line in the terminal. `--allow /api/search` (repeatable) lets a read-only endpoint through.
 
-Don't use `npx canvas`: that downloads the unrelated `canvas` package from npm. To work on the canvas itself, see [Developing the canvas](#developing-the-canvas).
+To work on the canvas itself, see [Developing the canvas](#developing-the-canvas).
 
-### Or let Claude Code do it
+### The Claude Code plugin
 
-The Claude Code plugin connects Claude and teaches it to install, check and start the canvas, so you can just ask it to open the canvas on your app:
+An extra, not a need: it connects Claude and teaches it to install, check and start the canvas, so you can just ask it to open the canvas on your app:
 
 ```bash
 claude plugin marketplace add https://github.com/kfj6bnwwyx-alt/Design-canvas.git
@@ -87,7 +105,7 @@ The other commands are `canvas setup`, `canvas publish` and `canvas issues`, bel
 
 #### Have elements say where they're written (optional)
 
-The canvas finds an element in your source from its classes, text and markup, which works with any framework and no setup. A project on Vite that writes JSX (React, Preact, Solid) can go one better and have each element say its file and line. Link the canvas into the project (`npm link visual-canvas`, in the project's folder, once the canvas is installed as above; again if a later `npm install` removes the link), and add its plugin to the project's own Vite config, before the framework's:
+The canvas finds an element in your source from its classes, text and markup, which works with any framework and no setup. A project on Vite that writes JSX (React, Preact, Solid) can go one better and have each element say its file and line. Link the canvas into the project (`npm link visual-canvas`, in the project's folder, once the canvas is installed in npm's own global folder; again if a later `npm install` removes the link), and add its plugin to the project's own Vite config, before the framework's:
 
 ```js
 // vite.config.js
@@ -534,6 +552,14 @@ The canvas, the proxied app and the drafts are separate origins (three ports), s
 `EditElement.source` is filled only in a project whose dev build marks its elements (see [above](#have-elements-say-where-theyre-written-optional)). Without it Claude finds an element from what the edit says about it.
 
 ## Developing the canvas
+
+Work from a clone. `npm install` builds it, and `npm link` puts its `canvas` on your PATH:
+
+```bash
+git clone https://github.com/kfj6bnwwyx-alt/Design-canvas.git ~/canvas && cd ~/canvas && npm install && npm link
+```
+
+If `npm link` is refused permission, run `node ~/canvas/bin/canvas.js` in place of `canvas`. Don't use `npm install -g github:…`: npm 11 leaves that with no `canvas` command. To update a clone, run `git pull && npm install`.
 
 ```bash
 npm run dev -- --target http://localhost:5173

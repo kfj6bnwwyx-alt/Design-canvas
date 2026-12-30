@@ -266,6 +266,10 @@ Each is reached the way that lets it ask first: Codex through `codex app-server`
 
 `@Claude` in a comment hands the thread to whichever agent is chosen. `@Devin` and `@Codex` aren't mentions, since a Devin could be a colleague.
 
+## Installing and starting
+
+The canvas is handed out as one package on a GitHub release (`npm install -g <address>`), with no build and no dev dependency ([plan-install.md](docs/plan-install.md)). `canvas` with no address opens the board on this folder's app: one of this person's servers started from the folder or inside it that serves a page (asked of `lsof` or `/proc`, `server/listening.ts`; nothing of the project's runs), else the project's `dev` or `start` script, offered on the board at a free port. A server started from a parent, a sibling or anywhere else is never opened, nor any port of a canvas's own process.
+
 ## Phases
 
 What's still missing, including gaps found in use, is listed in [docs/gaps.md](docs/gaps.md).

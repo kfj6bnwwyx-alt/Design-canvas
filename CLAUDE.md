@@ -123,6 +123,8 @@ The bar at the element (`ElementBar.tsx`, `BarFields.tsx`; `elementBar.ts` for t
 
 The side panels (SPEC.md "Side panels"): a pick on a page or a click on a thing on the board shows *Controls* unless *Layers* shows (`pickedInPage` in `panels.ts`, `onClickItem` in `BoardStage.tsx`); with the interface hidden `usePanels`' `showRight` only turns what the panel will hold (`turnView`), so nothing opens unseen, and `⇧C` copies the name itself (`copyAsk.ts`, whose one-shot `CopyAsk` a name control takes even if it mounts with it, never `flushSync` from an effect). The focus a panel, control or button over the board takes with it is handed on (`PanelFocus.tsx`, `meantToType` in `panelFocus.ts`).
 
+Starting with no address (`docs/plan-install.md`): `canvas` alone is `planBare` in `server/bareStart.ts` (a canvas already open for the folder, else `findApp` in `server/findApp.ts` over this person's own servers, `server/listening.ts`, `lsof` or `/proc`, else the `dev` or `start` script at a free port), with other ports where 4400 to 4402 are taken; `--open` and `--no-open` in `server/openBrowser.ts`. `--target`, `--no-app`, `--review` and `--source-here` go as before. A test or script that runs `canvas` without `--port` may find or start on the person's own 4400: always name the ports. Flow in `e2e/bareStart.spec.ts` on `fixtures/bare-start`, ports 4730 to 4732 and 4739.
+
 ## Working in this repo
 
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. See README.md "Developing the canvas" for what each covers and the code conventions.
