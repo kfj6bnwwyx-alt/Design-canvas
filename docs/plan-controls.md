@@ -40,7 +40,7 @@ The task list is in [plan-controls-step-1.md](plan-controls-step-1.md).
 
 **Comments is a tab.** An icon with the count of open threads, beside *Controls*. The panel turns to it whenever the Comment tool is pressed or a comment is left, and goes back to the tab before when the tool is left, unless a thread is open. The button over the board shows only while the right panel is closed.
 
-**Activity sits with Claude (proposed).** A clock button in the header of Claude's panel, with the count of what's new, shows the list in place of the conversation. The edits waiting and the message box stay. The section at the foot of *Controls* goes.
+**Activity sits with Claude (decided 30 December 2026).** A clock button in the header of Claude's panel, with the count of what's new, shows the list in place of the conversation. The edits waiting and the message box stay. The section at the foot of *Controls* goes.
 
 **Checks:** unit tests for the helper and for which panel shows; a browser flow with a 60-character draft name at the panel's narrowest (200 px) and widest (560 px).
 
