@@ -26,19 +26,21 @@ export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?
 }
 
 /**
- * A request to make a component, with where the project keeps them, or why it can't be made: its name was free when it
+ * A request to make a component, or to use one, by its name, and with where the project keeps them, or why it can't be made: its name was free when it
  * was typed, and may not be by now. Any other request as it is.
  */
 export async function toMake(
   request: AskRequest,
   components: Pick<ComponentReader, 'names'> | null,
 ): Promise<AskRequest | string> {
-  const { make } = request;
+  const { make, using } = request;
+  if (using) return { ...request, title: `Use ${using.name}` };
   if (!make) return request;
   const known = await components?.names().catch(() => null);
   const taken = nameTaken(make.name, known?.names ?? []);
   if (taken) return `The project already has ${taken}.`;
-  return { ...request, title: `Make ${make.name}`, make: { ...make, ...(known?.folder && { folder: known.folder }) } };
+  const told = { ...(!known?.complete && { unsure: true as const }), ...(known?.folder && { folder: known.folder }) };
+  return { ...request, title: `Make ${make.name}`, make: { ...make, ...told } };
 }
 
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */

@@ -3,7 +3,7 @@ import { buildPrompt } from './prompt.ts';
 
 /** Whether a request's words are the person's own, typed to be asked: not a thread's, nor the canvas's for a send or a pick. */
 export const isOwnWords = (r: AskRequest | undefined): boolean =>
-  !!r && !r.thread && !r.edits && !r.pick && !r.make && !r.title;
+  !!r && !r.thread && !r.edits && !r.pick && !r.make && !r.using && !r.title;
 
 /** What's kept for requests while they wait, beyond the turn the panel shows. */
 export class RunQueue {

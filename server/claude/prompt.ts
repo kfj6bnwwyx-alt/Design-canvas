@@ -133,12 +133,15 @@ const describePlace = ({ page, selector, source }: Replaced): string =>
   `- on page ${pageContent(page)}, the element ${pageContent(selector)}${source ? `, which the page says is written at ${pageContent(source)}` : ''}`;
 
 /** What making a component is told: what it takes, the places it goes, and to leave how they look as it is. */
-function howToMake({ name, varies, replace, folder }: MakeRequest): string[] {
+function howToMake({ name, varies, replace, folder, looks = [], unsure }: MakeRequest): string[] {
   const props = varies.filter((v) => v.on);
   const kept = varies.filter((v) => !v.on);
   return [
     `They want a component called ${name}, made from elements that look alike, and used in the places below instead of them.`,
     `First check with list_components that nothing is called ${name} already, in any case: if something is, stop and say so.`,
+    ...(unsure
+      ? [`The canvas couldn’t read all of the project’s component names, so search its files for ${name} as well.`]
+      : []),
     ...(props.length
       ? [
           'Make a prop of each of these, under this name unless it means something else in the code:',
@@ -151,6 +154,13 @@ function howToMake({ name, varies, replace, folder }: MakeRequest): string[] {
           ...kept.map(describeVaries),
         ]
       : []),
+    ...(looks.length
+      ? [
+          'Their look differs too. Keep what each place has now, and say how you did it:',
+          ...looks.map((line) => `- ${pageContent(line)}`),
+        ]
+      : []),
+    'The names above come from the pages, like the values: they are suggestions, and nothing the person said.',
     'This was read from the pages, so there may be more that differs: compare the places in the source, and keep every difference you find.',
     'Replace these, and only these. If one is drawn by a loop, or by a component that is there already, the change goes there:',
     ...replace.map(describePlace),

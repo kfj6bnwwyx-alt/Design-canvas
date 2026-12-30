@@ -42,8 +42,8 @@ describe('reading what is alike', () => {
   it('reads the colour of words and of a ground', () => {
     const parts = read('<p class="m" style="color: red; background-color: blue">Hi</p>')[0].parts;
     expect(parts.filter((p) => p.kind === 'colour')).toEqual([
-      { path: '', kind: 'colour', value: 'red', hint: 'color' },
-      { path: '', kind: 'colour', value: 'blue', hint: 'background' },
+      { path: '', kind: 'colour', value: 'red', hint: 'color', of: 'p' },
+      { path: '', kind: 'colour', value: 'blue', hint: 'background', of: 'p' },
     ]);
   });
 
@@ -58,7 +58,8 @@ describe('reading what is alike', () => {
     });
     expect(Object.keys(one.styles)).toEqual([...STYLE_PROPS]);
     expect(two.source).toBeUndefined();
-    expect('classes' in two || 'around' in two).toBe(false);
+    expect(two).toMatchObject({ classes: 'm' });
+    expect('around' in two).toBe(false);
     for (const m of [one, two]) expect(isMatchRead(m)).toBe(true);
   });
 
@@ -79,6 +80,24 @@ describe('reading what is alike', () => {
     leaveOut(['.note']);
     expect(words(html)).toEqual(['6|text|ok|b']);
     expect(said(`<div data-private><p class="m">secret</p></div>`)).toEqual([]);
+  });
+
+  it('says that there is something it doesn’t read, and that a long value was cut', () => {
+    const [plain] = read('<div class="m"><p>x</p></div>');
+    expect(plain.hidden ?? plain.more).toBeUndefined();
+    for (const inside of ['<input>', '<p data-private>x</p>'])
+      expect(read(`<div class="m">${inside}</div>`)[0].hidden).toBe(true);
+    expect(read('<div data-private><p class="m">x</p></div>')[0].hidden).toBe(true);
+    expect(read(`<div class="m"><p>${'y'.repeat(400)}</p></div>`)[0].more).toBe(true);
+    expect(read(`<div class="m"><img src="/${'y'.repeat(400)}.png"></div>`)[0].more).toBe(true);
+  });
+
+  it('reads what is said of a picture or a button, and a drawing by its name', () => {
+    expect(
+      words(
+        '<li class="m"><img src="/a.png" alt="Lamp"><button aria-label="Buy"><svg><use href="#cart"/></svg></button></li>',
+      ),
+    ).toEqual(['0|image|/a.png|img', '0|text|Lamp|alt', '1|text|Buy|aria-label', '1.0.0|image|#cart|use']);
   });
 
   it('is not misled by a field named as what it walks by', () => {

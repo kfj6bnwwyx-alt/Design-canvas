@@ -1,6 +1,8 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLAUDE } from '../../src/shared/claude.ts';
+import { isOwnWords } from '../claude/queue.ts';
+import { newTurn } from '../claude/turns.ts';
 import { answerFrom, stopFrom, toMake } from './claude.ts';
 
 describe('answerFrom', () => {
@@ -46,7 +48,9 @@ describe('toMake', () => {
       title: 'Make OrderCard',
       make: { ...make, folder: 'src/ui' },
     });
-    expect(await toMake(asked, null)).toEqual({ ...asked, title: 'Make OrderCard' });
+    const unsure = { ...asked, title: 'Make OrderCard', make: { ...make, unsure: true } };
+    expect(await toMake(asked, null)).toEqual(unsure);
+    expect(await toMake(asked, has(['Card'], false))).toMatchObject({ make: { unsure: true } });
   });
 
   it('is refused where the project has the name by now, whatever its case', async () => {
@@ -55,7 +59,14 @@ describe('toMake', () => {
 
   it('goes to Claude, who looks too, where the project could not be read', async () => {
     const broken = { names: () => Promise.reject(new Error('no')) };
-    expect(await toMake(asked, broken)).toEqual({ ...asked, title: 'Make OrderCard' });
+    expect(await toMake(asked, broken)).toMatchObject({ title: 'Make OrderCard', make: { unsure: true } });
+  });
+
+  it('is called what it uses, where that is a component there is already', async () => {
+    const using = { prompt: 'x', mode: 'change' as const, using: { key: 'k', name: 'Card' } };
+    expect(await toMake(using, has(['Card']))).toEqual({ ...using, title: 'Use Card' });
+    expect(isOwnWords(using)).toBe(false);
+    expect(newTurn('t', using).making).toBe('k');
   });
 
   it('leaves every other request as it is', async () => {

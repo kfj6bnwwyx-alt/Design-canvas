@@ -48,31 +48,55 @@ function hintOf(el: Element): string {
   return said ?? real(el, 'localName').slice(0, 80);
 }
 
-const tidy = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), MAX_READ_VALUE);
+/** Of a long value enough is kept to tell that it was cut. */
+const tidy = (s: string): string =>
+  s
+    .slice(0, MAX_READ_VALUE * 20)
+    .replace(/\s+/g, ' ')
+    .trim();
 
-/** The words directly in an element, less those of what is in it. */
+/** The words directly in an element, as they read: less those of what is in it, which leave a space. */
 function ownWords(el: Element): string {
   let words = '';
-  for (const n of real(el, 'childNodes')) {
-    if (n.nodeType === Node.TEXT_NODE) words += ` ${(n.nodeValue ?? '').trim().slice(0, MAX_READ_VALUE + 1)}`;
-    if (words.length > MAX_READ_VALUE * 2) break;
+  for (let n = real(el, 'firstChild'); n && words.length <= MAX_READ_VALUE * 2; n = real(n, 'nextSibling')) {
+    if (n.nodeType === Node.TEXT_NODE) words += (n.nodeValue ?? '').slice(0, MAX_READ_VALUE * 100).replace(/\s+/g, ' ');
+    else if (n.nodeType === Node.ELEMENT_NODE) words += ' ';
   }
   return tidy(words);
 }
 
-/** Every element of a match with its path, less fields, what is private and what doesn't count; null where it stops short. */
-function* within(root: Element): Generator<[Element, string] | null> {
+/** What was left unread of a match, and why. */
+interface Unread {
+  /** Too much is in it, or a value was too long. */
+  more: boolean;
+  /** Something in it is private, or for a person to fill in. */
+  hidden: boolean;
+}
+
+const isHidden = (el: Element): boolean => FIELDS.has(real(el, 'localName')) || markedPrivate(el);
+
+/** What is in an element, each with its path, less what doesn't count or isn't read, which is noted. */
+function readable(el: Element, path: string, unread: Unread): [Element, string][] {
+  const inside: [Element, string][] = [];
+  [...real(el, 'children')].slice(0, MAX_WALKED).forEach((child, i) => {
+    if (!counts(child)) return;
+    if (isHidden(child)) unread.hidden = true;
+    else inside.push([child, path ? `${path}.${i}` : `${i}`]);
+  });
+  return inside;
+}
+
+/** Every element of a match with its path, less fields, what is private and what doesn't count. */
+function* within(root: Element, unread: Unread): Generator<[Element, string]> {
   const next: [Element, string][] = [[root, '']];
   let left = MAX_WALKED;
   for (let at = next.pop(); at; at = next.pop()) {
-    if (left-- <= 0) return yield null;
-    yield at;
-    const [el, path] = at;
-    const inside = [...real(el, 'children')].slice(0, MAX_WALKED).map((c, i) => [c, i] as const);
-    for (const [child, i] of inside.reverse()) {
-      if (counts(child) && !FIELDS.has(real(child, 'localName')) && !markedPrivate(child))
-        next.push([child, path ? `${path}.${i}` : `${i}`]);
+    if (left-- <= 0) {
+      unread.more = true;
+      return;
     }
+    yield at;
+    next.push(...readable(at[0], at[1], unread).reverse());
   }
 }
 
@@ -80,11 +104,15 @@ function contentOf(el: Element, path: string): MatchPart[] {
   const tag = real(el, 'localName');
   const get = real(el, 'getAttribute');
   const parts: MatchPart[] = [];
-  const add = (kind: MatchPart['kind'], value: string) => {
-    if (value) parts.push({ path, kind, value, hint: hintOf(el) });
+  const add = (kind: MatchPart['kind'], value: string | null, hint = hintOf(el)) => {
+    const said = tidy(value ?? '');
+    if (said) parts.push({ path, kind, value: said, hint });
   };
-  if (tag === 'img') add('image', tidy(get('src') ?? ''));
-  if (tag === 'a') add('link', tidy(get('href') ?? ''));
+  if (tag === 'img') add('image', get('src'));
+  if (tag === 'use') add('image', get('href') ?? get('xlink:href'));
+  if (tag === 'a') add('link', get('href'));
+  add('text', get('alt'), 'alt');
+  add('text', get('aria-label'), 'aria-label');
   add('text', ownWords(el));
   return parts;
 }
@@ -95,35 +123,34 @@ function coloursOf(el: Element, path: string, hasWords: boolean): MatchPart[] {
   const cs = getComputedStyle(el);
   const ground = styleValue(cs, 'background-color');
   const parts: MatchPart[] = [];
-  const add = (hint: string, value: string) => parts.push({ path, kind: 'colour', value: tidy(value), hint });
+  const of = hintOf(el);
+  const add = (hint: string, value: string) => parts.push({ path, kind: 'colour', value: tidy(value), hint, of });
   if (hasWords) add('color', styleValue(cs, 'color'));
   if (!CLEAR.test(ground)) add('background', ground);
   return parts;
 }
 
-function partsOf(root: Element): { parts: MatchPart[]; more: boolean } {
-  if (underPrivate(root) || FIELDS.has(real(root, 'localName'))) return { parts: [], more: false };
+const isCut = ({ value }: MatchPart): boolean => value.length > MAX_READ_VALUE;
+
+function partsOf(root: Element): Unread & { parts: MatchPart[] } {
+  if (underPrivate(root) || isHidden(root)) return { parts: [], more: false, hidden: true };
   const content: MatchPart[] = [];
   const colours: MatchPart[] = [];
-  let more = false;
-  for (const at of within(root)) {
+  const unread = { more: false, hidden: false };
+  for (const [el, path] of within(root, unread)) {
     // What it says comes before its colours, should there be too much of both.
-    if (at === null || content.length > MAX_READ_PARTS) {
-      more = true;
-      break;
-    }
-    const parts = contentOf(...at);
+    if (content.length > MAX_READ_PARTS) break;
+    const parts = contentOf(el, path);
     content.push(...parts);
-    if (colours.length <= MAX_READ_PARTS)
-      colours.push(
-        ...coloursOf(
-          ...at,
-          parts.some((p) => p.kind === 'text'),
-        ),
-      );
+    const hasWords = parts.some((p) => p.kind === 'text');
+    if (colours.length <= MAX_READ_PARTS) colours.push(...coloursOf(el, path, hasWords));
   }
   const all = [...content, ...colours];
-  return { parts: all.slice(0, MAX_READ_PARTS), more: more || all.length > MAX_READ_PARTS };
+  return {
+    parts: all.slice(0, MAX_READ_PARTS).map((p) => ({ ...p, value: clip(p.value, MAX_READ_VALUE) })),
+    more: unread.more || all.length > MAX_READ_PARTS || all.some(isCut),
+    hidden: unread.hidden,
+  };
 }
 
 /** The element's box from the top left of the page, wherever the page and the boxes around it are scrolled to. */
@@ -159,32 +186,30 @@ function atPlace(at: string): Element | null {
   return el && real(el, 'localName') === tag ? el : null;
 }
 
-/** What its page says of where it is written, and what the canvas needs to know whether that is a component. */
-function writtenOf(el: Element): Pick<MatchRead, 'source' | 'classes' | 'around'> {
+/** Where its page says it is written, and what it is in. */
+function writtenOf(el: Element): Pick<MatchRead, 'source' | 'around'> {
   const source = real(el, 'getAttribute')(SOURCE_ATTRIBUTE);
   if (!isSourcePlace(source)) return {};
   const outer = around(el);
-  return {
-    source,
-    classes: (real(el, 'getAttribute')('class') ?? '').slice(0, MAX_CLASSES),
-    ...(isSourcePlace(outer) && { around: outer }),
-  };
+  return { source, ...(isSourcePlace(outer) && { around: outer }) };
 }
 
 function readMatch(el: Element): MatchRead {
   const cs = getComputedStyle(el);
   const selector = selectorFor(el);
-  const { parts, more } = partsOf(el);
+  const { parts, more, hidden } = partsOf(el);
   return {
     selector,
     ...(resolveSelector(selector) !== el && { ambiguous: true }),
     at: placeOf(el),
     page: location.pathname + location.search + location.hash,
+    classes: (real(el, 'getAttribute')('class') ?? '').slice(0, MAX_CLASSES),
     ...writtenOf(el),
     rect: boxOf(el),
     styles: Object.fromEntries(STYLE_PROPS.map((prop) => [prop, styleValue(cs, prop)])) as Record<StyleProp, string>,
     parts,
-    ...(more && { more }),
+    ...(more && { more: true }),
+    ...(hidden && { hidden: true }),
     ...(inLayer(el) && { inLayer: true }),
   };
 }

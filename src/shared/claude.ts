@@ -1,6 +1,6 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
-import { type MakeRequest, parseMake } from './makeComponent.ts';
+import { type MakeRequest, parseMake, parseUse, type UseRequest } from './makeComponent.ts';
 import { isPath } from './paths.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
@@ -37,6 +37,8 @@ export interface AskRequest {
   pick?: { name: string; page: string };
   /** A component to make, as the form asked for it. */
   make?: MakeRequest;
+  /** A component there is already, to use for the target's element: its places are looked at as a made one's are. */
+  using?: UseRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
@@ -198,6 +200,10 @@ export function parseAskRequest(data: unknown): AskRequest | null {
     // Never taken for a plain request: it would ask Claude for something nobody asked.
     const make = parseMake(a.make);
     return make && { prompt, mode: 'change', make };
+  }
+  if (a.using !== undefined) {
+    const using = parseUse(a.using);
+    return using && target?.element ? { prompt, mode: 'change', target, using } : null;
   }
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);
