@@ -5,6 +5,7 @@ import { ClaudePanel } from './ClaudePanel.tsx';
 import type { BoardDomain, ClaudeDomain, EditsDomain } from './domains.ts';
 import { Grabber } from './Grabber.tsx';
 import { LeftPanelIcon } from './icons.tsx';
+import { PartBoundary } from './PartBoundary.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import { ReadyEdits } from './ReadyEdits.tsx';
 import { RunPicker } from './RunPicker.tsx';
@@ -83,11 +84,24 @@ export function ClaudeSide({ shown, alone, panels, claude, edits, board, page }:
           <LeftPanelIcon />
         </button>
       </header>
-      <ClaudePanel
-        {...claudeProps(claude)}
-        over={activity.open && <ActivityList view={activity} failed={board.activityFailed} page={page} />}
-        beforeMessage={<ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />}
-      />
+      {/* Each of its own: the header's Close stays, and what's typed stays when Activity or the edits' row fail. */}
+      <PartBoundary name="The conversation" resetKey={turns}>
+        <ClaudePanel
+          {...claudeProps(claude)}
+          over={
+            activity.open && (
+              <PartBoundary name="Activity">
+                <ActivityList view={activity} failed={board.activityFailed} page={page} />
+              </PartBoundary>
+            )
+          }
+          beforeMessage={
+            <PartBoundary name="The edits waiting" resetKey={edits.list}>
+              <ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />
+            </PartBoundary>
+          }
+        />
+      </PartBoundary>
     </aside>
   );
 }

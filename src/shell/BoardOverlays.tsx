@@ -19,6 +19,7 @@ import type {
 import { ElementBar } from './ElementBar.tsx';
 import { barTarget } from './elementBar.ts';
 import type { ElementEdits } from './elementFields.ts';
+import { floating, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
 import { screenBox, selectionBox } from './selection.ts';
@@ -125,20 +126,22 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
       bar={
         at && box && screen && stage
           ? (ask) => (
+              // Of its own: the box for asking, with what's typed there, stays when the bar fails.
               // Remounted for another element: nothing half typed for one goes to the next.
-              <ElementBar
-                key={`${at.frameId}:${at.el.id}`}
-                sel={at}
-                box={box}
-                screen={screen}
-                scrolls={live?.scrolls ?? 0}
-                view={camera}
-                stage={stage}
-                edits={edits}
-                panels={view.panels}
-                ask={ask}
-                stays={() => stays(at.frameId)}
-              />
+              <PartBoundary key={`${at.frameId}:${at.el.id}`} name="The bar at the element" wrap={floating}>
+                <ElementBar
+                  sel={at}
+                  box={box}
+                  screen={screen}
+                  scrolls={live?.scrolls ?? 0}
+                  view={camera}
+                  stage={stage}
+                  edits={edits}
+                  panels={view.panels}
+                  ask={ask}
+                  stays={() => stays(at.frameId)}
+                />
+              </PartBoundary>
             )
           : undefined
       }
@@ -184,57 +187,67 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   return (
     <>
-      <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
+      <PartBoundary name="The status line" resetKey={claude.status} wrap={floating}>
+        <AgentStatusLine status={claude.status} runs={runRows(claude.runs.turns, claude.sayings)} />
+      </PartBoundary>
       {/* Before the notices and the pins, so that they and an open comment card are drawn over the bar at an element. */}
-      <Ask
-        board={ready.board}
-        sizes={board.sizes}
-        view={view}
-        selection={selection}
-        edits={edits}
-        claude={claude}
-        camera={camera}
-      />
-      <div className="notice-stack">
-        <AppDownNotice target={config.target} />
-        {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
-        {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
-        {board.mergedNotice && <TroubleNotice text={board.mergedNotice.text} dismiss={board.mergedNotice.dismiss} />}
-        {board.keptNotice && (
-          <TroubleNotice
-            text={board.keptNotice.text}
-            dismiss={board.keptNotice.dismiss}
-            action={board.keptNotice.merge ? { label: 'Merge both sides', run: board.keptNotice.merge } : undefined}
-          />
-        )}
-        {board.editsNotice && <TroubleNotice text={board.editsNotice.text} dismiss={board.editsNotice.dismiss} />}
-        {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
-        {board.trouble.text && !board.openDoc && (
-          <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
-        )}
-        {told.map((n) => (
-          <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
-        ))}
-        {config.notice && (
-          <div className="app-down" role="status">
-            <span>{config.notice}</span>
-          </div>
-        )}
-      </div>
-      <Pins
-        drawn={ready.board}
-        board={board}
-        comments={comments}
-        showing={view.layers.comments}
-        showingDocs={view.layers.docs}
-        camera={camera}
-      />
-      <DrawnChooser
-        frames={ready.board.frames}
-        view={camera}
-        stage={view.viewport.current}
-        newScreen={board.newScreen}
-      />
+      <PartBoundary name="The box for asking" resetKey={selection.selected} wrap={floating}>
+        <Ask
+          board={ready.board}
+          sizes={board.sizes}
+          view={view}
+          selection={selection}
+          edits={edits}
+          claude={claude}
+          camera={camera}
+        />
+      </PartBoundary>
+      <PartBoundary name="The notices" resetKey={config} wrap={floating}>
+        <div className="notice-stack">
+          <AppDownNotice target={config.target} />
+          {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
+          {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
+          {board.mergedNotice && <TroubleNotice text={board.mergedNotice.text} dismiss={board.mergedNotice.dismiss} />}
+          {board.keptNotice && (
+            <TroubleNotice
+              text={board.keptNotice.text}
+              dismiss={board.keptNotice.dismiss}
+              action={board.keptNotice.merge ? { label: 'Merge both sides', run: board.keptNotice.merge } : undefined}
+            />
+          )}
+          {board.editsNotice && <TroubleNotice text={board.editsNotice.text} dismiss={board.editsNotice.dismiss} />}
+          {/* With a document open, its own notice is in the dialog, where Tab reaches it (`DocReader`). */}
+          {board.trouble.text && !board.openDoc && (
+            <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
+          )}
+          {told.map((n) => (
+            <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
+          ))}
+          {config.notice && (
+            <div className="app-down" role="status">
+              <span>{config.notice}</span>
+            </div>
+          )}
+        </div>
+      </PartBoundary>
+      <PartBoundary name="Comment pins" resetKey={comments.threads} wrap={floating}>
+        <Pins
+          drawn={ready.board}
+          board={board}
+          comments={comments}
+          showing={view.layers.comments}
+          showingDocs={view.layers.docs}
+          camera={camera}
+        />
+      </PartBoundary>
+      <PartBoundary name="The new screen form" resetKey={board.newScreen} wrap={floating}>
+        <DrawnChooser
+          frames={ready.board.frames}
+          view={camera}
+          stage={view.viewport.current}
+          newScreen={board.newScreen}
+        />
+      </PartBoundary>
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   type Note,
   sizeOf,
 } from './board.ts';
+import { CardBoundary } from './CardBoundary.tsx';
 import { Connectors } from './Connectors.tsx';
 import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
@@ -195,36 +196,39 @@ function StageCards({
   return (
     <>
       {board.docs?.map((d) => (
-        <DocCard
-          key={d.id}
-          doc={d}
-          info={props.docs.bySlug[d.slug]}
-          missing={props.docs.loaded && !props.docs.bySlug[d.slug]}
-          selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
-          linkTarget={linkTarget === d.id}
-          events={docEvents}
-        />
+        <CardBoundary key={d.id} kind="doc" item={d}>
+          <DocCard
+            doc={d}
+            info={props.docs.bySlug[d.slug]}
+            missing={props.docs.loaded && !props.docs.bySlug[d.slug]}
+            selected={props.selected?.kind === 'doc' && props.selected.id === d.id}
+            linkTarget={linkTarget === d.id}
+            events={docEvents}
+          />
+        </CardBoundary>
       ))}
       {board.headings?.map((h) => (
-        <HeadingCard
-          key={h.id}
-          heading={h}
-          selected={props.selected?.kind === 'heading' && props.selected.id === h.id}
-          editing={props.editingNote === h.id}
-          events={headingEvents}
-          yieldRank={yields.rank.get(h.id)}
-          {...stands[h.id]}
-        />
+        <CardBoundary key={h.id} kind="heading" item={h}>
+          <HeadingCard
+            heading={h}
+            selected={props.selected?.kind === 'heading' && props.selected.id === h.id}
+            editing={props.editingNote === h.id}
+            events={headingEvents}
+            yieldRank={yields.rank.get(h.id)}
+            {...stands[h.id]}
+          />
+        </CardBoundary>
       ))}
       {board.notes.map((n) => (
-        <NoteCard
-          key={n.id}
-          note={n}
-          selected={props.selected?.kind === 'note' && props.selected.id === n.id}
-          linkTarget={linkTarget === n.id}
-          editing={props.editingNote === n.id}
-          events={noteEvents}
-        />
+        <CardBoundary key={n.id} kind="note" item={n}>
+          <NoteCard
+            note={n}
+            selected={props.selected?.kind === 'note' && props.selected.id === n.id}
+            linkTarget={linkTarget === n.id}
+            editing={props.editingNote === n.id}
+            events={noteEvents}
+          />
+        </CardBoundary>
       ))}
     </>
   );
