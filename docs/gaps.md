@@ -272,6 +272,10 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 |---|---|---|
 | *Layers* and *Controls* can't be seen together | They are tabs of one panel, so after picking in *Layers*, *Controls* has to be pressed to change anything | The bar at the element has the everyday controls there while *Layers* is open; the rest are still in *Controls* |
 | A scroll box inside a page doesn't cut off the bar | An element scrolled out of sight in a box inside its page keeps its bar, or its ask icon, where the element would be. Only the screen's own edges are taken into account | Ask the page how much of the element its boxes show |
+| An icon before the words gets a box's fields | The bar goes by what the element starts with, so a button or link with an icon or a tag before its words has *Fill* and *Radius*, and no *Size*, *Weight* or *Colour* | *All controls* has them |
+| The bar covers some of the page | It lies over what is next to the element, and a click there goes to the bar | *Bar at the element*, under the eye, turns it off |
+| A comment pin can lie over the bar | Pins are drawn over it, so one that falls on a button of the bar takes its click | Pan a little, or use *Controls* |
+| The bar can still cover the screen's name | With no room above the name and none below the element, it keeps its spot, over the name | Pan the board |
 | Both panels leave the board less room | At 1440 px with both at their first widths the board gets 880: three phones, but not a laptop beside a phone. With both dragged to their widest in a window near 1040 px it gets little more than 200 | Close a panel, or drag it narrower |
 | A press inside a screen's page isn't seen by the first look | Where Claude's panel opens by itself as the page loads, the board is fitted again unless something was pressed or the board moved. A press inside a screen's page doesn't count, so the board can be fitted again after one | Small |
 | A slide that was skipped isn't made up | With a press held as Claude's panel comes, the board stays still and doesn't slide to uncover the screen it covers, then or later | Small |

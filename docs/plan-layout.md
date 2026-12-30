@@ -1,6 +1,6 @@
 # Layout E: Claude on the left, controls at the element
 
-**Status: step 1 is built on the `layout-panels` branch. Step 2 isn't started.**
+**Status: step 1 is built on the `layout-panels` branch. Step 2's bar is built on `element-bar`; Task 8 isn't finished.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -242,14 +242,14 @@ export function groupProps(p: GroupInput): GroupProps;
 
 `barSpot` centres the bar on the element, 10 px above it, or below where above is under 56 px from the top (the buttons' room), or, with room for neither, 10 px inside the top of the part of the element in view. It is kept 12 px from the sides and 72 px from the bottom. It is null when none of the element is on the stage.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `<h1>Hello</h1>` and `<a>Go <b>on</b></a>` get size, weight, colour, space; `<div><p>x</p></div>` and an `img` get fill, radius, space
   - padding `0 0 0 0` with margin `0 0 4px 0` reads `0 0 4 0`, of margin; padding 8 on every side reads `8`; `auto` is shown as it is
   - the spot: above; below at the top of the stage; inside for an element taller than the stage; kept in at each side; 2 px high; null when off the stage on each of its four sides
-- [ ] **Step 2: Run** `npx vitest run src/shell/elementBar.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Write `elementBar.ts`**, and move the `group` object from `SelectionPanel.tsx` to `elementFields.ts` with nothing else changed.
-- [ ] **Step 4: Run** all unit tests. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: what goes in the bar at an element, and where`
+- [x] **Step 2: Run** `npx vitest run src/shell/elementBar.test.ts`. Expected: FAIL.
+- [x] **Step 3: Write `elementBar.ts`**, and move the `group` object from `SelectionPanel.tsx` to `elementFields.ts` with nothing else changed.
+- [x] **Step 4: Run** all unit tests. Expected: PASS.
+- [x] **Step 5: Commit** `feat: what goes in the bar at an element, and where`
 
 ### Task 7: The bar
 
@@ -269,8 +269,8 @@ What it does:
 - `role="toolbar"`, named *Quick controls*, and it takes no focus as it appears. Presses on it reach neither the board nor the page; a wheel over it pans the board.
 - *Bar at the element* is in the show/hide menu, kept as `canvas:element-bar`.
 
-- [ ] **Step 1: Make the other flows run without it.** `e2e/test.ts` exports Playwright's `test` with an automatic fixture whose `context.addInitScript` sets `canvas:element-bar` to `off` where it isn't set, in the top window only; every spec imports `test` from it. Without this the bar would sit over the pages those flows click. Contexts a flow makes for itself (8 places) are looked at one by one.
-- [ ] **Step 2: Write the failing flows** in `e2e/elementBar.spec.ts`, with the bar on:
+- [x] **Step 1: Make the other flows run without it.** `e2e/test.ts` exports Playwright's `test` with an automatic fixture whose `context.addInitScript` sets `canvas:element-bar` to `off` where it isn't set, in the top window only; every spec imports `test` from it. Without this the bar would sit over the pages those flows click. Contexts a flow makes for itself (8 places) are looked at one by one.
+- [x] **Step 2: Write the failing flows** in `e2e/elementBar.spec.ts`, with the bar on:
   - picking a title shows the bar above it with its size; `↑` in *Size* changes the page and the panel's field, as one edit
   - a token's name shows in the bar as in the panel; an off-scale value is marked in both
   - a card gets *Fill*, *Radius* and *Space*; changing the bottom margin in *Space* changes the page
@@ -280,16 +280,16 @@ What it does:
   - `⌫` with a button of the bar focused deletes nothing
   - turned off in the menu it is gone, also after a reload, and the ask icon is back
   - none on a last-seen snapshot
-- [ ] **Step 3: Run them.** Expected: FAIL.
-- [ ] **Step 4: Build it.**
-- [ ] **Step 5: Run** `elementBar`, `edits`, `tailwind`, `fieldTokens`, `ask-claude`, `askingClaude` and `snapshots`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: everyday controls in a bar at the element`
+- [x] **Step 3: Run them.** Expected: FAIL.
+- [x] **Step 4: Build it.**
+- [x] **Step 5: Run** `elementBar`, `edits`, `tailwind`, `fieldTokens`, `ask-claude`, `askingClaude` and `snapshots`. Expected: PASS.
+- [x] **Step 6: Commit** `feat: everyday controls in a bar at the element`
 
 ### Task 8: Words, and the whole suite
 
 **Files:** as Task 5, but for `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1:** Describe the bar and its setting in the README, `docs/index.html`, SPEC.md and `CLAUDE.md`; put its limits in `docs/gaps.md`; mark this plan built.
+- [x] **Step 1:** Describe the bar and its setting in the README, `docs/index.html`, SPEC.md and `CLAUDE.md`; put its limits in `docs/gaps.md`; mark this plan built.
 - [ ] **Step 2:** Take `docs/assets/board.png` again with the bar showing.
 - [ ] **Step 3:** Lint, types and unit tests, then the whole browser suite, as in Task 5.
 - [ ] **Step 4:** Look at it in Chrome on the example shop: a heading, a button, a pot (an `svg`), the checkout's fields, something at each edge of a screen, and at 20% and 200% zoom.
