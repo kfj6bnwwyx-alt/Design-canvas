@@ -137,12 +137,15 @@
   cursor: default;
 }
 
+/* In the narrowest panel the second choice goes under the first, rather than each breaking in two. */
 .new-token-kind {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .new-token-kind label {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 4px;
