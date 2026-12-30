@@ -593,6 +593,7 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | At most 50 others to a screen compared, 500 previewed | The row says so | | |
 | Pictures and `--unsent-edits` | `screenshot_page` and a published board show an *every* edit on the one element; the picture's note says so, the publish summary doesn't | Write the rule for the source place | Small |
 | The bar at the element | It has no sign of how far a change goes: the preview, the panel and the edit's row have | A mark on the bar | Small |
+| What the tests hold of the words | `server/docs.test.ts` checks that options and tools are named, not that what is said of a reach is right, and no browser flow shows an *every* preview on a second page: only unit tests do | A flow with both pages on the board | Small |
 | The switch by keyboard | Each option is a Tab stop and the arrow keys do nothing, as in the width switch | Fix both together | Small |
 | The switch in a narrow panel | At 200 px the counts take three lines, and the chosen option is only slightly lighter | | Small |
 
