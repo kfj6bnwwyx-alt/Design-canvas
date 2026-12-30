@@ -14,6 +14,7 @@ const item = { kind: 'note' as const, id: 'n1' };
 
 function setup() {
   const onMove = vi.fn();
+  const onClick = vi.fn();
   const target = document.createElement('div');
   target.setPointerCapture = vi.fn();
   target.hasPointerCapture = vi.fn(() => true);
@@ -27,6 +28,7 @@ function setup() {
       canPan: false,
       onSelect: vi.fn(),
       onMove,
+      onClick,
       onFrameHeight: vi.fn(),
       onDocWidth: vi.fn(),
     }),
@@ -43,7 +45,7 @@ function setup() {
   );
   const dispatch = (type: string, init: Record<string, number> = {}) =>
     target.dispatchEvent(Object.assign(new Event(type), { button: -1, buttons: 0, ...init }));
-  return { onMove, dispatch, unmount };
+  return { onMove, onClick, dispatch, unmount };
 }
 
 describe('letting go of a dragged thing', () => {
@@ -88,5 +90,27 @@ describe('letting go of a dragged thing', () => {
     dispatch('pointercancel');
     expect(onMove).toHaveBeenCalledOnce();
     unmount();
+  });
+});
+
+describe('a press that is let go where it was made', () => {
+  it('is a click, a wobble included', () => {
+    const { onClick, dispatch, unmount } = setup();
+    dispatch('pointermove', { clientX: 101, clientY: 100, buttons: 1 });
+    dispatch('pointerup', { clientX: 101, clientY: 100 });
+    expect(onClick).toHaveBeenCalledExactlyOnceWith(item);
+    unmount();
+  });
+
+  it('is not one after a drag, or when the press is taken away', () => {
+    const dragged = setup();
+    dragged.dispatch('pointermove', { clientX: 160, clientY: 140, buttons: 1 });
+    dragged.dispatch('pointerup', { clientX: 160, clientY: 140 });
+    expect(dragged.onClick).not.toHaveBeenCalled();
+    dragged.unmount();
+    const lost = setup();
+    lost.dispatch('pointercancel');
+    expect(lost.onClick).not.toHaveBeenCalled();
+    lost.unmount();
   });
 });

@@ -30,7 +30,7 @@ function panel(readOnly: boolean, over: Record<string, unknown> = {}) {
   const props = {
     el,
     name: 'Hello',
-    copySignal: 0,
+    copySignal: null,
     scale: rawCss,
     changed: new Set<string>(),
     offScale: new Set<string>(),

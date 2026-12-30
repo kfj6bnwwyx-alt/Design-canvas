@@ -4,7 +4,6 @@ import { type CanvasItem, DOC_WIDTH } from './board.ts';
 import { claimPlacements } from './docClaims.ts';
 import { cardsToPlace } from './docPlacing.ts';
 import type { Layers } from './layers.ts';
-import { fitBeside, outlineInset } from './outlineFly.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { DOC_HEIGHT } from './shapes.ts';
 import { docsWithoutCards, type UnplacedDoc } from './unplacedDocs.ts';
@@ -47,7 +46,7 @@ function placeCards(options: Options, placements: DocPlacement[]): void {
 /**
  * Cards for documents that have none. Claude's new documents arrive as `place-docs` events and are placed beside the
  * screens they're about, without touching the person's selection or view; ones that arrive before the board has
- * loaded wait for it. A person places one from the outline, which selects it and flies to it.
+ * loaded wait for it. A person places one from the board's list, which selects it and flies to it.
  */
 export function useDocPlacing(options: Options): DocPlacingApi {
   const latest = useLatest(options);
@@ -82,7 +81,7 @@ export function useDocPlacing(options: Options): DocPlacingApi {
     if (!doc) return;
     selectItem({ kind: 'doc', id: doc.id });
     const box = { x: doc.x, y: doc.y, width: DOC_WIDTH.default, height: DOC_HEIGHT };
-    const view = fitBeside((b) => camera.fitting(b, 1, 64), box, outlineInset());
+    const view = camera.fitting(box, 1, 64);
     if (view) camera.animateTo(view);
   };
 

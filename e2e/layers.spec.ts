@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { clearBoardBeforeEach, inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { clearBoardBeforeEach, inspectorStarted, openOutline, screen, screenSettled } from './helpers.ts';
 
 // The outline's Layers tab (SPEC.md "Layers"): the selected screen's elements as a tree.
 
@@ -23,7 +23,9 @@ async function openFixture(page: Page, spare = false) {
   await inspectorStarted(page, 0);
 }
 
-const outline = (page: Page) => page.getByRole('region', { name: 'Outline' });
+const outline = (page: Page) => page.locator('aside.panel');
+/** The row for what is selected: the tree says it, the controls being another tab. */
+const picked = (page: Page) => tree(page).locator('[role="treeitem"][aria-selected="true"]');
 const row = (page: Page, name: string | RegExp) => page.getByRole('treeitem', { name });
 const filter = (page: Page) => page.getByRole('searchbox', { name: 'Filter layers' });
 const tree = (page: Page) => page.getByRole('tree', { name: 'Layers' });
@@ -37,7 +39,7 @@ async function selectScreen(page: Page) {
 async function openLayers(page: Page, spare = false) {
   await openFixture(page, spare);
   await selectScreen(page);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('tab', { name: 'Layers' }).click();
   await expect(row(page, 'main')).toBeVisible();
   await screenSettled(page, 0);
@@ -73,7 +75,7 @@ test('shows the selected screen’s elements, and selects the one picked', async
   await expect(row(page, /^Inside the shadow/)).toBeVisible();
 
   await row(page, /^Deeply wrapped words, p/).click();
-  await expect(page.locator('.sel-name')).toHaveText('p');
+  await expect(picked(page)).toHaveAccessibleName(/^Deeply wrapped words, p/);
   await expect(row(page, /^Deeply wrapped words, p/)).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -81,7 +83,7 @@ test('selects an element covered by another', async ({ page }) => {
   await openFixture(page);
   await selectScreen(page);
   await page.keyboard.press('o');
-  await expect(page.getByRole('searchbox', { name: 'Filter the outline' })).toBeFocused();
+  await expect(page.getByRole('searchbox', { name: 'Filter the board' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('tab', { name: 'Board' })).toBeFocused();
@@ -112,6 +114,8 @@ test('selects an element covered by another', async ({ page }) => {
   }
   await downTo(/^The covered card/);
   await page.keyboard.press('Enter');
+  await expect(picked(page)).toHaveAccessibleName(/^The covered card/);
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await expect(page.locator('.sel-name')).toHaveText('div.card');
   await expect(page.locator('.field[title="font-size"] input')).toBeVisible();
 });
@@ -120,19 +124,19 @@ test('picking on the page opens the way to its row', async ({ page }) => {
   await openLayers(page);
   await expect(row(page, /^The sheet on top/)).toHaveCount(0);
   await screen(page, 0).locator('.sheet').click();
-  await expect(page.locator('.sel-name')).toHaveText('div.sheet');
+  await expect(picked(page)).toHaveAccessibleName(/^The sheet on top/);
   await expect(row(page, /^The sheet on top/)).toHaveAttribute('aria-selected', 'true');
   await expect(row(page, /^The sheet on top/)).toBeInViewport();
 });
 
 test('outlines the row’s element on the page, and stops when the pointer leaves', async ({ page }) => {
   await openLayers(page);
-  // The part of the screen neither panel lies over: the outline changes with the tab, and the Design panel by itself.
-  const panel = await outline(page).boundingBox();
+  // The part of the screen the panel doesn't lie over: what the panel shows changes with the tab.
+  const stage = await page.locator('main.stage').boundingBox();
   const side = await page.locator('aside.panel').boundingBox();
   const shown = await page.locator('.device iframe').first().boundingBox();
-  if (!panel || !side || !shown) throw new Error('not on screen');
-  const x = panel.x + panel.width + 40;
+  if (!stage || !side || !shown) throw new Error('not on screen');
+  const x = stage.x + 40;
   const clip = { x, y: shown.y, width: side.x - x, height: 300 };
   const picture = () => page.screenshot({ clip });
   // Taken before anything has been pointed at, so it can't hold an outline that is still on its way out.
@@ -157,7 +161,7 @@ test('outlines the row’s element on the page, and stops when the pointer leave
 test('a row’s tag gives way before its name does', async ({ page }) => {
   await openLayers(page);
   await openRow(page, 'header');
-  await page.getByRole('separator', { name: 'Resize the outline' }).press('Home');
+  await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
   const name = row(page, /^#1042/).locator('.layers-name');
   // An ellipsis takes characters for a shortfall of any size, so compare the text's width with its box's exactly.
   const short = () =>
@@ -176,7 +180,7 @@ test('finds an element by its text that isn’t open', async ({ page }) => {
   await expect(found).toBeVisible();
   await expect(row(page, 'header')).toHaveCount(0);
   await found.click();
-  await expect(page.locator('.sel-name')).toHaveText('div.card');
+  await expect(picked(page)).toHaveAccessibleName(/^The covered card/);
 
   await filter(page).fill('zzzz');
   await expect(outline(page).getByText('Nothing matches')).toBeVisible();
@@ -228,7 +232,7 @@ test('typing goes to the filter, and ⌫ deletes nothing', async ({ page }) => {
 
 test('with nothing selected it says to select a screen, and so when the screen is deleted', async ({ page }) => {
   await openFixture(page, true);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('tab', { name: 'Layers' }).click();
   const says = outline(page).getByText('Select a screen to see its layers');
   await expect(says).toBeVisible();
@@ -258,7 +262,7 @@ test('picking a row whose element has just gone selects nothing, and the row goe
   await page.mouse.click(at.x + 60, at.y + at.height / 2);
   await expect(gone).toHaveCount(0);
   await expect(page.locator('.device.is-selected')).toHaveCount(1);
-  await expect(page.locator('.sel-name')).not.toHaveText('p');
+  await expect(picked(page)).toHaveCount(0);
   await expect(row(page, 'main')).toHaveAttribute('aria-expanded', 'true');
 });
 
@@ -266,10 +270,10 @@ test('a form whose fields are named children and id is picked like any element',
   await openLayers(page);
   await openRow(page, 'main');
   await row(page, /^form\.odd/).click();
-  await expect(page.locator('.sel-name')).toHaveText('form.odd');
+  await expect(picked(page)).toHaveAccessibleName(/^form\.odd/);
   await openRow(page, /^form\.odd/);
   await row(page, /^Words in the form/).click();
-  await expect(page.locator('.sel-name')).toHaveText('p');
+  await expect(picked(page)).toHaveAccessibleName(/^Words in the form/);
 });
 
 /** While on, the canvas hears no tree from any screen, as when a page is between loading and answering. */
@@ -338,7 +342,7 @@ test('keeps the focus in the panel when the screen is taken off the board', asyn
   await expect(page.locator('.device')).toHaveCount(1);
   // With no filter to type in, a letter is the board's: O closes the panel.
   await page.keyboard.press('o');
-  await expect(outline(page)).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Controls' })).toHaveAttribute('aria-selected', 'true');
 });
 
 /** The screen's Layers tab with an element of it selected, and `main` open. */
@@ -346,7 +350,7 @@ async function openWithElement(page: Page) {
   await openLayers(page, true);
   await openRow(page, 'main');
   await row(page, /^Deeply wrapped words, p/).click();
-  await expect(page.locator('.sel-name')).toHaveText('p');
+  await expect(picked(page)).toHaveAccessibleName(/^Deeply wrapped words, p/);
 }
 
 /** Nothing was typed into the board: the same screens, no note or heading, and the tool it had. */
@@ -369,7 +373,9 @@ async function reloadWhileTyping(page: Page) {
     .locator('body')
     .evaluate(() => location.reload());
   // The element went with its page.
-  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await expect(picked(page)).toHaveCount(0);
+  // The tree empties while the page loads: its row back says the new page is read.
+  await expect(row(page, /^The covered card/)).toHaveAttribute('aria-selected', 'false');
 }
 
 test('stays on the screen, and in the filter, when its page loads again under the selected element', async ({
@@ -391,7 +397,7 @@ test('stays on the screen, with its open rows, when the app replaces the selecte
   await screen(page, 0)
     .locator('#deep')
     .evaluate((el) => el.replaceWith(el.cloneNode(true)));
-  await expect(page.locator('.sel-name')).toHaveCount(0);
+  await expect(picked(page)).toHaveCount(0);
   await expect(saysSelect(page)).toHaveCount(0);
   await expect(row(page, /^ul\.items/)).toHaveAttribute('aria-expanded', 'true');
   await expect(row(page, 'main')).toHaveAttribute('aria-expanded', 'true');
@@ -435,14 +441,14 @@ test('letters typed as the screen is taken off the board stay off the board unti
   await expect(page.getByRole('tab', { name: 'Layers' })).toBeFocused();
   await page.keyboard.type('vero');
   await page.keyboard.press('Shift+H');
-  await expect(outline(page)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
   await boardUntouched(page, 1);
   // Once the person tabs away and back, a letter is the board's again: O closes the panel.
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('tab', { name: 'Layers' })).toBeFocused();
   await page.keyboard.press('o');
-  await expect(outline(page)).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Controls' })).toHaveAttribute('aria-selected', 'true');
 });
 
 for (const tab of ['Layers', 'Board']) {
@@ -450,7 +456,7 @@ for (const tab of ['Layers', 'Board']) {
     await openLayers(page, true);
     await page.getByRole('tab', { name: tab }).click();
     // The head beside the close button, which holds nothing to press on either tab.
-    const close = await page.getByRole('button', { name: 'Close the outline' }).boundingBox();
+    const close = await page.getByRole('button', { name: 'Hide panel' }).boundingBox();
     if (!close) throw new Error('no close button');
     await page.mouse.click(close.x - 30, close.y + close.height / 2);
     await expect(page.locator('.device.is-selected')).toHaveCount(1);
@@ -459,7 +465,7 @@ for (const tab of ['Layers', 'Board']) {
     await expect(page.locator('.device')).toHaveCount(2);
     // A key the panel answers, so both deletes have been heard by now.
     await page.keyboard.press('Escape');
-    await expect(outline(page)).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Controls' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.device')).toHaveCount(2);
   });
 }

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { clearBoardBeforeEach, clearComments, connectClaude, open, screen } from './helpers.ts';
+import { clearBoardBeforeEach, clearComments, connectClaude, open, screen, showComments } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -87,7 +87,7 @@ test('a comment floats by its pin: a white card to respond to, complete or delet
   await expect(card).toHaveCount(0);
   await expect(pin).toHaveCount(0);
   const list = page.getByRole('region', { name: 'Comments' });
-  await page.getByRole('tab', { name: /Comments/ }).click();
+  await showComments(page);
   await list.getByRole('radio', { name: 'Resolved' }).click();
   await expect(list.getByRole('button', { name: /Header feels cramped/ })).toBeVisible();
   await list.getByRole('button', { name: /Header feels cramped/ }).click();
@@ -131,7 +131,7 @@ test('a comment in hand is let go by a press elsewhere: the board, a screen’s 
   await expect(card).toHaveCount(0);
 
   // Open in the panel from the list: its pin is marked, until a press on the empty board.
-  await page.getByRole('tab', { name: /Comments/ }).click();
+  await showComments(page);
   await page
     .getByRole('region', { name: 'Comments' })
     .getByRole('button', { name: /Header feels cramped/ })
@@ -156,7 +156,7 @@ test('threads panel: reply, resolve, pin somewhere else, delete', async ({ page 
   await page.keyboard.press('ControlOrMeta+Enter');
 
   // The Comment tool shows the list in the Comments tab; a thread opens from there with everything about it.
-  await expect(page.getByRole('tab', { name: /Comments/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.panel-comments')).toHaveAttribute('aria-pressed', 'true');
   await page
     .getByRole('region', { name: 'Comments' })
     .getByRole('button', { name: /Header feels cramped/ })
@@ -242,7 +242,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
 
   // The suggestion is linked to its thread, both ways.
   await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 not sent');
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   const [sent] = await call('get_pending_edits', {}).then((p) => p.edits);
   expect(sent.thread).toBe(id);
@@ -265,7 +265,7 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
   await expect(thread.locator('.claude-row')).toHaveCount(0);
   await claude.close();
 
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
   await clearComments(page);
@@ -348,7 +348,7 @@ test('a thread that came from a GitHub issue links to it', async ({ page }) => {
     .poll(async () => (await page.request.get('/__canvas/api/comments').then((r) => r.json())).threads.length)
     .toBe(1);
 
-  await page.getByRole('tab', { name: /Comments/ }).click();
+  await showComments(page);
   await page
     .getByRole('region', { name: 'Comments' })
     .getByRole('button', { name: /From the board/ })
@@ -392,7 +392,7 @@ test('a comments list that fails to load says so, rather than "No comments yet"'
     return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' });
   });
   await open(page);
-  await page.getByRole('tab', { name: /Comments/ }).click();
+  await showComments(page);
   const list = page.getByRole('region', { name: 'Comments' });
   await expect(list.getByRole('alert')).toHaveText(/Couldn't load the comments/);
   await expect(list.getByText(/No comments yet/)).toHaveCount(0);
@@ -414,7 +414,7 @@ test('a waiting thread says who has taken it', async ({ page }) => {
   const thread = page.getByRole('region', { name: 'Thread' });
   await thread.getByRole('button', { name: 'Ask Claude' }).click();
   await expect(thread.locator('.claude-state')).toHaveText(TAKEN_BY_RUN);
-  await expect(thread.locator('.claude-row')).toContainText('The Claude tab shows what it is doing');
+  await expect(thread.locator('.claude-row')).toContainText('The Claude panel shows what it is doing');
   // The words fit the panel.
   const clipped = await thread.locator('.claude-state').evaluate((el) => el.getBoundingClientRect().right > innerWidth);
   expect(clipped).toBe(false);

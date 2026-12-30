@@ -67,7 +67,7 @@ describe('applyWheel', () => {
 });
 
 describe('bringInto', () => {
-  const insets = { left: 0, bottom: 0 };
+  const insets = { bottom: 0 };
   const v = { x: 0, y: 0, z: 1 };
 
   it('leaves the view alone for a box already in the clear part of it', () => {
@@ -90,19 +90,19 @@ describe('bringInto', () => {
     expect(out.x).toBeGreaterThanOrEqual(40 - 1e-6);
   });
 
-  it('keeps a box out from under the outline on the left and the toolbar at the bottom', () => {
-    const out = bringInto(v, { x: 10, y: 700, width: 100, height: 100 }, 1000, 800, { left: 270, bottom: 60 });
-    expect(out.x + 10).toBeGreaterThanOrEqual(310 - 1e-6);
+  it('keeps a box out from under the toolbar at the bottom', () => {
+    const out = bringInto(v, { x: 10, y: 700, width: 100, height: 100 }, 1000, 800, { bottom: 60 });
+    expect(out.x + 10).toBeGreaterThanOrEqual(40 - 1e-6);
     expect(out.y + 800).toBeLessThanOrEqual(800 - 60 - 40 + 1e-6);
   });
 });
 
 describe('safeWorld', () => {
   it('is the part of the viewport inside the margins and the insets, in world px', () => {
-    expect(safeWorld({ x: 100, y: 50, z: 2 }, 1000, 800, { left: 200, bottom: 60 }, 40)).toEqual({
-      x: (240 - 100) / 2,
+    expect(safeWorld({ x: 100, y: 50, z: 2 }, 1000, 800, { bottom: 60 }, 40)).toEqual({
+      x: (40 - 100) / 2,
       y: (40 - 50) / 2,
-      width: (1000 - 240 - 40) / 2,
+      width: (1000 - 40 - 40) / 2,
       height: (800 - 60 - 40 - 40) / 2,
     });
   });

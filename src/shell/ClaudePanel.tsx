@@ -16,7 +16,6 @@ import { costLine, costTitle, ranLine } from './costLine.ts';
 import { QuestionCard } from './QuestionCard.tsx';
 import { QueueSection } from './QueueSection.tsx';
 import { hasStarted } from './queueView.ts';
-import { RunPicker } from './RunPicker.tsx';
 import { RunsStrip } from './RunsStrip.tsx';
 import { runRows } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
@@ -38,7 +37,8 @@ interface Props extends ClaudeState {
   onReword: (id: string, prompt: string) => Promise<boolean>;
   onUnqueue: (id: string) => void;
   onClear: () => void;
-  onChoose: (id: string) => void;
+  /** What goes between the queue and the message box. */
+  beforeMessage?: ReactNode;
 }
 
 const STATUS_NOTE: Partial<Record<Turn['status'], string>> = {
@@ -171,10 +171,11 @@ export function ClaudePanel(props: Props) {
   const [text, setText] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   // Its words as they arrive, then the line under them saying what it took.
   const lastLines = `${last?.parts.at(-1)?.text.length} ${!!last?.cost}`;
-  const follow = useFollowLog(end, `${turns.length} ${approvals.length}`, lastLines);
+  const follow = useFollowLog(log, end, `${turns.length} ${approvals.length}`, lastLines);
   const rows = runRows(turns, props.sayings);
 
   const send = () => {
@@ -193,7 +194,7 @@ export function ClaudePanel(props: Props) {
         onShow={(id) => follow.show(list.current?.querySelector(`[data-turn="${CSS.escape(id)}"]`))}
         onStop={props.onStop}
       />
-      <div className="claude-log" role="log" aria-label="Conversation">
+      <div ref={log} className="claude-log" role="log" aria-label="Conversation">
         {!turns.length && (
           <p className="claude-empty">
             {unavailable
@@ -244,7 +245,8 @@ export function ClaudePanel(props: Props) {
         onRemove={props.onUnqueue}
         onKeep={(kept) => setText((t) => [t, kept].filter(Boolean).join('\n'))}
       />
-      {(!unavailable || props.agents.length > 1) && (
+      {props.beforeMessage}
+      {!unavailable && (
         <ClaudeCompose
           name={name}
           target={target}
@@ -256,18 +258,6 @@ export function ClaudePanel(props: Props) {
           onClear={props.onClear}
           onStop={() => props.onStop()}
           stopLabel={rows.length ? 'Stop all' : 'Stop'}
-          closed={!!unavailable}
-          picker={
-            // An agent that can't run keeps the button, to switch back with.
-            (props.agents.length > 1 || props.agent === 'claude') && (
-              <RunPicker
-                agent={{ id: props.agent, name }}
-                agents={props.agents}
-                working={working}
-                onChoose={props.onChoose}
-              />
-            )
-          }
         />
       )}
     </div>
@@ -287,60 +277,49 @@ function ClaudeCompose(p: {
   onStop: () => void;
   /** With several going it says it stops them all. */
   stopLabel: string;
-  /** The agent can't run: there's no box to write in, only the button to choose another. */
-  closed: boolean;
-  picker: ReactNode;
 }) {
   const { name, target, text, working } = p;
-  // Each part keeps its place when the others go, so the menu stays open as the agent changes.
   return (
     <div className="claude-compose">
-      {!p.closed && target && (
-        <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>
-      )}
-      {!p.closed && (
-        <textarea
-          rows={2}
-          aria-label={`Message ${name}`}
-          placeholder={`Message ${name}…`}
-          value={text}
-          onChange={(e) => p.setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (isSendKey(e)) {
-              e.preventDefault();
-              p.onSend();
-            }
-          }}
-        />
-      )}
-      {p.picker}
-      {!p.closed && (
-        <div className="claude-compose-actions">
-          <button
-            type="button"
-            className="link-btn"
-            disabled={!p.turnCount || working}
-            title={clearWhy(p.turnCount, working)}
-            onClick={p.onClear}
-          >
-            New conversation
+      {target && <span className="claude-about">Asking about {target.element?.selector ?? target.name}</span>}
+      <textarea
+        rows={2}
+        aria-label={`Message ${name}`}
+        placeholder={`Message ${name}…`}
+        value={text}
+        onChange={(e) => p.setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (isSendKey(e)) {
+            e.preventDefault();
+            p.onSend();
+          }
+        }}
+      />
+      <div className="claude-compose-actions">
+        <button
+          type="button"
+          className="link-btn"
+          disabled={!p.turnCount || working}
+          title={clearWhy(p.turnCount, working)}
+          onClick={p.onClear}
+        >
+          New conversation
+        </button>
+        {working && (
+          <button type="button" className="claude-stop" onClick={p.onStop}>
+            {p.stopLabel}
           </button>
-          {working && (
-            <button type="button" className="claude-stop" onClick={p.onStop}>
-              {p.stopLabel}
-            </button>
-          )}
-          <button
-            type="button"
-            className="claude-allow"
-            disabled={!text.trim()}
-            title={working ? QUEUE_TITLE : undefined}
-            onClick={p.onSend}
-          >
-            {working ? 'Add to queue' : 'Send'}
-          </button>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          className="claude-allow"
+          disabled={!text.trim()}
+          title={working ? QUEUE_TITLE : undefined}
+          onClick={p.onSend}
+        >
+          {working ? 'Add to queue' : 'Send'}
+        </button>
+      </div>
     </div>
   );
 }

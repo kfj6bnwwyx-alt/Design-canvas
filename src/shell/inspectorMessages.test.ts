@@ -32,7 +32,7 @@ function fakeContext() {
     setPointerOver: vi.fn(),
     working: { pageLoaded: vi.fn() },
     run: vi.fn(),
-    setPanelView: vi.fn(),
+    pickedInPage: vi.fn(),
     pageMoved: vi.fn(),
   };
 }
@@ -219,7 +219,7 @@ describe('selected', () => {
   it('shows a picked element’s properties', () => {
     handle({ type: 'selected', element: el }, origins.app);
     expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({ kind: 'element', frameId: 'f1', el });
-    expect(ctx.setPanelView).toHaveBeenCalledExactlyOnceWith('design');
+    expect(ctx.pickedInPage).toHaveBeenCalledOnce();
   });
 
   // A page that resizes after Claude has answered a question about the element mustn't take the answer away.
@@ -227,7 +227,7 @@ describe('selected', () => {
     ctx.selection.elementSel = { frameId: 'f1' };
     handle({ type: 'selected', element: el, again: true }, origins.app);
     expect(ctx.selection.setSelection).toHaveBeenCalledExactlyOnceWith({ kind: 'element', frameId: 'f1', el });
-    expect(ctx.setPanelView).not.toHaveBeenCalled();
+    expect(ctx.pickedInPage).not.toHaveBeenCalled();
     expect(ctx.commentFlow.closeFloating).not.toHaveBeenCalled();
   });
 
@@ -471,12 +471,12 @@ describe('a row of the tree picked while Show similar looks for its element agai
 
   it('is a pick someone made: the panel shows it', () => {
     selectedAfterLoad(true);
-    expect(ctx.setPanelView).toHaveBeenCalledExactlyOnceWith('design');
+    expect(ctx.pickedInPage).toHaveBeenCalledOnce();
   });
 
   it('is otherwise the element found again, and the panel is left where it was', () => {
     selectedAfterLoad(false);
     expect(ctx.selection.setSelection).toHaveBeenCalledOnce();
-    expect(ctx.setPanelView).not.toHaveBeenCalled();
+    expect(ctx.pickedInPage).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ describe('publishing the docs', () => {
       'plan-comments.md',
       'plan-hosting.md',
       'plan-layers.md',
+      'plan-layout.md',
       'plan-review-loop.md',
       'plan-step-through.md',
       'plan-stories.md',

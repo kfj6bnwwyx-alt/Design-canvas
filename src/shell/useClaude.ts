@@ -36,6 +36,8 @@ interface Handlers {
 }
 
 export interface ClaudeRunsApi extends ClaudeState {
+  /** The server has said how things stand: until then `unavailable` only says it's connecting. */
+  heard: boolean;
   error: string | null;
   working: boolean;
   /** Whether the request reached the server; if not, the panel says why. */
@@ -63,6 +65,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const got = useRef(false);
+  const [heard, setHeard] = useState(false);
   const latest = useLatest(handlers);
   const seen = useRef<{ approvals: number; open: Set<string> }>({ approvals: 0, open: new Set() });
 
@@ -71,6 +74,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     for (const t of next.turns) if (!isOpenTurn(t) && seen.current.open.has(t.id)) latest.current.onFinished(t);
     seen.current = { approvals: next.approvals.length, open: new Set(next.turns.filter(isOpenTurn).map((t) => t.id)) };
     got.current = true;
+    setHeard(true);
     setLoadFailed(false);
     setState(next);
   };
@@ -112,6 +116,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
 
   return {
     ...state,
+    heard,
     error: error ?? (loadFailed ? LOAD_FAILED : null),
     working: state.turns.some(isOpenTurn),
     ask,

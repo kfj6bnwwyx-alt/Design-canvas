@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Board } from './board.ts';
-import { fitBeside, OUTLINE_INSET, panClearOfOutline, shownPart, viewForEntry, viewShowing } from './outlineFly.ts';
+import { fitBeside, OUTLINE_INSET, shownPart, viewForEntry, viewShowing } from './outlineFly.ts';
 import type { Box, View } from './viewport.ts';
 
 /** A stage 1000 wide with 40 px of padding, as `fitRect` would make it, never zoomed in past 1. */
@@ -32,36 +32,13 @@ describe('viewForEntry', () => {
   };
 
   it('fits the screen the entry is', () => {
-    const v = viewForEntry({ kind: 'screen', id: 'f', label: 'Laptop' }, board, {}, fitTo);
+    const v = viewForEntry({ kind: 'screen', id: 'f', label: 'Laptop' }, board, {}, fitTo, 0);
     expect(v).not.toBeNull();
   });
 
   it('is null for an entry that is no longer on the board', () => {
-    expect(viewForEntry({ kind: 'note', id: 'gone', label: '' }, board, {}, fitTo)).toBeNull();
+    expect(viewForEntry({ kind: 'note', id: 'gone', label: '' }, board, {}, fitTo, 0)).toBeNull();
     expect(OUTLINE_INSET).toBeGreaterThan(0);
-  });
-});
-
-describe('panClearOfOutline', () => {
-  const screen = (x: number): Box => ({ x, y: 0, width: 400, height: 300 });
-
-  it('pans the board right so the screen under the panel clears it, and nothing else', () => {
-    const view = { x: 20, y: 7, z: 0.5 };
-    const to = panClearOfOutline(view, [screen(0), screen(2000)], 276) as View;
-    expect(to.z).toBe(0.5);
-    expect(to.y).toBe(7);
-    expect(0 * to.z + to.x).toBe(276);
-  });
-
-  it('follows the leftmost of several screens under the panel', () => {
-    const to = panClearOfOutline({ x: 0, y: 0, z: 1 }, [screen(100), screen(10)], 276) as View;
-    expect(10 + to.x).toBe(276);
-  });
-
-  it('leaves the view alone when no screen is under the panel, or one is wholly off to the left', () => {
-    expect(panClearOfOutline({ x: 0, y: 0, z: 1 }, [screen(300)], 276)).toBeNull();
-    expect(panClearOfOutline({ x: -900, y: 0, z: 1 }, [screen(0)], 276)).toBeNull();
-    expect(panClearOfOutline({ x: 0, y: 0, z: 1 }, [], 276)).toBeNull();
   });
 });
 
@@ -70,33 +47,33 @@ describe('viewShowing', () => {
   const view = { x: 0, y: 0, z: 0.5 };
 
   it('is null for a box in sight already', () => {
-    expect(viewShowing(view, { x: 700, y: 100, width: 200, height: 200 }, stage, 276)).toBeNull();
+    expect(viewShowing(view, { x: 700, y: 100, width: 200, height: 200 }, stage)).toBeNull();
   });
 
   it('moves only sideways for a box off the right edge', () => {
-    expect(viewShowing(view, { x: 2400, y: 100, width: 200, height: 200 }, stage, 276)).toEqual({
+    expect(viewShowing(view, { x: 2400, y: 100, width: 200, height: 200 }, stage)).toEqual({
       x: -300,
       y: 0,
       z: 0.5,
     });
   });
 
-  it('moves a box under the panel clear of it', () => {
-    expect(viewShowing(view, { x: 100, y: 100, width: 200, height: 200 }, stage, 276)).toEqual({
-      x: 226,
+  it('moves a box off the left edge onto the stage', () => {
+    expect(viewShowing(view, { x: -100, y: 100, width: 200, height: 200 }, stage)).toEqual({
+      x: 50,
       y: 0,
       z: 0.5,
     });
   });
 
   it('moves down for a box above the stage, and up for one below it', () => {
-    expect(viewShowing(view, { x: 700, y: -200, width: 100, height: 100 }, stage, 276)?.y).toBe(100);
-    expect(viewShowing(view, { x: 700, y: 1400, width: 100, height: 100 }, stage, 276)?.y).toBe(-150);
+    expect(viewShowing(view, { x: 700, y: -200, width: 100, height: 100 }, stage)?.y).toBe(100);
+    expect(viewShowing(view, { x: 700, y: 1400, width: 100, height: 100 }, stage)?.y).toBe(-150);
   });
 
   it('lines up the top left of a box larger than the room', () => {
-    expect(viewShowing(view, { x: 1000, y: 400, width: 3000, height: 3000 }, stage, 276)).toEqual({
-      x: -224,
+    expect(viewShowing(view, { x: 1000, y: 400, width: 3000, height: 3000 }, stage)).toEqual({
+      x: -500,
       y: -200,
       z: 0.5,
     });

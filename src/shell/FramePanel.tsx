@@ -3,6 +3,7 @@ import { draftFile, draftSlug } from '../shared/drafts.ts';
 import { useAgentName } from './agentName.ts';
 import { deviceOf, type FrameModel, MAX_FRAME_NAME, MAX_VARIANT_NAME } from './board.ts';
 import { CopyName } from './CopyName.tsx';
+import type { CopyAsk } from './copyAsk.ts';
 import type { HeightSource } from './fit.ts';
 import { HeightField } from './HeightField.tsx';
 import { ReloadIcon } from './icons.tsx';
@@ -14,7 +15,7 @@ interface FrameProps {
   frame: FrameModel;
   /** Its readable name, copyable (SPEC.md section 1b). */
   name: string;
-  copySignal: number;
+  copySignal: CopyAsk | null;
   host: string;
   connected: boolean;
   /** The param route its page is on, and whether its edits are shared by it. */

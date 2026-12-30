@@ -40,7 +40,6 @@ import type { TextChange } from './useDraftText.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
-import type { PanelView } from './useUiState.ts';
 import { applyWheel } from './viewport.ts';
 
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
@@ -66,7 +65,8 @@ export interface MessageContext {
   draftText: (frameId: string, page: string, change: TextChange) => Promise<void> | void;
   /** Load a screen's page again: a reload that was held while text was typed on it. */
   reloadScreen: (frameId: string) => void;
-  setPanelView: (view: PanelView) => void;
+  /** An element was picked in a page: the right panel shows its controls, if it shows at all. */
+  pickedInPage: () => void;
   /** Paths a page links to, to suggest as pages. */
   seePages: (links: string[]) => void;
   setPointerOver: (frameId: string, page: boolean, selection: boolean) => void;
@@ -285,7 +285,7 @@ function elementPicked(frameId: string, msg: Message<'selected'>, ctx: MessageCo
   selection.setSelection({ kind: 'element', frameId, el: msg.element, ...(snapshot && { snapshot }) });
   commentFlow.closeFloating();
   selection.setActiveId(frameId);
-  ctx.setPanelView('design');
+  ctx.pickedInPage();
 }
 
 /** What's selected in a page, or in a screen's snapshot, which is read and never edited. */

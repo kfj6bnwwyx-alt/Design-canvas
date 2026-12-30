@@ -9,5 +9,8 @@ export const CLICK_SLOP = 3;
 export const pastSlop = (from: { x: number; y: number }, to: { x: number; y: number }): boolean =>
   Math.hypot(to.x - from.x, to.y - from.y) >= CLICK_SLOP;
 
+const differs = (a: number, b: number): boolean => Math.abs(a - b) > 1e-6;
+
 /** Whether the board's pan or zoom is not what it was when a press began: the thing under the pointer has to follow. */
-export const viewMoved = (was: View, now: View): boolean => was.x !== now.x || was.y !== now.y || was.z !== now.z;
+export const viewMoved = (was: View, now: View): boolean =>
+  differs(was.x, now.x) || differs(was.y, now.y) || differs(was.z, now.z);

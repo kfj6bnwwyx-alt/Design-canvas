@@ -14,7 +14,7 @@ import { snapshotStore } from './snapshotStore.ts';
 import type { TreeSelected } from './treeReader.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useElementTree } from './useElementTree.ts';
-import type { UiApi } from './useUiState.ts';
+import type { PanelsApi } from './usePanels.ts';
 
 interface Options {
   board: Board | null;
@@ -24,7 +24,7 @@ interface Options {
   /** The screen whose selected element went by itself (useKeptScreen.ts). */
   kept: string | null;
   selectItem: (item: { kind: 'frame'; id: string }) => void;
-  ui: Pick<UiApi, 'outline' | 'outlineTab' | 'setOutlineTab'>;
+  panels: Pick<PanelsApi, 'shown' | 'view'>;
   /** The interface is out of sight, hidden or stepped through. */
   hidden: boolean;
   inspectors: Inspectors;
@@ -46,7 +46,7 @@ export function selectedIn(
 }
 
 export function useLayersTab(options: Options) {
-  const { board, sizes, titles, selection, ui } = options;
+  const { board, sizes, titles, selection, panels } = options;
   const up = useSyncExternalStore(snapshotStore.subscribe, () => snapshotStore.isAppUp());
   const frameId = tabScreenId(selection, options.kept);
   const frame = board?.frames.find((f) => f.id === frameId);
@@ -54,12 +54,12 @@ export function useLayersTab(options: Options) {
     screen: frame ? { id: frame.id, name: screenName(frame, titles[frame.id]) } : null,
     // A draft is served by the canvas itself, so it's there whether the app is or not.
     appUp: up || (!!frame && draftSlug(frame.path) !== null),
-    showing: ui.outline && ui.outlineTab === 'layers' && !options.hidden,
+    showing: panels.shown.right && panels.view === 'layers' && !options.hidden,
     selected: board && frame ? selectedIn(selection, board, sizes, frame) : null,
     inspectors: options.inspectors,
     camera: options.camera,
     stage: options.stage,
     letGo: (id) => options.selectItem({ kind: 'frame', id }),
   });
-  return { layers: { tab: ui.outlineTab, onTab: ui.setOutlineTab, tree }, ...handlers };
+  return { tree, ...handlers };
 }

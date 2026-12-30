@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { addFromMenu, clearBoardBeforeEach, dragTo, middle, open, spendClock } from './helpers.ts';
+import { addFromMenu, clearBoardBeforeEach, dragTo, middle, open, openOutline, spendClock } from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -284,7 +284,7 @@ test('a document with Windows line endings opens formatted, and what is typed in
   const mixed = 'One\r\n\r\nTwo\nlines\r\n\r\nThree\r\n';
   await fs.writeFile(`${DOCS}/windows.md`, windows);
   await fs.writeFile(`${DOCS}/mixed.md`, mixed);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: 'Place Windows on the board' }).click();
   await page.getByRole('button', { name: 'Place mixed on the board' }).click();
   await page.keyboard.press('Escape');
@@ -329,7 +329,7 @@ test('a document with old Mac line endings opens formatted, and what is typed in
   await fs.mkdir(DOCS, { recursive: true });
   const mac = '---\rtitle: Old Mac\r---\r\r# Head\r\rFirst\rsecond line.\r\r- a\r- b\r\rLast para.\r';
   await fs.writeFile(`${DOCS}/mac.md`, mac);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: 'Place Old Mac on the board' }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card').dblclick();
@@ -460,7 +460,7 @@ test('a document put in .canvas/docs/ by hand is offered in the outline, and pla
   await open(page);
   await fs.mkdir(DOCS, { recursive: true });
   await fs.writeFile(`${DOCS}/from-git.md`, '---\ntitle: Pulled with git\n---\n\nWritten elsewhere.');
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   const offered = page.getByRole('region', { name: 'Documents not on the board' });
   await expect(offered).toContainText('Pulled with git');
   await expect(offered).toContainText('.canvas/docs/from-git.md');
@@ -469,7 +469,7 @@ test('a document put in .canvas/docs/ by hand is offered in the outline, and pla
   await offered.getByRole('button', { name: 'Place Pulled with git on the board' }).click();
   const card = page.locator('.doc-card[data-doc="from-git"]');
   await expect(card.locator('.md')).toHaveText('Written elsewhere.');
-  await expect(page.locator('.sel-name')).toHaveText('Document');
+  await expect(card).toHaveClass(/is-selected/);
   // It's on the board now, so the outline lists it there and no longer offers it.
   await expect(offered).toHaveCount(0);
   await expect(page.getByRole('option', { name: /Document, Pulled with git/ })).toBeVisible();
@@ -479,7 +479,7 @@ test('a document put in .canvas/docs/ by hand is offered in the outline, and pla
   await page.keyboard.press('ControlOrMeta+z');
   await expect(card).toHaveCount(0);
   await fs.access(`${DOCS}/from-git.md`);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await expect(page.getByRole('region', { name: 'Documents not on the board' })).toContainText('Pulled with git');
 });
 
@@ -597,7 +597,7 @@ test('opening a document and closing it leaves its file byte for byte as it was'
   const written =
     '---\ntitle: Odd one\nowner: sam\n---\n\nSetext\n======\n\n* star   \n* bullets\n\nA [ref][r] and a note[^1] and <b>html</b>.\n\n[r]: https://example.com/\n[^1]: The note.\n\n| a |\n|:-:|\n| 1 |\n';
   await fs.writeFile(file, written);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: 'Place Odd one on the board' }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card[data-doc="odd"]').dblclick();
@@ -619,7 +619,7 @@ test('a list with a tag in it opens formatted, the tag in place, and is written 
   await fs.mkdir(DOCS, { recursive: true });
   const text = '# Keys\n\n* Press <kbd>K</kbd> to *search*\n* Then wait\n\nLast para.\n';
   await fs.writeFile(`${DOCS}/keys.md`, text);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: /^Place keys on the board/i }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card').dblclick();
@@ -650,7 +650,7 @@ test('a list with a block of HTML in an item opens formatted, and editing anothe
   const text =
     '# Release\n\n- Tell *support* first\n- Copy the numbers over\n\n  <details>\n    <summary>Which numbers</summary>\n    The ones from June.\n  </details>\n- Check the links\n- Tell everyone\n';
   await fs.writeFile(`${DOCS}/release.md`, text);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: /^Place release on the board/i }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card').dblclick();
@@ -688,7 +688,7 @@ test('a list with a footnote in it opens formatted, and editing an item changes 
   const text =
     '# Launch\n\n- Ask *legal* first\n- Copy the numbers[^1] over\n- Read [the plan][plan] and [the brief](https://example.com/brief "Brief")\n- Tell everyone\n\n[^1]: From the *June* report.\n\n[plan]: https://example.com/plan\n';
   await fs.writeFile(`${DOCS}/launch.md`, text);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: /^Place launch on the board/i }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card').dblclick();
@@ -734,7 +734,7 @@ test('a list of tasks and plain items with links the canvas doesn’t follow ope
   const text =
     '# Setup\n\n- [ ] Read [the guide](../guide.md)\n- See ![the plan](img/plan.png) first\n- [x] Run [it](javascript:run())\n\n1. [ ] Pack\n2. Ship\n\nLast para.\n';
   await fs.writeFile(`${DOCS}/setup.md`, text);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: /^Place setup on the board/i }).click();
   await page.keyboard.press('Escape');
   await page.locator('.doc-card').dblclick();
@@ -1358,7 +1358,7 @@ test('the outline says when the project holds more documents than the canvas lis
   const names = Array.from({ length: 203 }, (_, i) => `doc-${String(i).padStart(3, '0')}`);
   await Promise.all(names.map((n) => fs.writeFile(`${DOCS}/${n}.md`, `Document ${n}.`)));
   await open(page);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await expect(page.locator('.outline-notice')).toContainText('lists 200 documents');
   await expect(page.locator('.outline-notice')).toContainText('3 more documents in .canvas/docs/');
 
@@ -1380,9 +1380,9 @@ test('Duplicate on a document’s card makes a new file with its own card beside
   await open(page);
   await fs.mkdir(DOCS, { recursive: true });
   await fs.writeFile(`${DOCS}/brief.md`, '---\ntitle: Brief\nabout: /\nowner: design\n---\n\n# Goals\n\n- One\n');
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   await page.getByRole('button', { name: 'Place Brief on the board' }).click();
-  await page.getByRole('button', { name: 'Close the outline' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.doc-card')).toHaveCount(1);
   await page.waitForTimeout(500); // a pause ends the step before, for undo
 

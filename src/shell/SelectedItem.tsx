@@ -4,6 +4,7 @@ import type { StyleProp } from '../shared/protocol.ts';
 import { otherSizes } from './addPages.ts';
 import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
+import type { CopyAsk } from './copyAsk.ts';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import { whyNotDuplicated } from './duplicates.ts';
@@ -83,7 +84,7 @@ interface ScreenProps {
   items: Board;
   name: string;
   canDelete: boolean;
-  copySignal: number;
+  copySignal: CopyAsk | null;
   board: Pick<
     BoardDomain,
     | 'target'
@@ -212,10 +213,12 @@ export interface SelectedItemProps {
     >;
   selection: ElementProps['selection'] & Pick<SelectionDomain, 'selected'>;
   edits: ElementProps['edits'] & ScreenProps['edits'] & Pick<EditsDomain, 'tokens' | 'fileValues'>;
+  /** The panel shows. */
+  onScreen: boolean;
 }
 
 /** Whatever's selected, with its controls. */
-export function SelectedItem({ ready, view, board, selection, edits }: SelectedItemProps) {
+export function SelectedItem({ ready, view, board, selection, edits, onScreen }: SelectedItemProps) {
   const { board: items, active } = ready;
   const { selected, copySignal } = selection;
   const name = selectionName(selected, board.names, items.frames);
@@ -289,7 +292,7 @@ export function SelectedItem({ ready, view, board, selection, edits }: SelectedI
         </button>
       </p>
       {connected && <FirstMoves />}
-      {connected && <TokensPanel {...edits.tokens} fileValues={edits.fileValues} />}
+      {connected && <TokensPanel {...edits.tokens} fileValues={edits.fileValues} onScreen={onScreen} />}
     </>
   );
 }

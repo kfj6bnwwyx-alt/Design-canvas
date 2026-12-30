@@ -36,6 +36,7 @@ import type { EditingApi } from './useEditing.ts';
 import type { useLayersTab } from './useLayersTab.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
+import type { PanelsApi } from './usePanels.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { SimilarApi } from './useSimilar.ts';
 import type { SimilarLetGoApi } from './useSimilarLetGo.ts';
@@ -69,12 +70,12 @@ export interface ViewDomain
       | 'toggleKeepLive'
       | 'themeChoice'
       | 'setThemeChoice'
-      | 'panelView'
-      | 'setPanelView'
       | 'setHelp'
     >,
     Pick<UndoApi, 'canUndo' | 'canRedo'>,
     ContextMenuApi {
+  /** Which side panels show (usePanels.ts). */
+  panels: PanelsApi;
   theme: Exclude<ThemeSwitch, { kind: 'media' }> | null;
   layers: Layers;
   show: (layer: keyof Layers) => void;
@@ -257,7 +258,7 @@ export interface ClaudeDomain
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
-export type OutlineDomain = OutlineApi & DocPlacingApi & { layers: ReturnType<typeof useLayersTab>['layers'] };
+export type OutlineDomain = OutlineApi & DocPlacingApi & { tree: ReturnType<typeof useLayersTab>['tree'] };
 
 export interface ShellDomains {
   config: ConfigDomain;
@@ -280,14 +281,25 @@ export function configDomain(config: ShellConfig, blocked: BlockedNotice[], prob
   return { target, project, context, safe, review, notice, notices, codexNote, blocked };
 }
 
-interface ViewParts extends Pick<ViewDomain, 'theme' | 'layers' | 'show' | 'toggleLayer' | 'run'> {
+interface ViewParts extends Pick<ViewDomain, 'panels' | 'theme' | 'layers' | 'show' | 'toggleLayer' | 'run'> {
   frame: BoardCameraApi;
   ui: UiApi;
   history: Pick<UndoApi, 'canUndo' | 'canRedo'>;
   menu: ContextMenuApi;
 }
 
-export function viewDomain({ frame, ui, history, menu, theme, layers, show, toggleLayer, run }: ViewParts): ViewDomain {
+export function viewDomain({
+  frame,
+  ui,
+  history,
+  menu,
+  panels,
+  theme,
+  layers,
+  show,
+  toggleLayer,
+  run,
+}: ViewParts): ViewDomain {
   return {
     menu: menu.menu,
     openMenu: menu.openMenu,
@@ -308,9 +320,8 @@ export function viewDomain({ frame, ui, history, menu, theme, layers, show, togg
     toggleKeepLive: ui.toggleKeepLive,
     themeChoice: ui.themeChoice,
     setThemeChoice: ui.setThemeChoice,
-    panelView: ui.panelView,
-    setPanelView: ui.setPanelView,
     setHelp: ui.setHelp,
+    panels,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     theme,

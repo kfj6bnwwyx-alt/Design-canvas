@@ -237,7 +237,7 @@ test('a card for a document Claude made shows in every open tab without a reload
   // Neither tab lists it under Not on the board, though the board never reloaded.
   for (const tab of [page, other]) {
     await tab.keyboard.press('o');
-    await expect(tab.getByRole('complementary', { name: /outline/i }).or(tab.locator('.outline'))).toBeVisible();
+    await expect(tab.getByRole('searchbox', { name: 'Filter the board' })).toBeVisible();
     // Files left by other runs may be listed there: this document's own file must not be.
     await expect(
       tab.getByRole('region', { name: 'Documents not on the board' }).getByText(`${made.slug}.md`),

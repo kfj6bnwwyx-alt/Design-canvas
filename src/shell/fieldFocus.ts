@@ -33,13 +33,19 @@ export function letGoOfFieldOnScreenPress(iframe: Element | null, active: Elemen
   letGoOfButton(iframe, active);
 }
 
+/** A button, or what a panel's focus was rested on (panelFocus.ts). */
+const HELD_BY_PRESS = 'button, [role="button"], summary, [data-resting]';
+
 /**
  * Take the focus from a button that has it, when the press is elsewhere: the board's and the pages' presses don't move
  * the focus themselves, so the last button clicked (Undo, Tidy up) kept it, and ↵, which moves the selection, pressed
- * that button again.
+ * that button again. A resting panel and the panel's lists go the same way, or the board's keys stayed dead after a
+ * press back on it.
  */
 export function letGoOfButton(target: EventTarget | null, active: Element | null): void {
-  if (!(active instanceof HTMLElement) || !active.matches('button, [role="button"], summary')) return;
-  if (!(target instanceof Node) || active.contains(target)) return;
+  if (!(active instanceof HTMLElement)) return;
+  // Anything in a list that lets go (PanelViews.tsx), or what is held by itself.
+  const held = active.closest('[data-let-go]') ?? (active.matches(HELD_BY_PRESS) ? active : null);
+  if (!held || !(target instanceof Node) || held.contains(target)) return;
   active.blur();
 }

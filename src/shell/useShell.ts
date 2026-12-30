@@ -3,9 +3,10 @@ import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
-import type { FrameModel } from './board.ts';
+import { type FrameModel, sizeOf } from './board.ts';
 import { useInspectors } from './bridge.ts';
 import { verifyingScreens } from './busyScreens.ts';
+import { copyNameAsked } from './copyAsk.ts';
 import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
@@ -21,6 +22,8 @@ import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
+import { pressListKey } from './panelFocus.ts';
+import { appLayout } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
@@ -52,6 +55,7 @@ import { useFrameStatus } from './useFrameStatus.ts';
 import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { useKeptScreen } from './useKeptScreen.ts';
+import { useLatest } from './useLatest.ts';
 import { useLayers } from './useLayers.ts';
 import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
@@ -61,6 +65,8 @@ import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
+import { usePanelShift } from './usePanelShift.ts';
+import { usePanels } from './usePanels.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
@@ -79,6 +85,7 @@ import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
 import { plan } from './verify.ts';
+import type { Box } from './viewport.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 const NO_TOKEN_FILES: Record<string, string[]> = {};
@@ -87,7 +94,6 @@ const NO_TOKEN_FILES: Record<string, string[]> = {};
 interface ShellView {
   /** Null until there's a board to draw. */
   ready: Ready | null;
-  uiHidden: boolean;
   tidying: boolean;
   /** Pages the screens link to, to suggest. */
   seenPages: string[];
@@ -102,7 +108,8 @@ export function useShell(): ShellView {
   const { target, origins, safe, me, project, context } = config;
   const ui = useUiState();
   const [seenPages, setSeenPages] = useState<string[]>([]);
-  const { tool, setTool, uiHidden, setPanelView } = ui;
+  const { tool, setTool, uiHidden } = ui;
+  const uiHiddenNow = useLatest(uiHidden);
   const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
   const trouble = useTrouble();
@@ -206,7 +213,11 @@ export function useShell(): ShellView {
     behindDialog,
   });
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
-  const claude = useAskClaude(setPanelView, actions.reloadPage, config.projectKey ?? null);
+  // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
+  const summonClaude = useRef(() => {});
+  const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
+  const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null, ui.uiHidden);
+  summonClaude.current = panels.summonClaude;
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -249,7 +260,7 @@ export function useShell(): ShellView {
     agentMarks,
     tool,
     setTool,
-    setPanelView,
+    showRight: panels.showRight,
   });
   const working = useWorking({
     worked: agentMarks,
@@ -363,7 +374,7 @@ export function useShell(): ShellView {
     select: (id) => selection.selectItem({ kind: 'frame', id }),
     ask: claude.ask,
   });
-  useFitOnLoad(drawn, sizes, camera, uiHidden);
+  const { refit } = useFitOnLoad(drawn, sizes, camera, uiHidden);
   const outline = useOutline({
     board,
     docs: docs.bySlug,
@@ -372,8 +383,6 @@ export function useShell(): ShellView {
     selection: selection.selection,
     selectItem: selection.selectItem,
     show,
-    open: ui.outline,
-    setOpen: ui.setOutline,
   });
   const placing = useDocPlacing({
     boards,
@@ -407,6 +416,24 @@ export function useShell(): ShellView {
   // Stepping hides the interface as ⌘\ does, leaving what the person had as it was.
   const hidden = ui.uiHidden || step.open;
 
+  const boxOf = (f: FrameModel): Box => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) });
+  usePanelShift({
+    claude: appLayout(panels.shown, hidden, claude.runs.approvals.length > 0).claude,
+    hidden,
+    stepping: step.open,
+    settled: panels.settled,
+    stage: viewport,
+    drawn: !!drawn,
+    camera,
+    refit,
+    screens: () => (drawn?.frames ?? NO_FRAMES).map(boxOf),
+    chosen: () => {
+      const id = frameOfSelection(selection.selection);
+      const frame = drawn?.frames.find((f) => f.id === id);
+      return frame ? boxOf(frame) : null;
+    },
+  });
+
   // Something hidden lets go of the selection and any open comment.
   const toggleLayer = (layer: keyof Layers) => {
     const next = toggle(layer);
@@ -422,7 +449,7 @@ export function useShell(): ShellView {
     selection: selection.selection,
     kept,
     selectItem: selection.selectItem,
-    ui,
+    panels,
     hidden,
     inspectors,
     camera,
@@ -452,10 +479,7 @@ export function useShell(): ShellView {
         const page = boards.board?.frames.find((f) => f.id === frameId)?.path;
         if (page) actions.navigate(frameId, page);
       },
-      // Selecting an element shows its properties, but mustn't take Claude's conversation away mid-run.
-      setPanelView: (view) => {
-        if (!claude.runs.working) setPanelView(view);
-      },
+      pickedInPage: panels.pickedInPage,
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
       working,
@@ -499,14 +523,22 @@ export function useShell(): ShellView {
       say: trouble.say,
       show,
       toggleUi: ui.toggleUi,
-      toggleOutline: outline.toggle,
+      toggleOutline: () => pressListKey(panels, hidden),
       stepping: step.open,
       stepThrough: startStepping,
-      // The panel's name control does the copying, with its own feedback.
-      copyName: () => {
-        const kind = selection.selection?.kind;
-        if (kind === 'element' || kind === 'frame') ui.signalCopy();
-      },
+      copyName: () =>
+        copyNameAsked({
+          selection: selection.selection,
+          names,
+          frames: board?.frames ?? NO_FRAMES,
+          // The menu shows the interface and then runs what it was made with, so this is read as it is now.
+          hidden: uiHiddenNow.current,
+          ask: () => {
+            panels.showRight('controls');
+            ui.signalCopy();
+          },
+          failed: trouble.say,
+        }),
     },
   );
 
@@ -517,8 +549,6 @@ export function useShell(): ShellView {
   const asking = board && askTarget(selection.selection, board);
   return {
     ready: readyOf(board, drawn, active, origins),
-    // Hiding the interface doesn't hide that Claude is waiting for a yes.
-    uiHidden: hidden && !claude.runs.approvals.length,
     tidying: boards.tidying,
     seenPages,
     help: ui.help,
@@ -530,6 +560,7 @@ export function useShell(): ShellView {
         ui: { ...ui, uiHidden: hidden },
         history,
         menu,
+        panels,
         theme,
         layers,
         show,
@@ -557,7 +588,7 @@ export function useShell(): ShellView {
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo),
-      outline: { ...outline, ...placing, layers: elementTree.layers },
+      outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),

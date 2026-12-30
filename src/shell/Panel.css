@@ -851,13 +851,48 @@
   margin: 0 12px 8px;
 }
 
-/* Design | Comments, at the top of the panel. */
+/* Board, Layers and Controls, at the top of the panel. */
+.panel-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Focused only by a click on a bare part of a list, never by Tab. */
+.panel-views:focus {
+  outline: none;
+}
+
+.tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tab-panel .outline-body {
+  flex: 1;
+  padding-top: 6px;
+}
+
+.panel-count {
+  margin: 0;
+  padding: 0 12px 4px;
+  color: var(--faint);
+  font-size: var(--small);
+}
+
 .panel-tabs {
   display: flex;
-  gap: 2px;
   height: 36px;
   padding: 0 8px;
   border-bottom: 1px solid var(--line);
+}
+
+.panel-tabs [role="tablist"] {
+  display: flex;
+  gap: 2px;
 }
 
 .panel-tabs button {
@@ -879,6 +914,70 @@
 .panel-tabs button.on {
   border-bottom-color: var(--accent);
   color: var(--text);
+}
+
+/* The way to close the panel, at the far end of the tabs. */
+.panel-tabs .icon {
+  align-self: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+/* What opens a closed panel, at the board's top corners (PanelButtons.tsx). */
+.board-corner {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  max-width: 45%;
+  pointer-events: none;
+}
+
+.board-corner .board-title {
+  position: static;
+  min-width: 0;
+  max-width: none;
+}
+
+.panel-open {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--float-solid);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.panel-open:hover {
+  background: var(--bg-hover);
+}
+
+.board-corner.is-right {
+  right: 12px;
+  left: auto;
+}
+
+.panel-comments[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+/* The safe mode badge sits under the corner's buttons. */
+.board-corner.is-right ~ .safe-badge {
+  top: 42px;
 }
 
 .check-row {
@@ -1430,4 +1529,21 @@
   margin: 4px 0 0;
   color: var(--faint);
   font-size: var(--small);
+}
+
+/* Given the focus when the other panel went (PanelFocus.tsx): the ring is drawn inside, clear of the window's edge. */
+.claude-side:focus-visible,
+.panel:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Where the focus rests with no panel or button to take it: nothing to see, and no column of its own. */
+.focus-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.focus-rest:focus-visible {
+  outline: none;
 }

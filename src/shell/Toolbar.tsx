@@ -15,7 +15,6 @@ import {
   FrameIcon,
   HandIcon,
   HelpIcon,
-  OutlineIcon,
   PlayIcon,
   RedoIcon,
   StepIcon,
@@ -70,9 +69,6 @@ interface Props {
   onToggleAllMotion: () => void;
   keepLive: boolean;
   onToggleKeepLive: () => void;
-  /** The outline of the board, a list to find things in. */
-  outlineOpen: boolean;
-  onToggleOutline: () => void;
   run: (action: Action) => void;
 }
 
@@ -113,18 +109,6 @@ export function Toolbar(props: Props) {
         keepLive={props.keepLive}
         onToggleKeepLive={props.onToggleKeepLive}
       />
-      <button
-        type="button"
-        className={`tool${props.outlineOpen ? ' on' : ''}`}
-        data-outline-toggle=""
-        aria-pressed={props.outlineOpen}
-        aria-controls="outline"
-        aria-label="Outline"
-        title="Outline (O): a list of the screens, drafts, documents, notes and headings on the board"
-        onClick={props.onToggleOutline}
-      >
-        <OutlineIcon />
-      </button>
       <ActionButton action="step-through" run={run} Icon={StepIcon} label="Step through" title="Step through  P" />
       {theme && theme.kind !== 'media' && (
         <>

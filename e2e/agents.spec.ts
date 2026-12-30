@@ -3,7 +3,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { type APIRequestContext, expect, test } from '@playwright/test';
-import { chooseAgent, clearBoardBeforeEach, clearComments, open, runButton, screen } from './helpers.ts';
+import {
+  chooseAgent,
+  clearBoardBeforeEach,
+  clearComments,
+  open,
+  openClaude,
+  runButton,
+  screen,
+  showComments,
+} from './helpers.ts';
 
 clearBoardBeforeEach();
 
@@ -22,8 +31,8 @@ test.afterEach(backToClaude);
 // `codex` and `devin` are stand-ins here (see playwright.config.ts): their protocols, and no model.
 test('choosing another agent: it answers, asks in the panel first, and Claude comes back', async ({ page }) => {
   await open(page);
-  const tab = (name: string) => page.getByRole('tab', { name });
-  await tab('Claude').click();
+  const side = (name: string) => page.getByRole('complementary', { name });
+  await openClaude(page);
   const button = runButton(page);
   const mark = (name: string) => page.getByRole('menuitemradio', { name, exact: true });
   await button.click();
@@ -34,7 +43,7 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
   await expect(page.getByRole('menu')).toContainText('Codex uses the model set in its own settings');
   await page.keyboard.press('Escape');
   await expect(button).toHaveText('Codex');
-  await expect(tab('Codex')).toBeVisible();
+  await expect(side('Codex')).toBeVisible();
   await expect(page.getByText('no network')).toBeVisible();
 
   const box = page.getByLabel('Message Codex');
@@ -51,11 +60,11 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
   await expect(page.locator('.claude-text').last()).toContainText('The command was completed.');
 
   await chooseAgent(page, 'Devin');
-  await expect(tab('Devin')).toBeVisible();
+  await expect(side('Devin')).toBeVisible();
   await expect(page.getByText('it can read a file like .env')).toBeVisible();
 
   await chooseAgent(page, 'Claude');
-  await expect(tab('Claude')).toBeVisible();
+  await expect(side('Claude')).toBeVisible();
   // It doesn't say what tokens it took in a way the canvas reads, so only the time shows.
   await expect(page.locator('.claude-cost')).toHaveText(/^Took (under 1 s|\d+ s)$/);
   await page.getByRole('button', { name: 'New conversation' }).click();
@@ -65,9 +74,9 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
 test('the activity log names the agent a thread was handed to', async ({ page }) => {
   await open(page);
   await clearComments(page);
-  await page.getByRole('tab', { name: 'Claude' }).click();
+  await openClaude(page);
   await chooseAgent(page, 'Codex');
-  await page.getByRole('tab', { name: 'Comments' }).click();
+  await showComments(page);
   await page.keyboard.press('c');
   await screen(page, 0).locator('.card-header').click();
   await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
@@ -78,7 +87,7 @@ test('the activity log names the agent a thread was handed to', async ({ page })
     .click();
   await page.getByRole('region', { name: 'Thread' }).getByRole('button', { name: /^Ask/ }).click();
 
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await page.getByRole('button', { name: /^Activity/ }).click();
   // Newest first: the log says who was asked, not always Claude. The stand-in ends without answering, so the canvas
   // takes the request back, and says that of Codex too.
@@ -107,7 +116,7 @@ test('an agent that can’t run leaves the button, to switch back with', async (
       )
       .toBe(true);
     await page.goto(base);
-    await page.getByRole('tab', { name: 'Codex' }).click();
+    await openClaude(page);
     await expect(page.getByText("Codex isn't signed in")).toBeVisible();
     await expect(page.getByLabel('Message Codex')).toHaveCount(0);
 

@@ -35,6 +35,8 @@ interface Props {
   /** Having the canvas write an edit that is only class swaps. */
   direct: DirectSwapsApi;
   onSend: () => void;
+  /** Send shows above Claude's message box, so the foot leaves it out: one on the screen at a time. */
+  sendAbove: boolean;
   /** The last thing sent didn't reach the server. */
   unreachable: boolean;
   onSelect: (t: TrackedEdit) => void;
@@ -155,7 +157,14 @@ export function EditsList(props: Props) {
           </ol>
         </section>
       )}
-      <EditsFoot edits={edits} sent={sent} held={held} onSend={props.onSend} direct={direct} />
+      <EditsFoot
+        edits={edits}
+        sent={sent}
+        held={held}
+        onSend={props.onSend}
+        sendAbove={props.sendAbove}
+        direct={direct}
+      />
       {props.unreachable && (
         <p className="edits-error" role="alert">
           Couldn’t reach the canvas server. Is it still running?
@@ -214,16 +223,20 @@ function EditsFoot({
   sent,
   held,
   onSend,
+  sendAbove,
   direct,
-}: Pick<Props, 'edits' | 'sent' | 'held' | 'onSend' | 'direct'>) {
+}: Pick<Props, 'edits' | 'sent' | 'held' | 'onSend' | 'sendAbove' | 'direct'>) {
   const agent = useAgentName();
   const toSend = needsSending(edits, sent, held).length;
-  if (!edits.length) return null;
+  const button = !(sendAbove && toSend);
+  if (!edits.length || (!button && !direct.allowed)) return null;
   return (
     <footer className="edits-foot">
-      <button type="button" className="primary" onClick={onSend} disabled={!toSend}>
-        {sendLabel(edits, sent, held, agent)}
-      </button>
+      {button && (
+        <button type="button" className="primary" onClick={onSend} disabled={!toSend}>
+          {sendLabel(edits, sent, held, agent)}
+        </button>
+      )}
       {direct.allowed && <DirectSwitch on={direct.on} onToggle={direct.toggle} />}
     </footer>
   );

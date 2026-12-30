@@ -44,8 +44,8 @@ function withTitle(body: string, title: string | undefined): string {
 const CARD = {
   placed: 'Its card is on the board.',
   waiting:
-    "No board is open in a browser, so it has no card yet: it gets one when the board is next opened while this canvas runs, and a person can place it from the outline's Not on the board list.",
-  full: `The board already has ${MAX_DOCS} document cards, as many as it keeps, so this one has no card. A person can place it from the outline's Not on the board list after taking another card off.`,
+    "No board is open in a browser, so it has no card yet: it gets one when the board is next opened while this canvas runs, and a person can place it from the canvas's Board tab, under Not on the board.",
+  full: `The board already has ${MAX_DOCS} document cards, as many as it keeps, so this one has no card. A person can place it from the canvas's Board tab, under Not on the board, after taking another card off.`,
 };
 
 type Written = { doc: DocInfo; created: boolean };

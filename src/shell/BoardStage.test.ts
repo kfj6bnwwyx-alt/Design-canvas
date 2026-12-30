@@ -39,7 +39,7 @@ const props = (): BoardStageProps => ({
     setView: () => {},
     tool: 'inspect',
     spaceHeld: false,
-    setPanelView: () => {},
+    panels: { showRight: () => {} } as unknown as BoardStageProps['view']['panels'],
     openMenu: () => {},
   },
   board: {

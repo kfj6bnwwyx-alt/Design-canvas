@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { expect, type Page, request, test } from '@playwright/test';
+import { openOutline, showComments } from './helpers.ts';
 
 // Resting screens (SPEC.md, "Last-seen snapshots"): on a board of more screens than the live limit, a screen nobody is
 // using stands as its last-seen snapshot, and comes back live when it's used. A canvas of its own, in front of a small
@@ -241,7 +242,7 @@ test('stepping onto a resting screen shows its snapshot, and its live page takes
 test('a resting screen selected with Layers open gets its rows once it is live', async ({ page }) => {
   test.setTimeout(90_000);
   await openBoard(page);
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await openOutline(page);
   const target = device(page, 7);
   await expect(target).toHaveClass(/is-resting/, { timeout: 30_000 });
   // A page that takes longer to come back than a screen is given to answer.
@@ -647,7 +648,7 @@ test('a far heavy screen with a comment on its page keeps its frame, so the comm
     await expect(snapshotFrame(page, EDIT)).toHaveCount(1);
     await expect.poll(() => pinsOn(page, EDIT), { timeout: 20_000 }).toHaveLength(1);
 
-    await page.getByRole('tab', { name: /Comments/ }).click();
+    await showComments(page);
     await page.getByText('Heading is too small').first().click();
     await expect(device(page, EDIT)).toBeInViewport();
   } finally {

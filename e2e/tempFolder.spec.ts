@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { chooseAgent, clearBoardBeforeEach, open } from './helpers.ts';
+import { chooseAgent, clearBoardBeforeEach, open, openClaude } from './helpers.ts';
 
 // A board kept in the system's temporary folder can be lost when the system clears it, and the canvas says so.
 
@@ -95,7 +95,7 @@ test.describe('under /tmp, which Codex can read', () => {
     await page.goto(BASE);
     await expect(notice(page)).toBeVisible();
     await expect(notice(page)).not.toContainText('secret files');
-    await page.getByRole('tab', { name: 'Claude' }).click();
+    await openClaude(page);
     await chooseAgent(page, 'Codex');
     await expect(notice(page)).toContainText('can read secret files');
   });

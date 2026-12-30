@@ -1,0 +1,81 @@
+import type { ComponentProps } from 'react';
+import { useAgentName } from './agentName.ts';
+import { ClaudePanel } from './ClaudePanel.tsx';
+import type { ClaudeDomain, EditsDomain } from './domains.ts';
+import { Grabber } from './Grabber.tsx';
+import { LeftPanelIcon } from './icons.tsx';
+import { turnAndFocus } from './panelFocus.ts';
+import { ReadyEdits } from './ReadyEdits.tsx';
+import { RunPicker } from './RunPicker.tsx';
+import type { PanelsApi } from './usePanels.ts';
+import './Claude.css';
+
+interface Props {
+  shown: boolean;
+  /** The interface is out of sight, so only a yes waiting brought this up: closing or turning to edits shows nothing. */
+  alone: boolean;
+  panels: PanelsApi;
+  claude: ClaudeDomain;
+  edits: ComponentProps<typeof ReadyEdits>['edits'] & Pick<EditsDomain, 'list'>;
+}
+
+function claudeProps({ runs, sayings, target, ask }: ClaudeDomain): ComponentProps<typeof ClaudePanel> {
+  return {
+    unavailable: runs.unavailable,
+    turns: runs.turns,
+    approvals: runs.approvals,
+    error: runs.error,
+    notice: runs.notice,
+    agent: runs.agent,
+    agents: runs.agents,
+    working: runs.working,
+    sayings,
+    target,
+    onAsk: ask,
+    onApprove: runs.approve,
+    onAnswer: runs.answer,
+    onStop: runs.stop,
+    onReword: runs.reword,
+    onUnqueue: runs.unqueue,
+    onClear: runs.clear,
+  };
+}
+
+/** Which agent, model and effort, where there's a choice. An agent that can't run keeps it, to switch back with. */
+function Picker({ runs }: Pick<ClaudeDomain, 'runs'>) {
+  const name = useAgentName();
+  const several = runs.agents.length > 1;
+  if (!several && (runs.unavailable || runs.agent !== 'claude')) return null;
+  return (
+    <RunPicker agent={{ id: runs.agent, name }} agents={runs.agents} working={runs.working} onChoose={runs.choose} />
+  );
+}
+
+/** Claude's panel, on the left. It stays mounted while closed, so what's typed and the place in the log are kept. */
+export function ClaudeSide({ shown, alone, panels, claude, edits }: Props) {
+  const name = useAgentName();
+  return (
+    <aside className="claude-side" aria-label={name} hidden={!shown}>
+      <Grabber kind="claude" label={`Resize ${name}'s panel`} />
+      <header className="claude-head">
+        <h2>{name}</h2>
+        {/* Out of sight it goes altogether: its open menu would go on taking Esc. */}
+        {shown && <Picker runs={claude.runs} />}
+        <button
+          type="button"
+          className="icon claude-close"
+          aria-label="Close"
+          title="Close"
+          disabled={alone}
+          onClick={() => turnAndFocus(panels.closeClaude, '.panel-open.is-claude')}
+        >
+          <LeftPanelIcon />
+        </button>
+      </header>
+      <ClaudePanel
+        {...claudeProps(claude)}
+        beforeMessage={<ReadyEdits edits={edits} onShow={alone ? undefined : () => panels.showRight('controls')} />}
+      />
+    </aside>
+  );
+}

@@ -17,6 +17,8 @@ type Props = Pick<
   TokensApi,
   'rows' | 'omitted' | 'unreadable' | 'parts' | 'loaded' | 'refresh' | 'set' | 'reset' | 'follow'
 > & {
+  /** The panel it is in shows: in a closed one the page is not followed. */
+  onScreen: boolean;
   /** What the project's files set where the page has no custom property. */
   fileValues: readonly FileValue[];
 };
@@ -40,11 +42,21 @@ export function TokensPanel({
   reset,
   follow,
   fileValues,
+  onScreen,
 }: Props) {
   const [query, setQuery] = useState('');
   // While the list shows, a page that changes its own theme is read again (`follow-root`).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: following starts with the panel and ends with it
-  useEffect(() => follow(), []);
+  // What changed while the panel was off screen is read as it comes back.
+  const missed = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: following starts as the list shows and ends as it goes
+  useEffect(() => {
+    if (!onScreen) {
+      missed.current = true;
+      return;
+    }
+    if (missed.current) refresh();
+    return follow();
+  }, [onScreen]);
   const [going, setGoing] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   // To the row of the token another points at: the search is cleared if it hides it, then its field takes the focus.

@@ -37,7 +37,7 @@
 }
 
 .grabber.is-panel,
-.grabber.is-outline {
+.grabber.is-claude {
   top: 0;
   bottom: 0;
   width: 9px;
@@ -48,14 +48,12 @@
   left: -4px;
 }
 
-.grabber.is-outline {
-  top: 10px;
-  bottom: 10px;
+.grabber.is-claude {
   right: -4px;
 }
 
 .grabber.is-panel::before,
-.grabber.is-outline::before {
+.grabber.is-claude::before {
   top: 0;
   bottom: 0;
   left: 4px;
@@ -64,14 +62,14 @@
 
 .grabber.is-panel:hover::before,
 .grabber.is-panel.is-dragging::before,
-.grabber.is-outline:hover::before,
-.grabber.is-outline.is-dragging::before {
+.grabber.is-claude:hover::before,
+.grabber.is-claude.is-dragging::before {
   left: 3px;
   width: 3px;
 }
 
 .grabber.is-panel::after,
-.grabber.is-outline::after {
+.grabber.is-claude::after {
   top: calc(50% - 14px);
   left: 3px;
   width: 3px;

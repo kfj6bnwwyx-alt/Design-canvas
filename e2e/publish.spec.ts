@@ -659,7 +659,7 @@ test('the outline lists the board, flies to an item beside it, and opens a docum
     .toBe(true);
 
   // A document is opened as well as flown to; Escape closes it first and the outline after.
-  await page.getByRole('searchbox', { name: 'Filter the outline' }).fill('brief');
+  await page.getByRole('searchbox', { name: 'Filter the board' }).fill('brief');
   await options.click();
   await expect(page.getByRole('dialog', { name: 'The fixture brief' })).toBeVisible();
   await page.keyboard.press('Escape');

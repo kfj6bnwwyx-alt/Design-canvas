@@ -1,5 +1,5 @@
-/* The outline: a list of what's on the board, floating over its left edge. Shared by the canvas and the published
-   viewer, which set where it sits with --outline-top and --outline-bottom. */
+/* The list of what's on the board (OutlineBody.tsx), in the canvas's right panel, and the published viewer's outline
+   floating over its board's left edge, which the viewer places with --outline-top and --outline-bottom. */
 
 .outline {
   position: absolute;
@@ -8,7 +8,7 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  width: var(--outline-w, 252px);
+  width: 252px;
   max-width: calc(100% - 24px);
   max-height: min(520px, calc(100% - var(--outline-top, 44px) - var(--outline-bottom, 72px)));
   border: 1px solid var(--line);
@@ -17,11 +17,6 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(12px);
   transition: opacity 160ms ease;
-}
-
-/* Focused only by a click on a bare part of it, never by Tab. */
-.outline:focus {
-  outline: none;
 }
 
 .ui-hidden .outline {

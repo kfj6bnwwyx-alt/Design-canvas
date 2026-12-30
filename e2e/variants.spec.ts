@@ -112,7 +112,7 @@ test('picking a variant sends its edits and removes the other variants, with the
       expect.objectContaining({ variant: 'Variant B', changes: [{ prop: 'font-size', from: '14px', to: '40px' }] }),
     ]);
   // Variant A's edit went with it; none of its edits are left to come back.
-  await page.getByRole('tab', { name: 'Design' }).click();
+  await page.getByRole('tab', { name: 'Controls' }).click();
   await expect(page.locator('.edit-list > li')).toHaveCount(1);
 
   // Clean up the shared server.

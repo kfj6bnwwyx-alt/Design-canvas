@@ -11,3 +11,6 @@ export function sendLabel(edits: TrackedEdit[], sent: Record<string, Edit>, held
   // Every one written by the canvas itself: none went to an agent.
   return edits.every((t) => isWritten(sent[t.edit.id])) ? 'Nothing to send' : 'All edits sent';
 }
+
+/** The line above Claude's message box. */
+export const readyText = (toSend: number): string => (toSend === 1 ? '1 edit ready' : `${toSend} edits ready`);
