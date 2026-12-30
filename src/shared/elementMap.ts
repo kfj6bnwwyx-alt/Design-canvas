@@ -119,7 +119,7 @@ const fitting = (styles: ElementSnapshot['styles']) =>
 
 /** An element as the map keeps it: its naming text cut short, its box to a hundredth of a px, and no path of the source. */
 export function forMap(el: ElementSnapshot, shift: { x: number; y: number } = { x: 0, y: 0 }): ElementSnapshot {
-  const { source: _, sourceWithin: __, fromSource: ___, ...rest } = el;
+  const { source: _, sourceWithin: __, fromSource: ___, cornerTokens: ____, ...rest } = el;
   const { x, y, width, height } = el.rect;
   return {
     ...rest,

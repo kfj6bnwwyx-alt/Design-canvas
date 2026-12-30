@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useId, useState } from 'react';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { partNote, rowsTall, type TokenChoice } from './tokenRows.ts';
+import { type Scoped, scoped } from './tokenScope.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -14,6 +15,8 @@ interface Props {
   options: readonly TokenChoice[];
   /** The token the field's value comes from now, ticked in the list. */
   current?: string;
+  /** The CSS property the field sets, which says which colours come first. */
+  sets?: string;
   onPick: (name: string) => void;
 }
 
@@ -71,8 +74,48 @@ export function ChoiceName({ name, part }: Pick<TokenChoice, 'name' | 'part'>) {
   );
 }
 
+interface RowsProps {
+  rows: readonly TokenChoice[];
+  current?: string;
+  pick: (name: string) => void;
+}
+
+function ColorRows({ rows, current, pick }: RowsProps) {
+  return rows.map(({ name, value, part }) => (
+    <button
+      type="button"
+      key={name}
+      role="menuitemradio"
+      aria-checked={name === current}
+      title={choiceTitle({ name, value, part })}
+      onClick={() => pick(name)}
+    >
+      <span className="token-swatch" style={{ background: value }} />
+      <ChoiceName name={name} part={part} />
+      <span className="token-tick">{name === current ? '✓' : ''}</span>
+    </button>
+  ));
+}
+
+/** The colours named for the field under one heading, and every other one under a second, both open. */
+function ColorGroups({ groups, current, pick }: { groups: Scoped } & Omit<RowsProps, 'rows'>) {
+  const id = useId();
+  const parts = [
+    { title: groups.title, rows: groups.fits },
+    { title: groups.otherTitle, rows: groups.others },
+  ];
+  return parts.map(({ title, rows }, i) => (
+    <div role="group" key={title} aria-labelledby={`${id}${i}`}>
+      <p className="token-group" id={`${id}${i}`}>
+        {title}
+      </p>
+      <ColorRows rows={rows} current={current} pick={pick} />
+    </div>
+  ));
+}
+
 /** A colour's value, which opens the list of the page's colour tokens and gives the field the one that is chosen. */
-export function TokenMenu({ label, shown, options, current, onPick }: Props) {
+export function TokenMenu({ label, shown, options, current, sets, onPick }: Props) {
   const prefer = useContext(PreferredSide);
   const [spot, setSpot] = useState<MenuSpot | null>(null);
   const open = spot !== null;
@@ -81,6 +124,13 @@ export function TokenMenu({ label, shown, options, current, onPick }: Props) {
   useClosedByMoving(open, ref, close);
   const onKeyDown = useMenuNav(ref, open);
   if (!options.length) return <span className="color-value">{shown}</span>;
+  const groups = scoped(options, sets);
+  // A row for each of the two headings, where there are two groups.
+  const rows = rowsTall(options) + (groups ? 2 : 0);
+  const pick = (name: string) => {
+    close();
+    if (name !== current) onPick(name);
+  };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
     <div
@@ -97,29 +147,17 @@ export function TokenMenu({ label, shown, options, current, onPick }: Props) {
         aria-expanded={open}
         aria-label={`${label} token, ${shown}`}
         title={`Use a colour token for ${label.toLowerCase()}`}
-        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rowsTall(options), prefer))}
+        onClick={(e) => setSpot(open ? null : spotFor(e.currentTarget, rows, prefer))}
       >
         <span className="color-value">{shown}</span>
       </button>
       {open && (
         <div className="menu token-choices" role="menu" aria-label={`${label} tokens`} style={spot}>
-          {options.map(({ name, value, part }) => (
-            <button
-              type="button"
-              key={name}
-              role="menuitemradio"
-              aria-checked={name === current}
-              title={choiceTitle({ name, value, part })}
-              onClick={() => {
-                close();
-                if (name !== current) onPick(name);
-              }}
-            >
-              <span className="token-swatch" style={{ background: value }} />
-              <ChoiceName name={name} part={part} />
-              <span className="token-tick">{name === current ? '✓' : ''}</span>
-            </button>
-          ))}
+          {groups ? (
+            <ColorGroups groups={groups} current={current} pick={pick} />
+          ) : (
+            <ColorRows rows={options} current={current} pick={pick} />
+          )}
         </div>
       )}
     </div>

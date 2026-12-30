@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isColorProp,
   RADIUS_STEPS,
+  setsAnyCorner,
   setsColor,
   setsOpacity,
   setsRadius,
@@ -117,6 +118,24 @@ describe('themeRadiusClass', () => {
 
   it('has a step for each class it can name, ending with the pill', () => {
     expect(RADIUS_STEPS).toEqual([0, 4, 6, 8, 16, 32, 800]);
+  });
+});
+
+describe('setsAnyCorner', () => {
+  it('is the classes that round all four corners or some of them', () => {
+    for (const cls of [
+      'rounded',
+      'rounded-3',
+      'rounded-top',
+      'rounded-end-0',
+      'rounded-bottom-circle',
+      'rounded-start-pill',
+    ]) {
+      expect(setsAnyCorner(cls), cls).toBe(true);
+    }
+    for (const cls of ['rounded-top-6', 'rounded-left', 'border-rounded', '']) {
+      expect(setsAnyCorner(cls), cls).toBe(false);
+    }
   });
 });
 

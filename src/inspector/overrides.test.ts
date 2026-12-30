@@ -154,3 +154,12 @@ describe('shorthand previews', () => {
     expect(el.style.getPropertyValue('row-gap')).toBe('4px');
   });
 });
+
+it('gives back a corner the page had set itself when a radius preview is taken off', () => {
+  const o = new Overrides();
+  const el = make('border-top-left-radius: 3px');
+  o.set(el, 'border-radius', '20px');
+  o.reset(el);
+  expect(el.style.getPropertyValue('border-top-left-radius')).toBe('3px');
+  expect(el.style.getPropertyValue('border-top-right-radius')).toBe('');
+});

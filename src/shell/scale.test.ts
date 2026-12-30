@@ -613,7 +613,7 @@ describe('bootstrapScale', () => {
     expect(bootstrapScale.describe('border-radius', '50%', null)).toBe('rounded-circle');
     expect(bootstrapScale.describe('border-radius', '10px', null)).toBe('10px');
     expect(bootstrapScale.current('border-radius', 'btn rounded-3', null)).toBe('rounded-3');
-    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBeNull();
+    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBe('rounded-top');
     expect(bootstrapScale.step('border-radius', 8, 1)).toBe(16);
     expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', scope('Tablet'))).toBe('rgb(13, 110, 253)');
   });

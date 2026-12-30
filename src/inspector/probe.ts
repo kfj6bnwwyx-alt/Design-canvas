@@ -1,3 +1,4 @@
+import { type Corner, cornersOf, type Four, joinCorners } from '../shared/corners.ts';
 import type { NameProp, ResolvedValue, StyleProp } from '../shared/protocol.ts';
 import { resolveByHand } from './byHand.ts';
 import { styleValue } from './snapshot.ts';
@@ -12,7 +13,7 @@ import { styleValue } from './snapshot.ts';
 const HOLD_MS = 1_000_000;
 
 /** The same reading as a snapshot, so values compare like for like. */
-export function readStyle(el: Element, prop: NameProp): string {
+export function readStyle(el: Element, prop: NameProp | Corner): string {
   const cs = getComputedStyle(el);
   return styleValue(cs, prop);
 }
@@ -51,7 +52,7 @@ const TEST_VALUES = [
  * animations, and every Bootstrap utility is one. Then the value read back
  * is the rule's, whatever was tried, and mustn't be taken for an answer.
  */
-function canMove(el: Element, prop: NameProp, base: string): boolean {
+function canMove(el: Element, prop: NameProp | Corner, base: string): boolean {
   return TEST_VALUES.some((v) => CSS.supports(prop, v) && readUnder(el, prop, v, () => readStyle(el, prop)) !== base);
 }
 
@@ -62,6 +63,18 @@ function canMove(el: Element, prop: NameProp, base: string): boolean {
  */
 function viaStandIn(el: Element, prop: StyleProp, value: string): string | null {
   if (/%/.test(value) || (prop === 'font-size' && /\dem/.test(value))) return null;
+  if (prop === 'border-radius') return cornersViaStandIn(el, value);
+  return standInValue(el, value);
+}
+
+/** A radius's corners one at a time: the stand-in takes one length. */
+function cornersViaStandIn(el: Element, value: string): string | null {
+  const corners = cornersOf(value);
+  const held = corners?.map((corner) => standInValue(el, corner));
+  return held?.every((part): part is string => part !== null) ? joinCorners(held as Four) : null;
+}
+
+function standInValue(el: Element, value: string): string | null {
   const standIn = ['outline-offset', 'outline-color'].find((p) => CSS.supports(p, value));
   return standIn ? readUnder(el, standIn, value, () => getComputedStyle(el).getPropertyValue(standIn)) : null;
 }
@@ -81,7 +94,7 @@ export function resolveValue(el: Element, prop: StyleProp, value: string): Resol
  * move the property at all (an `!important` rule holding it would make anything seem to hold). How a `var(--x)` is
  * confirmed as where a value comes from (usedTokens.ts).
  */
-export function valueHolds(el: Element, prop: NameProp, value: string): boolean {
+export function valueHolds(el: Element, prop: NameProp | Corner, value: string): boolean {
   if (!CSS.supports(prop, value)) return false;
   const base = readStyle(el, prop);
   return readUnder(el, prop, value, () => readStyle(el, prop)) === base && canMove(el, prop, base);

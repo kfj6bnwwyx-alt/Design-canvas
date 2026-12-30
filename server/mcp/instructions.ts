@@ -35,6 +35,10 @@ export const GUIDES = {
    top (rewrite as "pt-4 pb-3" or add pt-4, whichever fits the code). Classes with a prefix such as md:max-xl: apply
    only to that screen range. Without a framework, "from" and "to" are CSS values. offScale: true means the user
    typed a value off the design scale on purpose; keep it unless the project's conventions forbid arbitrary values.
+   A border-radius can name several classes ("rounded-lg → rounded-lg rounded-tl-none") or several values, in the
+   order top left, top right, bottom right, bottom left. Take out every class in "from" and write every class in "to".
+   You may leave out a rounded-*-none where nothing else rounds that corner. In plain CSS write one border-radius.
+   Each var() in "to" is a token the user kept or chose: keep it.
    Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class
    (bg-[#1f6feb], text-[#000000]/50) and is never marked offScale. If the project has that same colour under a
    name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier (bg-primary/50);

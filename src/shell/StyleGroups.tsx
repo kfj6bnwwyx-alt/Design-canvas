@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
 import { fieldName } from './fieldName.ts';
-import type { Named } from './fieldValue.ts';
 import { LinkIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
+import { CornerFields, RadiusField, useCornersOpen } from './RadiusField.tsx';
 import { ColorField, type FieldProps, SelectField, ToggleField } from './StyleFields.tsx';
 import { optionsOf, sizeApplies } from './styleProps.ts';
 import { fontTitle } from './tokenField.ts';
@@ -21,9 +21,6 @@ export interface GroupProps extends FieldProps {
   opacities: readonly TokenChoice[];
 }
 
-/** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
-export const FULL_RADIUS: Named = { at: 9999, word: 'full' };
-
 const percent = (n: number) => Math.max(0, Math.min(100, n));
 
 interface LengthProps extends GroupProps {
@@ -33,24 +30,10 @@ interface LengthProps extends GroupProps {
   /** Where stepping starts when the value isn't a number. */
   fallback?: number;
   disabled?: boolean;
-  named?: Named;
 }
 
 /** A length that can also be typed over or scrubbed, on the framework's scale. */
-function Length({
-  prop,
-  label,
-  title,
-  fallback,
-  disabled,
-  named,
-  el,
-  changed,
-  onChange,
-  warn,
-  step,
-  sizes,
-}: LengthProps) {
+function Length({ prop, label, title, fallback, disabled, el, changed, onChange, warn, step, sizes }: LengthProps) {
   return (
     <NumberField
       label={label}
@@ -59,13 +42,13 @@ function Length({
       value={el.styles[prop]}
       fallback={fallback}
       disabled={disabled}
-      named={named}
       onChange={(css) => onChange(prop, css)}
       step={step(prop)}
       changed={changed.has(prop)}
       warn={warn(prop)}
       token={el.tokens?.[prop]}
       choices={sizes}
+      prop={prop}
     />
   );
 }
@@ -203,6 +186,7 @@ export function Sides({ name, el, changed, warn, onChange, step, sizes }: GroupP
             warn={warn(prop)}
             token={el.tokens?.[prop]}
             choices={sizes}
+            prop={prop}
           />
         );
       })}
@@ -261,6 +245,7 @@ function OpacityField({ el, changed, onChange, step, opacities }: GroupProps) {
 
 /** How it looks: colours, corners, and whether it shows at all. */
 export function AppearanceGroup(props: GroupProps) {
+  const corners = useCornersOpen(props.el);
   return (
     <div className="group">
       <h3>Appearance</h3>
@@ -268,9 +253,8 @@ export function AppearanceGroup(props: GroupProps) {
         <ColorField {...props} prop="background-color" label="Fill" />
         <ColorField {...props} prop="color" label="Text" />
       </div>
-      <div className="row three spaced">
+      <div className="row two spaced">
         <OpacityField {...props} />
-        <Length {...props} prop="border-radius" label="Rad" named={FULL_RADIUS} />
         <ToggleField
           {...props}
           prop="visibility"
@@ -281,6 +265,9 @@ export function AppearanceGroup(props: GroupProps) {
           title="Show this element; hidden, it still takes up its space"
         />
       </div>
+      {/* A row of its own: its two buttons and `Mixed` don't fit a third of a narrow panel. */}
+      <RadiusField {...props} open={corners.open} onToggle={corners.toggle} />
+      {corners.open && <CornerFields {...props} />}
     </div>
   );
 }

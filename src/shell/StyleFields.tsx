@@ -95,6 +95,7 @@ export function ColorField({ prop, label, el, changed, onChange, warn, colors = 
       changed={changed.has(prop)}
       warning={warning}
       colors={colors}
+      sets={prop}
       onValue={(css) => onChange(prop, css)}
     />
   );
@@ -111,6 +112,8 @@ interface ControlProps {
   changed: boolean;
   warning?: string;
   colors?: readonly TokenChoice[];
+  /** The CSS property the field sets, which orders its list of tokens; `prop` is only words here. */
+  sets?: string;
   onValue: (css: string) => void;
 }
 
@@ -130,6 +133,7 @@ export function ColorControl({
   changed,
   warning,
   colors = [],
+  sets,
   onValue,
 }: ControlProps) {
   const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
@@ -150,6 +154,7 @@ export function ColorControl({
         shown={shownColor(value, token)}
         options={colors}
         current={token}
+        sets={sets}
         onPick={(name) => onValue(`var(${name})`)}
       />
       <AlphaInput

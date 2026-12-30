@@ -998,6 +998,36 @@
   gap: 8px;
 }
 
+/* The tokens named for a field, under what they are for; the rest behind a row that opens them. */
+.token-group {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.token-choices .token-others {
+  gap: 6px;
+  color: var(--muted);
+}
+
+.token-choices .token-others svg {
+  flex: none;
+}
+
+.token-choices .token-others[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.token-others-words {
+  flex: 1;
+  text-align: left;
+}
+
+.token-choices .token-others:hover:not(:disabled) {
+  color: #fff;
+}
+
 .token-swatch {
   flex: none;
   width: 12px;
@@ -1415,4 +1445,47 @@
 
 .focus-rest:focus-visible {
   outline: none;
+}
+
+/* The radius's one field, with the button for a field each. */
+.row.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.row.two.spaced {
+  margin-top: 4px;
+}
+
+.radius-cell {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.radius-cell .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.radius-cell .icon {
+  flex: none;
+  width: 20px;
+}
+
+.row.corners {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.row.corners.spaced {
+  margin-top: 4px;
+}
+
+.radius-cell .icon[aria-pressed="true"] {
+  color: var(--accent);
 }

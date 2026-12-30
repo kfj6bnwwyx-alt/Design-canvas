@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markOwnSheet } from './embedShield.ts';
-import { clearUsedTokenCache, type Env, KEEP_MS, MAX_RULES, usedTokens } from './usedTokens.ts';
+import { clearUsedTokenCache, cornerTokensOf, type Env, KEEP_MS, MAX_RULES, usedTokens } from './usedTokens.ts';
 
 function page(css: string, body = ''): void {
   const style = document.createElement('style');
@@ -348,5 +348,31 @@ describe('usedTokens, through shadow roots', () => {
     el('x-host').innerHTML = '<p class="lit">x</p>';
     slotInto(el('.lit'), root.querySelector('slot') as Element);
     expect(used(el('.lit'))).toEqual({ 'padding-left': '--a', 'margin-left': '--c', 'margin-top': '--page' });
+  });
+});
+
+describe('cornerTokensOf', () => {
+  const corners = (e: Element, env: Partial<Env> = {}) =>
+    cornerTokensOf(e, { holds: () => true, defined: () => true, fits: () => true, maxRules: MAX_RULES, ...env });
+
+  it('names each corner’s token from its own part of the radius', () => {
+    page('.card { border-radius: var(--a) 0 var(--b) 0 }', '<div class="card"></div>');
+    expect(corners(el())).toEqual({ 'border-top-left-radius': '--a', 'border-bottom-right-radius': '--b' });
+  });
+
+  it('reads a logical corner', () => {
+    page('.card { border-start-start-radius: var(--a) }', '<div class="card"></div>');
+    expect(corners(el())).toEqual({ 'border-top-left-radius': '--a' });
+  });
+
+  it('takes a preview’s inline radius without asking the page', () => {
+    page('.card { color: red }', '<div class="card"></div>');
+    el().setAttribute('style', 'border-radius: var(--b) 0 0 0 !important');
+    expect(corners(el(), { holds: () => false })).toEqual({ 'border-top-left-radius': '--b' });
+  });
+
+  it('names none where one token is the whole radius', () => {
+    page('.card { border-radius: var(--a) }', '<div class="card"></div>');
+    expect(corners(el())).toEqual({});
   });
 });

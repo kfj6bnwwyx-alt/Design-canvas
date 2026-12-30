@@ -203,3 +203,10 @@ describe('isEdit for a shadow', () => {
     expect(isEdit(changed('padding-top'))).toBe(false);
   });
 });
+
+describe('isEdit for a radius of several classes', () => {
+  it('takes a from and a to that each name two', () => {
+    const changes = [{ prop: 'border-radius', from: 'rounded-lg rounded-tl-none', to: 'rounded-t-lg rounded-b-none' }];
+    expect(isEdit({ ...edit, changes })).toBe(true);
+  });
+});

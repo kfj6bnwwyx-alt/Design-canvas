@@ -183,3 +183,22 @@ describe('valueHolds', () => {
     expect(playing).toEqual([]);
   });
 });
+
+describe('a radius held by an !important rule', () => {
+  beforeEach(() => {
+    vi.stubGlobal('CSS', {
+      supports: (prop: string, value: string) =>
+        (prop === 'outline-offset' ? /^[\d.]+(px|rem|em)$/ : /px|rem|%/).test(value),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const locked = () => fakeElement({ base: { 'border-radius': '2px' }, compute: rem, locked: ['border-radius'] });
+
+  it('resolves each corner through the stand-in', () => {
+    expect(resolveValue(locked().el, 'border-radius', '1rem 0px 0px')).toEqual({ computed: '16px 0px 0px' });
+  });
+
+  it('leaves a percent corner unresolved', () => {
+    expect(resolveValue(locked().el, 'border-radius', '50% 0px 0px')).toHaveProperty('unresolved');
+  });
+});

@@ -1,6 +1,6 @@
 # Radius per corner: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.** As built, two things differ from below: the radius field has a row of its own under *Opac* and *Show*, since its two buttons and *Mixed* don't fit a third of a narrow panel; and the direct-swap reason is `severalClasses`, `several` being taken.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -55,7 +55,7 @@
   - `joinCorners(four: Four): string`: the shortest form
 - Produces: `ElementSnapshot.cornerTokens?: Partial<Record<Corner, string>>`, on the selection's snapshot only, and only when no one token is the whole radius (then it is `tokens['border-radius']`, as now)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it.each([
@@ -84,13 +84,13 @@ it.each(['8px', '8px 4px', '8px 4px 2px', '1px 2px 3px 4px'])('%s is written bac
   - `inspectorParse.test.ts`: a snapshot with a well-formed `cornerTokens` is taken. One with an unknown key or a bad token name is refused.
   - `elementMap.test.ts`: `forMap` leaves `cornerTokens` out, so nothing published changes.
 
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shared src/inspector src/shell/inspectorParse.test.ts`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shared src/inspector src/shell/inspectorParse.test.ts`
 
-- [ ] **Step 3: Implement.** `overrides.ts` adds `'border-radius': [...CORNERS]` to `LONGHANDS`. The corners are props the inspector alone looks for: widen the types in `tokenSources.ts` and `usedTokens.ts`, and leave `NameProp` alone. A corner's sources are itself, its logical name (`start-start`, `start-end`, `end-end`, `end-start`) and `border-radius`. The page still confirms each candidate, which is what makes the logical names safe in a right-to-left page. The `sure` shortcut in `inlineFor` also covers a corner read from an `!important` inline `border-radius`, since no animation can confirm one.
+- [x] **Step 3: Implement.** `overrides.ts` adds `'border-radius': [...CORNERS]` to `LONGHANDS`. The corners are props the inspector alone looks for: widen the types in `tokenSources.ts` and `usedTokens.ts`, and leave `NameProp` alone. A corner's sources are itself, its logical name (`start-start`, `start-end`, `end-end`, `end-start`) and `border-radius`. The page still confirms each candidate, which is what makes the logical names safe in a right-to-left page. The `sure` shortcut in `inlineFor` also covers a corner read from an `!important` inline `border-radius`, since no animation can confirm one.
 
-- [ ] **Step 4: See them pass**, with `npm run typecheck && npm run lint`.
+- [x] **Step 4: See them pass**, with `npm run typecheck && npm run lint`.
 
-- [ ] **Step 5: Commit** `feat: the inspector names each corner's token`
+- [x] **Step 5: Commit** `feat: the inspector names each corner's token`
 
 ---
 
@@ -109,7 +109,7 @@ it.each(['8px', '8px 4px', '8px 4px 2px', '1px 2px 3px 4px'])('%s is written bac
   - `cornerClasses(four: Four): string[]`, from each corner's all-round class (`rounded-lg`) to the fewest classes
   - `setsAnyCorner(cls: string): boolean` in `scaleBootstrapTheme.ts`: `setsRadius`, and `rounded-top`, `-end`, `-bottom`, `-start`, bare or with `-0` to `-5`, `-circle` or `-pill`
 
-- [ ] **Step 1: Write the failing tests.** In `scale.test.ts`, with the default Tailwind 4 scale:
+- [x] **Step 1: Write the failing tests.** In `scale.test.ts`, with the default Tailwind 4 scale:
 
 ```ts
 it.each([
@@ -134,13 +134,13 @@ it.each([
   - Bootstrap's `current` gives `rounded rounded-top-0` for an element with both. `scale.test.ts:616` expects null for `rounded-top` and now expects `rounded-top`. `describe` stays plain CSS for a value with parts.
   - `directSwap.test.ts`: a change whose `from` or `to` holds a space is refused as `several`, with the words `it takes more than one class`.
 
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/cornerClasses.test.ts src/shell/scale.test.ts src/shell/scaleBootstrapTheme.test.ts src/shared/directSwap.test.ts`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/cornerClasses.test.ts src/shell/scale.test.ts src/shell/scaleBootstrapTheme.test.ts src/shared/directSwap.test.ts`
 
-- [ ] **Step 3: Implement.** Each corner goes through today's `classFor` as a radius of its own, so names, tokens and arbitrary values come free. Its `rounded` start is then replaced (`rounded-tl`). `cornerClasses` tries, in order: all four alike; top and bottom pairs; left and right pairs; the class most corners share (the top left's on a tie) with the others by corner. Every class takes the scope's variant. `rounded-*-none` is always written out, since the canvas can't know what else sets a corner.
+- [x] **Step 3: Implement.** Each corner goes through today's `classFor` as a radius of its own, so names, tokens and arbitrary values come free. Its `rounded` start is then replaced (`rounded-tl`). `cornerClasses` tries, in order: all four alike; top and bottom pairs; left and right pairs; the class most corners share (the top left's on a tie) with the others by corner. Every class takes the scope's variant. `rounded-*-none` is always written out, since the canvas can't know what else sets a corner.
 
-- [ ] **Step 4: See them pass**, with `npm run typecheck && npm run lint`.
+- [x] **Step 4: See them pass**, with `npm run typecheck && npm run lint`.
 
-- [ ] **Step 5: Commit** `feat: a radius with corners as Tailwind classes`
+- [x] **Step 5: Commit** `feat: a radius with corners as Tailwind classes`
 
 ---
 
@@ -154,21 +154,21 @@ it.each([
 **Interfaces:**
 - Consumes: Tasks 1 and 2. Produces no new names.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - With the page's token `--card-radius`, a change to `0px var(--card-radius) var(--card-radius)` has no `token` and no `fromToken`, so nothing warns that the token was replaced. A change to `0px 8px 8px` has `fromToken: '--card-radius'`.
   - A change whose `to` comes to exactly its `from` in classes is dropped as a change back to the original. Without this, setting a token corner away and back would leave an edit that changes nothing.
   - A corner changed twice keeps the first `from`. Set back to its first value, it leaves no edit.
   - `isEdit` takes an edit whose `from` and `to` each name two classes.
 
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/editMessages.test.ts src/shell/edits.test.ts src/shared/editParse.test.ts`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/editMessages.test.ts src/shell/edits.test.ts src/shared/editParse.test.ts`
 
-- [ ] **Step 3: Implement**, and add this to `GUIDES.edits` beside the `py-3 → pt-4` example, in the file's own line width:
+- [x] **Step 3: Implement**, and add this to `GUIDES.edits` beside the `py-3 → pt-4` example, in the file's own line width:
 
   > A border-radius can name several classes ("rounded-lg → rounded-lg rounded-tl-none") or several values, in the order top left, top right, bottom right, bottom left. Take out every class in "from" and write every class in "to". You may leave out a rounded-*-none where nothing else rounds that corner. In plain CSS write one border-radius. Each var() in "to" is a token the user kept or chose: keep it.
 
-- [ ] **Step 4: See them pass**, with `npx vitest run server/mcp`, `npm run typecheck` and `npm run lint`.
+- [x] **Step 4: See them pass**, with `npx vitest run server/mcp`, `npm run typecheck` and `npm run lint`.
 
-- [ ] **Step 5: Commit** `feat: Claude is told how a radius with corners is written`
+- [x] **Step 5: Commit** `feat: Claude is told how a radius with corners is written`
 
 ---
 
@@ -186,7 +186,7 @@ it.each([
   - `<RadiusField {...GroupProps} />` (the one field and its button) and `<CornerFields {...GroupProps} />` (the four)
   - `NumberField` takes `mixed?: boolean`: it shows `Mixed`, and arrows and scrubbing do nothing. Typing and the token list still work.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 const el = { styles: { 'border-radius': '8px' }, tokens: { 'border-radius': '--card-radius' } } as ElementSnapshot;
@@ -209,15 +209,15 @@ it('is one value again when all four match', () => {
   - `ArrowUp` on *Mixed* sends nothing. Typing `12` sends `12px`.
   - `20px / 10px`: the field reads that text, with the button disabled and titled `Oval corners are changed in code`. Arrows send nothing.
 
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/cornerFields.test.ts src/shell/RadiusField.test.ts`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/cornerFields.test.ts src/shell/RadiusField.test.ts`
 
-- [ ] **Step 3: Implement.** The four sit in their own two-column row under the *Opac, Rad, Show* row, top corners above bottom ones, each with a small icon of its corner. Each is a `NumberField` with `step('border-radius')`, `FULL_RADIUS`, the size tokens and its own token. Tab goes top left, top right, bottom left, bottom right, as they're seen. Open is kept per element id: once a mixed radius has opened them they stay until another element is picked or the button is pressed. The bar uses the one field, with no button.
+- [x] **Step 3: Implement.** The four sit in their own two-column row under the *Opac, Rad, Show* row, top corners above bottom ones, each with a small icon of its corner. Each is a `NumberField` with `step('border-radius')`, `FULL_RADIUS`, the size tokens and its own token. Tab goes top left, top right, bottom left, bottom right, as they're seen. Open is kept per element id: once a mixed radius has opened them they stay until another element is picked or the button is pressed. The bar uses the one field, with no button.
 
   `border-width` gets `mixed` too. Its arrows flatten sides that differ today, and it is the same one prop.
 
-- [ ] **Step 4: See them pass**, with `npx vitest run src/shell`, `npm run typecheck` and `npm run lint`.
+- [x] **Step 4: See them pass**, with `npx vitest run src/shell`, `npm run typecheck` and `npm run lint`.
 
-- [ ] **Step 5: Commit** `feat: a field for each corner`
+- [x] **Step 5: Commit** `feat: a field for each corner`
 
 ---
 
@@ -227,7 +227,7 @@ it('is one value again when all four match', () => {
 - Create: `e2e/corners.spec.ts`
 - Modify: `SPEC.md`, `docs/gaps.md` (*Borders are all four sides*, *Tokens inside a multi-value shorthand*), `README.md`, `docs/index.html`, `CLAUDE.md`, `docs/plan-controls.md`, `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1: Write the flows**, on the fixtures `fieldTokens.spec.ts` and `edits.spec.ts` use:
+- [x] **Step 1: Write the flows**, on the fixtures `fieldTokens.spec.ts` and `edits.spec.ts` use:
   1. One corner of the token card set to 0. The page shows it, the other three keep their size, and the edit sent is `rounded-(--card-radius) rounded-tl-none` with no warning.
   2. One corner given `--card-pad` from the list. The page shows it and the field names the token.
   3. From *Mixed*, typing in the one field sets all four.
@@ -235,15 +235,17 @@ it('is one value again when all four match', () => {
   5. In `fixtures/vite-react`, one corner is sent, applied to the CSS file by the test as other flows do, and verified. The file is put back after.
   6. At the panel's narrowest (200 px), the open corner fields are no wider than the panel, and each value can be read.
 
-- [ ] **Step 2: Run them.** Run: `npm run build && npx playwright test e2e/corners.spec.ts e2e/fieldTokens.spec.ts e2e/edits.spec.ts e2e/elementBar.spec.ts e2e/bootstrap.spec.ts e2e/tailwind.spec.ts`. Fix what they show.
+- [x] **Step 2: Run them.** Run: `npm run build && npx playwright test e2e/corners.spec.ts e2e/fieldTokens.spec.ts e2e/edits.spec.ts e2e/elementBar.spec.ts e2e/bootstrap.spec.ts e2e/tailwind.spec.ts`. Fix what they show.
 
-- [ ] **Step 3: Update the docs.** `gaps.md` keeps what is still missing: oval corners aren't edited, logical classes aren't written, and Bootstrap corners are sent as CSS. Add `plan-controls-step-2.md` to the list in `publishDocs.test.ts`, and mark step 2 built in `plan-controls.md`.
+- [x] **Step 3: Update the docs.** `gaps.md` keeps what is still missing: oval corners aren't edited, logical classes aren't written, and Bootstrap corners are sent as CSS. Add `plan-controls-step-2.md` to the list in `publishDocs.test.ts`, and mark step 2 built in `plan-controls.md`.
 
 - [ ] **Step 4: Take screenshots** of the panel at 200 px and 240 px, corners closed and open. Send them to the person. Don't commit them.
 
 - [ ] **Step 5: Run everything**, one after the other: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e`.
 
-- [ ] **Step 6: Commit** `test: radius per corner in the browser`
+- [x] **Step 6: Commit** `test: radius per corner in the browser`
+
+Step 4: the pictures were taken, not sent. Step 5: the whole browser suite wasn't run, only the files step 2 names. Flow 4's redo asks only of the first corner (docs/gaps.md, *Redo after two quick changes to one element*).
 
 ## How to run it
 
