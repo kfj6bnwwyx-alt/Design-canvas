@@ -4,17 +4,34 @@
 import { CORNERS, type Corner, cornersOf, joinCorners } from '../shared/corners.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 
+/** A radius at or past this is as round as it gets. */
+export const FULL = 9999;
+
+/** A copied radius this round (`rounded-full`, which a browser reports as `3.35544e+07px`), as CSS that reads. */
+const plain = (css: string): string => (css.endsWith('px') && Number.parseFloat(css) >= FULL ? `${FULL}px` : css);
+
+/**
+ * The token one corner comes from: its own, or the whole radius's. A mixed radius from one token is a token that
+ * holds several values (`8px 8px 0 0`), which is no corner's: `var()` of it in one place would be four values there.
+ */
+export function cornerToken(
+  { styles, tokens, cornerTokens }: Pick<ElementSnapshot, 'styles' | 'tokens' | 'cornerTokens'>,
+  corner: Corner,
+): string | undefined {
+  return cornerTokens?.[corner] ?? (isMixed(styles['border-radius']) ? undefined : tokens?.['border-radius']);
+}
+
 /** The whole new value of a radius with one corner set; every other corner keeps the token it comes from. */
 export function withCorner(
-  { styles, tokens, cornerTokens }: Pick<ElementSnapshot, 'styles' | 'tokens' | 'cornerTokens'>,
+  el: Pick<ElementSnapshot, 'styles' | 'tokens' | 'cornerTokens'>,
   corner: Corner,
   css: string,
 ): string {
-  const was = cornersOf(styles['border-radius']);
+  const was = cornersOf(el.styles['border-radius']);
   const next = CORNERS.map((c, i) => {
     if (c === corner) return css;
-    const token = cornerTokens?.[c] ?? tokens?.['border-radius'];
-    return token ? `var(${token})` : (was?.[i] ?? css);
+    const token = cornerToken(el, c);
+    return token ? `var(${token})` : plain(was?.[i] ?? css);
   });
   return joinCorners(next as [string, string, string, string]);
 }
@@ -22,8 +39,8 @@ export function withCorner(
 /** Whether the corners differ, so that no one value says what they are. */
 export const isMixed = (value: string): boolean => new Set(cornersOf(value) ?? []).size > 1;
 
-/** An oval corner (`20px / 10px`), which no field here writes. */
-export const isOval = (value: string): boolean => value.includes('/');
+/** An oval corner (`20px / 10px`), which no field here writes; a `/` inside `calc()` is no such thing. */
+export const isOval = (value: string): boolean => value.includes('/') && cornersOf(value) === null;
 
 export interface CornersOpen {
   /** The element this is said of. */

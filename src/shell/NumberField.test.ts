@@ -265,3 +265,28 @@ describe('NumberField’s list, with the tokens that fit the field first', () =>
     expect(view.host.querySelector('.token-group, .token-others')).toBeNull();
   });
 });
+
+describe('scrubbing', () => {
+  /** A drag of the label 40px to the right. */
+  const scrub = (host: HTMLElement) => {
+    const label = host.querySelector('.field-label') as HTMLElement;
+    label.setPointerCapture = () => {};
+    act(() => {
+      label.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 0 }));
+      label.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 40 }));
+      label.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 40 }));
+    });
+  };
+
+  it('steps the value', () => {
+    const { view, onChange } = field('8px');
+    scrub(view.host);
+    expect(onChange).toHaveBeenCalledWith('18px');
+  });
+
+  it('does nothing on Mixed', () => {
+    const { view, onChange } = field('0px 8px 8px', { mixed: true });
+    scrub(view.host);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CORNERS, type Corner, cornersOf } from '../shared/corners.ts';
-import { cornersOpen, isMixed, isOval, withCorner } from './cornerFields.ts';
+import { cornersOpen, cornerToken, FULL, isMixed, isOval, withCorner } from './cornerFields.ts';
 import { fieldName } from './fieldName.ts';
 import type { Named } from './fieldValue.ts';
 import { CornerIcon, CornersIcon } from './icons.tsx';
@@ -10,7 +10,7 @@ import { NumberField } from './NumberField.tsx';
 import type { GroupProps } from './StyleGroups.tsx';
 
 /** A corner radius this big is as round as it gets: Tailwind's `rounded-full`, whatever a browser reports. */
-export const FULL_RADIUS: Named = { at: 9999, word: 'full' };
+export const FULL_RADIUS: Named = { at: FULL, word: 'full' };
 
 /** The corners as they are seen, so that Tab goes along the top and then the bottom. */
 const SEEN: [Corner, string][] = [
@@ -100,7 +100,7 @@ function CornerField({ corner, name, ...group }: GroupProps & { corner: Corner; 
       step={group.step('border-radius')}
       changed={group.changed.has('border-radius')}
       warn={group.warn('border-radius')}
-      token={el.cornerTokens?.[corner] ?? el.tokens?.['border-radius']}
+      token={cornerToken(el, corner)}
       choices={group.sizes}
       prop="border-radius"
     />

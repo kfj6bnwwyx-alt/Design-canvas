@@ -463,6 +463,19 @@ describe('a radius changed corner by corner', () => {
     expect(radius(edits, '12px', 'rounded-xl')).toEqual([]);
   });
 
+  it('still knows the token once verified, where some corners were left on it', () => {
+    const first = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
+    const edits = recordChange(
+      first,
+      card,
+      'border-radius',
+      same('0px 12px 12px', '12px'),
+      { from: 'rounded-(--r) rounded-tl-none', to: 'rounded-xl' },
+      ctx(() => true),
+    );
+    expect(edits[0].edit.changes[0]).toMatchObject({ to: 'rounded-xl', fromToken: '--r' });
+  });
+
   it('is nothing once its classes are the ones it came from', () => {
     const edits = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
     expect(radius(edits, 'var(--r)', 'rounded-(--r)')).toEqual([]);

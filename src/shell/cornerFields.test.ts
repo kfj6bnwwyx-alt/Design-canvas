@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { cornersOpen, isMixed, isOval, withCorner } from './cornerFields.ts';
+import { cornersOpen, cornerToken, isMixed, isOval, withCorner } from './cornerFields.ts';
 
 const el = (radius: string, more: Partial<ElementSnapshot> = {}) =>
   ({ styles: { 'border-radius': radius }, ...more }) as ElementSnapshot;
@@ -15,6 +15,18 @@ describe('withCorner', () => {
   it('keeps each corner its own token', () => {
     const own = el('4px 8px', { cornerTokens: { 'border-top-right-radius': '--b' } });
     expect(withCorner(own, TL, '2px')).toBe('2px var(--b) 4px 8px');
+  });
+
+  // `--top: 8px 8px 0 0` with `border-radius: var(--top)`: var(--top) in one corner would be four values in one.
+  it('copies the corners of a token that holds several, rather than the token', () => {
+    const tab = el('8px 8px 0px 0px', { tokens: { 'border-radius': '--top' } });
+    expect(withCorner(tab, TL, '2px')).toBe('2px 8px 0px 0px');
+    expect(cornerToken(tab, TL)).toBeUndefined();
+  });
+
+  it('writes a fully round corner it copies as 9999px, however the browser reports it', () => {
+    const round = el('3.35544e+07px 8px 8px');
+    expect(withCorner(round, 'border-top-right-radius', '2px')).toBe('9999px 2px 8px 8px');
   });
 
   it('is one value again when all four match', () => {
@@ -32,8 +44,9 @@ describe('a radius that differs', () => {
     ]);
   });
 
-  it('is oval with a slash', () => {
+  it('is oval with a slash between radii, not one inside a calculation', () => {
     expect([isOval('20px / 10px'), isOval('8px'), isOval('')]).toEqual([true, false, false]);
+    expect(isOval('calc(16px / 2)')).toBe(false);
   });
 });
 

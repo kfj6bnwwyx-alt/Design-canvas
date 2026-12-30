@@ -54,26 +54,40 @@ test.describe('on a card whose radius is a token', () => {
 
   const card = (page: Page) => screen(page, 1).locator('.token-card');
 
-  async function selectCard(page: Page) {
+  async function selectOn(page: Page, path: string, el: string) {
+    const target = screen(page, 1).locator(el);
     await page.goto('/__canvas/');
     await expect(screen(page, 0).locator('.card-header')).toBeVisible();
     const client = await connect(TOKENS);
-    await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: '/fields.html' }] } });
+    await client.callTool({ name: 'add_screens', arguments: { pages: [{ page: path }] } });
     await client.close();
     await expect(page.locator('.device')).toHaveCount(2);
     // Loaded again, so that undo's history starts with both screens and holds only what the test does.
     await expect
       .poll(async () =>
-        (await page.request.get('/__canvas/api/board/saved').then((r) => r.text())).includes('fields.html'),
+        (await page.request.get('/__canvas/api/board/saved').then((r) => r.text())).includes(path.slice(1)),
       )
       .toBe(true);
     await page.reload();
-    await expect(card(page)).toBeVisible();
+    await expect(target).toBeVisible();
     await inspectorStarted(page, 1);
     await screenSettled(page, 1);
-    await card(page).click();
-    await expect(page.locator('.sel-name')).toHaveText('div.token-card');
+    await target.click();
+    await expect(page.locator('.sel-name')).toHaveText(`div${el}`);
   }
+
+  const selectCard = (page: Page) => selectOn(page, '/fields.html', '.token-card');
+
+  // `--top: 8px 8px 0 0`: its name in one corner would be four values there, and no radius at all.
+  test('a corner of a token holding four values copies the other three as values', async ({ page }) => {
+    await selectOn(page, '/corner-list.html', '.tab');
+    const tab = screen(page, 1).locator('.tab');
+    await set(page, 'Top left radius', '2');
+    await expectCorners(tab, ['2px', '8px', '0px', '0px']);
+    const edit = await sendOne(page, TOKENS);
+    expect(edit.changes[0]).toMatchObject({ fromToken: '--top' });
+    expect(edit.changes[0].to).not.toContain('(--top)');
+  });
 
   test('one corner set to zero leaves the others on their token, and is sent as two classes', async ({ page }) => {
     await selectCard(page);
@@ -129,6 +143,8 @@ test.describe('on a card whose radius is a token', () => {
     await each(page).click();
     await set(page, 'Top left radius', '0');
     await expectCorners(card(page), ['0px', '8px', '8px', '8px']);
+    // Pressed into, as a person would: the press ends the step before, however quickly the two changes follow.
+    await corner(page, 'Top right').click();
     await set(page, 'Top right radius', '2');
     await expectCorners(card(page), ['0px', '2px', '8px', '8px']);
     await expect(page.locator('.changes .vals')).toContainText('rounded-(--card-radius) rounded-tl-none rounded-tr-xs');
