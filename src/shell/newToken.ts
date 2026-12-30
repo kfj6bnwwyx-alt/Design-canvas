@@ -1,0 +1,90 @@
+// What a new colour token is called, how its colour is written and which file Claude is asked to add it to, from the
+// tokens the project has (docs/plan-controls-step-4.md). Plain functions; nothing is read from the page here.
+
+import { TOKEN_NAME } from '../shared/tokens.ts';
+import type { TripletFn } from '../shared/tripletColors.ts';
+import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
+import { isDefaultColor } from './tailwindColors.ts';
+import type { TokenRow } from './tokenRows.ts';
+
+export interface TokenHome {
+  rows: readonly TokenRow[];
+  /** Where each token is declared in the project (the context's `tokenFiles`). */
+  files: Record<string, string[]>;
+  tailwind?: 3 | 4;
+}
+
+/**
+ * The colour tokens that say how the project writes and names colours: literal ones, the project's own where a file of
+ * it declares any, else the page's.
+ */
+function colorTokens({ rows, files }: TokenHome): TokenRow[] {
+  const literal = rows.filter((r) => r.group === 'colors' && !r.pointsAt);
+  const own = literal.filter((r) => files[r.name]?.length);
+  return own.length ? own : literal;
+}
+
+/** The format a triplet's function stands for, as a whole colour: a new token is never a triplet, so `var()` of it is a colour. */
+const OF_TRIPLET: Record<TripletFn, ColorFormat> = {
+  hsl: 'hsl',
+  hwb: 'hsl',
+  rgb: 'hex',
+  oklch: 'oklch',
+  oklab: 'oklch',
+  lab: 'oklch',
+  lch: 'oklch',
+};
+
+const formatIn = ({ triplet, value, look }: TokenRow): ColorFormat =>
+  triplet ? OF_TRIPLET[triplet] : elementFormat(look ?? value, colorSource(value));
+
+/** The most frequent of a list, the first listed on a tie. */
+function mostOf<T>(list: readonly T[]): T | undefined {
+  const counts = new Map<T, number>();
+  for (const item of list) counts.set(item, (counts.get(item) ?? 0) + 1);
+  let best: T | undefined;
+  for (const [item, n] of counts) if (best === undefined || n > (counts.get(best) as number)) best = item;
+  return best;
+}
+
+export const newTokenFormat = (home: TokenHome): ColorFormat => mostOf(colorTokens(home).map(formatIn)) ?? 'oklch';
+
+/** Every start of a name that ends in `-`: `--brand-` of `--brand-red`. */
+const startsOf = (name: string): string[] =>
+  [...name.matchAll(/-/g)].map((m) => name.slice(0, m.index + 1)).filter((start) => start.length > 2);
+
+/** The frameworks' own variables: no new token is named as one of theirs. */
+const FRAMEWORKS = /^--(bs|tw)-/;
+
+/** What a new name starts with: Tailwind 4's `--color-`, else what more than half the colour tokens start with. */
+export function namePrefix(home: TokenHome): string {
+  if (home.tailwind === 4) return '--color-';
+  const names = colorTokens(home).map((r) => r.name);
+  const counts = new Map<string, number>();
+  for (const start of names.flatMap(startsOf)) counts.set(start, (counts.get(start) ?? 0) + 1);
+  const shared = [...counts].filter(([start, n]) => n >= 2 && n * 2 > names.length && !FRAMEWORKS.test(start));
+  return shared.map(([start]) => start).sort((a, b) => b.length - a.length)[0] ?? '--';
+}
+
+/** A typed name as a custom property's: two dashes in front, and a dash for each run of spaces. */
+export const cleanName = (typed: string): string => `--${typed.trim().replace(/^-+/, '').replace(/\s+/g, '-')}`;
+
+const isTailwinds = (name: string, home: TokenHome): boolean =>
+  home.tailwind === 4 && name.startsWith('--color-') && isDefaultColor(name.slice('--color-'.length), true);
+
+/** Why a name can't be a new token's, or null. `taken`: the tokens with a waiting edit. */
+export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<string>): string | null {
+  if (name === '--' || name === namePrefix(home)) return 'Type a name.';
+  if (!TOKEN_NAME.test(name)) return 'Use letters, numbers, - and _ only, up to 100.';
+  if (name.startsWith('--tw-')) return 'Names that start with --tw- are Tailwind’s own.';
+  if (taken.has(name) || Object.hasOwn(home.files, name) || home.rows.some((r) => r.name === name)) {
+    return `There is already a token called ${name}.`;
+  }
+  // Adding it would change every class of that colour, whether or not the page shows one.
+  return isTailwinds(name, home) ? `Tailwind already has ${name}.` : null;
+}
+
+/** The file Claude is asked to add a colour token to: the one declaring the most of them, if any does. */
+export function addTo(home: TokenHome): string | undefined {
+  return mostOf(colorTokens(home).flatMap((r) => home.files[r.name] ?? []));
+}
