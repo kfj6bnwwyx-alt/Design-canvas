@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import { build as esbuild } from 'esbuild';
 import { writeRecord } from './bundled.mjs';
-import { writeNotices } from './notices.mjs';
+import { viewerShare, writeNotices } from './notices.mjs';
 
 // What goes into each file built here, for `npm run audit:shipped` (scripts/bundled.mjs).
 const outputs = {};
@@ -62,3 +62,5 @@ await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
 await writeRecord('scripts', outputs);
 // Last, once every build of `npm run build` has recorded what it took in.
 await writeNotices('dist/THIRD-PARTY-NOTICES.txt');
+// In the viewer's folder, so `canvas publish` copies it beside a board with the code it is about.
+await writeNotices('dist/viewer/THIRD-PARTY-NOTICES.txt', viewerShare);

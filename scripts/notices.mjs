@@ -36,7 +36,14 @@ export function noticesOf(packages, root = ROOT) {
   return [HEADING, ...sections].join('\n');
 }
 
-export async function writeNotices(file) {
-  const packages = shippedPackages(await readRecords());
+/** What goes beside a published board: the viewer's build and the inspector `canvas publish` copies with it. */
+export function viewerShare({ inputs, outputs }) {
+  const beside = ([out]) => out.startsWith('viewer/') || out === 'scripts/dist/inspector-view.js';
+  return { inputs, outputs: Object.fromEntries(Object.entries(outputs).filter(beside)) };
+}
+
+/** The notices of everything the records name, or of a share of them. */
+export async function writeNotices(file, share = (metafile) => metafile) {
+  const packages = shippedPackages(share(await readRecords()));
   await fs.promises.writeFile(path.resolve(ROOT, file), noticesOf(packages));
 }

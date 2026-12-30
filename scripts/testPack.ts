@@ -9,7 +9,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { packProblems } from './packList.ts';
+import { readRecords, shippedPackages } from './bundled.mjs';
+import { viewerShare } from './notices.mjs';
+import { localPaths, noticesMissing, packProblems } from './packList.ts';
 import { type Env, fetched, freePorts, run, serveFile, startCanvas, startUntil, stopAll } from './packRun.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
@@ -42,6 +44,34 @@ async function cleanEnv(work: string): Promise<Env> {
   };
 }
 
+/** The notices name every bundled package, by the records of the build `npm pack` just made, and no file names a folder
+ * of this machine. */
+async function holdsWhatItShould(work: string, tarball: string): Promise<void> {
+  const into = path.join(work, 'unpacked');
+  await fs.mkdir(into);
+  await run('tar', ['-xzf', tarball, '-C', into], { cwd: work, env: process.env });
+  const root = path.join(into, 'package');
+  const records = await readRecords();
+  for (const [file, metafile] of [
+    ['dist/THIRD-PARTY-NOTICES.txt', records],
+    ['dist/viewer/THIRD-PARTY-NOTICES.txt', viewerShare(records)],
+  ] as const) {
+    const missing = noticesMissing(await fs.readFile(path.join(root, file), 'utf8'), shippedPackages(metafile));
+    check(!missing.length, `${file} has a section for every bundled package, not: ${missing.join(', ')}`);
+  }
+  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+  const texts = await Promise.all(
+    entries
+      .filter((e) => e.isFile())
+      .map(async (e) => {
+        const file = path.join(e.parentPath, e.name);
+        return { name: path.relative(root, file), text: await fs.readFile(file, 'utf8') };
+      }),
+  );
+  const local = localPaths(texts, [REPO, await fs.realpath(REPO), os.homedir(), work]);
+  check(!local.length, `no file holds a path of this machine\n${local.join('\n')}`);
+}
+
 async function pack(work: string): Promise<string> {
   const into = path.join(work, 'pack');
   await fs.mkdir(into);
@@ -57,6 +87,7 @@ async function pack(work: string): Promise<string> {
     .map((f) => f.replace(/^package\//, ''));
   const problems = packProblems(files);
   check(!problems.length, `the tarball's files\n${problems.join('\n')}`);
+  await holdsWhatItShould(work, tarball);
   said(`${name}: ${files.length} files, ${Math.round((await fs.stat(tarball)).size / 1024)} KB`);
   return tarball;
 }
@@ -123,7 +154,7 @@ async function publishes({ canvas, env, work }: Installed): Promise<void> {
   );
   const out = path.join(work, 'published');
   await run(canvas, ['publish', '--project', project, '--out', out, '--yes'], { cwd: project, env });
-  for (const file of ['index.html', 'board.json', 'inspector.js'])
+  for (const file of ['index.html', 'board.json', 'inspector.js', 'THIRD-PARTY-NOTICES.txt'])
     check((await fs.stat(path.join(out, file))).size > 0, `the published board's ${file}`);
 }
 

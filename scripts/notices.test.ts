@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { noticesOf } from './notices.mjs';
+import { noticesOf, viewerShare } from './notices.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-notices-'));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -42,5 +42,21 @@ describe('noticesOf', () => {
 
   it('fails where it is given no package, so an empty list is never a notice', () => {
     expect(() => noticesOf([], root)).toThrow(/no package/i);
+  });
+});
+
+describe('viewerShare', () => {
+  it('is what goes beside a published board: the viewer and the inspector copied with it', () => {
+    const output = (file: string) => ({ inputs: { [file]: { bytesInOutput: 1 } } });
+    const share = viewerShare({
+      inputs: {},
+      outputs: {
+        'viewer/assets/index.js': output('node_modules/react/index.js'),
+        'scripts/dist/inspector-view.js': output('node_modules/a/index.js'),
+        'scripts/dist/server/cli.js': output('node_modules/zod/index.js'),
+        'shell/assets/index.js': output('node_modules/tiptap/index.js'),
+      },
+    });
+    expect(Object.keys(share.outputs)).toEqual(['viewer/assets/index.js', 'scripts/dist/inspector-view.js']);
   });
 });

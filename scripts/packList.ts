@@ -13,6 +13,7 @@ export const REQUIRED = [
   'dist/inspector-capture.js',
   'dist/shell/index.html',
   'dist/viewer/index.html',
+  'dist/viewer/THIRD-PARTY-NOTICES.txt',
   'dist/THIRD-PARTY-NOTICES.txt',
 ];
 
@@ -36,4 +37,18 @@ export function packProblems(files: string[]): string[] {
     ...missing.map((file) => `missing: ${file}`),
     ...files.filter((file) => !belongs(file)).map((file) => `should not be there: ${file}`),
   ];
+}
+
+/** The bundled packages the notices have no section for, as `name version`. */
+export function noticesMissing(notices: string, packages: { name: string; version: string }[]): string[] {
+  const lines = new Set(notices.split('\n'));
+  return packages.map(({ name, version }) => `${name} ${version}`).filter((wanted) => !lines.has(wanted));
+}
+
+/** Where a packed file holds a folder of the machine that packed it. A root alone says nothing. */
+export function localPaths(files: { name: string; text: string }[], folders: string[]): string[] {
+  const telling = folders.filter((folder) => folder.split('/').filter(Boolean).length > 1);
+  return files.flatMap(({ name, text }) =>
+    telling.filter((folder) => text.includes(folder)).map((folder) => `${name} holds ${folder}`),
+  );
 }
