@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { tokenValueProblem } from '../shared/tokens.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { ColorWell } from './ColorWell.tsx';
-import { type ColorFormat, formatOf } from './colorFormat.ts';
+import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
 import { alphaPercent, compactRgb, isTransparent, parseColor, withAlpha } from './colors.ts';
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
@@ -20,9 +20,12 @@ interface FieldProps {
 const titleOf = (row: TokenRow): string =>
   [`${row.name}: ${row.value}`, row.follows && !row.edited ? followsNote(row.follows) : ''].filter(Boolean).join('\n');
 
-/** The format a token's colour is picked in: a triplet's is its function's, another value's the one it is written in. */
-function tokenFormat({ triplet, value }: TokenRow): ColorFormat {
-  if (!triplet) return formatOf(value);
+/**
+ * The format a token's colour is picked in: a triplet's is its function's, another value's the one it is written in,
+ * or, where it is no colour by itself (`color-mix()`, a name), the browser's colour's.
+ */
+function tokenFormat({ triplet, value, look }: TokenRow): ColorFormat {
+  if (!triplet) return elementFormat(look ?? value, colorSource(value));
   if (triplet === 'rgb') return 'rgb';
   return triplet === 'hsl' || triplet === 'hwb' ? 'hsl' : 'oklch';
 }

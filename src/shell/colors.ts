@@ -23,10 +23,25 @@ interface Srgb {
   a: number;
 }
 
-/** A channel's number: `none` counts as 0, a percent scales to `whole`. */
-function channel(text: string, whole: number): number {
+/** A plain CSS number; NaN for anything more, which `parseFloat` would read the start of. */
+function numberOf(text: string): number {
+  return /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/.test(text) ? Number(text) : Number.NaN;
+}
+
+/** A channel's number: `none` counts as 0, a percent scales to `whole`; NaN for what is missing or no number. */
+function channel(text = '', whole: number): number {
   if (text === 'none') return 0;
-  return text.endsWith('%') ? (Number.parseFloat(text) / 100) * whole : Number.parseFloat(text);
+  return text.endsWith('%') ? (numberOf(text.slice(0, -1)) / 100) * whole : numberOf(text);
+}
+
+/** What one of each angle unit is in degrees. */
+const DEGREES: Record<string, number> = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+/** A hue in degrees, in any unit of angle; a bare number is degrees. */
+function hueOf(text = ''): number {
+  if (text === 'none') return 0;
+  const [, number, unit] = /^(.*?)(deg|grad|rad|turn)?$/.exec(text) as RegExpExecArray;
+  return numberOf(number) * (unit ? DEGREES[unit] : 1);
 }
 
 const alphaOf = (text: string | undefined): number => (text === undefined ? 1 : channel(text, 1));
@@ -79,15 +94,19 @@ const READERS: Record<string, (args: string[]) => Read | null> = {
   rgb: ([r, g, b, a]) => ({ bytes: [channel(r, 255), channel(g, 255), channel(b, 255)], a: alphaOf(a) }),
   oklab: ([l, a, b, alpha]) => wide(oklabToRgb(channel(l, 1), channel(a, 0.4), channel(b, 0.4)), alpha),
   oklch: ([l, c, h, alpha]) => {
-    const [a, b] = lchToLab(channel(c, 0.4), toRadians(channel(h, 360)));
+    const [a, b] = lchToLab(channel(c, 0.4), toRadians(hueOf(h)));
     return wide(oklabToRgb(channel(l, 1), a, b), alpha);
   },
   lab: ([l, a, b, alpha]) => wide(labToRgb(channel(l, 100), channel(a, 125), channel(b, 125)), alpha),
   lch: ([l, c, h, alpha]) => {
-    const [a, b] = lchToLab(channel(c, 150), toRadians(channel(h, 360)));
+    const [a, b] = lchToLab(channel(c, 150), toRadians(hueOf(h)));
     return wide(labToRgb(channel(l, 100), a, b), alpha);
   },
-  hwb: ([h, w, k, a]) => fromHwb(channel(h, 360), channel(w, 100), channel(k, 100), a),
+  hwb: ([h, w, k, a]) => {
+    // Past 100% of white and black together the hue goes unused, so one that is no number is refused here.
+    const hue = hueOf(h);
+    return Number.isFinite(hue) ? fromHwb(hue, channel(w, 100), channel(k, 100), a) : null;
+  },
   // Any other space would need its own matrix, so it reads as unknown.
   color: ([space, ...rest]) => {
     const [r, g, b] = rest.slice(0, 3).map((c) => channel(c, 1));
@@ -95,7 +114,7 @@ const READERS: Record<string, (args: string[]) => Read | null> = {
   },
 };
 READERS.rgba = READERS.rgb;
-READERS.hsl = ([h, sat, l, a]) => fromHsl(channel(h, 360), channel(sat, 100), channel(l, 100), a);
+READERS.hsl = ([h, sat, l, a]) => fromHsl(hueOf(h), channel(sat, 100), channel(l, 100), a);
 READERS.hsla = READERS.hsl;
 
 /** A hex colour's alpha byte as a browser reports it: two decimals where they say the same byte, else three. */
@@ -118,7 +137,23 @@ function read(value: string): Read | null {
   if (text === 'transparent') return { bytes: [0, 0, 0], a: 0 };
   if (text.startsWith('#')) return readHex(text);
   const fn = functional(text);
-  return fn ? (READERS[fn.name]?.(fn.args) ?? null) : null;
+  return fn ? readFunction(fn) : null;
+}
+
+/** A function's colour, or null where it wasn't read whole: too few or too many arguments, or one that is no number. */
+function readFunction({ name, args }: { name: string; args: string[] }): Read | null {
+  if (args.length > (name === 'color' ? 5 : 4)) return null;
+  const colour = READERS[name]?.(args) ?? null;
+  if (!colour) return null;
+  const channels = 'linear' in colour ? colour.linear : colour.bytes;
+  return [...channels, colour.a].every(Number.isFinite) ? colour : null;
+}
+
+/** The hue an `oklch()` is written with, which a grey's channels no longer say; null for anything else. */
+export function writtenHue(value: string): number | null {
+  const fn = functional(value.trim().toLowerCase());
+  const hue = fn?.name === 'oklch' ? hueOf(fn.args[2]) : Number.NaN;
+  return Number.isFinite(hue) ? hue : null;
 }
 
 const linearOf = (c: Read): Linear => ('linear' in c ? c.linear : (c.bytes.map((b) => toLinear(b / 255)) as Linear));
@@ -199,22 +234,6 @@ export function withAlpha(value: string, alpha: number): string | null {
 
 /** A colour's alpha as a whole percent; 100 for what can't be read. */
 export const alphaPercent = (value: string): number => Math.round((parseColor(value)?.a ?? 1) * 100);
-
-/**
- * What picking `hex` in the well makes of a property that has `current`: the
- * pick keeps the alpha it had, except over nothing at all (alpha 0), where an
- * invisible pick would show nothing.
- */
-export function pickedColor(hex: string, current: string): string {
-  const alpha = parseColor(current)?.a ?? 1;
-  return withAlpha(hex, alpha > 0 ? alpha : 1) ?? hexToRgb(hex);
-}
-
-/** `#010203` as `rgb(1, 2, 3)`, which is how a browser reports it. */
-export function hexToRgb(hex: string): string {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-}
 
 /** Whether a computed colour shows nothing at all, as an unset background does. */
 export const isTransparent = (value: string) => parseColor(value)?.a === 0;

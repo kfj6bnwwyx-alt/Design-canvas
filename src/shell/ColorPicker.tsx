@@ -166,7 +166,11 @@ export function ColorPicker({ value, format, alpha, like, onValue, label, readNa
         {alpha && (
           <label className="picker-format">
             <span>Format</span>
-            <select value={picked.format} onChange={(e) => picked.setFormat(e.target.value as ColorFormat)}>
+            <select
+              data-canvas-undo="true"
+              value={picked.format}
+              onChange={(e) => picked.setFormat(e.target.value as ColorFormat)}
+            >
               {Object.entries(FORMATS).map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}

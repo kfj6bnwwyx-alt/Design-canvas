@@ -2,14 +2,14 @@
 // two vivid colours apart.
 
 import { inGamut, type Linear, lchToLab, oklabToRgb, rgbToOklab } from './colorSpaces.ts';
-import { linearColor } from './colors.ts';
+import { linearColor, writtenHue } from './colors.ts';
 
 export interface Oklch {
   /** Lightness, 0 to 1. */
   l: number;
   /** Chroma, 0 for a grey; a standard screen shows up to about 0.32. */
   c: number;
-  /** Hue in degrees; 0 for a grey, which has none. */
+  /** Hue in degrees; a grey has none, so the one it was written with, else 0. */
   h: number;
   /** Alpha, 0 to 1. */
   a: number;
@@ -24,7 +24,7 @@ export function toOklch(value: string): Oklch | null {
   if (!read) return null;
   const [l, a, b] = rgbToOklab(read.linear);
   const c = Math.hypot(a, b);
-  if (c < GREY) return { l, c: 0, h: 0, a: read.a };
+  if (c < GREY) return { l, c: 0, h: writtenHue(value) ?? 0, a: read.a };
   return { l, c, h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360, a: read.a };
 }
 

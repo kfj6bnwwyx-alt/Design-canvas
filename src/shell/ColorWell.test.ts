@@ -66,6 +66,23 @@ describe('a colour well', () => {
     expect(view.onValue).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the panel scrolls', () => document.dispatchEvent(new Event('scroll'))],
+    ['the window changes size', () => window.dispatchEvent(new Event('resize'))],
+  ])('rests the focus on its button when it closes because %s', (_why, move) => {
+    for (const name of ['Hue', 'Colour value']) {
+      const view = show();
+      document.body.append(view.well.closest('.color-well')?.parentElement as HTMLElement);
+      view.open();
+      act(() => view.field(name)?.focus());
+      act(() => {
+        move();
+      });
+      expect(view.dialog()).toBeNull();
+      expect(document.activeElement).toBe(view.well);
+    }
+  });
+
   it('closes on a press outside, applying what was typed', () => {
     const view = show();
     view.open();

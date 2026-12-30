@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elementFormat, formatOf, withAlphaAs, writeColor, writtenColor } from './colorFormat.ts';
+import { colorSource, elementFormat, formatOf, withAlphaAs, writeColor, writtenColor } from './colorFormat.ts';
 import { parseColor, sameColor, withAlpha } from './colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 
@@ -120,5 +120,20 @@ describe('the format a colour is written in', () => {
     expect(writtenColor('border-color', classes)).toBeUndefined();
     expect(writtenColor('background-color', 'md:bg-[#fff] bg-red-500')).toBeUndefined();
     expect(writtenColor('width', classes)).toBeUndefined();
+  });
+});
+
+describe('where a colour’s format is taken from', () => {
+  it.each(['color-mix(in oklab, red 50%, blue)', '222 47% 11%', 'var(--color-red-500)', 'light-dark(red, blue)'])(
+    'is not a token’s value that is no colour by itself: %s',
+    (value) => {
+      expect(colorSource(value)).toBeUndefined();
+      expect(elementFormat('oklab(0.6 0.3 0.1)', colorSource(value))).toBe('oklch');
+    },
+  );
+
+  it('is one that is a colour', () => {
+    expect(colorSource('hsl(10 50% 50%)')).toBe('hsl(10 50% 50%)');
+    expect(colorSource(undefined)).toBeUndefined();
   });
 });

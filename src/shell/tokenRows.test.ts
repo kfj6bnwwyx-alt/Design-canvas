@@ -322,6 +322,12 @@ describe('tokenRows with colours the value does not show', () => {
     expect(row).toMatchObject({ group: 'colors', value: 'rebeccapurple', look: 'rgb(102, 51, 153)' });
   });
 
+  it('leaves a relative colour to the browser’s own computed one', () => {
+    const value = 'oklch(from #fff l c h)';
+    const [row] = tokenRows([{ name: '--accent', value, color: 'oklch(1 0 0)' }], []);
+    expect(row).toMatchObject({ group: 'colors', value, look: 'oklch(1 0 0)' });
+  });
+
   it('groups a triplet a page wraps with the colours, and keeps it a triplet while it is edited', () => {
     const live = [{ name: '--primary', value: '222 47% 11%', triplet: 'hsl' as const }];
     const [row] = tokenRows(live, []);

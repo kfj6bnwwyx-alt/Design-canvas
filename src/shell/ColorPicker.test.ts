@@ -114,6 +114,11 @@ describe('the colour picker', () => {
     }
   });
 
+  it('leaves undo to the board from the format choice', () => {
+    const view = open('oklch(0.72 0.11 75)');
+    expect(keyBelongsToTarget(view.format(), { code: 'KeyZ', key: 'z', metaKey: true } as KeyboardEvent)).toBe(false);
+  });
+
   it('picks from the screen only where the browser can', async () => {
     expect(open('#000000', { format: 'hex' }).text()).not.toContain('Pick from the screen');
     (window as { EyeDropper?: unknown }).EyeDropper = class {

@@ -28,8 +28,9 @@ export function readColorName(name: string): string | null {
   return read('#040506') === first ? first : null;
 }
 
-/** A colour that writes an alpha of its own: after a slash, as a fourth value, or in a hex of four or eight. */
-const statesAlpha = (css: string): boolean => /\/|^#([\da-f]{4}|[\da-f]{8})$|^(rgb|hsl)a?\(([^,]*,){3}/i.test(css);
+/** A colour that says its alpha: after a slash, as a fourth value, in a hex of four or eight, or `transparent`. */
+const statesAlpha = (css: string): boolean =>
+  /\/|^#([\da-f]{4}|[\da-f]{8})$|^(rgb|hsl)a?\(([^,]*,){3}|^transparent$/i.test(css);
 
 interface Picking {
   color: Oklch;

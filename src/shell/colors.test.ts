@@ -105,3 +105,29 @@ describe('alpha', () => {
     expect(alphaPercent('red')).toBe(100);
   });
 });
+
+describe('a colour function not read whole', () => {
+  it.each([
+    'rgb(a b c)',
+    'oklch(banana 1 2)',
+    'rgb()',
+    'oklch(0.5)',
+    'oklch(from red l c h)',
+    'rgb(from #fff r g b)',
+    'hsl(10deg2 50% 50%)',
+    'rgb(1 2 3 nothing)',
+  ])('is null, so that the browser’s colour is used: %s', (value) => {
+    expect(parseColor(value)).toBeNull();
+  });
+
+  it.each([
+    ['hsl(0.5turn 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(3.141592653589793rad 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(200grad 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(180deg 50% 50%)', 'hsl(180 50% 50%)'],
+    ['oklch(0.6 0.1 0.5turn)', 'oklch(0.6 0.1 180)'],
+    ['hwb(0.5turn 10% 10%)', 'hwb(180 10% 10%)'],
+  ])('reads an angle’s unit: %s', (value, same) => {
+    expect(parseColor(value)).toEqual(parseColor(same));
+  });
+});

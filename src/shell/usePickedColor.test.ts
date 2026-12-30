@@ -125,6 +125,18 @@ describe('what is being picked', () => {
     }
   });
 
+  it('writes transparent with no alpha of the field’s put back on it', () => {
+    const view = picking('#1f6feb', 'hex');
+    expect(view.type('Transparent')).toBeNull();
+    expect(view.onValue).toHaveBeenLastCalledWith('#00000000');
+  });
+
+  it('keeps the hue a grey was written with', () => {
+    const view = picking('oklch(0.6 0 250)', 'oklch');
+    view.change({ l: 0.7 });
+    expect(view.onValue).toHaveBeenLastCalledWith('oklch(0.7 0 250)');
+  });
+
   it('starts opaque for a colour typed over nothing at all', () => {
     const view = picking('rgba(0, 0, 0, 0)', 'hex');
     view.type('#1f6feb');
@@ -142,7 +154,10 @@ describe('what is being picked', () => {
 
   it('refuses what is no colour', () => {
     const view = picking('#000000', 'hex');
-    for (const text of ['banana', 'var(--x)', 'currentcolor', '']) expect(view.type(text)).toBe(NOT_A_COLOR);
+    const nonsense = ['banana', 'var(--x)', 'currentcolor', ''];
+    const notNumbers = ['rgb(a b c)', 'oklch(banana 1 2)', 'hsl(red 1% 2%)', 'color(display-p3)', 'color(srgb)'];
+    const tooFew = ['rgb()', 'rgb(1 2)', 'oklch(0.5)', 'hsl(120)', 'rgb(1 2 3 4 5)', 'oklch(from #fff l c h)'];
+    for (const text of [...nonsense, ...notNumbers, ...tooFew]) expect(view.type(text), text).toBe(NOT_A_COLOR);
     expect(view.onValue).not.toHaveBeenCalled();
   });
 

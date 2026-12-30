@@ -40,6 +40,13 @@ export function writtenColor(prop: StyleProp, classes: string): string | undefin
 }
 
 /**
+ * A token's or class's text as what says how a colour is written: only where it is a colour by itself. A `color-mix()`,
+ * a `var()` or a bare triplet says nothing, and would read as hex, which clips a vivid colour.
+ */
+export const colorSource = (text: string | undefined): string | undefined =>
+  text !== undefined && parseColor(text) ? text : undefined;
+
+/**
  * The format of an element's colour: its token's, else its own class's, else the computed value's. A computed `rgb()`
  * says nothing, since a browser reports hex and `hsl()` that way, and the field shows it as hex.
  */

@@ -2,7 +2,7 @@ import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { sidesDiffer } from './borderShadow.ts';
 import { ColorWell } from './ColorWell.tsx';
-import { elementFormat, withAlphaAs, writtenColor } from './colorFormat.ts';
+import { colorSource, elementFormat, withAlphaAs, writtenColor } from './colorFormat.ts';
 import { alphaPercent, compactRgb, isTransparent, parseColor } from './colors.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { tokenTitle } from './tokenField.ts';
@@ -144,7 +144,7 @@ export function ColorControl({
 }: ControlProps) {
   const kind = `${isTransparent(value) ? ' color is-none' : ' color'}${token ? ' has-token' : ''}`;
   // How source writes the colour, as far as it is known: its token's value, else the element's own class.
-  const source = colors.find((c) => c.name === token)?.value ?? written;
+  const source = colorSource(colors.find((c) => c.name === token)?.value ?? written);
   const format = elementFormat(value, source);
   return (
     <div
