@@ -1,6 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from 'react';
-import type { MakeForm, MatchRow, VariesRow } from './makeForm.ts';
+import { chosenRows, type MakeForm, type MatchRow, variesNotes } from './makeForm.ts';
 import type { MakeApi } from './useMakeComponent.ts';
+import type { KeyedVaries } from './whatVaries.ts';
 import './MakeComponentForm.css';
 
 const WARNING = 'This changes several files, and the canvas can’t undo it. Commit your work first.';
@@ -8,7 +9,7 @@ const WARNING = 'This changes several files, and the canvas can’t undo it. Com
 /** A few of the values, for what a tick is about. */
 const MOST_VALUES = 3;
 
-function valuesText({ values, missing }: VariesRow): string {
+function valuesText({ values, missing }: KeyedVaries): string {
   const some = values.slice(0, MOST_VALUES).join(', ');
   const rest = values.length > MOST_VALUES ? `, and ${values.length - MOST_VALUES} more` : '';
   return `${some}${rest}${missing ? '; not in every one' : ''}`;
@@ -16,16 +17,14 @@ function valuesText({ values, missing }: VariesRow): string {
 
 function VariesList({
   varies,
+  looks,
   rows,
   onChange,
-}: Pick<MakeForm, 'varies' | 'rows'> & { onChange: MakeForm['setVaries'] }) {
-  const read = rows.filter((r) => r.isIn && r.read);
-  const hasMore = read.some((r) => r.read?.more);
-  const none = read.length > 1 ? 'Nothing: they are the same.' : 'Nothing found in it.';
+}: Pick<MakeForm, 'varies' | 'looks' | 'rows'> & { onChange: MakeForm['setVaries'] }) {
+  const read = chosenRows(rows).map((r) => r.read);
   return (
     <fieldset>
       <legend>What varies</legend>
-      {varies.length === 0 && <p className="make-note">{hasMore ? 'Nothing in what was read.' : none}</p>}
       <ul>
         {varies.map((v) => (
           <li key={v.key}>
@@ -37,9 +36,25 @@ function VariesList({
           </li>
         ))}
       </ul>
-      {hasMore && <p className="make-note">Too much is in it to read it all, so more may vary.</p>}
+      {variesNotes(read, varies).map((note) => (
+        <p key={note} className="make-note">
+          {note}
+        </p>
+      ))}
+      {looks.length > 0 && (
+        <p className="make-note" title={looks.map((l) => l.line).join('\n')}>
+          Their look differs, which Claude is told to keep: {looks.map((l) => l.of).join(', ')}.
+        </p>
+      )}
     </fieldset>
   );
+}
+
+/** Where a match is, or why it is out of the ordinary. */
+function whereOf({ isOwn, isOver, made, page }: MatchRow): string {
+  if (isOwn) return 'selected';
+  if (made) return `already ${made}`;
+  return isOver ? 'too many' : page;
 }
 
 function MatchList({ rows, onChange }: { rows: MatchRow[]; onChange: MakeForm['setRow'] }) {
@@ -47,15 +62,15 @@ function MatchList({ rows, onChange }: { rows: MatchRow[]; onChange: MakeForm['s
     <ul className="make-matches">
       {rows.map((row) => (
         <li key={row.key}>
-          <label title={`${row.label}\n${row.selector}`}>
+          <label title={`${row.label}\n${row.page}\n${row.selector}`}>
             <input
               type="checkbox"
-              checked={row.isIn}
-              disabled={row.isOwn}
+              checked={row.isIn && !row.isOver}
+              disabled={row.isOwn || row.isOver}
               onChange={(e) => onChange(row, e.target.checked)}
             />
             <span className="make-match">{row.label}</span>
-            <span className="make-page">{row.isOwn ? 'selected' : row.page}</span>
+            <span className="make-page">{whereOf(row)}</span>
           </label>
         </li>
       ))}
@@ -81,11 +96,11 @@ export function MakeButton({ make }: { make: Pick<MakeApi, 'open' | 'back'> }) {
 
 /** What a component made of the selection and those like it is called and takes, and which of them it replaces. */
 export function MakeComponentForm({ form }: { form: MakeForm }) {
-  const { name, problem, uncertain, advice, instead, whyNot } = form;
+  const { name, problem, uncertain, advice, instead, whyNot, missing } = form;
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
-  const ready = !!name && !problem && !whyNot && !form.sending;
+  const ready = !!name && !problem && !whyNot && !missing && !form.sending;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ready) form.send();
@@ -106,6 +121,7 @@ export function MakeComponentForm({ form }: { form: MakeForm }) {
           <button type="button" className="primary-btn" disabled={!!whyNot || form.sending} onClick={form.takeInstead}>
             Use {instead}
           </button>
+          <p>This changes your code, and the canvas can’t undo it. Commit your work first.</p>
         </div>
       )}
       <form onSubmit={submit}>
@@ -127,17 +143,23 @@ export function MakeComponentForm({ form }: { form: MakeForm }) {
         <p id={`${id}-said`} className={problem ? 'make-problem' : 'make-note'} aria-live="polite">
           {problem ?? uncertain}
         </p>
-        <VariesList varies={form.varies} rows={form.rows} onChange={form.setVaries} />
+        <VariesList varies={form.varies} looks={form.looks} rows={form.rows} onChange={form.setVaries} />
         <fieldset>
           <legend>Replace</legend>
           <MatchList rows={form.rows} onChange={form.setRow} />
-          {[form.waiting, form.more, advice].filter(Boolean).map((said) => (
+          {[form.more, advice].filter(Boolean).map((said) => (
             <p key={said} className="make-note">
               {said}
             </p>
           ))}
         </fieldset>
         <p className="make-warning">{whyNot ?? WARNING}</p>
+        {/* One region that stays, so that what comes into it is read out. */}
+        <div className="make-left-out" aria-live="polite">
+          {[missing, form.unanswered].filter(Boolean).map((said) => (
+            <p key={said}>{said}</p>
+          ))}
+        </div>
         <div className="make-actions">
           <button type="button" className="text-btn" onClick={form.cancel}>
             Cancel

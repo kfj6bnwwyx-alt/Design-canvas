@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchPart, MatchRead } from '../shared/makeComponent.ts';
-import { whatVaries } from './whatVaries.ts';
+import { looksVary, whatVaries } from './whatVaries.ts';
 
 const text = (path: string, value: string, hint = 'span'): MatchPart => ({ path, kind: 'text', value, hint });
 const match = (...parts: MatchPart[]) => ({ selector: 'li', page: '/', parts }) as unknown as MatchRead;
@@ -62,6 +62,42 @@ describe('what varies between alike elements', () => {
       { path: '0', kind: 'text', name: 'text', values: ['Lamp', 'Chair', 'Desk'], on: true },
       { path: '1', kind: 'text', name: 'badge', values: ['New'], on: true, missing: true },
     ]);
+  });
+
+  it('never matches up two by where they are alone: what goes by another name is not in every one', () => {
+    const varies = whatVaries([
+      match(text('0', 'Sale', 'badge'), text('1', 'Lamp', 'h3')),
+      match(text('0', 'Desk', 'h3')),
+    ]);
+    expect(varies.map(({ name, values, missing }) => [name, values, missing])).toEqual([
+      ['badge', ['Sale'], true],
+      ['title', ['Lamp'], true],
+      ['title2', ['Desk'], true],
+    ]);
+    const colour = (of: string, value: string): MatchPart => ({ path: '0', kind: 'colour', value, hint: 'color', of });
+    expect(whatVaries([match(colour('h3', 'red')), match(colour('badge', 'blue'))]).every((v) => v.missing)).toBe(true);
+  });
+
+  it('claims nothing is missing from one it could not read to its end, or that has something private in it', () => {
+    for (const why of [{ more: true as const }, { hidden: true as const }]) {
+      const cut = { ...match(text('0', 'Lamp')), ...why };
+      expect(whatVaries([match(text('0', 'Lamp'), text('1', 'New')), cut])).toEqual([]);
+    }
+  });
+
+  it('says which styles and classes differ, less its size and the colours, which are listed already', () => {
+    const of = (classes: string, padding: string, width: string, color: string) =>
+      ({ ...match(), classes, styles: { 'padding-top': padding, gap: '0px', width, color } }) as unknown as MatchRead;
+    const two = [of('card', '4px', '10px', 'red'), of('card  big', '8px', '20px', 'blue')];
+    expect(looksVary(two)).toEqual([
+      { of: 'classes', line: 'classes: “card”, “card big”' },
+      { of: 'padding-top', line: 'padding-top: 4px, 8px' },
+    ]);
+    expect(looksVary(two.slice(0, 1))).toEqual([]);
+    expect(looksVary([two[0], of('card', '4px', '99px', 'red')])).toEqual([]);
+    const long = Array.from({ length: 9 }, (_, i) => of('x'.repeat(4000) + i, `${i}px`, '', ''));
+    expect(looksVary(long)[1].line).toBe('padding-top: 0px, 1px, 2px, 3px, 4px, and 4 more');
+    expect(looksVary(long)[0].line.length).toBeLessThanOrEqual(600);
   });
 
   it('names a part so that it can be a prop, whatever the page calls it', () => {

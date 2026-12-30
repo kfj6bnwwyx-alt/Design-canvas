@@ -72,7 +72,7 @@ function setup() {
       pages[id] ? { type: 'matches-read' as const, requestId: 'm1', matches: pages[id] } : null,
     ),
     names: vi.fn(async (): Promise<ComponentNames | null> => ({ names: ['Card'], complete: true, folder: null })),
-    madeBy: vi.fn(async () => null as { id: string; name: string } | null),
+    madeBy: vi.fn(async (_: { source: string }) => null as { id: string; name: string } | null | 'unsure'),
   };
   const options = {
     ask: vi.fn(async (_: AskRequest) => true),
@@ -96,11 +96,11 @@ function setup() {
     return { similar, make };
   });
   /** The screens say how many they have, and what was asked of them comes back. */
-  const settle = async () => {
+  const settle = async (inB = 1) => {
     const requestId = similarCounts.ask()?.requestId ?? '';
     act(() => {
       for (const id of ['a', 'b', 'v']) {
-        const count = { a: 1, b: 1, v: 1 }[id] ?? 0;
+        const count = { a: 1, b: inB, v: 1 }[id] ?? 0;
         similarCounts.answered(id, { type: 'similar-found', requestId, count, capped: false, settled: true }, false);
       }
     });
@@ -150,7 +150,7 @@ it('turns Show similar on, and lists the matches of every screen of the app', as
   expect(labels(t.form().rows)).toEqual(['Lamp', 'Desk', 'Chair']);
   expect(t.asks.matches.mock.calls.map((c) => c[1])).not.toContain('v');
   expect(t.form().varies).toMatchObject([{ name: 'title', values: ['Lamp', 'Desk', 'Chair'], on: true }]);
-  expect(t.form().advice).toBeNull();
+  expect(t.form().advice).toBe('Found in 3 places on the board.');
   t.unmount();
 });
 
@@ -162,7 +162,7 @@ it('takes a match left out in the list off the board, and shows one taken off th
   t.pages.a = [match('.a', 'Lamp')];
   await t.settle();
   expect(labels(t.form().rows)).toEqual(['Lamp', 'not Desk', 'Chair']);
-  expect(t.form().advice).toBe('Used in 2 places. A component helps most from three.');
+  expect(t.form().advice).toBe('Found in 2 places on the board. A component helps most from three.');
   act(() => similarCounts.takeOut({ page: '/orders', selector: '.c' }, FRAMES));
   expect(labels(t.form().rows)).toEqual(['Lamp', 'not Desk', 'not Chair']);
   act(() => t.form().setRow(t.form().rows[1], true));
@@ -264,13 +264,29 @@ it('offers the component a match is already, and asks Claude to use it in place 
     around: 'src/Orders.tsx:9:3',
   });
   expect(t.form().instead).toBe('Card');
+  // It is left out, since replacing it would take the component itself apart, and can be ticked all the same.
+  expect(labels(t.form().rows)).toEqual(['Lamp', 'Desk', 'not Chair']);
+  expect(t.form().rows[2].made).toBe('Card');
+  act(() => t.form().setRow(t.form().rows[2], true));
+  await t.settle();
+  expect(labels(t.form().rows)).toEqual(['Lamp', 'Desk', 'Chair']);
   await act(async () => t.form().takeInstead());
   expect(t.options.ask).toHaveBeenCalledWith({
     prompt:
       'The selected element looks like the project’s component Card (src/Card.tsx). Use that component there instead of writing it out again.',
     mode: 'change',
     target: { page: '/', device: 'Laptop', name: 'Laptop', element: { selector: '.a', text: 'Lamp', html: '<div>' } },
+    using: { key: expect.stringMatching(/^[\w-]+$/), name: 'Card' },
   });
+  // Its place is looked at before and after, as those of a new one are.
+  expect(t.options.moved.look).toHaveBeenLastCalledWith(
+    { key: expect.any(String), name: 'Card', replace: [{ page: '/', selector: '.a' }] },
+    [
+      { frameId: 'a', refs: [t.pages.a[0]] },
+      { frameId: 'b', refs: [] },
+    ],
+  );
+  expect(t.options.moved.keep).toHaveBeenCalledExactlyOnceWith('the look');
   expect(t.result.current.make.form).toBeNull();
   t.unmount();
 });
@@ -328,5 +344,127 @@ it('opens from the menu once the canvas knows what the element is, and says why 
   t.state.selected = { kind: 'element', frameId: 'a', el: el() } as ElementSelection;
   t.rerender();
   expect(t.result.current.make.form).toBeNull();
+  t.unmount();
+});
+
+it('asks nothing once the form was cancelled, though the places were still being measured', async () => {
+  const t = setup();
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  let done = (_: unknown) => {};
+  t.options.moved.look.mockImplementation(
+    () =>
+      new Promise((r) => {
+        done = r;
+      }) as never,
+  );
+  act(() => t.form().send());
+  act(() => t.form().cancel());
+  await act(async () => done('look'));
+  expect(t.options.ask).not.toHaveBeenCalled();
+  expect(t.options.moved.keep).not.toHaveBeenCalled();
+  // The next one opened isn't still sending.
+  await t.open();
+  expect(t.form().sending).toBe(false);
+  t.unmount();
+});
+
+it('asks nothing once something else was selected while the places were being measured', async () => {
+  const t = setup();
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  let done = (_: unknown) => {};
+  t.options.moved.look.mockImplementation(
+    () =>
+      new Promise((r) => {
+        done = r;
+      }) as never,
+  );
+  act(() => t.form().send());
+  t.state.selected = { kind: 'element', frameId: 'a', el: el({ id: 'e2', selector: '.z' }) } as ElementSelection;
+  t.rerender();
+  await act(async () => done('look'));
+  expect(t.options.ask).not.toHaveBeenCalled();
+  t.unmount();
+});
+
+it('sends nothing without the selected element, and says why', async () => {
+  const t = setup();
+  t.pages.a = undefined as never;
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  expect(t.form().missing).toContain('couldn’t be read');
+  await act(async () => t.form().send());
+  expect(t.options.ask).not.toHaveBeenCalled();
+  t.unmount();
+});
+
+it('says which screens haven’t answered, and leaves out what differs only in one of them', async () => {
+  const t = setup();
+  t.pages.b = undefined as never;
+  await t.open();
+  expect(t.form().missing).toBeNull();
+  expect(t.form().unanswered).toBe('1 screen hasn’t answered. Its matches won’t be replaced.');
+  t.unmount();
+});
+
+it('waits to hear whether a match is a component already, and asks again where the server failed', async () => {
+  const t = setup();
+  t.pages.a.push(match('.d', 'Stool', { source: 'src/Card.tsx:2:3', classes: 'x', at: '1 div' }));
+  let say = (_: unknown) => {};
+  t.asks.madeBy.mockImplementation(
+    () =>
+      new Promise((r) => {
+        say = r as never;
+      }),
+  );
+  await t.open();
+  expect(t.form().missing).toBe('Checking whether any of them is a component already…');
+  await act(async () => say('unsure'));
+  expect(t.form().missing).toBeNull();
+  expect(t.form().instead).toBeNull();
+  // Something else to ask about: what failed is asked again with it.
+  t.pages.b = [match('.c', 'Chair', { page: '/orders', source: 'src/New.tsx:9:3', at: '1 div' })];
+  t.asks.madeBy.mockImplementation(async (el) =>
+    el.source.includes('Card') ? { id: 'src/Card.tsx#Card', name: 'Card' } : null,
+  );
+  await t.settle(2);
+  expect(t.form().instead).toBe('Card');
+  t.unmount();
+});
+
+it('says nothing of a name until the project has answered', async () => {
+  const t = setup();
+  t.asks.names.mockImplementation(() => new Promise(() => {}));
+  await t.open();
+  act(() => t.form().setName('Tile'));
+  expect(t.form().uncertain).toBe('Checking the name…');
+  t.unmount();
+});
+
+it('tells Claude which looks differ', async () => {
+  const t = setup();
+  t.pages.a[1] = match('.b', 'Desk', { classes: 'card big' });
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  await act(async () => t.form().send());
+  expect(t.options.ask.mock.calls[0][0].make?.looks).toEqual(['classes: “”, “card big”']);
+  t.unmount();
+});
+
+it('reads a screen again only when its own answer changed', async () => {
+  const t = setup();
+  await t.open();
+  const asked = () => t.asks.matches.mock.calls.map(([, id]) => id);
+  expect(asked().sort()).toEqual(['a', 'b']);
+  await t.settle();
+  await t.settle();
+  expect(asked()).toHaveLength(2);
+  await t.settle(2);
+  expect(asked().slice(2)).toEqual(['b']);
+  // One taken out is a question for its own page only.
+  act(() => t.form().setRow(t.form().rows[1], false));
+  await t.settle(2);
+  expect(asked().slice(3)).toEqual(['a']);
   t.unmount();
 });

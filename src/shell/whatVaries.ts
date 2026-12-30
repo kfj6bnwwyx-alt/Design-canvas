@@ -1,7 +1,10 @@
 // What differs between elements that are alike, which is what a component made of them takes as props. What lines up by
-// where it is in each is compared; what only some have is listed as that, never matched up by guess. Pure.
+// where it is in each and by what it goes by is compared; what only some have is listed as that, never matched up by
+// guess. Pure.
 
-import type { MatchPart, MatchRead, Varies } from '../shared/makeComponent.ts';
+import { MAX_EXAMPLES, type MatchPart, type MatchRead, type Varies } from '../shared/makeComponent.ts';
+import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { clip } from '../shared/text.ts';
 
 const MAX_NAME = 40;
 
@@ -45,11 +48,19 @@ function named(all: { name: string }[]): void {
   }
 }
 
-/** Two colours can be at one place: of the words, and of what is behind them. */
-const keyOf = (p: MatchPart): string => `${p.path}|${p.kind}|${p.kind === 'colour' ? p.hint : ''}`;
+/**
+ * What makes two parts the same one: where they are and what they go by. By where alone, a badge that only some have
+ * would be matched up with the title of the others.
+ */
+const keyOf = (p: MatchPart): string => [p.path, p.kind, p.hint, p.of ?? ''].join('|');
+
+export interface KeyedVaries extends Varies {
+  /** What it is kept by, while the matches change. */
+  key: string;
+}
 
 /** What differs, in the order it comes in the first that has it. With one match, all of it, switched off. */
-export function whatVaries(matches: MatchRead[]): Varies[] {
+export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
   const alone = matches.length === 1;
   const places = new Map<string, { part: MatchPart; values: Set<string>; in: Set<MatchRead> }>();
   for (const m of matches) {
@@ -61,12 +72,13 @@ export function whatVaries(matches: MatchRead[]): Varies[] {
       places.set(key, place);
     }
   }
-  const varies: Varies[] = [];
-  for (const { part, values, in: having } of places.values()) {
-    // One that wasn't read to its end may have it further on.
-    const missing = matches.some((m) => !m.more && !having.has(m));
+  const varies: KeyedVaries[] = [];
+  for (const [key, { part, values, in: having }] of places) {
+    // One that wasn't read to its end, or that has something private in it, may have it all the same.
+    const missing = matches.some((m) => !m.more && !m.hidden && !having.has(m));
     if (!alone && !missing && values.size < 2) continue;
     varies.push({
+      key,
       path: part.path,
       kind: part.kind,
       name: nameOf(part),
@@ -77,4 +89,40 @@ export function whatVaries(matches: MatchRead[]): Varies[] {
   }
   named(varies);
   return varies;
+}
+
+export const whatVaries = (matches: MatchRead[]): Varies[] => keyedVaries(matches).map(({ key: _, ...v }) => v);
+
+/** A style, or the classes, that aren't the same for every match. */
+export interface LookVaries {
+  of: string;
+  /** What it is among them, as Claude is told it. */
+  line: string;
+}
+
+/** Its size follows from what is in it, and its colours are among what varies already. */
+const SAID_ELSEWHERE: readonly StyleProp[] = ['width', 'height', 'color', 'background-color'];
+const LOOKED_AT = STYLE_PROPS.filter((p) => !SAID_ELSEWHERE.includes(p));
+const MAX_SHOWN = 100;
+
+function lookOf(of: string, values: string[]): LookVaries[] {
+  const all = [...new Set(values)];
+  if (all.length < 2) return [];
+  const some = all.slice(0, MAX_EXAMPLES).map((v) => clip(v, MAX_SHOWN));
+  const rest = all.length > some.length ? `, and ${all.length - some.length} more` : '';
+  return [{ of, line: `${of}: ${some.join(', ')}${rest}` }];
+}
+
+/** How the matches' own look differs, their classes first. What is inside them is not looked at. */
+export function looksVary(matches: readonly MatchRead[]): LookVaries[] {
+  const classes = matches.map((m) => `“${(m.classes ?? '').split(/\s+/).filter(Boolean).join(' ')}”`);
+  return [
+    ...lookOf('classes', classes),
+    ...LOOKED_AT.flatMap((p) =>
+      lookOf(
+        p,
+        matches.map((m) => m.styles?.[p] ?? ''),
+      ),
+    ),
+  ];
 }

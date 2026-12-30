@@ -12,26 +12,28 @@ import {
   canMake,
   chosenRows,
   type MakeForm,
+  type MatchRow,
   nameProblem,
-  placesOf,
   requestOf,
+  unansweredText,
   uncertainName,
   variesRows,
 } from './makeForm.ts';
 import { askMatches } from './matchReads.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarCounts } from './similarCounts.ts';
-import { waitingText } from './similarText.ts';
-import { useInstead, useNames } from './useKnownComponents.ts';
+import { type AskMade, useMade, useNames } from './useKnownComponents.ts';
+import { useLeaveOut } from './useLeaveOut.ts';
 import { isPlain, moreText, planOf, useMatchReads, useMatchRows } from './useMatchRows.ts';
 import type { MovedCheckApi } from './useMovedCheck.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import type { SimilarApi } from './useSimilar.ts';
+import { looksVary } from './whatVaries.ts';
 
 interface Asks {
   matches: typeof askMatches;
   names: () => Promise<ComponentNames | null>;
-  madeBy: (el: Parameters<typeof askMadeBy>[0]) => Promise<MadeBy | null>;
+  madeBy: AskMade;
 }
 const ASKS: Asks = { matches: askMatches, names: () => askNames(), madeBy: (el) => askMadeBy(el) };
 
@@ -93,6 +95,13 @@ function insteadPrompt({ id, name }: MadeBy): string {
   return `The selected element looks like the project’s component ${name}${where}. Use that component there instead of writing it out again.`;
 }
 
+/** Why there is nothing to ask for yet, or at all. */
+function missingText(hasOwn: boolean, isOwnAsked: boolean, isAsking: boolean): string | null {
+  if (!hasOwn && !isOwnAsked) return 'Reading the page…';
+  if (!hasOwn) return 'The selected element couldn’t be read from its page, so there is nothing to make it from.';
+  return isAsking ? 'Checking whether any of them is a component already…' : null;
+}
+
 /**
  * Making a component of the selected element and those like it (SPEC.md, "Make a component"). While its form is open
  * Show similar is on, so what is in its list is what is outlined; it's left as it was, however the form goes.
@@ -110,8 +119,14 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
   const on = making !== null && similar.on;
   const read = useMatchReads(on, options, asks.matches);
   const rows = useMatchRows(read, similar);
-  const known = useNames(on, asks.names);
-  const instead = useInstead(rows, asks.madeBy);
+  const { names: known, changes } = useNames(on, asks.names);
+  const { made, isAsking } = useMade(on, rows, chosenRows(rows), asks.madeBy, changes);
+  useLeaveOut(on, rows, made, similar.takeOut);
+  const instead = rows.map((r) => made.get(r.key)).find((by) => !!by) ?? null;
+  // Which form this is: one that was closed, or whose element is no longer selected, asks nothing.
+  const run = useRef(0);
+  const isOn = useRef(on);
+  isOn.current = on;
 
   const open = () => {
     if (making || !offered) return;
@@ -122,8 +137,10 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
     setTicked(new Map());
   };
   const close = useCallback(() => {
+    run.current++;
     making?.restore(frames);
     setMaking(null);
+    setSending(false);
   }, [making, frames]);
   const back = useRef(false);
   const cancel = () => {
@@ -155,24 +172,36 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
     setWanted(el);
   };
 
-  const send = async (request: AskRequest) => {
+  const chosen = chosenRows(rows);
+  const matches = chosen.map((r) => r.read);
+  const varies = variesRows(matches, ticked);
+  const looks = looksVary(matches);
+  /** Ask once the places have been looked at, and only if the form is still the one it was asked from. */
+  const send = async (places: Parameters<MovedCheckApi['look']>[0], among: MatchRow[], request: AskRequest) => {
+    const mine = run.current;
+    const isOpen = () => run.current === mine && isOn.current;
     setSending(true);
+    const look = await options.moved.look(places, planOf(read.reads, among));
+    if (!isOpen()) return;
     const reached = await ask(request);
+    if (reached) options.moved.keep(look);
+    if (!isOpen()) return;
     setSending(false);
     if (reached) cancel();
-    return reached;
   };
-  const chosen = chosenRows(rows);
-  const varies = variesRows(
-    chosen.map((r) => r.read),
-    ticked,
-  );
+  const own = chosen.find((r) => r.isOwn);
+  const missing = missingText(!!own, read.isOwnAsked, isAsking);
   const make = async () => {
-    const request = { ...requestOf(name, varies, rows), key: newId('make') };
-    setSending(true);
-    const look = await options.moved.look(request, planOf(read.reads, chosen));
-    const isAsked = await send({ prompt: `Make a component called ${name}.`, mode: 'change', make: request });
-    if (isAsked) options.moved.keep(look);
+    if (missing) return;
+    const request = { ...requestOf(name, varies, rows, looks), key: newId('make') };
+    await send(request, chosen, { prompt: `Make a component called ${name}.`, mode: 'change', make: request });
+  };
+  const takeInstead = async () => {
+    const target = askTarget(selected, { frames: [...frames] });
+    if (!instead || !target || !own) return;
+    const using = { key: newId('use'), name: instead.name };
+    const replace = [{ page: own.page, selector: own.selector }];
+    await send({ ...using, replace }, [own], { prompt: insteadPrompt(instead), mode: 'change', target, using });
   };
   const form: MakeForm | null = on
     ? {
@@ -181,17 +210,16 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
         problem: nameProblem(name, known),
         uncertain: uncertainName(name, known),
         varies,
+        looks,
         setVaries: (key, isOn) => setTicked((had) => new Map(had).set(key, isOn)),
-        rows,
+        rows: rows.map((r) => ({ ...r, ...(made.get(r.key) && { made: made.get(r.key)?.name }) })),
         setRow: ({ page, selector }, isIn) => (isIn ? similar.putBack : similar.takeOut)({ page, selector }),
         more: moreText(read.reads, rows.filter((r) => r.isIn).length),
-        waiting: waitingText(similar),
-        advice: chosen.length ? adviceFor(placesOf(chosen.map((r) => r.read))) : null,
-        instead: instead?.name ?? null,
-        takeInstead: () => {
-          const target = askTarget(selected, { frames: [...frames] });
-          if (instead && target) void send({ prompt: insteadPrompt(instead), mode: 'change', target });
-        },
+        unanswered: unansweredText(read.unanswered),
+        missing,
+        advice: adviceFor(matches),
+        instead: (own && instead?.name) ?? null,
+        takeInstead: () => void takeInstead(),
         sending,
         whyNot: unavailable,
         send: () => void make(),
