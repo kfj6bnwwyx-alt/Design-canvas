@@ -2,10 +2,13 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
+import { aboutOf } from './aboutOf.ts';
 import { factsOf } from './fileFacts.ts';
 import { importsIn, localExports } from './importsOf.ts';
 import { entryScripts, routedIn } from './pageFiles.ts';
+import { propsOf } from './propsOf.ts';
 import { MAX_CODE, SourceCode } from './sourceCode.ts';
+import { usesIn } from './usesOf.ts';
 
 /** As much of it as a file may hold. */
 const full = (part: string): string => part.repeat(Math.floor(MAX_CODE / part.length));
@@ -59,6 +62,37 @@ describe('reading a hostile file', () => {
     expect(timeOf(() => importsIn(`export ${' '.repeat(10_000)}(`))).toBeLessThan(1000);
     expect(timeOf(() => localExports('export{'.repeat(40_000)))).toBeLessThan(1000);
     expect(timeOf(() => routedIn(full('<Route element={')))).toBeLessThan(1000);
+  });
+});
+
+/** What a component's page reads of a file, which is more than the index does. */
+const PAGE_FILES: Record<string, string> = {
+  'tags with attributes that never close': full('<A b={'),
+  'tags with strings that never close': full('<A b="'),
+  'tags never closed': full('<A>'),
+  'closes with no tag': full('</A>'),
+  'tags round long content': `${'<A>'.repeat(2000)}${full('x ')}${'</A>'.repeat(2000)}`,
+  'types that never close': `type P = ${full('{ a: ')}\nexport function A(p: P) {}`,
+  'types that are each other': `type P = Q;\ntype Q = P & Q & P;\nexport function A(p: P) {}`,
+  'many types together': `export function A(p: ${full('B & ')}C) {}`,
+  'many members': `export function A(p: {${full('a: b;')}}) {}`,
+  'many unions': `export function A(p: { a: ${full("'x' | ")}'y' }) {}`,
+  'many destructured': `export function A({ ${full('a = 1, ')} }) {}`,
+  'generics that never close': `export function A<${full('<a')}>() {}`,
+  'calls of cva': `export function A() {}\n${full('const x = cva(')}`,
+  'defineProps that never closes': `<script>defineProps(${full('{a:')}</script>`,
+  'comments above': `${full('// x\n')}export function A() {}`,
+};
+
+describe('reading a hostile file for a component’s page', () => {
+  const component = { name: 'A', line: 1, end: 1_000_000, isDefault: false };
+
+  it.each(Object.entries(PAGE_FILES))('%s', (_, text) => {
+    expect(timeOf(() => usesIn('a.tsx', text, (name) => name === 'A'))).toBeLessThan(1000);
+    for (const file of ['a.tsx', 'a.vue', 'a.svelte', 'a.astro']) {
+      expect(timeOf(() => propsOf(file, text, component))).toBeLessThan(1000);
+    }
+    expect(timeOf(() => aboutOf(text, 1_000_000))).toBeLessThan(1000);
   });
 });
 

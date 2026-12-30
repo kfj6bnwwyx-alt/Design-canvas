@@ -89,3 +89,52 @@ export type Owner =
   | { kind: 'component'; id: string; name: string; file: string; line: number; declaredAt: number; uses: number }
   | { kind: 'page'; file: string; line: number }
   | { kind: 'unknown'; why: UnknownWhy };
+
+/** What a designer does with a prop: a fixed list of words, on or off, what goes in, a place for content, or else. */
+export type PartKind = 'variant' | 'state' | 'content' | 'slot' | 'other';
+
+/** One prop of a component, and what the places that use it really write for it. */
+export interface Part {
+  name: string;
+  kind: PartKind;
+  /** The words a variant takes. */
+  values?: string[];
+  fallback?: string;
+  /** The values written out, the most used first. */
+  used: { value: string; count: number }[];
+  /** The uses that work it out in code, or may (a spread). */
+  inCode: number;
+  /** The uses that leave it out. */
+  unset: number;
+}
+
+export interface ComponentDetail extends ComponentInfo {
+  /** The comment above it in code; null when there is none. */
+  about: string | null;
+  parts: Part[];
+  /** Not all of its props could be read: *See the file*. */
+  unread: boolean;
+  /** Not all the places that use it were read, so there may be more than is counted. */
+  partial: boolean;
+  /** The custom properties its own file names. */
+  tokens: string[];
+  /** The files that import it, and how often each writes it; `route` for a page whose address is written whole. */
+  usedIn: { file: string; count: number; route?: string }[];
+}
+
+/** One row of the list of components. A page is not one, nor is what may be a page. */
+export interface ListedComponent {
+  id: string;
+  name: string;
+  file: string;
+  /** How many files use it. */
+  uses: number;
+}
+
+export interface ComponentList {
+  components: ListedComponent[];
+  /** Whether everything was read. If not, uses may be missing. */
+  complete: boolean;
+  /** How many more there are than are listed. */
+  more: number;
+}

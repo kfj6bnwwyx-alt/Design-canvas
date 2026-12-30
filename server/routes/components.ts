@@ -17,23 +17,31 @@ const elementOf = (body: Record<string, unknown>): ElementAsked => ({
 });
 
 /**
- * Which component a selected element is in (SPEC.md "The component label"). For the canvas's own page only, since it
- * answers with the names of the project's files, and not there at all where the screens don't show the project's source.
+ * Which component a selected element is in, the project's components, and what one is made of (SPEC.md "The component
+ * label" and "The Components view"). For the canvas's own page only, since they answer with the names of the project's
+ * files, and not there at all where the screens don't show the project's source. All are posts, so that a browser says
+ * which page asks.
  */
 export function componentRoutes({ components }: RouteOptions): Route[] {
   if (!components) return [];
-  const owner = onBody((body, res) =>
-    components.owner(elementOf(body)).then(
-      (found) => json(res, found),
-      // What went wrong may name a folder of the machine, which is nobody's to read here.
-      () => json(res, { error: 'The project’s source couldn’t be read.' }, 500),
-    ),
-  );
-  return [
-    at(
-      api('components/owner'),
-      (req, res) => (fromOwnPage(req) ? owner(req, res) : json(res, { error: 'forbidden' }, 403)),
+  const answered = (name: string, read: (body: Record<string, unknown>) => Promise<unknown>): Route => {
+    const handle = onBody((body, res) =>
+      read(body).then(
+        (found) => (found === null ? json(res, { error: 'not found' }, 404) : json(res, found)),
+        // What went wrong may name a folder of the machine, which is nobody's to read here.
+        () => json(res, { error: 'The project’s source couldn’t be read.' }, 500),
+      ),
+    );
+    return at(
+      api(name),
+      (req, res) => (fromOwnPage(req) ? handle(req, res) : json(res, { error: 'forbidden' }, 403)),
       'POST',
-    ),
+    );
+  };
+  return [
+    answered('components/owner', (body) => components.owner(elementOf(body))),
+    answered('components/list', () => components.list()),
+    // The id is looked up in the index, and never used as a path.
+    answered('components/one', (body) => components.detail(str(body.id) ? body.id : '')),
   ];
 }

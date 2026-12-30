@@ -1,9 +1,11 @@
 // What the canvas answers about components. The project is read once and kept, with its modules, until its code changes,
 // and so are the answers. One search goes at a time, each being over the whole project.
 
-import type { ElementAsked, Owner } from '../../src/shared/components.ts';
+import type { ComponentDetail, ComponentList, ElementAsked, Owner } from '../../src/shared/components.ts';
 import { LastAnswers } from './lastAnswers.ts';
+import { listOf } from './listOf.ts';
 import { ownerOf } from './ownerOf.ts';
+import { detailOf } from './partsOf.ts';
 import { type ProjectRead, readProject } from './projectRead.ts';
 
 /** How long what was read stands where nobody hears the code change, or when there wasn't time to read it all. */
@@ -80,7 +82,18 @@ export class ComponentReader {
     return answer;
   }
 
-  private inTurn(ask: () => Promise<Owner>): Promise<Owner> {
+  /** The project's components, pages left out. */
+  async list(): Promise<ComponentList> {
+    return listOf((await this.current().project).index);
+  }
+
+  /** What one is made of, or null for an id the index hasn't. */
+  detail(id: string): Promise<ComponentDetail | null> {
+    const { project } = this.current();
+    return this.inTurn(async () => detailOf(this.root, await project, id));
+  }
+
+  private inTurn<T>(ask: () => Promise<T>): Promise<T> {
     const answer = this.last.then(ask);
     this.last = answer.catch(() => {});
     return answer;

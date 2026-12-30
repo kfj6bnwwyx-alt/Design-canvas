@@ -152,7 +152,7 @@ export class SourceCode {
   }
 
   /** Where a place in the code is in the file. */
-  private inFile(at: number): number {
+  inFile(at: number): number {
     let [low, high] = [0, this.moved.length];
     while (high - low > 1) {
       const middle = (low + high) >> 1;
@@ -165,6 +165,22 @@ export class SourceCode {
   /** The line of the file, from 1, that a place in the code is on. */
   line(at: number): number {
     return this.lineOf(this.inFile(at));
+  }
+
+  /** The first place in the code on a line of the file or after it; the code's end when there is none. */
+  startOfLine(line: number): number {
+    let [low, high] = [0, this.code.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.line(middle) < line) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  /** The file's own text between two places in the code. */
+  written(from: number, to: number): string {
+    return this.text.slice(this.inFile(from), this.inFile(to));
   }
 
   /** What the string says whose quote opens at `at` in the code. */
