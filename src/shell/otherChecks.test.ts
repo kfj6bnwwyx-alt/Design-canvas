@@ -284,6 +284,22 @@ describe('the check of the others after a change to only one', () => {
         note: '1 other went to another value (gap), perhaps the same use',
       });
     });
+
+    it('waits for one on its way to another value, though it took some of the change already', async () => {
+      let looks = 0;
+      const said = await applied(
+        t2,
+        [t2],
+        two,
+        (f, v) => {
+          if (f !== 'o') return { usedIn: HOME, instances: [] };
+          if (v === '1px') return [both2('1px', '1px')];
+          return [both2('8px', looks++ === 0 ? '2.4px' : '4px')];
+        },
+        wrote('src/Home.tsx'),
+      );
+      expect(said).toEqual({ note: '1 other changed too, perhaps the same use' });
+    });
   });
 
   it('says that they were left out where each has a change of its own', async () => {

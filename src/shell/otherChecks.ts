@@ -291,7 +291,8 @@ async function lookAtOne(l: Looking, baselines: Baselines): Promise<OthersSay> {
       const found = await readAfter(t, edits, deps, rangeOf(l));
       return { reads: found, ...movesIn(t, found, before) };
     },
-    (seen) => seen.all.changed.length > 0 || !seen.reads.some((r) => r.said?.instances.length),
+    (seen) =>
+      (seen.all.changed.length > 0 && !seen.all.strayed.length) || !seen.reads.some((r) => r.said?.instances.length),
   );
   const written = all.changed.length || all.strayed.length ? await writtenFor(l, reads) : {};
   return saidOfOne(t.edit.componentReach?.name ?? '', all, why, written);
