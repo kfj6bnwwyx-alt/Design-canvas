@@ -187,6 +187,34 @@ describe('groupRows', () => {
   });
 });
 
+describe('groupRows with layers', () => {
+  const rows = tokenRows(
+    [
+      { name: '--action', value: '#cd6f49', declared: 'var(--clay)' },
+      { name: '--clay', value: '#cd6f49', declared: '#cd6f49' },
+      { name: '--size', value: '4px', declared: '4px' },
+      { name: '--pad', value: '4px', declared: 'var(--size)' },
+      { name: '--font', value: 'serif', declared: 'serif' },
+      { name: '--body', value: 'serif', declared: 'var(--font)' },
+    ],
+    [],
+  );
+  const shape = (groups: ReturnType<typeof groupRows>) =>
+    groups.map((g) => [g.label, g.rows.map((r) => r.name), g.raw.map((r) => r.name)]);
+
+  it('takes the raw values of colours and sizes apart, and none of the rest', () => {
+    expect(shape(groupRows(rows))).toEqual([
+      ['Colours', ['--action'], ['--clay']],
+      ['Sizes', ['--pad'], ['--size']],
+      ['Other', ['--font', '--body'], []],
+    ]);
+  });
+
+  it('still knows a raw value when a search has left only it', () => {
+    expect(shape(groupRows(searchRows(rows, 'clay')))).toEqual([['Colours', [], ['--clay']]]);
+  });
+});
+
 describe('mergeLive', () => {
   it('is the union of what screens report, the first screen’s value standing for a token they share', () => {
     expect(

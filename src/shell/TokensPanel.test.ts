@@ -134,3 +134,57 @@ describe('new colour tokens in the list', () => {
     t.unmount();
   });
 });
+
+describe('layers in the list', () => {
+  const row = (name: string, over: Record<string, unknown> = {}) => ({
+    name,
+    value: '#cd6f49',
+    original: '#cd6f49',
+    group: 'colors',
+    edited: false,
+    ...over,
+  });
+  const rows = [row('--action', { pointsAt: '--clay' }), row('--clay', { usedBy: ['--action', '--link', '--ring'] })];
+
+  function panel() {
+    const view = render(
+      createElement(TokensPanel, {
+        rows: rows as never,
+        omitted: 0,
+        unreadable: [],
+        parts: { list: [], omitted: 0 } as never,
+        loaded: true,
+        refresh: () => {},
+        set: () => null,
+        reset: () => {},
+        follow: () => () => {},
+        fileValues: [],
+        onScreen: true,
+        ...NEW,
+      }),
+    );
+    const texts = (selector: string) => [...view.host.querySelectorAll(selector)].map((n) => n.textContent);
+    return { ...view, texts };
+  }
+
+  it('lists the raw values last under their own heading, saying who uses each', () => {
+    const t = panel();
+    expect(t.texts('.tokens-raw')).toEqual(['Raw values']);
+    expect(t.texts('li[data-token] > .token-name')).toEqual(['--action', '--clay']);
+    const users = t.host.querySelector<HTMLElement>('li[data-token="--clay"] .token-users');
+    expect(users?.textContent).toBe('Used by 3');
+    expect(users?.title).toBe('--action, --link, --ring');
+    t.unmount();
+  });
+
+  it('has no empty heading under a search', () => {
+    const t = panel();
+    const search = t.host.querySelector('.tokens-search') as HTMLInputElement;
+    type(search, 'action');
+    expect(t.texts('.tokens-raw')).toEqual([]);
+    type(search, 'clay');
+    expect(t.texts('.tokens-raw')).toEqual(['Raw values']);
+    expect(t.host.querySelectorAll('.token-list')).toHaveLength(1);
+    t.unmount();
+  });
+});

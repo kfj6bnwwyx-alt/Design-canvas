@@ -6,6 +6,7 @@ import { THEMED, TOKEN_NAME } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
 import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
 import { isDefaultColor } from './tailwindColors.ts';
+import { pointsAt, referenceProblem, typedReference } from './tokenRefs.ts';
 import type { TokenRow } from './tokenRows.ts';
 
 export interface TokenHome {
@@ -76,6 +77,21 @@ export const cleanName = (typed: string): string => `--${typed.trim().replace(/^
 
 const isTailwinds = (name: string): boolean =>
   name.startsWith('--color-') && isDefaultColor(name.slice('--color-'.length), true);
+
+/**
+ * What a new token that points at another is declared as, from what was typed (`--clay` or `var(--clay)`), or why it
+ * can't point there.
+ */
+export function pointerValue(name: string, typed: string, { rows }: TokenHome): { to: string } | { problem: string } {
+  const reference = typedReference(typed.trim());
+  const target = pointsAt(reference ?? undefined);
+  if (!reference || !target) return { problem: 'Type a token’s name, as --name.' };
+  const texts = new Map(rows.map((r) => [r.name, r.pointsAt ? `var(${r.pointsAt})` : r.value]));
+  const problem = referenceProblem(name, target, texts);
+  if (problem) return { problem };
+  if (rows.find((r) => r.name === target)?.group !== 'colors') return { problem: `${target} isn’t a colour.` };
+  return { to: reference };
+}
 
 /** Why a name can't be a new token's, or null. `taken`: the tokens with a waiting edit. */
 export function nameProblem(name: string, home: TokenHome, taken: ReadonlySet<string>): string | null {

@@ -136,3 +136,14 @@
   opacity: 0.5;
   cursor: default;
 }
+
+.new-token-kind {
+  display: flex;
+  gap: 12px;
+}
+
+.new-token-kind label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

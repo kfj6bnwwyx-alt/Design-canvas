@@ -9,7 +9,7 @@ import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { pointsOnlyAt, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
-import { usersOf } from './tokenLayers.ts';
+import { isRaw, usersOf } from './tokenLayers.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
@@ -244,11 +244,26 @@ export function searchRows(rows: readonly TokenRow[], query: string): TokenRow[]
   });
 }
 
+export interface TokenSection {
+  group: TokenGroup;
+  label: string;
+  rows: TokenRow[];
+  /** The raw values of colours and sizes, listed after the tokens that say what they are for. */
+  raw: TokenRow[];
+}
+
 /** Rows sorted into the groups that have any, in the panel's order. */
-export function groupRows(rows: readonly TokenRow[]): { group: TokenGroup; label: string; rows: TokenRow[] }[] {
-  return TOKEN_GROUPS.map(({ group, label }) => ({ group, label, rows: rows.filter((r) => r.group === group) })).filter(
-    (g) => g.rows.length > 0,
-  );
+export function groupRows(rows: readonly TokenRow[]): TokenSection[] {
+  return TOKEN_GROUPS.map(({ group, label }) => {
+    const mine = rows.filter((r) => r.group === group);
+    const layered = group !== 'other';
+    return {
+      group,
+      label,
+      rows: layered ? mine.filter((r) => !isRaw(r)) : mine,
+      raw: layered ? mine.filter(isRaw) : [],
+    };
+  }).filter((g) => g.rows.length + g.raw.length > 0);
 }
 
 /** The union of what several screens report, the first screen's value standing for a token they all have. */

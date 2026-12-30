@@ -11,6 +11,7 @@ import { TokenValue } from './TokenFields.tsx';
 import { TokenLink } from './TokenLink.tsx';
 import { TokenPointer } from './TokenPointer.tsx';
 import { TokenScope } from './TokenScope.tsx';
+import { isRaw } from './tokenLayers.ts';
 import { linkChoices, offersLink } from './tokenLinks.ts';
 import { followsNote, groupRows, omittedNotice, searchRows, type TokenRow, unreadableNotice } from './tokenRows.ts';
 import type { TokensApi } from './useTokens.ts';
@@ -37,7 +38,7 @@ const noTokens = (parts: number): string =>
 function withColours(groups: ReturnType<typeof groupRows>, rows: readonly TokenRow[], adding: boolean) {
   const none = rows.every((r) => r.group !== 'colors');
   if (groups.some((g) => g.group === 'colors') || !(none || adding)) return groups;
-  return [{ group: 'colors' as const, label: 'Colours', rows: [] }, ...groups];
+  return [{ group: 'colors' as const, label: 'Colours', rows: [], raw: [] }, ...groups];
 }
 
 interface HeadProps {
@@ -148,6 +149,59 @@ function RowUndo({ row, reset }: { row: TokenRow; reset: (name: string) => void 
   );
 }
 
+interface ListProps extends Pick<Props, 'set' | 'reset'> {
+  rows: readonly TokenRow[];
+  /** Every token listed, which a row may point at or be pointed at another of. */
+  all: readonly TokenRow[];
+  names: ReadonlySet<string>;
+  onGo: (name: string) => void;
+}
+
+/** How many point at a raw value, with their names. */
+function Users({ usedBy }: Pick<TokenRow, 'usedBy'>) {
+  if (!usedBy?.length) return null;
+  return (
+    <span className="token-users" title={usedBy.join(', ')}>
+      Used by {usedBy.length}
+    </span>
+  );
+}
+
+function TokenList({ rows, all, names, set, reset, onGo }: ListProps) {
+  if (!rows.length) return null;
+  return (
+    <ul className="token-list">
+      {rows.map((row) => (
+        <li key={row.name} className={rowClass(row)} data-token={row.name}>
+          <RowName row={row} />
+          {isRaw(row) && <Users usedBy={row.usedBy} />}
+          <TokenScope row={row} />
+          <TokenValue row={row} onChange={(value) => set(row.name, value)} />
+          <RowUndo row={row} reset={reset} />
+          {offersLink(row) && (
+            <TokenLink row={row} choices={linkChoices(row, all)} onChange={(value) => set(row.name, value)} />
+          )}
+          {row.pointsAt ? (
+            <TokenPointer
+              row={{ ...row, pointsAt: row.pointsAt }}
+              listed={names.has(row.pointsAt)}
+              onChange={(value) => set(row.name, value)}
+              onGo={onGo}
+            />
+          ) : (
+            row.follows &&
+            !row.edited && (
+              <span className="token-follows" title={followsNote(row.follows)}>
+                {row.follows}
+              </span>
+            )
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * The design tokens of the page, in the panel while nothing is chosen: each custom property the page declares on its
  * root, as a colour, a size or text, with a search. A change shows in every screen at once and is kept as an edit.
@@ -203,6 +257,7 @@ export function TokensPanel({
   const groups = loaded ? withColours(groupRows(found), rows, adding) : groupRows(found);
   const count = rows.length + parts.list.length + fileValues.length;
   const matches = found.length + searchParts(parts.list, query).length + searchValues(fileValues, query).length;
+  const shared = { all: rows, names, set, reset, onGo: goTo };
   return (
     <section className="tokens" aria-label="Design tokens" ref={list}>
       <header className="tokens-head">
@@ -251,34 +306,13 @@ export function TokensPanel({
           ) : (
             <h4 className="tokens-group">{g.label}</h4>
           )}
-          <ul className="token-list">
-            {g.rows.map((row) => (
-              <li key={row.name} className={rowClass(row)} data-token={row.name}>
-                <RowName row={row} />
-                <TokenScope row={row} />
-                <TokenValue row={row} onChange={(value) => set(row.name, value)} />
-                <RowUndo row={row} reset={reset} />
-                {offersLink(row) && (
-                  <TokenLink row={row} choices={linkChoices(row, rows)} onChange={(value) => set(row.name, value)} />
-                )}
-                {row.pointsAt ? (
-                  <TokenPointer
-                    row={{ ...row, pointsAt: row.pointsAt }}
-                    listed={names.has(row.pointsAt)}
-                    onChange={(value) => set(row.name, value)}
-                    onGo={goTo}
-                  />
-                ) : (
-                  row.follows &&
-                  !row.edited && (
-                    <span className="token-follows" title={followsNote(row.follows)}>
-                      {row.follows}
-                    </span>
-                  )
-                )}
-              </li>
-            ))}
-          </ul>
+          <TokenList rows={g.rows} {...shared} />
+          {g.raw.length > 0 && (
+            <>
+              <h5 className="tokens-raw">Raw values</h5>
+              <TokenList rows={g.raw} {...shared} />
+            </>
+          )}
         </section>
       ))}
       <PartTokens parts={parts} query={query} />

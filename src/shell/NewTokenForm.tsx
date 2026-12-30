@@ -6,7 +6,7 @@ import { holdsDraft } from './barFocus.ts';
 import { ColorPicker } from './ColorPicker.tsx';
 import { writeColor } from './colorFormat.ts';
 import type { MenuSpot } from './menuSpot.ts';
-import { cleanName, nameNote, namePrefix, nameProblem, newTokenFormat } from './newToken.ts';
+import { cleanName, nameNote, namePrefix, nameProblem, newTokenFormat, pointerValue } from './newToken.ts';
 import type { NewTokens } from './newTokenContext.ts';
 import { toOklch } from './oklch.ts';
 import './NewTokenForm.css';
@@ -72,13 +72,108 @@ function useAsking() {
   return { waiting, send };
 }
 
-export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
-  const field = useName(tokens);
+/** What the new token is: a colour of its own, or another token by another name. */
+function useValue({ color, tokens }: Pick<Props, 'color' | 'tokens'>, name: string) {
   const [format] = useState(() => newTokenFormat(tokens.home));
-  const [value, setValue] = useState(() => {
+  const [colour, setColour] = useState(() => {
     const from = (color && toOklch(color)) || toOklch(START);
     return from ? writeColor(from, format) : START;
   });
+  const [kind, setKind] = useState<'color' | 'token'>('color');
+  const [target, setTarget] = useState('');
+  const pointer = kind === 'token' ? pointerValue(name, target, tokens.home) : null;
+  return {
+    format,
+    colour,
+    setColour,
+    kind,
+    setKind,
+    target,
+    setTarget,
+    /** Said once something is typed. */
+    problem: pointer && 'problem' in pointer && target.trim() ? pointer.problem : null,
+    /** What Add records; null while there's nothing to. */
+    value: pointer ? ('to' in pointer ? pointer.to : null) : colour,
+  };
+}
+
+const KINDS = [
+  ['color', 'A colour'],
+  ['token', 'Another token'],
+] as const;
+
+interface ValueProps {
+  value: ReturnType<typeof useValue>;
+  colors: readonly string[];
+  onEnter: () => void;
+}
+
+/** The choice between the two, and the picker or the name of the token pointed at. */
+function ValueFields({ value, colors, onEnter }: ValueProps) {
+  const id = useId();
+  const { kind, setKind, format, colour, setColour, target, setTarget, problem } = value;
+  return (
+    <>
+      <div className="new-token-kind" role="radiogroup" aria-label="The token is">
+        {KINDS.map(([which, words]) => (
+          <label key={which}>
+            <input
+              type="radio"
+              name={`${id}kind`}
+              value={which}
+              checked={kind === which}
+              onChange={() => setKind(which)}
+            />
+            {words}
+          </label>
+        ))}
+      </div>
+      {kind === 'color' ? (
+        <ColorPicker
+          label="New token colour"
+          value={colour}
+          format={format}
+          alpha
+          onValue={setColour}
+          onFormat={setColour}
+        />
+      ) : (
+        <label className="new-token-name new-token-target">
+          <span>Points at</span>
+          <input
+            type="text"
+            spellCheck={false}
+            autoComplete="off"
+            list={`${id}colors`}
+            placeholder="--name"
+            aria-invalid={problem ? true : undefined}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              onEnter();
+            }}
+          />
+          <datalist id={`${id}colors`}>
+            {colors.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      {problem && (
+        <p className="new-token-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
+  const field = useName(tokens);
+  const value = useValue({ color, tokens }, field.name);
   const [unread] = useState(() => (color && !toOklch(color) ? color : null));
   const input = useRef<HTMLInputElement>(null);
   const reason = useId();
@@ -93,9 +188,10 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
   }, []);
   const { waiting, send } = useAsking();
   const submit = () => {
-    if (!field.ready || waiting) return;
+    const to = value.value;
+    if (!field.ready || to === null || waiting) return;
     void send(async (open) => {
-      const why = await tokens.add(field.name, value, () => onAdded?.(field.name), open);
+      const why = await tokens.add(field.name, to, () => onAdded?.(field.name), open);
       if (!open()) return;
       if (why) return field.refuse(why);
       onClose();
@@ -146,19 +242,21 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
         <p className="new-token-note">The canvas can’t read {unread}, so this starts from a blue of its own.</p>
       )}
       {field.note && <p className="new-token-note">{field.note}</p>}
-      <ColorPicker
-        label="New token colour"
+      <ValueFields
         value={value}
-        format={format}
-        alpha
-        onValue={setValue}
-        onFormat={setValue}
+        colors={tokens.home.rows.filter((r) => r.group === 'colors').map((r) => r.name)}
+        onEnter={submit}
       />
       <div className="new-token-foot">
         <button type="button" className="new-token-cancel" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="new-token-add" disabled={!field.ready || waiting} onClick={submit}>
+        <button
+          type="button"
+          className="new-token-add"
+          disabled={!field.ready || value.value === null || waiting}
+          onClick={submit}
+        >
           Add token
         </button>
       </div>

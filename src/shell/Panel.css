@@ -1004,6 +1004,20 @@
   gap: 8px;
 }
 
+/* The raw values, after the tokens that say what they are for. */
+.tokens-raw {
+  margin: 8px 12px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 500;
+}
+
+.token-users {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
 /* A raw value's offer of the token that names its use. */
 .token-hint {
   display: flex;

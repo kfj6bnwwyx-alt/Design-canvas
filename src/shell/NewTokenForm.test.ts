@@ -211,3 +211,39 @@ describe('the form while the name is being looked up', () => {
     expect(f.onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('a new token that points at another', () => {
+  const rows = [
+    { name: '--clay', value: '#cd6f49', original: '#cd6f49', group: 'colors' as const, edited: false },
+    { name: '--gap', value: '4px', original: '4px', group: 'sizes' as const, edited: false },
+  ];
+
+  function pointing() {
+    const f = form({ rows });
+    act(() => f.host.querySelector<HTMLInputElement>('input[value="token"]')?.click());
+    type(f.name, '--action');
+    const target = f.host.querySelector('.new-token-target input') as HTMLInputElement;
+    return { ...f, target };
+  }
+
+  it('takes the colour out and records a reference', async () => {
+    const f = pointing();
+    expect(f.host.querySelector('.picker-text')).toBeNull();
+    expect(f.submit.disabled).toBe(true);
+    type(f.target, '--clay');
+    await act(async () => void f.submit.click());
+    expect(f.add).toHaveBeenCalledWith('--action', 'var(--clay)', expect.any(Function), expect.any(Function));
+  });
+
+  it('refuses what isn’t a colour token’s name', () => {
+    const f = pointing();
+    const says = (typed: string) => {
+      type(f.target, typed);
+      expect(f.submit.disabled).toBe(true);
+      return f.reason();
+    };
+    expect(says('red')).toBe('Type a token’s name, as --name.');
+    expect(says('--nothing')).toBe('No token is called --nothing.');
+    expect(says('--gap')).toBe('--gap isn’t a colour.');
+  });
+});
