@@ -180,7 +180,7 @@ describe('what is read of a type', () => {
       true,
       undefined,
       undefined,
-      undefined,
+      true,
     ]);
     const { props: known } = read(
       'Button.tsx',

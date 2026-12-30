@@ -88,8 +88,8 @@ export function C({ size }: Props) { return null; }
     expect(byName('a.tsx', text)).toEqual({
       className: { kind: 'other' },
       children: { kind: 'slot' },
-      loud: { kind: 'state', fallback: 'false' },
-      label: { kind: 'content', fallback: 'Go' },
+      loud: { kind: 'state', fallback: 'false', mayHold: true },
+      label: { kind: 'content', fallback: 'Go', mayHold: true },
     });
   });
 
@@ -171,7 +171,7 @@ defineProps({ label: String, open: { type: Boolean, default: false }, run: Funct
 `;
     expect(byName('A.svelte', old)).toEqual({
       size: { kind: 'variant', values: ['sm', 'md'], fallback: 'md' },
-      open: { kind: 'state', fallback: 'false' },
+      open: { kind: 'state', fallback: 'false', mayHold: true },
       children: { kind: 'slot' },
     });
     const runes = `<script lang="ts">
