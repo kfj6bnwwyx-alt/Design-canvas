@@ -1,6 +1,5 @@
-import { Component, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
-import { restOn } from './panelFocus.ts';
+import { Component, createRef, type ReactNode } from 'react';
+import { DELETES, restOn } from './panelFocus.ts';
 import './ErrorBoundary.css';
 
 interface Props {
@@ -26,8 +25,14 @@ interface State {
 const TRIES = 3;
 const WITHIN = 10_000;
 
-/** What a button may rest the focus on as it goes, where `⌫` deletes nothing (panelFocus.ts). */
-const HOMES = '.claude-side, .app > .panel, .stage-wrap';
+/** Where the focus may rest as what had it goes, `⌫` deleting nothing there (panelFocus.ts); else App's own place. */
+const HOMES = ['.claude-side', '.app > .panel', '.stage-wrap'];
+
+/** What had the focus before the part failed or was drawn again, and which of `HOMES` it was in. */
+interface Held {
+  active: Element;
+  home: string | undefined;
+}
 
 /**
  * Anything thrown while drawing one part of the canvas: that part says so and can be drawn again, and the rest (the
@@ -36,41 +41,72 @@ const HOMES = '.claude-side, .app > .panel, .stage-wrap';
 export class PartBoundary extends Component<Props, State> {
   state: State = { failed: false, tired: false };
   private failures: number[] = [];
+  private readonly logged = new Set<string>();
+  private readonly box = createRef<HTMLDivElement>();
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
   override componentDidCatch(error: unknown) {
-    console.error(`The canvas: ${this.props.name} stopped working.`, error);
+    this.log(error);
     const now = Date.now();
     this.failures = [...this.failures.filter((at) => now - at < WITHIN), now];
     this.setState({ tired: this.failures.length >= TRIES });
   }
 
-  override componentDidUpdate(before: Props, was: State) {
-    // Not where the change is what broke it: it was drawn once already.
-    if (was.failed && this.state.failed && before.resetKey !== this.props.resetKey) this.setState({ failed: false });
+  /** One fault is written once, however often the part meets it. */
+  private log(error: unknown) {
+    const fault = String(error);
+    if (this.logged.has(fault)) return;
+    this.logged.add(fault);
+    console.error(`The canvas: ${this.props.name} stopped working.`, error);
   }
 
-  private tryAgain(button: HTMLButtonElement) {
-    const home = button.closest<HTMLElement>(HOMES);
-    flushSync(() => this.setState({ failed: false }));
-    if (home && document.activeElement === document.body) restOn(home, false);
+  override getSnapshotBeforeUpdate(_props: Props, was: State): Held | null {
+    const active = document.activeElement;
+    if (was.failed === this.state.failed || !active || active === document.body) return null;
+    return { active, home: HOMES.find((home) => active.closest(home)) };
+  }
+
+  override componentDidUpdate(before: Props, was: State, held?: Held | null) {
+    if (held) this.keepFocus(held);
+    // Not where the change is what broke it: it was drawn once already. Nor once trying again is no use.
+    const again = was.failed && this.state.failed && !this.state.tired && before.resetKey !== this.props.resetKey;
+    if (again) this.setState({ failed: false });
+  }
+
+  /** The focus went with what was taken out: left on the body, what's typed next would be the board's. */
+  private keepFocus({ active, home }: Held) {
+    if (active.isConnected) return;
+    if (document.activeElement !== document.body && document.activeElement !== active) return;
+    const to =
+      this.box.current ??
+      (home ? document.querySelector<HTMLElement>(home) : null) ??
+      document.querySelector<HTMLElement>('.focus-rest');
+    // Someone whose part failed may be typing still; someone who pressed Try again isn't.
+    if (to) restOn(to, this.state.failed);
   }
 
   private words() {
     const { name, onClose, onReload = () => location.reload() } = this.props;
     return (
-      // A press here is this box's own: on the board it would let go of what's selected or start a drag.
-      <div className="part-crash" role="alert" onPointerDown={(e) => e.stopPropagation()}>
+      // A press here is this box's own: on the board it would let go of what's selected or start a drag. So is a key
+      // that deletes, on the box or its buttons.
+      <div
+        ref={this.box}
+        className="part-crash"
+        role="alert"
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => DELETES.has(e.key) && e.stopPropagation()}
+      >
         <p>{name} stopped working.</p>
         {this.state.tired ? (
           <button type="button" className="text-btn" onClick={onReload}>
             Reload the canvas
           </button>
         ) : (
-          <button type="button" className="text-btn" onClick={(e) => this.tryAgain(e.currentTarget)}>
+          <button type="button" className="text-btn" onClick={() => this.setState({ failed: false })}>
             Try again
           </button>
         )}
@@ -94,12 +130,19 @@ export class PartBoundary extends Component<Props, State> {
  * For `createRoot`'s `onCaughtError`: a part writes its own error to the console, with its name, so React doesn't write
  * it too. Every other boundary's is written as React would.
  */
-export function reportCaught(error: unknown, info: { errorBoundary?: unknown }) {
-  if (!(info.errorBoundary instanceof PartBoundary)) console.error(error);
+export function reportCaught(error: unknown, info: { errorBoundary?: unknown; componentStack?: string }) {
+  if (!(info.errorBoundary instanceof PartBoundary)) console.error(error, info.componentStack ?? '');
 }
 
-/** Words of a part that floats over the board. */
+/** Words of a part that floats over the board, above the toolbar. */
 export const floating = (words: ReactNode) => <div className="part-float">{words}</div>;
 
-/** Words of a dialog, in the middle of the window. */
-export const inDialog = (words: ReactNode) => <div className="part-dialog">{words}</div>;
+/** The same for what lies beside the board rather than on it: from the top, so that the two never meet. */
+export const floatingTop = (words: ReactNode) => <div className="part-float is-top">{words}</div>;
+
+/** Words of a dialog, in the middle of the window. The board's keys stay off behind it, as behind the dialog. */
+export const inDialog = (words: ReactNode) => (
+  <div className="part-dialog" data-over-board>
+    {words}
+  </div>
+);

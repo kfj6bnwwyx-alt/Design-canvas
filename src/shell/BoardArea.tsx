@@ -8,7 +8,7 @@ import { openCount } from './commentsList.ts';
 import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
 import { PanelButtons } from './PanelButtons.tsx';
-import { floating, inDialog, PartBoundary } from './PartBoundary.tsx';
+import { floatingTop, inDialog, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { StepThroughAt } from './StepThrough.tsx';
@@ -61,7 +61,7 @@ export function BoardArea({ ready, config, view, board, selection, edits, step, 
       <PartBoundary name="Step through" resetKey={step.open} wrap={inDialog} onClose={step.close}>
         {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
       </PartBoundary>
-      <PartBoundary name="The buttons over the board" wrap={floating}>
+      <PartBoundary name="The buttons over the board" wrap={floatingTop}>
         <PanelButtons
           panels={view.panels}
           hidden={view.uiHidden}
@@ -71,10 +71,10 @@ export function BoardArea({ ready, config, view, board, selection, edits, step, 
           <BoardTitle config={config} />
         </PanelButtons>
       </PartBoundary>
-      <PartBoundary name="The safe mode notice" wrap={floating}>
+      <PartBoundary name="The safe mode notice" wrap={floatingTop}>
         {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
       </PartBoundary>
-      <PartBoundary name="The toolbar" wrap={floating}>
+      <PartBoundary name="The toolbar" wrap={floatingTop}>
         <BoardToolbar
           ready={ready}
           view={view}

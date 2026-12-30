@@ -110,10 +110,117 @@ describe('PartBoundary', () => {
     expect(logged.mock.calls[0]?.[1]).toMatchObject({ message: 'no such element' });
   });
 
-  it('leaves the errors of other boundaries written as before', () => {
+  it('leaves the errors of other boundaries written with where they were', () => {
     const logged = vi.mocked(console.error);
     const error = new Error('x');
-    reportCaught(error, {});
-    expect(logged).toHaveBeenCalledExactlyOnceWith(error);
+    reportCaught(error, { componentStack: '\n    at Bomb' });
+    expect(logged).toHaveBeenCalledExactlyOnceWith(error, '\n    at Bomb');
+  });
+});
+
+/** A field, and a fault that comes when the flag is set and it's drawn again. */
+const Field = ({ version }: { version: number }) => {
+  if (broken) throw new Error(`no field ${version}`);
+  return createElement('input', { 'aria-label': 'Width' });
+};
+
+/** The keys the board would hear: its listener is on the window. */
+function boardHears(target: Element | null, key: string): boolean {
+  let heard = false;
+  const hear = () => {
+    heard = true;
+  };
+  window.addEventListener('keydown', hear);
+  act(() => {
+    (target ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+  window.removeEventListener('keydown', hear);
+  return heard;
+}
+
+describe('the focus, when a part fails or is drawn again', () => {
+  const field = (version: number, extra: Extra = {}) =>
+    createElement(PartBoundary, { name: 'Controls', ...extra }, createElement(Field, { version }));
+  beforeEach(() => {
+    broken = false;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('rests on what says so where the focus was in the part, and ⌫ and letters stay off the board', () => {
+    const { host, rerender, unmount } = render(field(0));
+    host.querySelector('input')?.focus();
+    broken = true;
+    rerender(field(1));
+    const words = host.querySelector('.part-crash');
+    expect(document.activeElement).toBe(words);
+    for (const key of ['Backspace', 'Delete', 'r', 'Enter'])
+      expect(boardHears(document.activeElement, key)).toBe(false);
+    unmount();
+  });
+
+  it('keeps what deletes off the board from its buttons too', () => {
+    broken = true;
+    const { host, unmount } = render(field(0));
+    const button = host.querySelector('button');
+    button?.focus();
+    expect(boardHears(button, 'Backspace')).toBe(false);
+    unmount();
+  });
+
+  it('leaves the focus where it was when it was elsewhere', () => {
+    const other = document.createElement('input');
+    document.body.append(other);
+    const { rerender, unmount } = render(field(0));
+    other.focus();
+    broken = true;
+    rerender(field(1));
+    expect(document.activeElement).toBe(other);
+    unmount();
+    other.remove();
+  });
+
+  it('rests on the panel when a new resetKey takes away a focused Try again', () => {
+    const panel = document.createElement('div');
+    panel.className = 'claude-side';
+    document.body.append(panel);
+    const root = createRoot(panel, { onCaughtError: reportCaught });
+    broken = true;
+    act(() => root.render(field(0, { resetKey: 'a' })));
+    panel.querySelector('button')?.focus();
+    broken = false;
+    act(() => root.render(field(1, { resetKey: 'b' })));
+    expect(document.activeElement).toBe(panel);
+    expect(boardHears(panel, 'Backspace')).toBe(false);
+    act(() => root.unmount());
+    panel.remove();
+  });
+});
+
+describe('a part that keeps failing', () => {
+  beforeEach(() => {
+    broken = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('stops drawing itself again once it offers a reload', () => {
+    const { host, rerender, unmount } = render(part({ resetKey: 0 }));
+    rerender(part({ resetKey: 1 }));
+    rerender(part({ resetKey: 2 }));
+    expect(host.textContent).toContain('Reload the canvas');
+    broken = false;
+    rerender(part({ resetKey: 3 }));
+    expect(host.textContent).toContain('Reload the canvas');
+    unmount();
+  });
+
+  it('writes one fault once, however often it is met', () => {
+    const logged = vi.mocked(console.error);
+    const host = document.createElement('div');
+    const root = createRoot(host, { onCaughtError: reportCaught });
+    for (let i = 0; i < 3; i++) act(() => root.render(part({ resetKey: i })));
+    expect(logged).toHaveBeenCalledOnce();
+    act(() => root.unmount());
   });
 });

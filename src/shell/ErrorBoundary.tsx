@@ -32,7 +32,8 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
       <div className="crash" role="alert">
         <h1>{title}</h1>
         <p>{text}</p>
-        <pre>{error.message}</pre>
+        {/* Not where the words are given: a published board is anyone's, and a message can quote what's on it. */}
+        {!this.props.words && <pre>{error.message}</pre>}
         <button type="button" className="text-btn" onClick={this.props.onReload ?? (() => location.reload())}>
           {reload}
         </button>
