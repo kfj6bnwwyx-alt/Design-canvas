@@ -208,7 +208,7 @@ type Files = Partial<Record<typeof HOME | typeof APP | typeof BUTTON, (was: stri
 const inCard = (home: string) =>
   home.replace('<Button>Save</Button>', '<Button>Save</Button>\n        <Button>Cancel</Button>');
 /** One of the page's own, outside the card: certainly another use. */
-const onPage = (home: string) => home.replace('<Field label', '<Button>Cancel</Button>\n      <Field label');
+const onPage = (home: string) => home.replace('<NameField />', '<Button>Cancel</Button>\n      <NameField />');
 /** One in a layout both pages share: one use, drawn on each. */
 const inLayout = (app: string) =>
   app
@@ -222,7 +222,13 @@ const styled = (style: string) => (button: string) =>
 
 const write = (files: Files) =>
   Promise.all(
-    Object.entries(files).map(async ([file, change]) => fs.writeFile(file, change(await fs.readFile(file, 'utf8')))),
+    Object.entries(files).map(async ([file, change]) => {
+      const was = await fs.readFile(file, 'utf8');
+      const now = change(was);
+      // The fixture has moved on from what a flow looks for in it.
+      if (now === was) throw new Error(`Nothing to change in ${file}`);
+      await fs.writeFile(file, now);
+    }),
   );
 
 async function withFiles(files: Files, run: () => Promise<void>) {
