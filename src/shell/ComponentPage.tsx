@@ -68,7 +68,7 @@ function PartsSection({ section, tokens, onToken }: { section: Section } & Pick<
 function UsedIn({ detail, screenOf, onScreen }: Pick<PageProps, 'detail' | 'screenOf' | 'onScreen'>) {
   return (
     <section aria-label="Used in">
-      <h4>Used in {filesText(detail.uses.length).toLowerCase()}</h4>
+      <h4>{filesText(detail.uses.length)}</h4>
       <ul>
         {detail.usedIn.map(({ file, count, route }) => {
           const screen = screenOf(route);
@@ -137,7 +137,9 @@ export function ComponentPage(props: PageProps) {
       <CopyName name={copyName(detail)} signal={null} />
       <About {...props} />
       <OnBoard onBoard={props.onBoard} />
-      {detail.partial && <p className="components-note">Not all of the code was read, so counts may be low.</p>}
+      {detail.partial && (
+        <p className="components-note">Some uses may be missing or can’t be told, so counts may be low.</p>
+      )}
       {sections(detail).map((section) => (
         <PartsSection key={section.title} section={section} tokens={props.tokens} onToken={props.onToken} />
       ))}

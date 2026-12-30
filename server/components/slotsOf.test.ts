@@ -48,8 +48,8 @@ describe('slotsOf', () => {
     );
   });
 
-  it('says Empty only where there is nothing at all in it', () => {
-    expect(holds(contents([], { bare: true }))).toBe('Empty');
+  it('says that nothing is shown only where there is nothing at all in it', () => {
+    expect(holds(contents([], { bare: true }))).toBe('Nothing shown');
     expect(holds(contents([]))).toBeNull();
   });
 
@@ -74,5 +74,15 @@ describe('slotsOf', () => {
       { name: 'children', holds: null, usual: [] },
     ]);
     expect(slotsOf(all, detail([]), contents([]))).toEqual([]);
+  });
+
+  it('says nothing where something else may hold it: a prop that can’t be told, or one that wasn’t read', () => {
+    const held = contents([at('Button.tsx:2:1')]);
+    const other = { ...slot('icon'), kind: 'other' as const };
+    expect(slotsOf(all, detail([slot('children'), other]), held)[0].holds).toBe('Button');
+    expect(slotsOf(all, detail([slot('children'), { ...other, mayHold: true }]), held)[0].holds).toBeNull();
+    expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, held)[0].holds).toBeNull();
+    const bare = contents([], { bare: true });
+    expect(slotsOf(all, { ...detail([slot('children')]), unread: true }, bare)[0].holds).toBeNull();
   });
 });

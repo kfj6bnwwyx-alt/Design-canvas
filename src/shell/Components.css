@@ -28,9 +28,11 @@
 
 .components-list button {
   display: flex;
+  /* The count goes under a name there is no room for beside it. */
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0 8px;
   width: 100%;
   padding: 5px 12px;
   border: 0;

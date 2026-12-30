@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { aboutOf } from './aboutOf.ts';
+import { countableIn } from './countable.ts';
 import { factsOf } from './fileFacts.ts';
 import { importsIn, localExports } from './importsOf.ts';
 import { listedParts } from './listedParts.ts';
@@ -11,6 +12,7 @@ import { searchedPlace } from './placeOf.ts';
 import { removeProject, writeProject } from './project.testing.ts';
 import { readProject } from './projectRead.ts';
 import { propsOf } from './propsOf.ts';
+import { ReadBudget } from './readBudget.ts';
 import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { usesIn } from './usesOf.ts';
 
@@ -131,6 +133,10 @@ const PAGE_FILES: Record<string, string> = {
   'constants that open and never close': full('const { '),
   'slots that never close': full('<slot '),
   'a line for each letter': `export function A(p: {${full('a\n')}}) {}`,
+  'elements in elements': `export function A() { return (${full('<a>')}`,
+  'brackets in brackets': `export function A() { return ${full('(')}`,
+  'choices without end': `export function A() { return ${full('a ? ')}`,
+  'returns of returns': `export function A() { ${full('return a; ')}`,
   'returns in each other': `export function A() { ${full('return { a: (')}`,
 };
 
@@ -142,6 +148,9 @@ describe('reading a hostile file for a component’s page', () => {
     for (const file of ['a.tsx', 'a.vue', 'a.svelte', 'a.astro']) {
       expect(timeOf(() => propsOf(file, text, component))).toBeLessThan(1000);
     }
+    const budget = new ReadBudget();
+    budget.file(text.length);
+    expect(timeOf(() => countableIn('a.tsx', new SourceCode(text), component, budget))).toBeLessThan(1000);
     expect(timeOf(() => aboutOf(text, 1_000_000))).toBeLessThan(1000);
   });
 });

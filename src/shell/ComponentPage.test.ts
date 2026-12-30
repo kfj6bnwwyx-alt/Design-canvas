@@ -22,6 +22,7 @@ const detail: ComponentDetail = {
   ],
   unread: true,
   partial: false,
+  countable: 'yes',
   tokens: ['--accent', '--unknown'],
   usedIn: [
     { file: 'src/pages/Orders.tsx', count: 3, route: '/orders' },
@@ -66,6 +67,7 @@ describe('ComponentPage', () => {
     expect(said).toContain('primary, ghost');
     expect(said).toContain('on or off');
     expect(said).toContain('See the file');
+    expect(said).toContain('Used in 2 files');
     expect(said).not.toContain('Slots');
     unmount();
   });
@@ -125,7 +127,8 @@ describe('ComponentList', () => {
   };
 
   it('says how many files use each, and in one line that not all was read', () => {
-    expect(shown({})).toContain('1 file');
+    expect(shown({})).toContain('Used in at least 1 file');
+    expect(shown({ list: { ...list, complete: true } })).toContain('Used in 1 file');
     expect(shown({})).toContain('Not all of the project’s code could be read');
   });
 

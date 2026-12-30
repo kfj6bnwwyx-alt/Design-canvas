@@ -38,6 +38,7 @@ const detail = (parts: Part[], tokens: string[] = []): ComponentDetail => ({
   parts,
   unread: false,
   partial: false,
+  countable: 'yes',
   tokens,
   usedIn: [],
 });
@@ -56,7 +57,12 @@ describe('componentsList', () => {
   });
 
   it('says how many files use each', () => {
-    expect([filesText(14), filesText(1), filesText(0)]).toEqual(['14 files', '1 file', 'No uses found']);
+    expect([filesText(14), filesText(1), filesText(0)]).toEqual([
+      'Used in 14 files',
+      'Used in 1 file',
+      'No uses found',
+    ]);
+    expect([filesText(2, false), filesText(0, false)]).toEqual(['Used in at least 2 files', 'No uses found']);
   });
 });
 

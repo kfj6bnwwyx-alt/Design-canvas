@@ -28,7 +28,9 @@ function ListNotes({ list, failed, query, gone, found }: ListProps & { found: nu
       )}
       {!list && <p className="components-note">{failed ? 'The components couldn’t be read.' : 'Reading the code…'}</p>}
       {list && !list.complete && (
-        <p className="components-note">Not all of the project’s code could be read, so some may be missing.</p>
+        <p className="components-note">
+          Not all of the project’s code could be read, so some may be missing and counts may be low.
+        </p>
       )}
       {list && list.components.length === 0 && <p className="components-note">No components found.</p>}
       {list && list.components.length > 0 && found === 0 && (
@@ -74,7 +76,7 @@ export function ComponentList(props: ListProps) {
             <li key={c.id}>
               <button type="button" data-component={c.id} title={c.file} onClick={() => onShow(c.id)}>
                 <span className="component-name">{c.name}</span>
-                <span className="component-uses">{filesText(c.uses)}</span>
+                <span className="component-uses">{filesText(c.uses, list?.complete)}</span>
               </button>
             </li>
           ))}

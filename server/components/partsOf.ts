@@ -6,10 +6,11 @@ import path from 'node:path';
 import type { ComponentDetail, ComponentInfo, Part } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
 import { aboutOf } from './aboutOf.ts';
+import { countableIn } from './countable.ts';
 import type { ProjectRead } from './projectRead.ts';
-import { type Declared, propsOf } from './propsOf.ts';
+import { type Declared, propsIn } from './propsOf.ts';
 import { ReadBudget } from './readBudget.ts';
-import { MAX_CODE } from './sourceCode.ts';
+import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { type Use, usesIn } from './usesOf.ts';
 
 /** The most using files read for one page. */
@@ -85,7 +86,11 @@ export async function detailOf(root: string, project: ProjectRead, id: string): 
   const text = one && (await textOf(root, one.file));
   if (!one || !found || text === null || text === undefined) return null;
   const budget = new ReadBudget();
-  const { props, unread } = propsOf(one.file, text, found, budget);
+  budget.file(text.length);
+  const source = new SourceCode(text);
+  const { props, unread } = propsIn(one.file, source, found, budget);
+  budget.file(text.length);
+  const countable = countableIn(one.file, source, found, budget);
   const { uses, usedIn, partial } = await usedBy(root, project, one, budget);
   return {
     ...one,
@@ -93,6 +98,7 @@ export async function detailOf(root: string, project: ProjectRead, id: string): 
     parts: partsFrom(props, uses),
     unread,
     partial,
+    countable,
     tokens: tokensIn(text, project, one),
     usedIn,
   };
