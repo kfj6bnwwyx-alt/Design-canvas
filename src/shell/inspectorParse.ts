@@ -2,6 +2,7 @@
 // can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
 
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
+import { MOST_PREVIEWED } from '../shared/componentReach.ts';
 import { isContents } from '../shared/components.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
@@ -245,6 +246,13 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
         Number.isInteger(v.together) &&
         (v.together as number) >= 0,
     ),
+  },
+  placed: {
+    id: str,
+    place: isSourcePlace,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MOST_PREVIEWED,
+    capped: bool,
+    settled: bool,
   },
   'instances-found': {
     requestId: str,

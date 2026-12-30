@@ -48,3 +48,6 @@ export function reachPlace(edit: Edit): string | null {
   if (!componentReach || !element?.source) return null;
   return parseSourcePlace(element.source)?.file === componentReach.file ? element.source : null;
 }
+
+/** At most this many instances of a component on a page are styled by a preview: the outlines' own cap (similar.ts). */
+export const MOST_PREVIEWED = 500;

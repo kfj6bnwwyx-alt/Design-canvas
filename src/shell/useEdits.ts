@@ -27,7 +27,9 @@ import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
 import { setReach, stampReach } from './editReach.ts';
 import type { EditContext, Scope, TrackedEdit } from './edits.ts';
+import { placedInstances } from './placedInstances.ts';
 import { reachStore } from './reachStore.ts';
+import { restingScreens } from './restingScreens.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarReaches } from './similarReaches.ts';
@@ -35,6 +37,9 @@ import type { TokenChange } from './tokenEdits.ts';
 import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
+
+const restsWithNone = (t: TrackedEdit, f: FrameModel): boolean =>
+  restingScreens.showsSnapshot(f.id) && placedInstances.hasNone(t, f);
 
 export interface EditsApi {
   edits: TrackedEdit[];
@@ -119,7 +124,7 @@ export function useEdits(
   const ids = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
-  const previews = editPreviews(frames, inspectors, pages);
+  const previews = editPreviews(frames, inspectors, pages, restsWithNone);
   const context: EditContext = {
     ...ids,
     pages,

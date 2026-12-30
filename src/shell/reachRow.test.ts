@@ -29,6 +29,12 @@ describe('what a row says of how far its edit goes', () => {
     expect(reachNotes(a, [a, mk('b', 'one', { gap: ['2px', '4px'] })], never)).toEqual(['Changes every B']);
   });
 
+  it('says where only the first of them are previewed', () => {
+    const t = mk('a', 'every', { gap: ['1px', '8px'] });
+    expect(reachNotes(t, [t], never, true)).toEqual(['Changes every B', 'Previewed on the first 500 of a page only']);
+    expect(reachNotes(t, [t], () => true, true)).toEqual(['Changes every B']);
+  });
+
   it('names what one keeps while another change goes to every one', () => {
     const t = mk('a', 'one', { gap: ['1px', '1px'], width: ['2px', '3px'] });
     expect(reachNotes(t, [t], never)).toEqual(['Changes only this one', 'Keeps its own gap']);

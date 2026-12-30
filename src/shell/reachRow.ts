@@ -1,6 +1,7 @@
 // What an edit's row says of how far its change goes: to every one or this one, what another change does to the same, and
 // what is only kept as it was. Pure.
 
+import { MOST_PREVIEWED } from '../shared/componentReach.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';
 import { besideIt } from './otherInstances.ts';
 import { reachLine } from './reachWords.ts';
@@ -40,8 +41,11 @@ export function reachNotes(
   t: TrackedEdit,
   edits: readonly TrackedEdit[],
   inSource: (t: TrackedEdit) => boolean,
+  /** A page had more instances than are previewed. */
+  capped = false,
 ): string[] {
   const reach = t.edit.componentReach;
   if (!reach) return [];
-  return [reachLine(reach), clash(t, edits, inSource), kept(t)].filter((s) => s !== null);
+  const first = capped && !inSource(t) ? `Previewed on the first ${MOST_PREVIEWED} of a page only` : null;
+  return [reachLine(reach), clash(t, edits, inSource), kept(t), first].filter((s) => s !== null);
 }

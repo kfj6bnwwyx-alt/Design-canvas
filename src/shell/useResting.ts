@@ -7,6 +7,7 @@ import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import { pageModules } from './pageModules.ts';
+import { placedInstances } from './placedInstances.ts';
 import { type Candidate, planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
 import { restTimes } from './restingFacts.ts';
@@ -85,6 +86,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
       frames: o.frames,
       edits: o.edits,
       pages: o.pages,
+      hasNone: (t, f) => placedInstances.hasNone(t, f),
       working: o.working,
       layered: o.layered,
       commentOn: o.commentOn,

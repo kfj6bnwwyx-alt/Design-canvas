@@ -6,11 +6,11 @@ import { DirectSwitch } from './DirectNote.tsx';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
-import { isInSource, needsSending, toPayload } from './editSending.ts';
+import { needsSending, toPayload } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
-import { reachNotes } from './reachRow.ts';
+import { placedInstances } from './placedInstances.ts';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
 import { sendLabel } from './sendLabel.ts';
@@ -57,6 +57,8 @@ interface Props {
   reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  /** What a row says of how far its edit to a component goes. */
+  reachNotes: (t: TrackedEdit) => string[];
   /** What a row says of its element's param route. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;
   generated: (t: TrackedEdit) => string | null;
@@ -84,6 +86,7 @@ export function EditsList(props: Props) {
     isDetached,
     reanchor,
     uncheckable,
+    reachNotes,
     routeNotes,
     generated,
     gone,
@@ -95,6 +98,7 @@ export function EditsList(props: Props) {
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
   const agent = useAgentName();
+  useSyncExternalStore(placedInstances.subscribe, placedInstances.version);
   const now = useSyncExternalStore(boardClock.subscribe, boardClock.now);
   const stale = staleIds(sent, now, props.working, holds);
   const staleProps = { now, onResend, onWithdraw };
@@ -123,7 +127,7 @@ export function EditsList(props: Props) {
               reanchor={reanchor}
               uncheckable={uncheckable(t)}
               route={routeNotes(t)}
-              reach={reachNotes(t, edits, (e) => isInSource(e, sent))}
+              reach={reachNotes(t)}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
               direct={direct.rowOf(t)}

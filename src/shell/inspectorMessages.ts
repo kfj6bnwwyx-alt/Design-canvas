@@ -21,6 +21,7 @@ import { lateMoves } from './lateMoves.ts';
 import { menuPicks } from './menuPicks.ts';
 import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
+import { placedInstances } from './placedInstances.ts';
 import { reachAnswered } from './reachStore.ts';
 import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
@@ -139,6 +140,12 @@ function screenMenu(
       ...(point.element && { element: point.element }),
     });
   else ctx.openMenu({ item, x: box.left, y: box.top, fromScreen: true, byKey: true });
+}
+
+/** How many instances of a component an edit previews on in a screen's page. */
+function placedHeard(frameId: string, msg: Message<'placed'>, ctx: MessageContext): void {
+  const path = ctx.boards.board?.frames.find((f) => f.id === frameId)?.path;
+  if (path !== undefined) placedInstances.heard(frameId, path, msg);
 }
 
 /** The address a page says it is at: the screen shows that now, and undo doesn't count the move as a step. */
@@ -560,6 +567,9 @@ export function handleInspectorMessage(
       break;
     case 'reach-counted':
       reachAnswered(frameId, msg);
+      break;
+    case 'placed':
+      placedHeard(frameId, msg, ctx);
       break;
     case 'instances-found':
       instanceCounts.answered(frameId, msg);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Overrides } from './overrides.ts';
-import { PlacePreviews } from './placePreviews.ts';
+import { type Placed, PlacePreviews } from './placePreviews.ts';
 
 vi.mock('./frames.ts', () => ({ nextFrame: (run: () => void) => setTimeout(run, 0) }));
 
@@ -26,9 +26,10 @@ const gaps = (els: HTMLElement[]) => els.map((el) => el.style.getPropertyValue('
 const soon = () => new Promise((done) => setTimeout(done, 10));
 
 const made: PlacePreviews[] = [];
-const make = (find: () => Element | null = () => null) => {
+const told: Placed[] = [];
+const make = (find: () => Element | null = () => null, arrived = () => true) => {
   const overrides = new Overrides();
-  const places = new PlacePreviews(overrides, find);
+  const places = new PlacePreviews(overrides, find, (p) => told.push(p), arrived);
   made.push(places);
   return { overrides, places };
 };
@@ -37,6 +38,7 @@ afterEach(() => {
   // Each stops watching the page.
   for (const places of made.splice(0)) places.reset();
   document.body.innerHTML = '';
+  told.length = 0;
 });
 
 describe('PlacePreviews', () => {
@@ -137,6 +139,54 @@ describe('PlacePreviews', () => {
     expect(gaps([moved, stranger])).toEqual(['', '']);
     places.set(set('8px', { html: '<button class="btn">', elsewhere: true }));
     expect(gaps([moved, stranger])).toEqual(['', '8px']);
+  });
+
+  it('says how many it found, again when that changes, and whether the page had arrived', async () => {
+    page(button());
+    let here = false;
+    const { places } = make(undefined, () => here);
+    places.set(set('8px'));
+    places.set(set('9px'));
+    expect(told).toEqual([{ id: 'el1', place: PLACE, count: 1, capped: false, settled: false }]);
+    here = true;
+    document.body.insertAdjacentHTML('beforeend', button());
+    await soon();
+    expect(told.at(-1)).toEqual({ id: 'el1', place: PLACE, count: 2, capped: false, settled: true });
+  });
+
+  it('says a page that stays still has arrived', async () => {
+    vi.useFakeTimers();
+    let here = false;
+    const { places } = make(undefined, () => here);
+    places.set(set('8px'));
+    here = true;
+    vi.advanceTimersByTime(1000);
+    expect(told.at(-1)).toEqual({ id: 'el1', place: PLACE, count: 0, capped: false, settled: true });
+    vi.useRealTimers();
+  });
+
+  it('says there are more than it previews', () => {
+    page(button().repeat(501));
+    const { places } = make();
+    places.set(set('8px'));
+    expect(told).toEqual([{ id: 'el1', place: PLACE, count: 500, capped: true, settled: true }]);
+  });
+
+  it('looks through the page again only when an element a build marked, or a shadow root, came or went', async () => {
+    page(`<div>${button()}</div>`);
+    const { places } = make();
+    places.set(set('8px'));
+    const all = vi.spyOn(document, 'querySelectorAll');
+    document.body.insertAdjacentHTML('beforeend', '<p>text</p>');
+    (document.querySelector('p') as HTMLElement).textContent = 'other';
+    await soon();
+    expect(all).not.toHaveBeenCalled();
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML = button();
+    document.body.append(host);
+    await soon();
+    expect(gaps([host.shadowRoot?.querySelector('button') as HTMLElement])).toEqual(['8px']);
+    all.mockRestore();
   });
 
   it('ignores a place that isn’t one, and watches the page only while it has a preview', () => {

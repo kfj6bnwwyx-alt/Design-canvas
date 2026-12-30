@@ -206,6 +206,7 @@ export interface EditsDomain
       | 'scope'
       | 'scopeDevice'
       | 'uncheckable'
+      | 'reachNotes'
       | 'gone'
       | 'say'
       | 'generated'
@@ -487,6 +488,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi, direct: DirectSwapsA
     changeRoute: editing.changeRoute,
     routeNotes: editing.routeNotes,
     uncheckable: editing.uncheckable,
+    reachNotes: editing.reachNotes,
     gone: editing.gone,
     say: editing.say,
     generated: editing.generated,

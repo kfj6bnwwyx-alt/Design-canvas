@@ -10,7 +10,9 @@ import { spreads } from './placeReach.ts';
 export interface Needs {
   frames: readonly FrameModel[];
   /** Every edit the board tracks, sent or not, verified or not. */
-  edits: readonly Pick<TrackedEdit, 'group' | 'edit'>[];
+  edits: readonly TrackedEdit[];
+  /** Whether a screen's page said it has no instance of the component an edit goes to. */
+  hasNone?: (t: TrackedEdit, f: FrameModel) => boolean;
   /** Which addresses are one page for edits; each is its own without it. */
   pages?: EditPages;
   /** Screens Claude is working in, as `useWorking` says (the value is the element, or null for the whole screen). */
@@ -50,6 +52,10 @@ export function editShows(
   return inGroup && (spreads(t) || pages.same(f.path, t.edit.element.page));
 }
 
+/** Whether it has nothing to show of a change to a component everywhere: on another page, which has no instance. */
+const showsNone = (t: TrackedEdit, f: FrameModel, { hasNone, pages = NO_ROUTES }: Needs): boolean =>
+  spreads(t) && !pages.same(f.path, t.edit.element?.page ?? '') && !!hasNone?.(t, f);
+
 /** A screen being compared: a variant, an option, or what they were made from. */
 function compared(f: FrameModel, frames: readonly FrameModel[]): boolean {
   return !!f.variant || !!f.optionOf || frames.some((o) => o.variant?.of === f.id || o.optionOf === f.id);
@@ -59,7 +65,7 @@ function compared(f: FrameModel, frames: readonly FrameModel[]): boolean {
 export function needsPageBecause(f: FrameModel, n: Needs): string | null {
   if (draftSlug(f.path)) return 'a draft, which has no snapshot';
   if (compared(f, n.frames)) return 'compared with another version';
-  if (n.edits.some((t) => editShows(t, f, n.pages) && !snapshotShowsIt(t, f, n)))
+  if (n.edits.some((t) => editShows(t, f, n.pages) && !snapshotShowsIt(t, f, n) && !showsNone(t, f, n)))
     return 'an edit shows on it or is being checked';
   if (Object.hasOwn(n.working, f.id)) return 'Claude is working in it';
   if (Object.hasOwn(n.layered, f.id) && n.layered[f.id]) return 'a dialog is open in it';

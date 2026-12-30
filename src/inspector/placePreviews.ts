@@ -2,18 +2,24 @@
 // inline styles, as any preview (overrides.ts), in a layer under an element's own preview. The page is watched only
 // while there is one, for instances drawn later.
 
+import { MOST_PREVIEWED } from '../shared/componentReach.ts';
 import { kindOf } from '../shared/elementKind.ts';
-import type { ShellMessage } from '../shared/protocol.ts';
+import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { isSourcePlace, parseSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
+import { pageArrived } from './arrival.ts';
 import { nextFrame } from './frames.ts';
 import { instanceRoot } from './instanceRoot.ts';
 import { openRootsIn } from './openRoots.ts';
 import type { Overrides } from './overrides.ts';
+import { onRootMade } from './pageRoots.ts';
 
 type SetStyle = Extract<ShellMessage, { type: 'set-style' }>;
 
-/** At most this many instances are styled: the outlines' own cap (similar.ts). */
-const MOST = 500;
+/** What is told of an edit's instances here. */
+export type Placed = Omit<Extract<InspectorMessage, { type: 'placed' }>, 'type'>;
+
+/** How often a page still arriving is asked whether it has, to say that what was found is all there is. */
+const ARRIVING = 500;
 
 interface Place {
   place: string;
@@ -22,13 +28,18 @@ interface Place {
   values: Map<string, SetStyle>;
   /** What was styled, to take the preview off those that no longer match. */
   styled: Set<Element>;
+  /** What was last told of them. */
+  told?: string;
 }
 
-function writtenAt(place: string): Element[] {
+/** The elements written there that `takes` allows, one more than are previewed at most. */
+function writtenAt(place: string, takes: (el: Element) => boolean): Element[] {
   const found: Element[] = [];
   for (const root of [document, ...openRootsIn(document)]) {
     for (const el of root.querySelectorAll(`[${SOURCE_ATTRIBUTE}]`)) {
-      if (el.getAttribute(SOURCE_ATTRIBUTE) === place && found.length < MOST) found.push(el);
+      if (el.getAttribute(SOURCE_ATTRIBUTE) !== place || !takes(el)) continue;
+      found.push(el);
+      if (found.length > MOST_PREVIEWED) return found;
     }
   }
   return found;
@@ -48,15 +59,33 @@ function ofKind(html: string | undefined): (el: Element) => boolean {
     el.localName === kind.tag && (!kind.classes.length || kind.classes.some((c) => el.classList.contains(c)));
 }
 
+/** Whether an element a build marked, or a shadow root that may hold one, is in what came or went. */
+function bringsMarked(node: Node): boolean {
+  if (node.nodeType !== Node.ELEMENT_NODE) return false;
+  const el = node as Element;
+  return (
+    el.hasAttribute(SOURCE_ATTRIBUTE) ||
+    el.querySelector(`[${SOURCE_ATTRIBUTE}]`) !== null ||
+    openRootsIn(el, 1).length > 0
+  );
+}
+
+const matters = (r: MutationRecord): boolean =>
+  r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes].some(bringsMarked);
+
 export class PlacePreviews {
   private readonly places = new Map<string, Place>();
   private watcher: MutationObserver | null = null;
   private waiting = false;
+  private unlisten = () => {};
+  private arriving: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly overrides: Overrides,
     /** The element a message is about, for `beside`. */
     private readonly find: (msg: SetStyle) => Element | null,
+    private readonly tell: (placed: Placed) => void = () => {},
+    private readonly arrived: () => boolean = pageArrived,
   ) {}
 
   /** Preview a value on every element at `msg.alsoAt`, or take it off with `null`. A place that isn't one is ignored. */
@@ -94,22 +123,43 @@ export class PlacePreviews {
     const picked = last.elsewhere ? null : this.find(last);
     // The code has moved since the edit was made: whatever is at the place now, it isn't known to be the same.
     if (picked && picked.getAttribute(SOURCE_ATTRIBUTE) !== place) return [];
-    const all = writtenAt(place).filter(ofKind(last.html));
-    if (!last.beside) return all;
+    if (!last.beside) return writtenAt(place, ofKind(last.html));
     const lines = { file: parseSourcePlace(place)?.file ?? '', ...last.beside };
     const listOf = (el: Element) => instanceRoot(el, lines).parentElement;
     const list = picked && listOf(picked);
-    return list ? all.filter((el) => listOf(el) === list) : [];
+    const kind = ofKind(last.html);
+    return list ? writtenAt(place, (el) => kind(el) && listOf(el) === list) : [];
   }
 
   private style(at: Place): void {
-    const now = new Set(this.matches(at));
+    const all = this.matches(at);
+    const now = new Set(all.slice(0, MOST_PREVIEWED));
     for (const el of at.styled) if (!now.has(el)) this.overrides.reset(el, shared(at.last.id));
     at.styled = now;
     for (const el of now) {
       for (const m of at.values.values()) this.overrides.set(el, m.prop, m.value, m.media, shared(m.id));
     }
+    if (at.values.size) this.say(at, all.length > MOST_PREVIEWED);
   }
+
+  /** Tells how many there are, when that isn't what was last told; and again once the page has arrived. */
+  private say(at: Place, capped: boolean): void {
+    const settled = this.arrived();
+    const placed: Placed = { id: at.last.id, place: at.place, count: at.styled.size, capped, settled };
+    const told = JSON.stringify(placed);
+    if (told !== at.told) this.tell(placed);
+    at.told = told;
+    if (!settled) this.arriving ??= setTimeout(this.look, ARRIVING);
+  }
+
+  private look = (): void => {
+    this.arriving = undefined;
+    for (const at of this.places.values()) this.style(at);
+  };
+
+  private heard = (records: MutationRecord[]): void => {
+    if (records.some(matters)) this.changed();
+  };
 
   private changed = (): void => {
     if (this.waiting) return;
@@ -125,9 +175,15 @@ export class PlacePreviews {
     if (!this.places.size) {
       this.watcher?.disconnect();
       this.watcher = null;
+      this.unlisten();
+      clearTimeout(this.arriving);
+      this.arriving = undefined;
       return;
     }
-    this.watcher ??= new MutationObserver(this.changed);
+    if (!this.watcher) {
+      this.watcher = new MutationObserver(this.heard);
+      this.unlisten = onRootMade(window, this.changed);
+    }
     // Each shadow root on its own: a change inside one isn't the document's. Observing a target again is harmless.
     for (const root of [document.documentElement, ...openRootsIn(document)]) {
       this.watcher.observe(root, {

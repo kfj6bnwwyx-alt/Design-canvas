@@ -344,6 +344,8 @@ export type InspectorMessage =
       settled: boolean;
       place?: ReachPlace;
     }
+  /** How many elements an edit's `alsoAt` found to preview on, said again when that changes; `settled` once the page arrived. */
+  | { type: 'placed'; id: string; place: string; count: number; capped: boolean; settled: boolean }
   /**
    * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
    * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.

@@ -29,6 +29,8 @@ export interface OthersDeps {
   connected: Record<string, boolean>;
   /** Which addresses are one page for edits. */
   routes?: EditPages;
+  /** Whether a screen's page said it has none of them: at rest, it has nothing to compare. */
+  hasNone?: (t: TrackedEdit, f: FrameModel) => boolean;
   /** Ask a screen; null where it doesn't answer. */
   ask: (frameId: string, msg: Omit<MeasureAt, 'type' | 'requestId'>) => Promise<OthersMeasured | null>;
   /** The component as the code has it now, for where an edit moved its lines. */
@@ -52,11 +54,12 @@ const tagOf = (html: string): string | null => /^<([a-z][a-z0-9-]*)/i.exec(html)
 const keyOf = (f: FrameModel): string => JSON.stringify([f.id, f.path, deviceOf(f).name]);
 
 /** The screens an edit's others may show in: its group's, but no draft, which no component of the project is in. */
-const screensOf = (t: TrackedEdit, { frames }: OthersDeps): FrameModel[] =>
+const screensOf = (t: TrackedEdit, { frames, connected, hasNone }: OthersDeps): FrameModel[] =>
   frames.filter(
     (f) =>
       (t.group ? f.id === t.group : !f.variant) &&
       draftSlug(f.path) === null &&
+      (connected[f.id] || !hasNone?.(t, f)) &&
       Object.keys(expectedOn(t, f)).length > 0,
   );
 

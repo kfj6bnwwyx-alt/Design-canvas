@@ -99,6 +99,11 @@ describe('the check of the others after a change to every one', () => {
     expect(await said([at('8px'), at('1px', { like: true })])).toEqual({ note: '1 of 2 others looks different' });
   });
 
+  it('leaves out a screen at rest that said it has none of them', async () => {
+    const d = deps(two, { a: true }, () => [at('8px')], { hasNone: (_t, f) => f.id === 'o' });
+    expect(await look(mk('a', 'every'), [], new Baselines(), d)).toEqual({});
+  });
+
   it('says that there was nothing to compare, or why some were not', async () => {
     const said = (answers: (f: string) => Answer, connected: Record<string, boolean> = both) =>
       look(mk('a', 'every'), [], new Baselines(), deps(two, connected, answers));

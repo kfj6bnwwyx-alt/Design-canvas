@@ -13,7 +13,13 @@ interface At {
 }
 
 /** Which screens show which edits, and telling those screens to preview or drop them. */
-export function editPreviews(frames: FrameModel[], inspectors: Inspectors, pages: EditPages = NO_ROUTES) {
+export function editPreviews(
+  frames: FrameModel[],
+  inspectors: Inspectors,
+  pages: EditPages = NO_ROUTES,
+  /** Whether a screen is at rest and its page said it has no instance: it isn't woken to be told again. */
+  restsWithNone: (t: TrackedEdit, f: FrameModel) => boolean = () => false,
+) {
   /** A variant's edits are its own; every other screen shares the '' group. */
   const groupOf = (frameId: string) => (frames.find((f) => f.id === frameId)?.variant ? frameId : '');
 
@@ -23,7 +29,10 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors, pages
 
   /** The screens one edit previews in: a change to a component everywhere shows on every page of its group. */
   const shownOn = (t: TrackedEdit, page: string) =>
-    spreads(t) ? frames.filter((f) => groupOf(f.id) === t.group) : showing(t.group, page);
+    spreads(t) ? frames.filter((f) => groupOf(f.id) === t.group && !passedOver(t, f)) : showing(t.group, page);
+
+  const passedOver = (t: TrackedEdit, f: FrameModel) =>
+    spreads(t) && !pages.same(f.path, t.edit.element?.page ?? '') && restsWithNone(t, f);
 
   /** Said of a screen on another address of the route the element was recorded on: it finds it by its kind there. */
   const siblingOf = (path: string | undefined, page: string) =>
@@ -52,7 +61,7 @@ export function editPreviews(frames: FrameModel[], inspectors: Inspectors, pages
       for (const f of frames)
         inspectors.send(f.id, { type: 'set-token', name, value: null, ...(theme && { selector: theme }) });
     }
-    for (const f of frames) if (groupOf(f.id) === t.group) dropIn(f.id, t);
+    for (const f of frames) if (groupOf(f.id) === t.group && !passedOver(t, f)) dropIn(f.id, t);
   };
 
   const previewToken = (frameId: string, t: TrackedEdit) => {

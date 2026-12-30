@@ -14,6 +14,8 @@ import { isInSource, isOpen, isVerified, sendState } from './editSending.ts';
 import type { Scope, TrackedEdit } from './edits.ts';
 import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
+import { placedInstances } from './placedInstances.ts';
+import { reachNotes } from './reachRow.ts';
 import { madeOn, notOnSiblings, type RouteNotes } from './routeSay.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
@@ -95,6 +97,8 @@ export interface EditingApi {
   changeRoute: RoutesApi['change'];
   /** What a row says of its element's param route; null when it's on none. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;
+  /** What a row says of how far its edit to a component goes. */
+  reachNotes: (t: TrackedEdit) => string[];
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -276,6 +280,8 @@ export function useEditing({
     tokens,
     onTokensRead: reads.answered,
     uncheckable,
+    reachNotes: (t) =>
+      reachNotes(t, edits.edits, (e) => isInSource(e, sentEdits.sent), placedInstances.isCapped(t, frames)),
     generated: (t: TrackedEdit) => generatedWarning(t.edit, context),
     probeNotes: probes.notes,
     scope,

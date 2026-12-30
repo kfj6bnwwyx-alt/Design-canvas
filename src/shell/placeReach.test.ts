@@ -63,6 +63,17 @@ describe('previewing a change to a component', () => {
     expect(sent.find(([id]) => id === 'a')?.[1]).toMatchObject({ type: 'reset', selector: '.btn' });
   });
 
+  it('wakes no resting screen that said it has none of them', () => {
+    const t = tracked('', 'every');
+    const sent: string[] = [];
+    const inspectors = { send: (id: string) => sent.push(id) } as unknown as Inspectors;
+    const none = (f: FrameModel) => f.id === 'o';
+    const previews = editPreviews(frames, inspectors, undefined, (_t, f) => none(f));
+    previews.restorePreview(t);
+    previews.resetIn(t);
+    expect(sent).toEqual(['a', 'a']);
+  });
+
   it('keeps every screen of the group live while the change is checked', () => {
     expect(editShows(tracked('', 'every'), frames[1])).toBe(true);
     expect(editShows(tracked('', 'every'), frames[2])).toBe(false);

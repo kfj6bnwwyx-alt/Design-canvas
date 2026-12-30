@@ -138,6 +138,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     },
     (ids) => send({ type: 'detached', ids }),
     (id) => send({ type: 'attached', id }),
+    (placed) => send({ type: 'placed', ...placed }),
   );
   // Only a draft has a file to write text to.
   const textEditor = location.pathname.startsWith(DRAFT_BASE) ? new TextEditor(send, currentMode) : null;

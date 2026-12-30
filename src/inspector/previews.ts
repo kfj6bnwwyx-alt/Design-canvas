@@ -3,7 +3,7 @@ import type { AnchorRef } from './anchors.ts';
 import { BeneathPreviews } from './beneath.ts';
 import { nextFrame } from './frames.ts';
 import { Overrides } from './overrides.ts';
-import { PlacePreviews } from './placePreviews.ts';
+import { type Placed, PlacePreviews } from './placePreviews.ts';
 import type { ElementRegistry } from './registry.ts';
 
 type SetStyle = Extract<ShellMessage, { type: 'set-style' }>;
@@ -19,7 +19,11 @@ const GIVE_UP_AFTER = 10_000;
 export class Previews {
   private readonly overrides = new Overrides();
   private readonly beneath = new BeneathPreviews(this.overrides);
-  private readonly places = new PlacePreviews(this.overrides, (msg) => this.registry.find(msg.id, msg));
+  private readonly places = new PlacePreviews(
+    this.overrides,
+    (msg) => this.registry.find(msg.id, msg),
+    (p) => this.onPlaced(p),
+  );
   /** Waiting for their element, each with its own deadline. */
   private pending: { msg: SetStyle; until: number }[] = [];
   /** Gave up (reported detached), but retried whenever the page changes: a modal may open later. */
@@ -46,6 +50,8 @@ export class Previews {
     /** Previews whose element never turned up, and ones that turned up after all (or were reset). */
     private readonly onDetached: (ids: string[]) => void = () => {},
     private readonly onAttached: (id: string) => void = () => {},
+    /** How many instances of a component a preview is on. */
+    private readonly onPlaced: (placed: Placed) => void = () => {},
   ) {}
 
   set(msg: SetStyle): void {

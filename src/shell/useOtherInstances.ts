@@ -12,6 +12,7 @@ import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { Baselines, lookAtOthers, type OthersDeps, type OthersSay } from './otherChecks.ts';
 import { otherReads } from './otherReads.ts';
+import { placedInstances } from './placedInstances.ts';
 
 interface Options {
   edits: TrackedEdit[];
@@ -29,6 +30,7 @@ const depsOf = ({ frames, connected, routes, inspectors, sent }: Options): Other
   frames,
   connected,
   routes,
+  hasNone: (t, f) => placedInstances.hasNone(t, f),
   ask: (frameId, msg) => otherReads.ask((m) => inspectors.send(frameId, m), msg),
   detail: (id) => askComponent(id),
   inSource: (t) => sendState(t, sent[t.edit.id]) === 'verified',
