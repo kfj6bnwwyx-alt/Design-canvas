@@ -107,7 +107,7 @@ test('the Components view lists them, and a page outlines, goes to and counts on
   await page.getByRole('button', { name: /^Button/ }).click();
 
   const there = page.getByRole('region', { name: 'On the board' });
-  await expect(there).toContainText('1 on 1 screen');
+  await expect(there.getByRole('status')).toHaveText('1 on 1 screen');
   const outlines = screen(page, 0).locator('[data-instances]');
   await expect(outlines).toHaveCount(0);
   await there.getByRole('button', { name: 'Outline them' }).click();
@@ -128,5 +128,23 @@ test('a selected card says what its slot holds, and Change begins a sentence abo
   await expect(slots).toContainText('children');
   await expect(slots).toContainText('text, Button');
   await slots.getByRole('button', { name: 'Change the children slot' }).click();
-  await expect(page.getByRole('textbox', { name: /Ask|Claude/ })).toHaveValue('In the “children” slot of Card, change ');
+  await expect(page.getByRole('textbox', { name: /Ask|Claude/ })).toHaveValue(
+    'In the “children” slot of Card, change ',
+  );
+});
+
+test('a panel at its narrowest still shows every tab and the close button, with 99+ threads', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('canvas:panel-sizes', JSON.stringify({ panel: 200 })));
+  await open(page);
+  const bar = page.locator('.panel-tabs');
+  await expect(bar.getByRole('tab', { name: 'Components' })).toBeVisible();
+  // The count as it reads with a hundred threads open, without making them.
+  await bar.locator('[data-tab="comments"]').evaluate((tab) => {
+    tab.insertAdjacentHTML('beforeend', '<span class="count">99+</span>');
+  });
+  const room = await bar.evaluate((el) => {
+    const right = el.getBoundingClientRect().right;
+    return Math.min(...[...el.querySelectorAll('button')].map((b) => right - b.getBoundingClientRect().right));
+  });
+  expect(room).toBeGreaterThanOrEqual(0);
 });

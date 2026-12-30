@@ -773,10 +773,27 @@
 
 /* A narrowing panel takes the room from around the labels, which keep their whole words. */
 .panel-tabs [role="tab"] {
-  padding: 0 clamp(1px, calc((100cqw - 188px) / 8), 6px);
+  padding: 0 clamp(1px, calc((100cqw - 198px) / 10), 6px);
 }
 
-/* The Comments tab's icon and count, drawn close so the four tabs fit. */
+/* At the narrowest the five tabs take the small type too, so that the close button stays. */
+@container (max-width: 215px) {
+  .panel-tabs [role="tab"] {
+    padding: 0 1px;
+    font-size: var(--small);
+  }
+
+  .panel-tabs [role="tab"] .count {
+    margin-left: 0;
+    padding: 0 1px;
+  }
+
+  .panel-tabs .icon {
+    width: 20px;
+  }
+}
+
+/* The Comments tab's icon and count, drawn close so the tabs fit. */
 .panel-tabs [role="tab"] svg {
   width: 14px;
   height: 14px;
