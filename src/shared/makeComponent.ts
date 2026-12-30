@@ -4,6 +4,7 @@
 
 import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
+import { isPath } from './paths.ts';
 import { type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
 import { isSourcePlace } from './sourcePlace.ts';
 
@@ -114,10 +115,60 @@ export interface Replaced {
 
 /** A component to make out of what was chosen: what it takes, and where it goes. */
 export interface MakeRequest {
+  /** What the tab that asked knows its run by (`Turn.making`). */
+  key: string;
   name: string;
   varies: Varies[];
   replace: Replaced[];
+  /** Where the project keeps its components. Only the server sets it: a POST can't. */
+  folder?: string;
 }
 
 /** What a component may be called. */
 export const COMPONENT_NAME = /^[A-Z][A-Za-z0-9]{0,59}$/;
+
+/** The name there is already, whatever its case: a Mac would write the one file over the other. */
+export const nameTaken = (name: string, components: readonly string[]): string | null =>
+  components.find((c) => c.toLowerCase() === name.toLowerCase()) ?? null;
+
+/** How much of what varies a request says, and how many values of each: Claude has the places to read. */
+export const MAX_VARIES = 100;
+export const MAX_EXAMPLES = 5;
+
+const PROP = /^[a-z][A-Za-z0-9]{0,59}$/;
+const KEY = /^[\w-]{1,40}$/;
+
+const isList = (v: unknown, most: number): v is unknown[] => Array.isArray(v) && v.length <= most;
+
+function parseVaries(v: unknown): Varies | null {
+  if (!isObject(v) || !short(v.path, 400) || !PATH.test(v.path)) return null;
+  const { path, name, values } = v;
+  const kind = KINDS.find((k) => k === v.kind);
+  if (!kind || typeof name !== 'string' || !PROP.test(name) || !isList(values, MAX_EXAMPLES)) return null;
+  if (!values.every((value) => short(value, MAX_READ_VALUE))) return null;
+  return { path, kind, name, values, on: v.on === true, ...(v.missing === true && { missing: true }) };
+}
+
+function parseReplaced(v: unknown): Replaced | null {
+  if (!isObject(v) || !isPath(v.page) || !short(v.page, MAX_PAGE)) return null;
+  if (!short(v.selector, MAX_SELECTOR) || !v.selector) return null;
+  if (v.source !== undefined && !isSourcePlace(v.source)) return null;
+  return { page: v.page, selector: v.selector, ...(v.source && { source: v.source }) };
+}
+
+/** All of them, or null when any one isn't right. */
+function parseAll<T>(v: unknown, most: number, parse: (one: unknown) => T | null): T[] | null {
+  if (!isList(v, most)) return null;
+  const all = v.map(parse).filter((one) => one !== null);
+  return all.length === v.length ? all : null;
+}
+
+/** What to make, from untrusted JSON, or null when it isn't whole. */
+export function parseMake(v: unknown): MakeRequest | null {
+  if (!isObject(v)) return null;
+  const { key, name } = v;
+  if (typeof key !== 'string' || !KEY.test(key) || typeof name !== 'string' || !COMPONENT_NAME.test(name)) return null;
+  const varies = parseAll(v.varies, MAX_VARIES, parseVaries);
+  const replace = parseAll(v.replace, MAX_READ_MATCHES, parseReplaced);
+  return varies && replace?.length ? { key, name, varies, replace } : null;
+}

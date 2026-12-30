@@ -4,9 +4,12 @@
 import type { ComponentNames } from '../shared/components.ts';
 import {
   COMPONENT_NAME,
+  MAX_EXAMPLES,
   MAX_READ_MATCHES,
+  MAX_VARIES,
   type MakeRequest,
   type MatchRead,
+  nameTaken,
   type Replaced,
   type Varies,
 } from '../shared/makeComponent.ts';
@@ -17,10 +20,6 @@ import { whatVaries } from './whatVaries.ts';
 
 /** One is offered for what is written out in a page, or looks repeated: not for a component, nor what can't be told. */
 export const canMake = (kind: Label['kind']): boolean => kind === 'one-off' || kind === 'repeated';
-
-/** The name there is already, whatever its case: a Mac would write the one file over the other. */
-export const nameTaken = (name: string, components: readonly string[]): string | null =>
-  components.find((c) => c.toLowerCase() === name.toLowerCase()) ?? null;
 
 /** What is wrong with a name, as it's typed; null for none, and before anything is. */
 export function nameProblem(name: string, known: ComponentNames | null): string | null {
@@ -103,10 +102,10 @@ export const placesOf = (matches: readonly MatchRead[]): number =>
 export const adviceFor = (places: number): string | null =>
   places >= 3 ? null : `Used in ${places} ${places === 1 ? 'place' : 'places'}. A component helps most from three.`;
 
-export function requestOf(name: string, varies: VariesRow[], rows: MatchRow[]): MakeRequest {
+export function requestOf(name: string, varies: VariesRow[], rows: MatchRow[]): Omit<MakeRequest, 'key'> {
   return {
     name,
-    varies: varies.map(({ key: _, ...v }) => v),
+    varies: varies.slice(0, MAX_VARIES).map(({ key: _, ...v }) => ({ ...v, values: v.values.slice(0, MAX_EXAMPLES) })),
     replace: chosenRows(rows).map(
       ({ page, selector, read }): Replaced => ({ page, selector, ...(read.source && { source: read.source }) }),
     ),

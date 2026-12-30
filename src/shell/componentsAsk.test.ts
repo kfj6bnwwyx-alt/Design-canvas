@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askComponent, askComponents } from './componentsAsk.ts';
+import { askComponent, askComponents, askNames } from './componentsAsk.ts';
 
 const answers = (status: number, body: unknown) => {
   const asked: { url: string; body: unknown }[] = [];
@@ -29,4 +29,11 @@ describe('asking for components', () => {
     expect(await askComponent('a#A', answers(200, { name: 'A' }).ask)).toBeNull();
     expect(await askComponents((() => Promise.reject(new Error('down'))) as unknown as typeof fetch)).toBeNull();
   });
+});
+
+it('takes every name the project has, and none from an answer that is no list of them', async () => {
+  const said = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+  const names = { names: ['Card', 'OrderCard'], complete: true, folder: 'src/ui' };
+  expect(await askNames(said(names))).toEqual(names);
+  expect(await askNames(said({ ...names, names: ['Card', 3] }))).toBeNull();
 });

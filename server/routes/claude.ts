@@ -1,9 +1,11 @@
 import type { ServerResponse } from 'node:http';
-import { parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
+import { type AskRequest, parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
 import { isObject } from '../../src/shared/guards.ts';
+import { nameTaken } from '../../src/shared/makeComponent.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
+import type { ComponentReader } from '../components/componentReader.ts';
 import { fromOwnPage, json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
@@ -23,18 +25,38 @@ export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?
   json(res, runs.state());
 }
 
+/**
+ * A request to make a component, with where the project keeps them, or why it can't be made: its name was free when it
+ * was typed, and may not be by now. Any other request as it is.
+ */
+export async function toMake(
+  request: AskRequest,
+  components: Pick<ComponentReader, 'names'> | null,
+): Promise<AskRequest | string> {
+  const { make } = request;
+  if (!make) return request;
+  const known = await components?.names().catch(() => null);
+  const taken = nameTaken(make.name, known?.names ?? []);
+  if (taken) return `The project already has ${taken}.`;
+  return { ...request, title: `Make ${make.name}`, make: { ...make, ...(known?.folder && { folder: known.folder }) } };
+}
+
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
-export function claudeRoutes({ runs }: RouteOptions): Route[] {
+export function claudeRoutes({ runs, components }: RouteOptions): Route[] {
+  /** Ask for what a body says: what's wrong with it, or why it can't be, with its status; null when it's asked. */
+  const askFor = async (body: unknown): Promise<[string, number] | null> => {
+    const parsed = parseAskRequest(body);
+    if (!parsed) return ['need a prompt', 400];
+    const run = parseRunChoice(isObject(body) ? body.run : undefined);
+    if (!run) return [BAD_CHOICE, 400];
+    const request = await toMake(parsed, components);
+    const why = typeof request === 'string' ? request : runs.ask({ ...request, run });
+    return why ? [why, 409] : null;
+  };
   const ask: Handler = (req, res) =>
     readJson(req)
-      .then((body) => {
-        const request = parseAskRequest(body);
-        if (!request) return json(res, { error: 'need a prompt' }, 400);
-        const run = parseRunChoice(isObject(body) ? body.run : undefined);
-        if (!run) return json(res, { error: BAD_CHOICE }, 400);
-        const why = runs.ask({ ...request, run });
-        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
-      })
+      .then(askFor)
+      .then((not) => (not ? json(res, { error: not[0] }, not[1]) : json(res, runs.state())))
       .catch((err: Error) => refuse(res, err));
   const answerApproval = fromBody((body) => answerFrom(runs.approvals, body));
   // Like a yes, this is the person's to say: it decides what runs on their machine next.

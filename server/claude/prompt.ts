@@ -2,6 +2,7 @@ import type { AskRequest, AskTarget, ThreadContext } from '../../src/shared/clau
 import type { Thread } from '../../src/shared/comment.ts';
 import { DEVICES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
+import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 
 /** How to work when the person is on the canvas rather than in a terminal. Appended to Claude Code's own prompt. */
@@ -122,7 +123,47 @@ function howToExplore(count: number, t?: AskTarget): string[] {
   return lines;
 }
 
-function theRequest({ prompt, thread, pick, target }: AskRequest): string[] {
+/** One thing that differs between the places, with a few of its values. */
+function describeVaries({ name, kind, values, missing }: Varies): string {
+  const some = values.map(pageContent).join(', ');
+  return `- ${name} (${kind})${some && `, such as ${some}`}${missing ? '; not every one has it' : ''}`;
+}
+
+const describePlace = ({ page, selector, source }: Replaced): string =>
+  `- on page ${pageContent(page)}, the element ${pageContent(selector)}${source ? `, which the page says is written at ${pageContent(source)}` : ''}`;
+
+/** What making a component is told: what it takes, the places it goes, and to leave how they look as it is. */
+function howToMake({ name, varies, replace, folder }: MakeRequest): string[] {
+  const props = varies.filter((v) => v.on);
+  const kept = varies.filter((v) => !v.on);
+  return [
+    `They want a component called ${name}, made from elements that look alike, and used in the places below instead of them.`,
+    `First check with list_components that nothing is called ${name} already, in any case: if something is, stop and say so.`,
+    ...(props.length
+      ? [
+          'Make a prop of each of these, under this name unless it means something else in the code:',
+          ...props.map(describeVaries),
+        ]
+      : ['It needs no props that they chose.']),
+    ...(kept.length
+      ? [
+          'These differ too, but they want no prop for them. Keep what each place has now, passed in as the project does such a thing, and say how you did it:',
+          ...kept.map(describeVaries),
+        ]
+      : []),
+    'This was read from the pages, so there may be more that differs: compare the places in the source, and keep every difference you find.',
+    'Replace these, and only these. If one is drawn by a loop, or by a component that is there already, the change goes there:',
+    ...replace.map(describePlace),
+    'Each place must look exactly as it does now: the canvas measures them before and after, and shows the person what moved. Leave others that look like them alone, and say where they are.',
+    folder
+      ? `The project keeps most of its components in the folder ${pageContent(folder)}: put it there, written as its neighbours are.`
+      : 'Put it where the project keeps its components, written as its neighbours are.',
+    'If the project keeps stories beside its components (Storybook), add a story for it in the same way. If it keeps none, add none.',
+  ];
+}
+
+function theRequest({ prompt, thread, pick, target, make }: AskRequest): string[] {
+  if (make) return howToMake(make);
   if (thread) return fromThread(prompt, thread);
   if (!pick) return [`Their request: ${prompt}`];
   const of = target ? ` for ${pageContent(target.page)}` : '';

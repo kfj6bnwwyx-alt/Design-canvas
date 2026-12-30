@@ -2,7 +2,7 @@
 // Stands in for the `claude` command in the browser flows: same arguments and output format, no model. It reads what
 // the canvas asks for and calls the canvas's real MCP tools, so everything but Claude's judgement is exercised.
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -25,6 +25,35 @@ const forTool = (key) => {
   const found = prompt.match(new RegExp(`${key}: (?:"([^"]+)"|the text of <page-content>([^<]+)</page-content>)`));
   return found?.[1] ?? found?.[2];
 };
+
+/**
+ * A component made of the offers the flow wrote in the home page (e2e/components.spec.ts). The flow says by its name how
+ * well: `OrderCard` leaves each as it was, `BigCard` gives the last one more room, `HalfCard` replaces the first two.
+ */
+function makeOffers(name) {
+  const home = 'src/pages/Home.tsx';
+  const OFFER =
+    /<div className="offer">\s*<h3 className="offer-title">([^<]+)<\/h3>\s*<p className="offer-price">([^<]+)<\/p>\s*<\/div>/g;
+  writeFileSync(
+    `src/ui/${name}.tsx`,
+    `export function ${name}({ title, price, room }: { title: string; price: string; room?: number }) {
+  return (
+    <div className="offer" style={{ paddingBottom: room }}>
+      <h3 className="offer-title">{title}</h3>
+      <p className="offer-price">{price}</p>
+    </div>
+  );
+}
+`,
+  );
+  let n = 0;
+  const put = readFileSync(home, 'utf8').replace(OFFER, (was, title, price) => {
+    n++;
+    if (name === 'HalfCard' && n > 2) return was;
+    return `<${name} title="${title}" price="${price}"${name === 'BigCard' && n === 3 ? ' room={40}' : ''} />`;
+  });
+  writeFileSync(home, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
+}
 
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
 const client = new Client({ name: 'fake-claude', version: '1.0.0' });
@@ -55,7 +84,13 @@ const picked = prompt.match(
 );
 const optionOf = forTool('option_of');
 const replaces = forTool('replaces');
-if (picked) {
+const making = prompt.match(/They want a component called (\w+)/)?.[1];
+if (making) {
+  makeOffers(making);
+  say(`I made ${making}.`);
+  // Goes on until it's stopped, half of it done.
+  if (making === 'HalfCard') await new Promise(() => {});
+} else if (picked) {
   await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');
 } else if (optionOf && forTool('selector')) {

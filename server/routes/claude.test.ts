@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLAUDE } from '../../src/shared/claude.ts';
-import { answerFrom, stopFrom } from './claude.ts';
+import { answerFrom, stopFrom, toMake } from './claude.ts';
 
 describe('answerFrom', () => {
   it.each([['yes'], [1], [{}], [undefined]])('takes %j for a no', (allow) => {
@@ -30,6 +30,37 @@ describe('answerFrom', () => {
     const answer = vi.fn(() => true);
     expect(answerFrom({ answer }, { allow: true })).toEqual({ answered: false });
     expect(answer).not.toHaveBeenCalled();
+  });
+});
+
+describe('toMake', () => {
+  const make = { key: 'k', name: 'OrderCard', varies: [], replace: [{ page: '/', selector: '.a' }] };
+  const asked = { prompt: 'x', mode: 'change' as const, make };
+  const has = (names: string[], complete = true) => ({
+    names: async () => ({ names, complete, folder: 'src/ui' as string | null }),
+  });
+
+  it('says where the project keeps its components, and is called what it makes', async () => {
+    expect(await toMake(asked, has(['Card']))).toEqual({
+      ...asked,
+      title: 'Make OrderCard',
+      make: { ...make, folder: 'src/ui' },
+    });
+    expect(await toMake(asked, null)).toEqual({ ...asked, title: 'Make OrderCard' });
+  });
+
+  it('is refused where the project has the name by now, whatever its case', async () => {
+    expect(await toMake(asked, has(['ordercard']))).toBe('The project already has ordercard.');
+  });
+
+  it('goes to Claude, who looks too, where the project could not be read', async () => {
+    const broken = { names: () => Promise.reject(new Error('no')) };
+    expect(await toMake(asked, broken)).toEqual({ ...asked, title: 'Make OrderCard' });
+  });
+
+  it('leaves every other request as it is', async () => {
+    const plain = { prompt: 'x', mode: 'change' as const };
+    expect(await toMake(plain, has([]))).toBe(plain);
   });
 });
 

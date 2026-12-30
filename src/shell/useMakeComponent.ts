@@ -3,7 +3,7 @@ import type { AskRequest } from '../shared/claude.ts';
 import type { ComponentNames, MadeBy } from '../shared/components.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { askTarget } from './askTarget.ts';
-import type { FrameModel } from './board.ts';
+import { type FrameModel, newId } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { alikeOf, labelFor } from './componentLabel.ts';
 import { askMadeBy, askNames } from './componentsAsk.ts';
@@ -23,7 +23,8 @@ import type { ElementSelection } from './selection.ts';
 import { similarCounts } from './similarCounts.ts';
 import { waitingText } from './similarText.ts';
 import { useInstead, useNames } from './useKnownComponents.ts';
-import { isPlain, moreText, useMatchReads, useMatchRows } from './useMatchRows.ts';
+import { isPlain, moreText, planOf, useMatchReads, useMatchRows } from './useMatchRows.ts';
+import type { MovedCheckApi } from './useMovedCheck.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import type { SimilarApi } from './useSimilar.ts';
 
@@ -49,6 +50,8 @@ export interface MakeOptions {
   unavailable: string | null;
   /** The canvas says where an element is written. */
   componentsOn: boolean;
+  /** Measures the places before Claude is asked, and again after (useMovedCheck.ts). */
+  moved: Pick<MovedCheckApi, 'look' | 'keep'>;
   asks?: Asks;
 }
 
@@ -157,12 +160,20 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
     const reached = await ask(request);
     setSending(false);
     if (reached) cancel();
+    return reached;
   };
   const chosen = chosenRows(rows);
   const varies = variesRows(
     chosen.map((r) => r.read),
     ticked,
   );
+  const make = async () => {
+    const request = { ...requestOf(name, varies, rows), key: newId('make') };
+    setSending(true);
+    const look = await options.moved.look(request, planOf(read.reads, chosen));
+    const isAsked = await send({ prompt: `Make a component called ${name}.`, mode: 'change', make: request });
+    if (isAsked) options.moved.keep(look);
+  };
   const form: MakeForm | null = on
     ? {
         name,
@@ -183,12 +194,7 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
         },
         sending,
         whyNot: unavailable,
-        send: () =>
-          void send({
-            prompt: `Make a component called ${name}.`,
-            mode: 'change',
-            make: requestOf(name, varies, rows),
-          }),
+        send: () => void make(),
         cancel,
       }
     : null;

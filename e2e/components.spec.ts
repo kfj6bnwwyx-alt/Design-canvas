@@ -231,7 +231,7 @@ const write = (files: Files) =>
     }),
   );
 
-async function withFiles(files: Files, run: () => Promise<void>) {
+async function withFiles(files: Files, run: () => Promise<void>, made?: string) {
   const all = [HOME, APP, BUTTON];
   const were = await Promise.all(all.map((file) => fs.readFile(file, 'utf8')));
   try {
@@ -239,6 +239,7 @@ async function withFiles(files: Files, run: () => Promise<void>) {
     await run();
   } finally {
     await Promise.all(all.map((file, i) => fs.writeFile(file, were[i])));
+    if (made) await fs.rm(`fixtures/components/src/ui/${made}.tsx`, { force: true });
   }
 }
 
@@ -430,5 +431,154 @@ test('on another button whose change is the same one, the switch and Reset act o
     // This one has no change of its own now, and stays as chosen for its next.
     await expect(way(page, /^Only this one/)).toBeChecked();
     await expect(said).toHaveCount(0);
+  });
+});
+
+// Making a component of what a page wrote out three times. The fake Claude writes it into the fixture's files, which
+// each flow puts back.
+
+const offer = (title: string, price: string) =>
+  `<div className="offer">\n        <h3 className="offer-title">${title}</h3>\n        <p className="offer-price">${price}</p>\n      </div>`;
+const threeOffers = (home: string) =>
+  home.replace(
+    '<NameField />',
+    `${[offer('Lamp', '20 euros'), offer('Desk', '90 euros'), offer('Chair', '45 euros')].join('\n      ')}\n      <NameField />`,
+  );
+const makeForm = (page: Page) => page.getByRole('dialog', { name: 'Make a component' });
+const places = (page: Page) => makeForm(page).getByRole('group', { name: 'Replace' });
+const notice = (page: Page) => page.locator('.moved');
+/** Pictures of the flow, taken only where a folder for them is given. */
+const shot = async (page: Page, name: string) => {
+  const to = process.env.CANVAS_SHOTS;
+  if (to) await page.screenshot({ path: `${to}/${name}.png` });
+};
+const outlined = (page: Page) =>
+  screen(page, 0)
+    .locator('[data-similar]')
+    .first()
+    .getAttribute('data-similar', { timeout: 1000 })
+    .catch(() => null);
+
+async function openForm(page: Page, words = 'Lamp') {
+  await screen(page, 0)
+    .locator('.offer', { hasText: words })
+    .click({ position: { x: 4, y: 4 } });
+  await expect(name(page)).toHaveText('div.offer');
+  await page.getByRole('button', { name: 'Make a component…' }).click();
+  await expect(makeForm(page)).toBeVisible();
+}
+
+async function makeOne(page: Page, called: string) {
+  await openForm(page);
+  const form = makeForm(page);
+  await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
+  await expect(form.getByText('offerTitle', { exact: true })).toBeVisible();
+  await form.getByRole('textbox', { name: 'Name' }).fill(called);
+  await expect(form.getByRole('button', { name: 'Make component' })).toBeEnabled();
+  await shot(page, `form-${called}`);
+  await form.getByRole('button', { name: 'Make component' }).click();
+  await expect(form).toBeHidden();
+}
+
+test('three written out alike are made a component, and the canvas sees that nothing moved', async ({ page }) => {
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await makeOne(page, 'OrderCard');
+      await expect(notice(page)).toContainText('Nothing moved', { timeout: 30_000 });
+      await shot(page, 'moved-nothing');
+      await pick(page, '.offer', 'div.offer');
+      await expect(label(page)).toContainText('Component: OrderCard');
+    },
+    'OrderCard',
+  );
+});
+
+test('a place that looks different once the component is in it is listed, and outlined when it is picked', async ({
+  page,
+}) => {
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await makeOne(page, 'BigCard');
+      await expect(notice(page)).toContainText('1 looks different', { timeout: 30_000 });
+      await expect(notice(page)).not.toContainText('Nothing moved');
+      const place = notice(page).getByRole('button', { name: /Chair/ });
+      await expect(place).toContainText('padding-bottom 40px, was 12px');
+      await place.click();
+      await expect(name(page)).toHaveText('div.offer');
+      // The one picked is the one that changed: no other has this much room.
+      await expect(page.locator('.field[title^="padding-bottom"] input')).toHaveValue('40');
+      await shot(page, 'moved-differs');
+    },
+    'BigCard',
+  );
+});
+
+test('a run stopped halfway is looked at too', async ({ page }) => {
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await makeOne(page, 'HalfCard');
+      await expect(page.getByText('I made HalfCard.')).toBeVisible();
+      await page.getByRole('button', { name: /^Stop/ }).first().click();
+      await expect(notice(page)).toContainText('Nothing moved', { timeout: 30_000 });
+      await expect(notice(page)).toContainText('stopped before it finished');
+      await shot(page, 'moved-stopped');
+    },
+    'HalfCard',
+  );
+});
+
+test('a match left out in the form goes off the board, and one taken off the board is left out in the form', async ({
+  page,
+}) => {
+  await withFiles({ [HOME]: threeOffers }, async () => {
+    await open(page);
+    await openForm(page);
+    const form = makeForm(page);
+    await expect.poll(() => outlined(page)).toBe('2');
+    await places(page).getByRole('checkbox', { name: /Desk/ }).uncheck();
+    await expect.poll(() => outlined(page)).toBe('1');
+    await expect(form.getByText('Used in 2 places. A component helps most from three.')).toBeVisible();
+
+    await form.getByRole('textbox', { name: 'Name' }).fill('bUTTON');
+    await expect(form.getByText('Start with a capital letter.')).toBeVisible();
+    await form.getByRole('textbox', { name: 'Name' }).fill('BUTTON');
+    await expect(form.getByText('The project already has Button.')).toBeVisible();
+    await shot(page, 'form-refused');
+    await expect(form.getByRole('button', { name: 'Make component' })).toBeDisabled();
+
+    // Left with Esc, all is as it was: the element still selected, and nothing outlined.
+    await form.getByRole('textbox', { name: 'Name' }).press('Escape');
+    await expect(form).toBeHidden();
+    await expect(name(page)).toHaveText('div.offer');
+    await expect(page.getByRole('button', { name: 'Make a component…' })).toBeFocused();
+    await expect.poll(() => outlined(page)).not.toBe('1');
+  });
+});
+
+test('one that is a component already is offered in its place', async ({ page }) => {
+  const byHand = (home: string) =>
+    home.replace(
+      '<NameField />',
+      '<section className="card">\n        <p className="note">By hand</p>\n        <button type="button" className="btn">Buy</button>\n      </section>\n      <NameField />',
+    );
+  await withFiles({ [HOME]: byHand }, async () => {
+    await open(page);
+    await screen(page, 0)
+      .locator('section.card', { hasText: 'By hand' })
+      .click({ position: { x: 4, y: 4 } });
+    await expect(name(page)).toHaveText('section.card');
+    await page.getByRole('button', { name: 'Make a component…' }).click();
+    await expect(makeForm(page)).toContainText('This looks like Card. Use it instead?');
+    await shot(page, 'form-instead');
+    await makeForm(page).getByRole('button', { name: 'Use Card' }).click();
+    await expect(
+      page.getByText(/You said: The selected element looks like the project’s component Card/),
+    ).toBeVisible();
   });
 });

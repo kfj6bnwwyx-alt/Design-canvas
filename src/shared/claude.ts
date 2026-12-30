@@ -1,6 +1,6 @@
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
-import type { MakeRequest } from './makeComponent.ts';
+import { type MakeRequest, parseMake } from './makeComponent.ts';
 import { isPath } from './paths.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
@@ -81,6 +81,8 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
+  /** The key of the component it makes (`MakeRequest.key`), so the tab that asked knows when to look at the pages. */
+  making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
@@ -192,6 +194,11 @@ export function parseAskRequest(data: unknown): AskRequest | null {
   const prompt = parsePrompt(a.prompt);
   if (!prompt) return null;
   const target = parseTarget(a.target);
+  if (a.make !== undefined) {
+    // Never taken for a plain request: it would ask Claude for something nobody asked.
+    const make = parseMake(a.make);
+    return make && { prompt, mode: 'change', make };
+  }
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);
     return { prompt, mode: 'change', ...(target && { target }), ...(pick && { pick }) };
@@ -231,6 +238,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.about) && { about: v.about }),
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),
+    ...(isText(v.making) && { making: v.making }),
     ...(v.beside === true && { beside: true }),
     ...waitsOf(v.waits),
     ...(v.editable === true && { editable: true as const }),

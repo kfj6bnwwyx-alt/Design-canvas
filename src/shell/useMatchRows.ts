@@ -5,7 +5,7 @@ import { draftSlug } from '../shared/drafts.ts';
 import { MAX_READ_MATCHES, type MatchRead } from '../shared/makeComponent.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { matchKey, matchRows } from './makeForm.ts';
+import { type MatchRow, matchKey, matchRows } from './makeForm.ts';
 import type { askMatches, MatchesRead } from './matchReads.ts';
 import { similarCounts } from './similarCounts.ts';
 import type { SimilarApi } from './useSimilar.ts';
@@ -84,4 +84,13 @@ export function moreText(reads: ReadonlyMap<string, MatchesRead>, rows: number):
   const unread = Math.max(0, ...[...reads.values()].map((r) => (r.count ?? 0) - r.matches.length));
   if (!unread && rows <= MAX_READ_MATCHES) return null;
   return `There are more. ${MAX_READ_MATCHES} at most are replaced at once.`;
+}
+
+/** What to look at in each screen again: the matches chosen, by what finds them there. */
+export function planOf(reads: ReadonlyMap<string, MatchesRead>, chosen: readonly MatchRow[]) {
+  const keys = new Set(chosen.map((r) => r.key));
+  return [...reads].map(([frameId, { matches }]) => ({
+    frameId,
+    refs: matches.filter((m) => m !== null).filter((m) => keys.has(matchKey(m))),
+  }));
 }

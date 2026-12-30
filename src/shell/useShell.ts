@@ -21,6 +21,7 @@ import {
 import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
+import { checkDoors, goToMoved } from './movedDoors.ts';
 import { nameIndex } from './names.ts';
 import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
@@ -66,6 +67,7 @@ import { useLeftPages } from './useLeftPages.ts';
 import { useLineCommands } from './useLineCommands.ts';
 import { useMakeComponent } from './useMakeComponent.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
+import { useMovedCheck } from './useMovedCheck.ts';
 import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptions } from './useOptions.ts';
@@ -366,7 +368,17 @@ export function useShell(): ShellView {
     },
     checkpoint: history.checkpoint,
   });
+  const boardFrames = useLatest(frames);
+  const doors = useMemo(() => checkDoors(inspectors, () => boardFrames.current), [inspectors, boardFrames]);
+  const moved = useMovedCheck({
+    turns: claude.runs.turns,
+    heard: claude.runs.heard,
+    project: config.projectKey ?? null,
+    doors,
+    goTo: (row) => goToMoved(row, outline, inspectors),
+  });
   const make = useMakeComponent({
+    moved,
     selected: elementSel,
     owner,
     similar,
@@ -636,7 +648,7 @@ export function useShell(): ShellView {
       step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
-      claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption }),
+      claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption, moved }),
     },
   };
 }

@@ -80,6 +80,7 @@ function setup() {
     showControls: vi.fn(),
     unavailable: null as string | null,
     componentsOn: true,
+    moved: { look: vi.fn(async () => 'the look' as never), keep: vi.fn() },
   };
   const { result, rerender, unmount } = renderHook(() => {
     const similar = useSimilar(inspectors, FRAMES, state.selected, [], () => {}, NO_ROUTES);
@@ -215,12 +216,14 @@ it('asks Claude for the component as the form has it, and goes once Claude has i
   t.options.ask.mockResolvedValueOnce(false);
   await act(async () => t.form().send());
   expect(t.form().name).toBe('OrderCard');
+  expect(t.options.moved.keep).not.toHaveBeenCalled();
   await act(async () => t.form().send());
   expect(t.result.current.make.form).toBeNull();
   expect(t.options.ask).toHaveBeenLastCalledWith({
     prompt: 'Make a component called OrderCard.',
     mode: 'change',
     make: {
+      key: expect.stringMatching(/^[\w-]+$/),
       name: 'OrderCard',
       varies: [{ path: '0', kind: 'text', name: 'title', values: ['Lamp', 'Desk', 'Chair'], on: false }],
       replace: [
@@ -230,6 +233,14 @@ it('asks Claude for the component as the form has it, and goes once Claude has i
       ],
     },
   });
+  // The places are looked at before Claude is asked, and what was seen is kept once it is.
+  expect(t.options.moved.look).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'OrderCard' }), [
+    { frameId: 'a', refs: t.pages.a },
+    { frameId: 'b', refs: t.pages.b },
+  ]);
+  const [looked, asked] = [t.options.moved.look, t.options.ask].map((f) => f.mock.invocationCallOrder[0]);
+  expect(looked).toBeLessThan(asked);
+  expect(t.options.moved.keep).toHaveBeenCalledExactlyOnceWith('the look');
   t.unmount();
 });
 

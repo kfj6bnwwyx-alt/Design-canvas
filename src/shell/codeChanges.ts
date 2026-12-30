@@ -63,6 +63,11 @@ export class CodeChanges {
     if (this.changes.length > KEPT) this.unknownAt = Math.max(this.unknownAt, this.changes.shift()?.at ?? 0);
   }
 
+  /** When the code was last changed, as far as has been heard. */
+  lastAt(): number | null {
+    return this.last?.at ?? null;
+  }
+
   /** Screens were woken to take new snapshots. */
   woke(now: number): void {
     this.wokenAt = now;

@@ -50,7 +50,7 @@ export const askSlots = async (id: string, contents: Contents, ask: typeof fetch
   answer(await post('slots', { id, contents }, ask), isRows);
 
 const isNames = (v: unknown): v is ComponentNames =>
-  isObject(v) && Array.isArray(v.names) && v.names.every(str) && typeof v.complete === 'boolean';
+  isObject(v) && Array.isArray(v.names) && v.names.every((name) => str(name)) && typeof v.complete === 'boolean';
 
 /** What a new component can't be called, or null when the server couldn't say. */
 export const askNames = async (ask: typeof fetch = fetch): Promise<ComponentNames | null> =>

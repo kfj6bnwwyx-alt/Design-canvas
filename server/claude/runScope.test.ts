@@ -37,6 +37,11 @@ describe('scopeOf', () => {
     expect(scopeOf(APPLY_EDITS, [])).toBe('whole');
   });
 
+  it('is the whole project for a component to make, whatever is selected', () => {
+    const make = { key: 'k', name: 'Card', varies: [], replace: [{ page: '/', selector: '.a' }] };
+    expect(scopeOf(ask({ target: target('/'), make }), [on('/a')])).toBe('whole');
+  });
+
   it('is everything for a request about nothing in particular, or one it knows nothing of', () => {
     expect(scopeOf(ask(), [on('/a')])).toBe('whole');
     expect(scopeOf(undefined, [])).toBe('whole');

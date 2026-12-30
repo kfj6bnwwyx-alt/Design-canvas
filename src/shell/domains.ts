@@ -38,6 +38,7 @@ import type { EditingApi } from './useEditing.ts';
 import type { InstancesApi } from './useInstances.ts';
 import type { useLayersTab } from './useLayersTab.ts';
 import type { MakeApi } from './useMakeComponent.ts';
+import type { MovedCheckApi } from './useMovedCheck.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { OwnerAnswer } from './useOwner.ts';
@@ -271,6 +272,8 @@ export interface ClaudeDomain
   /** What asking would be about. */
   target: AskTarget | null;
   pickOption: (id: string) => Promise<void>;
+  /** Whether anything moved where Claude put a new component. */
+  moved: Pick<MovedCheckApi, 'notice' | 'goTo' | 'dismiss'>;
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
@@ -543,7 +546,7 @@ export function commentsDomain(
 export function claudeDomain(
   claude: AskClaudeApi,
   ui: UiApi,
-  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption'>,
+  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption' | 'moved'>,
 ): ClaudeDomain {
   return {
     ...rest,

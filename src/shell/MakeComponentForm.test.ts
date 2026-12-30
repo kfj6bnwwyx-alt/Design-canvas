@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentNames } from '../shared/components.ts';
+import { nameTaken } from '../shared/makeComponent.ts';
 import { MakeComponentForm } from './MakeComponentForm.tsx';
 import { match, part } from './makeForm.testing.ts';
 import {
@@ -10,7 +12,6 @@ import {
   type MakeForm,
   matchRows,
   nameProblem,
-  nameTaken,
   placesOf,
   requestOf,
   uncertainName,

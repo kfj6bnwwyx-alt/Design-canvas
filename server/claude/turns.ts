@@ -31,6 +31,7 @@ export function newTurn(id: string, request: AskRequest): Turn {
     ...(about && { about }),
     ...(request.target && { page: request.target.page }),
     ...(request.target?.element && { selector: request.target.element.selector }),
+    ...(request.make && { making: request.make.key }),
     status: 'queued',
     parts: [],
   };
