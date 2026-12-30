@@ -73,6 +73,28 @@ describe('usePanels', () => {
     hook.unmount();
   });
 
+  it('turns to the threads for the Comment tool unseen while the interface is hidden, and back', () => {
+    localStorage.setItem('canvas:panels', '{"right":false}');
+    resize(1600);
+    let hidden = true;
+    const hook = renderHook(() => usePanels(true, hidden));
+    const { commentToolOn, commentToolOff } = hook.result.current;
+    act(() => commentToolOn());
+    expect(hook.result.current.view).toBe('comments');
+    expect(hook.result.current.shown.right).toBe(false);
+    expect(JSON.parse(localStorage.getItem('canvas:panels') ?? '')).toEqual({ right: false });
+    act(() => commentToolOff(false));
+    expect(hook.result.current.view).toBe('controls');
+    hidden = false;
+    hook.rerender();
+    // The same functions, or the tool's effect would ask again as the interface comes back.
+    expect(hook.result.current.commentToolOn).toBe(commentToolOn);
+    expect(hook.result.current.commentToolOff).toBe(commentToolOff);
+    act(() => commentToolOn());
+    expect(hook.result.current.shown.right).toBe(true);
+    hook.unmount();
+  });
+
   it('draws again only as both panels come to fit, or stop', () => {
     resize(1600);
     let drawn = 0;

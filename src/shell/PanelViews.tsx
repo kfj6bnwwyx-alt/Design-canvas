@@ -14,6 +14,8 @@ import './LayersTree.css';
 interface Props {
   panels: PanelsApi;
   outline: OutlineDomain;
+  /** How many threads are still open, on the Comments tab. */
+  openThreads: number;
   /** What Controls or Comments shows. */
   children: ReactNode;
 }
@@ -53,7 +55,7 @@ function BoardCount({ shown, all, filtered }: { shown: number; all: number; filt
   );
 }
 
-export function PanelViews({ panels, outline, children }: Props) {
+export function PanelViews({ panels, outline, openThreads, children }: Props) {
   const { board, layers, listed, onKeyDown } = useLists(panels, outline);
   const id = useId();
   const { view } = panels;
@@ -69,16 +71,12 @@ export function PanelViews({ panels, outline, children }: Props) {
     >
       <RightTabs
         view={view}
+        openThreads={openThreads}
         onTab={panels.showRight}
         onHide={() => turnAndFocus(panels.closeRight, '.panel-open.is-right')}
         panel={id}
       />
-      {/* With comments showing no tab is selected, so there's no tab's panel to name. */}
-      <div
-        className="tab-panel"
-        id={id}
-        {...(view !== 'comments' && { role: 'tabpanel', 'aria-labelledby': tabId(id, view) })}
-      >
+      <div className="tab-panel" id={id} role="tabpanel" aria-labelledby={tabId(id, view)}>
         {view === 'board' && (
           <div className="outline-body">
             <BoardCount shown={board.shown.length} all={outline.entries.length} filtered={!!board.query.trim()} />

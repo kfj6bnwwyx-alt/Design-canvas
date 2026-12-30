@@ -32,6 +32,7 @@ interface BoardToolbarProps {
     | 'elementBar'
     | 'toggleElementBar'
     | 'run'
+    | 'panels'
   >;
   selection: Pick<SelectionDomain, 'selected'>;
   onAddScreens: (screens: NewScreen[]) => void;
@@ -69,7 +70,11 @@ export function BoardToolbar({ ready, view, selection, onAddScreens, onAddStorie
       themeChoice={view.themeChoice}
       onTheme={view.setThemeChoice}
       onTool={(t) => {
-        if (t === 'comment') view.show('comments');
+        if (t === 'comment') {
+          view.show('comments');
+          // Every press: the tool already chosen changes no state.
+          view.panels.commentToolOn();
+        }
         if (t === 'connect') view.show('connectors');
         view.setTool(t);
       }}

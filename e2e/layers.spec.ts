@@ -458,7 +458,7 @@ for (const tab of ['Layers', 'Board']) {
     // The head beside the close button, which holds nothing to press on either tab.
     const close = await page.getByRole('button', { name: 'Hide panel' }).boundingBox();
     if (!close) throw new Error('no close button');
-    await page.mouse.click(close.x - 30, close.y + close.height / 2);
+    await page.mouse.click(close.x - 4, close.y + close.height / 2);
     await expect(page.locator('.device.is-selected')).toHaveCount(1);
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Delete');

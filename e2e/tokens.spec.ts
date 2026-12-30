@@ -445,14 +445,20 @@ test('the edits list names a token once', async ({ page }) => {
   expect(((text ?? '').match(/--brand/g) ?? []).length).toBe(1);
 });
 
-test('with the panel short, the tokens scroll and Send never sits over Activity', async ({ page }) => {
+/** Send is in the edits' foot, and that foot ends where the panel does, with nothing under it. */
+async function expectAtFoot(page: Page) {
+  const foot = page.locator('.edits-foot');
+  await expect(foot.getByRole('button', { name: /^Send 1 edit to Claude$/ })).toBeInViewport({ ratio: 1 });
+  const [at, panel] = await Promise.all([foot.boundingBox(), page.locator('.app > .panel').boundingBox()]);
+  if (!at || !panel) throw new Error('not drawn');
+  expect(Math.abs(panel.y + panel.height - (at.y + at.height))).toBeLessThanOrEqual(1);
+}
+
+test('with the panel short, the tokens scroll and Send stays at the panel’s foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await openTwoSizes(page);
   await setBrand(page, '#ff0000');
-  const send = page.getByRole('button', { name: /^Send 1 edit to Claude$/ });
-  await expect(send).toBeVisible();
-  const [a, b] = await Promise.all([send.boundingBox(), page.locator('.activity-head').boundingBox()]);
-  expect(a && b && a.y + a.height <= b.y).toBe(true);
+  await expectAtFoot(page);
 });
 
 test('with no edits the whole token list shows at 900px, with no room taken by an empty Edits block', async ({
@@ -469,7 +475,7 @@ test('with no edits the whole token list shows at 900px, with no room taken by a
   expect(last && edits && edits.y - (last.y + last.height) < 60).toBe(true);
 });
 
-test('at 520px the panel body is one scroll area that reaches the last token, and Send stays clear of Activity', async ({
+test('at 520px the panel body is one scroll area that reaches the last token, and Send stays at its foot', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
@@ -482,11 +488,7 @@ test('at 520px the panel body is one scroll area that reaches the last token, an
   await row(page, '--card-shadow').scrollIntoViewIfNeeded();
   await expect(row(page, '--card-shadow')).toBeInViewport({ ratio: 1 });
   await setBrand(page, '#ff0000');
-  const [send, activity] = await Promise.all([
-    page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).boundingBox(),
-    page.locator('.activity-head').boundingBox(),
-  ]);
-  expect(send && activity && send.y + send.height <= activity.y).toBe(true);
+  await expectAtFoot(page);
 });
 
 /** Writes `value` over the token's declaration in refs.css, as the source change Claude would make. */

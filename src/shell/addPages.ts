@@ -34,7 +34,7 @@ export function pagesToOffer(seen: string[], frames: FrameModel[], named: PageSu
 }
 
 /** "/team-members/" reads as "Team members". Without a name, a screen's label says only its size. */
-export function pageName(path: string): string {
+export function newScreenName(path: string): string {
   // A hash route (`/#/orders`) is named by its route, not by the page it hangs on.
   const route = isHashRoute(path) ? path.slice(path.indexOf('#') + 1) : path;
   const last = route.split(/[?#]/)[0].split('/').filter(Boolean).pop();
@@ -57,7 +57,7 @@ export function screensToAdd(frames: FrameModel[], pages: string[], devices: str
   const wanted = pages.flatMap((path) =>
     devices
       .filter((device) => !showsPage(frames, path, device))
-      .map((device) => ({ path, device, name: pageName(path) })),
+      .map((device) => ({ path, device, name: newScreenName(path) })),
   );
   return wanted.slice(0, Math.max(0, MAX_SCREENS - frames.length));
 }

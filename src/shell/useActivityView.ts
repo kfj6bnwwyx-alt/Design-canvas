@@ -13,12 +13,18 @@ import {
 } from './activityView.ts';
 
 export interface ActivityViewApi {
+  /** The list is chosen in place of the conversation. Never saved: the canvas starts on the conversation. */
   open: boolean;
   setOpen: (open: boolean) => void;
-  /** The events the panel lists: those since it was cleared. */
+  /** "This page" rather than "All pages": kept while the list is away. */
+  onlyPage: boolean;
+  setOnlyPage: (onlyPage: boolean) => void;
+  /** The events the list holds: those since it was cleared. */
   shown: ActivityEvent[];
-  /** Arrived since the section was last open: the badge on its collapsed row. */
+  /** Arrived since the list was last shown: the badge on its button. */
   unseen: number;
+  /** The list is on screen: everything in it has been seen. */
+  see: () => void;
   /** Something has been cleared from view, which Show earlier brings back. */
   isCleared: boolean;
   clear: () => void;
@@ -26,10 +32,12 @@ export interface ActivityViewApi {
 }
 
 /**
- * Whether Activity is open, what arrived since it last was, and what was cleared from view, remembered in this
- * browser for the project. The log on disk is never changed by any of it.
+ * Whether Activity is chosen, what arrived since it last showed, and what was cleared from view. The last two are
+ * remembered in this browser for the project. The log on disk is never changed by any of it.
  */
 export function useActivityView(project: string | null, events: ActivityEvent[]): ActivityViewApi {
+  const [open, setOpen] = useState(false);
+  const [onlyPage, setOnlyPage] = useState(false);
   const [prefs, setPrefs] = useState<ActivityPrefs>(FRESH_PREFS);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
@@ -51,16 +59,19 @@ export function useActivityView(project: string | null, events: ActivityEvent[])
   );
 
   const ready = project !== null && loadedFor === project;
-  // While it is open everything that arrives is seen as it does.
-  useEffect(() => {
-    if (ready && prefs.open) change((p) => markSeen(p, events, new Date().toISOString()));
-  }, [ready, prefs.open, events, change]);
+  // Before the saved preferences are read there is nothing to add to.
+  const see = useCallback(() => {
+    if (ready) change((p) => markSeen(p, events, new Date().toISOString()));
+  }, [ready, events, change]);
 
   return {
-    open: prefs.open,
-    setOpen: (open) => change((p) => ({ ...p, open })),
+    open,
+    setOpen,
+    onlyPage,
+    setOnlyPage,
     shown: visibleEvents(events, prefs.clearedAt),
     unseen: unseenCount(events, prefs),
+    see,
     isCleared: prefs.clearedAt !== null,
     clear: () => change((p) => cleared(p, events, new Date().toISOString())),
     showEarlier: () => change(shownEarlier),

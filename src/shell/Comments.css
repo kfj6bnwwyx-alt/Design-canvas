@@ -187,11 +187,18 @@
 
 .comments-filter {
   display: flex;
-  align-items: center;
+  /* The words may take several lines: the box stands by the first. */
+  align-items: flex-start;
   gap: 6px;
   margin: 8px 12px 4px;
   color: var(--muted);
   cursor: pointer;
+  /* A draft's name may have no space to break at. */
+  overflow-wrap: anywhere;
+}
+
+.comments-filter input {
+  flex: none;
 }
 
 .comments .comments-empty {

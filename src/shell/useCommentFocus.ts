@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
-import type { RightView } from './panels.ts';
 import type { Tool } from './Stage.tsx';
+import { useLatest } from './useLatest.ts';
+import type { PanelsApi } from './usePanels.ts';
 
 /** The comment floating open beside its pin, and the screen whose pin it was. */
 export interface FloatingComment {
@@ -18,7 +19,11 @@ export interface CommentDraft {
 }
 
 /** Which comment is in hand: the thread open in the panel, one floating by its pin, one being written or re-pinned. */
-export function useCommentFocus(threads: Thread[], tool: Tool, showRight: (view: RightView) => void) {
+export function useCommentFocus(
+  threads: Thread[],
+  tool: Tool,
+  { commentToolOn, commentToolOff }: Pick<PanelsApi, 'commentToolOn' | 'commentToolOff'>,
+) {
   const [openThread, setOpenThread] = useState<string | null>(null);
   const [floating, setFloating] = useState<FloatingComment | null>(null);
   const [draft, setDraft] = useState<CommentDraft | null>(null);
@@ -34,14 +39,17 @@ export function useCommentFocus(threads: Thread[], tool: Tool, showRight: (view:
     if (floating && !exists(floating.id)) setFloating(null);
   }, [openThread, repinning, floating, threads]);
 
-  // A pin being written (or moved) goes when the Comment tool does; picking the tool shows the threads.
+  // A pin being written (or moved) goes when the Comment tool does; the panel follows the tool to the threads and
+  // back, but stays on a thread that's open. Read as the tool changes: closing one later turns nothing.
+  const threadOpen = useLatest(openThread !== null);
   useEffect(() => {
-    if (tool === 'comment') showRight('comments');
+    if (tool === 'comment') commentToolOn();
     else {
+      commentToolOff(threadOpen.current);
       setDraft(null);
       setRepinning(null);
     }
-  }, [tool, showRight]);
+  }, [tool, commentToolOn, commentToolOff, threadOpen]);
 
   /** Esc: close whichever is on top. Returns false when there was nothing to close. */
   const dismiss = (): boolean => {

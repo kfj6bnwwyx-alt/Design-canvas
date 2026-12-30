@@ -19,7 +19,7 @@ function app({ claude, right, hidden }: Shown) {
     { className: 'app' },
     h('aside', { className: 'claude-side', hidden: !claude }),
     !hidden && !claude && h('button', { type: 'button', className: 'panel-open is-claude' }),
-    !hidden && h('button', { type: 'button', className: 'panel-open panel-comments' }),
+    !hidden && !right && h('button', { type: 'button', className: 'panel-open panel-comments' }),
     !hidden && !right && h('button', { type: 'button', className: 'panel-open is-right' }),
     !hidden && h('aside', { className: 'panel', hidden: !right }, h('button', { type: 'button' }), h('input')),
     h(PanelFocus, { claude, right }),
@@ -82,8 +82,14 @@ describe('a focused corner button that goes', () => {
     view = render(null);
   });
 
+  it('hands on from the comments button, which goes as its panel opens', () => {
+    const { at, heard } = turn({ claude: true, right: false }, '.panel-comments', open);
+    expect(at.matches('.panel')).toBe(true);
+    expect(heard).toEqual(['h', ' ']);
+  });
+
   it('is left alone while it stays', () => {
-    const { at } = turn(open, '.panel-comments', { claude: false, right: true });
+    const { at } = turn({ claude: true, right: false }, '.panel-comments', { claude: false, right: false });
     expect(at.matches('.panel-comments')).toBe(true);
   });
 });

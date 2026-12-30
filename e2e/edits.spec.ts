@@ -1,4 +1,4 @@
-import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, openClaude, screen } from './helpers.ts';
 import { barOff, expect, test } from './test.ts';
 
 clearBoardBeforeEach();
@@ -127,6 +127,7 @@ test('the activity log shows who sent, applied and withdrew an edit', async ({ p
   await open(page);
   await bumpHeaderFont(page, 0);
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  await openClaude(page);
   await page.getByRole('button', { name: /^Activity/ }).click();
   const newest = page.locator('.activity-list li').first();
   await expect(newest).toContainText('sent: font-size 14px → 24px');

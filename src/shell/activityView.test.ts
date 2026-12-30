@@ -3,6 +3,7 @@ import type { ActivityEvent } from '../shared/activity.ts';
 import {
   type ActivityPrefs,
   cleared,
+  emptySays,
   FRESH_PREFS,
   markSeen,
   newestAt,
@@ -28,11 +29,13 @@ const prefs = (over: Partial<ActivityPrefs>): ActivityPrefs => ({ ...FRESH_PREFS
 describe('parsePrefs', () => {
   it('reads only what is well formed', () => {
     expect(parsePrefs(null)).toEqual(FRESH_PREFS);
-    expect(parsePrefs({ open: 'yes', seenAt: 'soon', clearedAt: 5 })).toEqual(FRESH_PREFS);
-    expect(parsePrefs({ open: true, seenAt: at(1), clearedAt: at(2) })).toEqual({
-      open: true,
+    expect(parsePrefs({ seenAt: 'soon', clearedAt: 5 })).toEqual(FRESH_PREFS);
+    expect(parsePrefs({ seenAt: at(1), clearedAt: at(2) })).toStrictEqual({ seenAt: at(1), clearedAt: at(2) });
+  });
+  it('ignores whether it was open, which was saved once', () => {
+    expect(parsePrefs({ open: true, seenAt: at(1), clearedAt: null })).toStrictEqual({
       seenAt: at(1),
-      clearedAt: at(2),
+      clearedAt: null,
     });
   });
 });
@@ -90,5 +93,14 @@ describe('newestAt', () => {
   it('is the latest time', () => {
     expect(newestAt([events[1], events[2], events[0]])).toBe(at(3));
     expect(newestAt([])).toBeNull();
+  });
+});
+
+describe('emptySays', () => {
+  it('an empty list says why it is empty', () => {
+    expect(emptySays(false, false)).toBe('Nothing yet: sending an edit starts the log.');
+    expect(emptySays(false, true)).toBe('Nothing since you cleared it.');
+    expect(emptySays(true, false)).toBe('Nothing on this page yet.');
+    expect(emptySays(true, true)).toBe('Nothing on this page since you cleared it.');
   });
 });

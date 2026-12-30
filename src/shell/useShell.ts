@@ -217,7 +217,11 @@ export function useShell(): ShellView {
   const summonClaude = useRef(() => {});
   const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
   const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null, ui.uiHidden);
-  summonClaude.current = panels.summonClaude;
+  // What brings the panel up is in the conversation, so Activity comes off it.
+  summonClaude.current = () => {
+    activityView.setOpen(false);
+    panels.summonClaude();
+  };
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -260,7 +264,7 @@ export function useShell(): ShellView {
     agentMarks,
     tool,
     setTool,
-    showRight: panels.showRight,
+    panels,
   });
   const working = useWorking({
     worked: agentMarks,
@@ -522,6 +526,7 @@ export function useShell(): ShellView {
       setTool,
       say: trouble.say,
       show,
+      showThreads: panels.commentToolOn,
       toggleUi: ui.toggleUi,
       toggleOutline: () => pressListKey(panels, hidden),
       stepping: step.open,

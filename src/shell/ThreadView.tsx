@@ -5,6 +5,7 @@ import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
 import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
+import { usePageName } from './pageName.ts';
 import { ThreadReply } from './ThreadReply.tsx';
 import { claudeState, linkedSummary, waitingHint, waitingText } from './threads.ts';
 import { useBusyAction } from './useBusyAction.ts';
@@ -97,11 +98,12 @@ function ThreadPlace({
   onRepin,
 }: { thread: Thread } & Pick<ThreadViewProps, 'detached' | 'moved' | 'repinning' | 'onRepin'>) {
   const repinning = repinningId === t.id;
+  const nameOf = usePageName();
+  const where = `${describeAnchor(t.anchor, nameOf)}${t.breakpoint ? ` · left on ${t.breakpoint}` : ''}`;
   return (
     <>
-      <p className="thread-where">
-        {describeAnchor(t.anchor)}
-        {t.breakpoint ? ` · left on ${t.breakpoint}` : ''}
+      <p className="thread-where" title={where}>
+        {where}
       </p>
       {t.issue && (
         <p className="thread-issue">

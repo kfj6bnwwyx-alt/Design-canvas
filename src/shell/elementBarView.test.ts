@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { ElementBar } from './ElementBar.tsx';
 import { letGoOfButton } from './fieldFocus.ts';
@@ -66,6 +66,8 @@ function bar(ask = true, screen = { x: 0, y: 0, width: 800, height: 700 }, stays
       ask: ask ? { open, button: { current: null } } : null,
     });
   const view = render(at(200));
+  // A bar left up sets a timer of its own, which would go off with the window gone.
+  onTestFinished(view.unmount);
   const find = (selector: string) => view.host.querySelector<HTMLElement>(selector);
   const button = (name: string) =>
     [...view.host.querySelectorAll('button')].find(

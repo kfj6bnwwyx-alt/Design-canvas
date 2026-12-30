@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draftPage } from '../shared/drafts.ts';
-import { otherSizes, pageName, pagesToOffer, screensToAdd } from './addPages.ts';
+import { newScreenName, otherSizes, pagesToOffer, screensToAdd } from './addPages.ts';
 import type { FrameModel } from './board.ts';
 
 const screen = (path: string, device: string, more: Partial<FrameModel> = {}): FrameModel => ({
@@ -38,17 +38,17 @@ describe('pagesToOffer', () => {
   });
 });
 
-describe('pageName', () => {
+describe('newScreenName', () => {
   it('reads a path as a name', () => {
-    expect(pageName('/')).toBe('Home');
-    expect(pageName('/orders/')).toBe('Orders');
-    expect(pageName('/#/orders')).toBe('Orders');
-    expect(pageName('/#/')).toBe('Home');
-    expect(pageName('/docs#intro')).toBe('Docs');
-    expect(pageName('/team-members')).toBe('Team members');
-    expect(pageName('/shop/big_sale.html?x=1')).toBe('Big sale');
-    expect(pageName('/caf%C3%A9')).toBe('Café');
-    expect(pageName('/100%')).toBe('100%');
+    expect(newScreenName('/')).toBe('Home');
+    expect(newScreenName('/orders/')).toBe('Orders');
+    expect(newScreenName('/#/orders')).toBe('Orders');
+    expect(newScreenName('/#/')).toBe('Home');
+    expect(newScreenName('/docs#intro')).toBe('Docs');
+    expect(newScreenName('/team-members')).toBe('Team members');
+    expect(newScreenName('/shop/big_sale.html?x=1')).toBe('Big sale');
+    expect(newScreenName('/caf%C3%A9')).toBe('Café');
+    expect(newScreenName('/100%')).toBe('100%');
   });
 });
 

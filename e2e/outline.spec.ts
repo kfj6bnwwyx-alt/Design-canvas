@@ -114,7 +114,7 @@ test('a press on the board takes the focus from the filter, so the board keys wo
   await openOutline(page);
   await expect(field(page)).toBeFocused();
 
-  // Empty board: the right side of the stage, under the Comments button, where nothing is.
+  // Empty board: the right side of the stage, where nothing is.
   const stage = await page.locator('main.stage').boundingBox();
   if (!stage) throw new Error('no stage');
   await page.mouse.click(stage.x + stage.width - 30, stage.y + 80);

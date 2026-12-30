@@ -1,6 +1,6 @@
 # Layout E: Claude on the left, controls at the element
 
-**Status: built, in two pull requests: the panels, then the bar at the element.**
+**Status: built, in two pull requests: the panels, then the bar at the element.** Since then *Comments* is a tab again and Activity is in Claude's panel ([plan-controls-step-1.md](plan-controls-step-1.md)).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
