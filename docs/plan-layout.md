@@ -264,9 +264,9 @@ export function groupProps(p: GroupInput): GroupProps;
 What it does:
 - It shows in Inspect for an element selected in a live page. Not for a snapshot's, a screen, a note, with the interface hidden, while stepping, or while the ask box is open.
 - Its fields are `NumberField`, `WeightField` and `ColorControl` with `groupProps`, so scale steps, tokens, warnings and the marks for changed fields come with them. Titles start with a word (`Size, font-size`) so that they differ from the panel's.
-- *Space* opens the panel's two rows of sides, placed by `menuSpot`, closed by `useOutsideClose`.
+- *Space* opens the panel's two rows of sides as a dialog with the focus in its first field, placed by `menuSpot`, closed by `useOutsideClose`.
 - *Ask* opens the box under the element, as the icon did, and `Esc` there brings the bar back with the focus on *Ask*. The icon stays for screens.
-- `role="toolbar"`, named *Quick controls*, and it takes no focus as it appears. Presses on it reach neither the board nor the page; a wheel over it pans the board.
+- `role="group"` (not a toolbar: its fields use the arrow keys), named *Quick controls*, and it takes no focus as it appears. Presses on it reach neither the board nor the page; a wheel over it pans the board.
 - *Bar at the element* is in the show/hide menu, kept as `canvas:element-bar`.
 
 - [x] **Step 1: Make the other flows run without it.** `e2e/test.ts` exports Playwright's `test` with an automatic fixture whose `context.addInitScript` sets `canvas:element-bar` to `off` where it isn't set, in the top window only; every spec imports `test` from it. Without this the bar would sit over the pages those flows click. Contexts a flow makes for itself (8 places) are looked at one by one.

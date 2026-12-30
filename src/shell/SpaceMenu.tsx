@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { commitDraft, holdsDraft } from './barFocus.ts';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
@@ -39,6 +39,10 @@ export function SpaceMenu({ group, shown, marks }: Props) {
     () => holdsDraft(ref.current, document.activeElement),
   );
   useClosedByMoving(open, ref, close);
+  // A dialog takes the focus as it opens, at its first side.
+  useLayoutEffect(() => {
+    if (open) ref.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [open, ref]);
   const classes = ['bar-button', marks.changed && 'is-changed', marks.warn && 'is-off-scale'].filter(Boolean).join(' ');
   return (
     <div className="bar-space" ref={ref}>

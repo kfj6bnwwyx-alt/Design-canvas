@@ -38,6 +38,12 @@ const esc = () =>
   });
 
 describe('the space list', () => {
+  it('is the dialog its button says it opens, with the focus in its first field', () => {
+    const { find, dialog } = open();
+    expect(find('button')?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(document.activeElement).toBe(dialog()?.querySelector('input'));
+  });
+
   it('gives Esc to a field being typed in, which discards it, and closes at the next', () => {
     const { input, dialog, onChange, find } = open();
     act(() => input.focus());

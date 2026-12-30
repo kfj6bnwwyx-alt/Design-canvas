@@ -85,9 +85,9 @@ const press = (target: Element, key: string) =>
   });
 
 describe('the bar at an element', () => {
-  it('is a toolbar of the element’s fields, which takes no focus', () => {
+  it('is a group of the element’s fields, which takes no focus', () => {
     const { find, view } = bar();
-    expect(find('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Quick controls');
+    expect(find('[role="group"][aria-label="Quick controls"]')?.className).toBe('element-bar');
     expect([...view.host.querySelectorAll('.field')].map((f) => f.getAttribute('title')?.split(',')[0])).toEqual([
       'Size',
       'Weight',
@@ -131,14 +131,14 @@ describe('the bar at an element', () => {
   });
 
   it('is not there for an element scrolled out of its screen', () => {
-    expect(bar(true, { x: 0, y: 0, width: 800, height: 150 }).find('[role="toolbar"]')).toBeNull();
-    expect(bar(true, { x: 0, y: 0, width: 800, height: 220 }).find('[role="toolbar"]')).not.toBeNull();
+    expect(bar(true, { x: 0, y: 0, width: 800, height: 150 }).find('.element-bar')).toBeNull();
+    expect(bar(true, { x: 0, y: 0, width: 800, height: 220 }).find('.element-bar')).not.toBeNull();
   });
 
   it('keeps the focus on its button through a press on a bare part of it', () => {
     const { button, find } = bar();
     button('All controls').focus();
-    letGoOfButton(find('[role="toolbar"]'), document.activeElement);
+    letGoOfButton(find('.element-bar'), document.activeElement);
     expect(document.activeElement).toBe(button('All controls'));
     letGoOfButton(document.body, document.activeElement);
     expect(document.activeElement).toBe(document.body);
@@ -164,14 +164,14 @@ describe('the bar at an element', () => {
     const { view, at, button, find, rest } = bar();
     button('All controls').focus();
     view.rerender(at(-500, 1));
-    expect(find('[role="toolbar"]')).toBeNull();
+    expect(find('.element-bar')).toBeNull();
     expect(document.activeElement).toBe(rest);
   });
 
   it('goes with a scroll while it is in use', () => {
     const { view, at, button, find } = bar();
     button('All controls').focus();
-    const top = () => Number.parseFloat((find('[role="toolbar"]') as HTMLElement).style.top);
+    const top = () => Number.parseFloat((find('.element-bar') as HTMLElement).style.top);
     const before = top();
     view.rerender(at(260, 1));
     expect(top()).toBe(before + 60);
@@ -183,7 +183,7 @@ describe('the bar at an element', () => {
     const input = find('input[aria-label="Font size"]') as HTMLInputElement;
     input.focus();
     type(input, '40');
-    const top = () => (find('[role="toolbar"]') as HTMLElement).style.top;
+    const top = () => (find('.element-bar') as HTMLElement).style.top;
     const before = top();
     view.rerender(at(260));
     expect(top()).toBe(before);
@@ -196,7 +196,7 @@ describe('the bar at an element', () => {
 
   it('follows the element while nobody is in it', () => {
     const { view, at, find } = bar();
-    const top = () => Number.parseFloat((find('[role="toolbar"]') as HTMLElement).style.top);
+    const top = () => Number.parseFloat((find('.element-bar') as HTMLElement).style.top);
     const before = top();
     view.rerender(at(260));
     expect(top()).toBe(before + 60);
@@ -211,13 +211,13 @@ describe('the bar at an element', () => {
       button('Ask').focus();
       vi.runAllTimers();
     });
-    expect(find('[role="toolbar"]')).not.toBeNull();
+    expect(find('.element-bar')).not.toBeNull();
     act(() => rest.focus());
     act(() => {
       vi.runAllTimers();
     });
     vi.useRealTimers();
-    expect(find('[role="toolbar"]')).toBeNull();
+    expect(find('.element-bar')).toBeNull();
   });
 
   // What leaves with the bar is written once the change that takes it has been drawn.

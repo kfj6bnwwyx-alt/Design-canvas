@@ -60,7 +60,7 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
     <div
       ref={ref}
       className="element-bar"
-      role="toolbar"
+      role="group"
       aria-label="Quick controls"
       style={{
         left: spot.left,

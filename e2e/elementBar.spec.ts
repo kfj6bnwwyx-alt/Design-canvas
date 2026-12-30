@@ -16,7 +16,7 @@ const clearEdits = async (page: Page) => {
 };
 test.afterEach(({ page }) => clearEdits(page));
 
-const bar = (page: Page) => page.getByRole('toolbar', { name: 'Quick controls' });
+const bar = (page: Page) => page.getByRole('group', { name: 'Quick controls' });
 const right = (page: Page) => page.locator('aside.panel');
 const tab = (page: Page, name: string) => right(page).getByRole('tab', { name });
 const panelSize = (page: Page) => right(page).locator('.field[title="font-size"] input');
