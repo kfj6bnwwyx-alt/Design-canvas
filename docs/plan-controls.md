@@ -1,6 +1,6 @@
 # Controls: tidy the side panels, radius per corner, OKLCH, new colour tokens
 
-**Status: a plan to review. Nothing is built.** Once approved, each step gets its own task list before any code.
+**Status: step 1 is built. The other steps are plans to review, not built.** Once approved, each gets its own task list before any code.
 
 **Goal:** Let a designer do more of the work in *Controls*: set one corner on its own, pick colours in OKLCH, and add a colour token without leaving the canvas.
 
@@ -25,7 +25,7 @@ Four steps, each a branch and pull request of its own.
 
 The rest of this document is proposed, and open to change.
 
-## Step 1: Tidy the side panels
+## Step 1: Tidy the side panels (built)
 
 The task list is in [plan-controls-step-1.md](plan-controls-step-1.md).
 

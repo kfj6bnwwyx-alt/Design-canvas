@@ -284,6 +284,9 @@ Component states are stories added as screens (SPEC.md, phase 7). Checked with `
 | A slide that was skipped isn't made up | With a press held as Claude's panel comes, the board stays still and doesn't slide to uncover the screen it covers, then or later | Small |
 | Closing the panel doesn't undo the slide | The board stays where the slide put it, not where it was before the panel opened | Small |
 | A narrowed board cuts a laptop screen's right side | A screen wider than what's left of the board slides until its left edge shows | Zoom to fit (`⇧1`) |
+| The right panel's tabs only just fit at its narrowest | At 200 px the four tabs and *Hide panel* have a few pixels to spare, so a wider system font could press them together | Drag the panel wider |
+| A comment's card doesn't count as an open thread | Leaving the Comment tool turns the panel back while a thread floats by its pin; only one open in the panel holds the tab | Press the *Comments* tab |
+| Activity starts at the top each time | The conversation keeps its place while Activity shows, but Activity's own scroll isn't kept between showings | Small |
 | Keys after a panel is taken away from under you | A narrow window or a yes can replace the panel you were typing in. Letters then stay off the board until a press on it or `Esc`, but `⌘` shortcuts such as `⌘V` and `⌘Z` reach the board | By design for now |
 
 ## Claude on the canvas

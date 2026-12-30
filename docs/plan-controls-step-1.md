@@ -1,6 +1,6 @@
 # Tidy the side panels: implementation plan
 
-**Status: approved, being built.**
+**Status: built.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
