@@ -79,6 +79,7 @@ export function NewTokenForm({ color, tokens, onAdded, onClose, spot }: Props) {
         <span>Name</span>
         <input
           ref={input}
+          className="new-token-input"
           type="text"
           spellCheck={false}
           autoComplete="off"

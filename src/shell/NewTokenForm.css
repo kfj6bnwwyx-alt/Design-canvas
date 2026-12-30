@@ -23,7 +23,7 @@
   width: 260px;
   margin: 0;
   overflow: auto;
-  background: var(--bg-panel);
+  background: var(--bg);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
 }
 
@@ -33,9 +33,16 @@
   gap: 8px;
 }
 
-.new-token-name input {
+/* Inside a field, whose own inputs are bare numbers at the right. */
+.new-token .new-token-name input {
   flex: 1;
   min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-family: var(--mono);
+  text-align: left;
 }
 
 .new-token-problem,
@@ -99,4 +106,13 @@
   border: 0;
   border-top: 1px solid var(--line);
   width: 100%;
+}
+
+.new-token-foot .new-token-add:not(:disabled) {
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.new-token-foot button:disabled {
+  opacity: 0.5;
 }
