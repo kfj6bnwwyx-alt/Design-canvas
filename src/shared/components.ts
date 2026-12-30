@@ -1,6 +1,7 @@
 // The project's components as the canvas reads them from its source (server/components/), and what it says of the
 // element someone selected. Every name comes from a project's file, so it is shown as text and cut short.
 
+import { isObject } from './guards.ts';
 /** The longest name of a component that is kept. */
 export const MAX_COMPONENT_NAME = 100;
 
@@ -15,7 +16,8 @@ export interface FoundComponent {
 export interface ImportedName {
   /** `default`, `*` or the name. */
   imported: string;
-  /** What the file calls it; '' for an import that names nothing (`import('./Page')`). */
+  /** What the file calls it; '' for an import { isObject } from './guards.ts';
+import that names nothing (`import('./Page')`). */
   local: string;
 }
 
@@ -144,3 +146,38 @@ export interface ComponentList {
  * it isn't called a component either.
  */
 export const mayBeAPage = (c: ComponentInfo): boolean => c.maybePage || (!c.page && c.uses.length === 0);
+
+/** What is in a selected element, by the source places of what is written in another file than it is. */
+export interface Contents {
+  /** Where the element is written. */
+  at: string;
+  /** Where the nearest element around it that says is written. */
+  around: string | null;
+  held: { source: string; text: boolean }[];
+  /** There is more than `held` has. */
+  more?: true;
+  /** No element and no text in it at all. */
+  bare: boolean;
+}
+
+export const MAX_HELD = 20;
+const MAX_PLACE = 320;
+
+const isPlaceText = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_PLACE;
+
+export const isContents = (v: unknown): v is Contents =>
+  isObject(v) &&
+  isPlaceText(v.at) &&
+  (v.around === null || isPlaceText(v.around)) &&
+  typeof v.bare === 'boolean' &&
+  Array.isArray(v.held) &&
+  v.held.length <= MAX_HELD &&
+  v.held.every((h) => isObject(h) && isPlaceText(h.source) && typeof h.text === 'boolean');
+
+export interface SlotRow {
+  name: string;
+  /** What this instance has in it: names, `text` or `Empty`; null where it can't be told. */
+  holds: string | null;
+  /** What the code usually puts there, where the component has several. */
+  usual: string[];
+}

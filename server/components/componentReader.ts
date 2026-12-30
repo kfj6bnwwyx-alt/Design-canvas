@@ -1,12 +1,21 @@
 // What the canvas answers about components. The project is read once and kept, with its modules, until its code changes,
 // and so are the answers. One search goes at a time, each being over the whole project.
 
-import type { ComponentDetail, ComponentList, ElementAsked, Owner } from '../../src/shared/components.ts';
+import type {
+  ComponentDetail,
+  ComponentList,
+  Contents,
+  ElementAsked,
+  Owner,
+  SlotRow,
+} from '../../src/shared/components.ts';
 import { LastAnswers } from './lastAnswers.ts';
+import { type ListedParts, listedParts } from './listedParts.ts';
 import { listOf } from './listOf.ts';
 import { ownerOf } from './ownerOf.ts';
 import { detailOf } from './partsOf.ts';
 import { type ProjectRead, readProject } from './projectRead.ts';
+import { slotsOf } from './slotsOf.ts';
 
 /** How long what was read stands where nobody hears the code change, or when there wasn't time to read it all. */
 const UNSURE_FOR = 5000;
@@ -91,6 +100,18 @@ export class ComponentReader {
   detail(id: string): Promise<ComponentDetail | null> {
     const { project } = this.current();
     return this.inTurn(async () => detailOf(this.root, await project, id));
+  }
+
+  /** What the slots of an instance hold, or null for an id the index hasn't. */
+  async slots(id: string, contents: Contents): Promise<SlotRow[] | null> {
+    const detail = await this.detail(id);
+    return detail && slotsOf((await this.current().project).index.components, detail, contents);
+  }
+
+  /** The list's components whose name or file has `query`, each with its props, for Claude. */
+  async listed(query: string, most: number): Promise<ListedParts> {
+    const { project } = this.current();
+    return this.inTurn(async () => listedParts(this.root, await project, query, most));
   }
 
   private inTurn<T>(ask: () => Promise<T>): Promise<T> {

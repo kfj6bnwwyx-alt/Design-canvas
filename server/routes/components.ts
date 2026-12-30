@@ -1,4 +1,4 @@
-import type { ElementAsked } from '../../src/shared/components.ts';
+import { type ElementAsked, isContents } from '../../src/shared/components.ts';
 import { str } from '../../src/shared/guards.ts';
 import { fromOwnPage, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
@@ -43,5 +43,8 @@ export function componentRoutes({ components }: RouteOptions): Route[] {
     answered('components/list', () => components.list()),
     // The id is looked up in the index, and never used as a path.
     answered('components/one', (body) => components.detail(str(body.id) ? body.id : '')),
+    answered('components/slots', (body) =>
+      isContents(body.contents) ? components.slots(str(body.id) ? body.id : '', body.contents) : Promise.resolve(null),
+    ),
   ];
 }

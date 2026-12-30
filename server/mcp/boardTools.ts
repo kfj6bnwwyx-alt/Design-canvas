@@ -490,6 +490,7 @@ type BoardOptions = Required<
     | 'comments'
     | 'taker'
     | 'hiddenDocs'
+    | 'components'
     | 'suggest'
     | 'drafts'
     | 'docs'

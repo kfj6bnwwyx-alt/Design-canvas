@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import type { ComponentDetail, ComponentInfo, Contents, Part } from '../../src/shared/components.ts';
+import { slotsOf } from './slotsOf.ts';
+
+const info = (name: string, file: string, uses: string[], more: Partial<ComponentInfo> = {}): ComponentInfo => ({
+  id: `${file}#${name}`,
+  name,
+  file,
+  line: 1,
+  end: 9,
+  page: false,
+  maybePage: false,
+  uses,
+  ...more,
+});
+const slot = (name: string, used: Part['used'] = []): Part => ({
+  name,
+  kind: 'slot',
+  used,
+  inCode: 0,
+  unset: 0,
+});
+const card = info('Card', 'Card.tsx', ['Home.tsx']);
+const detail = (parts: Part[]) => ({ ...card, parts }) as ComponentDetail;
+const all = [
+  card,
+  info('Button', 'Button.tsx', ['Home.tsx']),
+  info('Icon', 'Icon.tsx', ['Home.tsx', 'Card.tsx']),
+  info('Home', 'Home.tsx', [], { page: true }),
+];
+const contents = (held: Contents['held'], more: Partial<Contents> = {}): Contents => ({
+  at: 'Card.tsx:2:3',
+  around: 'Home.tsx:4:1',
+  held,
+  bare: false,
+  ...more,
+});
+const one = (c: Contents) => slotsOf(all, detail([slot('children')]), c);
+const holds = (c: Contents) => one(c)[0]?.holds;
+const at = (source: string, text = false) => ({ source, text });
+
+describe('slotsOf', () => {
+  it('names a component the caller passed in, and text written where it is used', () => {
+    expect(holds(contents([at('Button.tsx:2:1')]))).toBe('Button');
+    expect(holds(contents([at('Home.tsx:5:1', true)]))).toBe('text');
+    expect(holds(contents([at('Button.tsx:2:1'), at('Button.tsx:2:1'), at('Home.tsx:5:1', true)]))).toBe(
+      'Button, text',
+    );
+  });
+
+  it('says Empty only where there is nothing at all in it', () => {
+    expect(holds(contents([], { bare: true }))).toBe('Empty');
+    expect(holds(contents([]))).toBeNull();
+  });
+
+  it('says nothing where it cannot tell who put it there', () => {
+    // Card renders an Icon itself, so this one may be Card's own.
+    expect(holds(contents([at('Icon.tsx:2:1')]))).toBeNull();
+    expect(holds(contents([at('Home.tsx:5:1')]))).toBeNull();
+    expect(holds(contents([at('Elsewhere.tsx:2:1')]))).toBeNull();
+    expect(holds(contents([at('Button.tsx:2:1'), at('nonsense')]))).toBeNull();
+    expect(holds(contents([at('Button.tsx:2:1')], { more: true }))).toBeNull();
+  });
+
+  it('is only for the outermost element of an instance', () => {
+    expect(one(contents([], { around: 'Card.tsx:2:3', bare: true }))).toEqual([]);
+    expect(one(contents([], { at: 'Home.tsx:5:1', bare: true }))).toEqual([]);
+  });
+
+  it('says what the code usually puts in each where there are several', () => {
+    const parts = [slot('header', [{ value: 'Title', count: 2 }]), slot('children')];
+    expect(slotsOf(all, detail(parts), contents([at('Button.tsx:2:1')]))).toEqual([
+      { name: 'header', holds: null, usual: ['Title'] },
+      { name: 'children', holds: null, usual: [] },
+    ]);
+    expect(slotsOf(all, detail([]), contents([]))).toEqual([]);
+  });
+});

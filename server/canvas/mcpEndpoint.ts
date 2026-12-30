@@ -18,6 +18,7 @@ import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
+import type { ListComponents } from '../mcp/componentTools.ts';
 import { whyNotKnown } from '../mcp/knownPages.ts';
 import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
@@ -74,6 +75,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   onlyKnownPages?: boolean;
   /** Which component an element is in; absent where this canvas doesn't say. */
   owner?: (el: ElementAsked) => Promise<Owner>;
+  /** The project's components, for list_components; absent where this canvas doesn't say. */
+  components?: ListComponents;
   /** The stories a Storybook target lists (stories.ts). */
   stories: () => Promise<Story[]>;
   /** What the project's sitemap, route files and router name. */
@@ -93,6 +96,7 @@ export function mcpEndpoint({
   routes,
   stories,
   owner,
+  components,
   editRoutes,
   pageHeaders,
   asked,
@@ -174,6 +178,7 @@ export function mcpEndpoint({
       routes,
       stories,
       owner,
+      components,
       whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
       boardNotes: claude.boardNotes,
       propose: claude.propose,

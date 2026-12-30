@@ -5,6 +5,7 @@ import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
+import { contentsOf } from './contents.ts';
 import { inLayer } from './inLayer.ts';
 import { partsAround } from './partTokens.ts';
 import { selectorFor } from './selectorFor.ts';
@@ -57,7 +58,7 @@ export function snapshot(
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...(Object.keys(variantSet).length > 0 && { variantSet }),
     ...paintOf(el, cs),
-    ...(tokens && sheetFacts(el)),
+    ...(tokens && { ...sheetFacts(el), ...held(el) }),
   };
 }
 
@@ -94,6 +95,12 @@ function sheetFacts(el: Element): Pick<ElementSnapshot, 'fontToken' | 'unreadabl
     ...(unreadable.length && { unreadable }),
     ...(partTokens.length && { partTokens }),
   };
+}
+
+/** What is in the element, for the slots of a component. */
+function held(el: Element): Pick<ElementSnapshot, 'contents'> {
+  const contents = contentsOf(el);
+  return contents ? { contents } : {};
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

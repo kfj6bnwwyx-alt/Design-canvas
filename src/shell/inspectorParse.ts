@@ -2,6 +2,7 @@
 // can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
 
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
+import { isContents } from '../shared/components.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
@@ -89,6 +90,7 @@ const snapshot = shape({
   tokens: optional(someNames(isTokenName)),
   unreadable: optional(isHostList),
   partTokens: optional(isPartList),
+  contents: optional(isContents),
 });
 const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
 const themeDeclaration = shape({

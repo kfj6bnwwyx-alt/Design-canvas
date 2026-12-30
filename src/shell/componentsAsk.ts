@@ -1,6 +1,6 @@
 // Asking the server for the project's components, and for what one is made of.
 
-import type { ComponentDetail, ComponentList } from '../shared/components.ts';
+import type { ComponentDetail, ComponentList, Contents, SlotRow } from '../shared/components.ts';
 import { isObject, str } from '../shared/guards.ts';
 
 async function post(name: string, body: object, ask: typeof fetch): Promise<Response | null> {
@@ -34,3 +34,10 @@ export async function askComponent(id: string, ask: typeof fetch = fetch): Promi
   const res = await post('one', { id }, ask);
   return res?.status === 404 ? 'gone' : answer(res, isDetail);
 }
+
+const isRows = (v: unknown): v is SlotRow[] =>
+  Array.isArray(v) && v.every((r) => isObject(r) && str(r.name) && Array.isArray(r.usual));
+
+/** What the slots of one instance hold, or null when the server couldn't say. */
+export const askSlots = async (id: string, contents: Contents, ask: typeof fetch = fetch): Promise<SlotRow[] | null> =>
+  answer(await post('slots', { id, contents }, ask), isRows);

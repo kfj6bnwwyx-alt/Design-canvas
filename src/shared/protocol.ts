@@ -4,6 +4,7 @@
 // the app are ignored.
 
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
+import type { Contents } from './components.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
@@ -113,6 +114,8 @@ export interface ElementSnapshot {
   source?: string;
   /** How many elements of the document or shadow root `source` puts on the page, this one included. Beside `source` only. */
   fromSource?: number;
+  /** What is in it that was written elsewhere, on the selection's snapshot of an element that says where it is. */
+  contents?: Contents;
   /** For an element that doesn't say, where the nearest one around it that does is written. Never beside `source`. */
   sourceWithin?: string;
   /** In a dialog, a menu, a popover or a fixed box: something a click opens, that closes as it's drawn again. */

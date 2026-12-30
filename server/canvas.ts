@@ -537,7 +537,10 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const asked = new AskedPaths();
   const components = config.componentsOn ? new ComponentReader(root, project.code.stamp) : null;
   const mcp = mcpEndpoint({
-    ...(components && { owner: (el: ElementAsked) => components.owner(el) }),
+    ...(components && {
+      owner: (el: ElementAsked) => components.owner(el),
+      components: (query: string, most: number) => components.listed(query, most),
+    }),
     // Only a site elsewhere holds a draft to what was asked for, so only there is anything read for it.
     ...(proxy.keepsCookies && { asked }),
     stores,

@@ -18,10 +18,13 @@ import type { Ready } from './ready.ts';
 import { routeOffer } from './routeOffer.ts';
 import { routeOfScreen, routeSwitch } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
+import { SlotRows } from './SlotRows.tsx';
+import type { ElementSelection } from './selection.ts';
 import { whyNoSizes } from './sizeSets.ts';
 import { TokensPanel } from './TokensPanel.tsx';
 import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
+import type { OwnerAnswer } from './useOwner.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
@@ -44,6 +47,33 @@ interface ElementProps {
   name: string;
 }
 
+/** The component label, with the slots of a component that is certain. */
+function Label({
+  answer,
+  elementSel,
+  selection,
+}: {
+  answer: OwnerAnswer;
+  elementSel: ElementSelection;
+  selection: ElementProps['selection'];
+}) {
+  const { owner } = answer;
+  const { contents } = elementSel.el;
+  return (
+    <>
+      <ComponentLabel
+        answer={answer}
+        onPage={elementSel.el.similar}
+        reach={selection.similar.reach}
+        onOpen={selection.openComponent}
+      />
+      {owner?.kind === 'component' && contents && !elementSel.snapshot && (
+        <SlotRows id={owner.id} name={owner.name} contents={contents} />
+      )}
+    </>
+  );
+}
+
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const choices = useTokenChoices(edits.tokens.rows, elementSel?.el.partTokens);
@@ -62,16 +92,7 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
       }}
       readOnly={!!elementSel.snapshot}
       similar={selection.similar}
-      label={
-        selection.owner && (
-          <ComponentLabel
-            answer={selection.owner}
-            onPage={elementSel.el.similar}
-            reach={selection.similar.reach}
-            onOpen={selection.openComponent}
-          />
-        )
-      }
+      label={selection.owner && <Label answer={selection.owner} elementSel={elementSel} selection={selection} />}
     />
   );
 }

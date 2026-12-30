@@ -41,6 +41,15 @@ it('lists and describes components for the canvas’s own page only, by an id it
   close();
 });
 
+it('says what slots hold for the own page only, and only for contents that are contents', async () => {
+  const { post, close } = await served({ slots: async () => [] });
+  const contents = { at: 'A.tsx:1:1', around: null, held: [], bare: true };
+  expect(await (await post('slots', { id: 'a#A', contents })).json()).toEqual([]);
+  expect((await post('slots', { id: 'a#A', contents }, 'http://elsewhere.test')).status).toBe(403);
+  expect((await post('slots', { id: 'a#A', contents: { at: 1 } })).status).toBe(404);
+  close();
+});
+
 it('names no folder of the machine when the source could not be read', async () => {
   const components = { owner: () => Promise.reject(new Error("ENOENT: '/somewhere/private/project'")) };
   const [route] = componentRoutes({ components } as unknown as RouteOptions);

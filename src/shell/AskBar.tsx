@@ -1,6 +1,15 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
+import { askPrefill } from './askPrefill.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
 import { RunPicker } from './RunPicker.tsx';
@@ -170,6 +179,17 @@ export function AskBar(props: Props) {
   useEffect(() => {
     if (focusSignal) setOpenFor(latestKey.current);
   }, [focusSignal, latestKey]);
+
+  // A sentence begun elsewhere in the panel opens the box with it, on what is selected.
+  const prefill = useSyncExternalStore(askPrefill.subscribe, askPrefill.take);
+  const taken = useRef(prefill?.n ?? 0);
+  useEffect(() => {
+    if (!prefill || prefill.n === taken.current) return;
+    taken.current = prefill.n;
+    setText(prefill.text);
+    setOpenFor(latestKey.current);
+  }, [prefill, latestKey]);
+  useEffect(() => askPrefill.askable(!unavailable), [unavailable]);
 
   if (!target || !box || !iconBox || !stage) return null;
   if (unavailable) return bar?.(null) ?? null;

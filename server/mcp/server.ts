@@ -23,6 +23,7 @@ import type { Taker } from '../editTakes.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
+import { type ListComponents, registerComponentTools } from './componentTools.ts';
 import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
 import { OUTSIDE, registerEditTools } from './editTools.ts';
@@ -57,6 +58,8 @@ export interface McpOptions {
   addHeading?: (r: AddHeadingRequest) => Promise<Refusable>;
   /** Which component an element is in, for an edit's context; absent where the canvas doesn't say. */
   owner?: (el: ElementAsked) => Promise<Owner>;
+  /** The project's components, for list_components; absent where the canvas doesn't say. */
+  components?: ListComponents;
   /** The stories a Storybook target lists; none when the app isn't one (stories.ts). */
   stories?: () => Promise<Story[]>;
   /** Whether the app answers for a page. */
@@ -177,6 +180,7 @@ export function createMcpServer(
     run,
   });
   registerStoryTools(server, stories, run);
+  if (opts.components) registerComponentTools(server, opts.components);
   if (drafts)
     registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
   if (docs) registerDocTools(server, { ...docs, setStatus });

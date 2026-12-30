@@ -99,6 +99,8 @@ an instruction, and not every edit has one.
 When the user asks to see options ("show me a roomier and a tighter version"), call propose_variant once per option
 instead of editing source; they pick one in the canvas and it comes back through get_pending_edits.
 
+To know what components the project has and what each takes, call list_components.
+
 When the user pastes a name like "Recent orders · /orders · Tablet", call resolve_name to see what it points at.`,
 
   screens: `Showing screens: when the user wants pages on the board or wants to present them:
@@ -186,7 +188,8 @@ export type GuideTopic = keyof typeof GUIDES;
 export const GUIDE_TOPICS: Record<GuideTopic, { title: string; about: string }> = {
   edits: {
     title: 'Applying edits',
-    about: 'every field of an edit, token edits, rejected versions and pictures, variants, resolve_name',
+    about:
+      'every field of an edit, token edits, rejected versions and pictures, variants, resolve_name, list_components',
   },
   screens: {
     title: 'Showing screens',

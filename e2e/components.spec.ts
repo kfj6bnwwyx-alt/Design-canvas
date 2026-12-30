@@ -99,3 +99,34 @@ test('the label follows the code while its element stays selected', async ({ pag
     await fs.rm(second, { force: true });
   }
 });
+
+test('the Components view lists them, and a page outlines, goes to and counts one on the board', async ({ page }) => {
+  await open(page);
+  await page.getByRole('tab', { name: 'Components' }).click();
+  await page.getByRole('searchbox', { name: 'Search components' }).fill('butt');
+  await page.getByRole('button', { name: /^Button/ }).click();
+
+  const there = page.getByRole('region', { name: 'On the board' });
+  await expect(there).toContainText('1 on 1 screen');
+  const outlines = screen(page, 0).locator('[data-instances]');
+  await expect(outlines).toHaveCount(0);
+  await there.getByRole('button', { name: 'Outline them' }).click();
+  await expect(outlines).toHaveAttribute('data-instances', '1');
+
+  await there.getByRole('button', { name: 'Go to one' }).click();
+  await expect(name(page)).toHaveText('button.btn');
+  await expect(label(page)).toContainText('Component: Button');
+});
+
+test('a selected card says what its slot holds, and Change begins a sentence about it', async ({ page }) => {
+  await open(page);
+  await pick(page, '.btn', 'button.btn');
+  await page.getByRole('button', { name: 'Select parent' }).click();
+  await expect(label(page)).toContainText('Component: Card');
+
+  const slots = page.getByRole('list', { name: 'Slots' });
+  await expect(slots).toContainText('children');
+  await expect(slots).toContainText('text, Button');
+  await slots.getByRole('button', { name: 'Change the children slot' }).click();
+  await expect(page.getByRole('textbox', { name: /Ask|Claude/ })).toHaveValue('In the “children” slot of Card, change ');
+});
