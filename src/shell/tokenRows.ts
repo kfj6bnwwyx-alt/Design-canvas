@@ -8,7 +8,7 @@ import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
-import { pointsOnlyAt, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { removedWith, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { isRaw, usersOf } from './tokenLayers.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
@@ -104,14 +104,6 @@ function changeOf(t: TrackedEdit): { from: string; to: string } | null {
   return to !== undefined && from !== undefined ? { from, to } : null;
 }
 
-/** How many changes of the board's edits are given this token. */
-const usesOf = (edits: readonly TrackedEdit[], name: string): number =>
-  edits.reduce((n, t) => n + t.edit.changes.filter((c) => c.token === name).length, 0);
-
-/** How many of the board's token edits point at this one, which removing it takes too. */
-const pointedByOf = (edits: readonly TrackedEdit[], name: string): number =>
-  edits.filter((t) => pointsOnlyAt(t, name)).length;
-
 /**
  * The page's tokens with the board's edits laid over, in the order the page declares them. A row shows the declaration
  * in force in the screens, a theme's while it applies, and the edit of that declaration; an edit of another is in the
@@ -148,7 +140,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
-      ...(edit?.added && { added: edit.added, uses: usesOf(edits, name), pointedBy: pointedByOf(edits, name) }),
+      ...(edit?.added && { added: edit.added, ...removedWith(edits, name) }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;

@@ -90,6 +90,35 @@ describe('taking a new token back', () => {
     expect(Object.keys(left[0].values)).toEqual(['gap|']);
   });
 
+  it('takes a chain of new tokens, and what was given the last of them', () => {
+    const b = token(token(), { name: '--b', from: '', to: 'var(--clay)', added: true });
+    const c = token(b, { name: '--c', from: '', to: 'var(--b)', added: true });
+    const fill = recordChange(
+      c,
+      el('a'),
+      'background-color',
+      same('#fff', 'var(--c)'),
+      { from: '#fff', to: 'var(--c)', token: '--c' },
+      one,
+    );
+    expect(withoutToken(fill, '--clay')).toEqual([]);
+    const [row] = tokenRows([], fill);
+    expect(row).toMatchObject({ name: '--clay', uses: 1, pointedBy: 2 });
+  });
+
+  it('keeps the uses of a token the project has that was only pointed at the new one', () => {
+    const list = used(token(token(), { name: '--brand', from: '#111111', to: 'var(--clay)' }));
+    const more = recordChange(
+      list,
+      el('b'),
+      'color',
+      same('#000', 'var(--brand)'),
+      { from: '#000', to: 'var(--brand)', token: '--brand' },
+      one,
+    );
+    expect(props(withoutToken(more, '--clay'))).toEqual([['gap'], ['color']]);
+  });
+
   it('leaves the list itself where nothing of it is there', () => {
     const list = used([]);
     expect(withoutToken(list, '--other')).toBe(list);

@@ -133,14 +133,40 @@ export const pointsOnlyAt = (t: TrackedEdit, name: string): boolean =>
   isTokenTracked(t) && tokenValueOf(t) === `var(${name})`;
 
 /**
- * The list without this added token, and without what was given it: each change that uses it (an edit left with none
- * goes) and each token edit that points at it, which would otherwise name a token nothing declares. The list itself
- * when it holds none of those.
+ * The token and every new one that goes with it: those added pointing at it, or at one of those, which would name a
+ * token nothing declares. A token the project has that was only pointed at it stays, so what uses that one is kept.
+ */
+export function goingWith(edits: readonly TrackedEdit[], name: string): Set<string> {
+  const names = new Set([name]);
+  // A set takes in what is added to it while it is gone through, and each name once, so a loop ends.
+  for (const gone of names) {
+    for (const t of edits) {
+      if (t.edit.token?.added && pointsOnlyAt(t, gone)) names.add(t.edit.token.name);
+    }
+  }
+  return names;
+}
+
+/** What removing an added token takes besides: the changes given it or one that goes with it, and the token edits. */
+export function removedWith(edits: readonly TrackedEdit[], name: string): { uses: number; pointedBy: number } {
+  const names = goingWith(edits, name);
+  const uses = edits.flatMap((t) => t.edit.changes).filter((c) => c.token !== undefined && names.has(c.token));
+  const pointing = edits.filter(
+    (t) => t.elementId !== tokenElementId(name) && [...names].some((gone) => pointsOnlyAt(t, gone)),
+  );
+  return { uses: uses.length, pointedBy: pointing.length };
+}
+
+/**
+ * The list without this added token, and without what was given it: each token edit that points at it, each new token
+ * that goes with it (`goingWith`) and each change that uses any of them (an edit left with none goes), which would
+ * otherwise name a token nothing declares. The list itself when it holds none of those.
  */
 export function withoutToken(edits: TrackedEdit[], name: string): TrackedEdit[] {
+  const names = [...goingWith(edits, name)];
   const kept = edits.flatMap((t) => {
-    if (t.elementId === tokenElementId(name) || pointsOnlyAt(t, name)) return [];
-    return withoutUses(t, name) ?? [];
+    if (t.elementId === tokenElementId(name) || names.some((gone) => pointsOnlyAt(t, gone))) return [];
+    return names.reduce<TrackedEdit | null>((left, gone) => left && withoutUses(left, gone), t) ?? [];
   });
   return kept.length === edits.length && kept.every((t, i) => t === edits[i]) ? edits : kept;
 }
