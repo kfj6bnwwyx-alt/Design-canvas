@@ -16,6 +16,7 @@ import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
 import { menuPicks } from './menuPicks.ts';
 import { pageModules } from './pageModules.ts';
@@ -551,6 +552,9 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'instances-found':
+      instanceCounts.answered(frameId, msg);
       break;
     case 'similar-found':
     case 'similar-taken-out':

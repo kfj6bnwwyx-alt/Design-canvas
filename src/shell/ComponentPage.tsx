@@ -11,6 +11,14 @@ export interface PageProps {
   tokens: ReadonlySet<string>;
   /** The screen that shows a page's address, or null. */
   screenOf: (route: string | undefined) => string | null;
+  onBoard: {
+    text: string;
+    outlined: boolean;
+    canOutline: boolean;
+    onOutline: () => void;
+    /** Null where there is none to go to. */
+    onGo: (() => void) | null;
+  };
   onBack: () => void;
   onScreen: (frameId: string) => void;
   onToken: (name: string) => void;
@@ -82,6 +90,26 @@ function UsedIn({ detail, screenOf, onScreen }: Pick<PageProps, 'detail' | 'scre
   );
 }
 
+function OnBoard({ onBoard }: Pick<PageProps, 'onBoard'>) {
+  const { text, outlined, canOutline, onOutline, onGo } = onBoard;
+  return (
+    <section aria-label="On the board">
+      <h4>On the board</h4>
+      <p className="components-count" role="status">
+        {text}
+      </p>
+      <div className="components-actions">
+        <button type="button" aria-pressed={outlined} disabled={!canOutline} onClick={onOutline}>
+          Outline them
+        </button>
+        <button type="button" disabled={!onGo} onClick={onGo ?? undefined}>
+          Go to one
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function About({ detail, canAsk, onDescribe }: Pick<PageProps, 'detail' | 'canAsk' | 'onDescribe'>) {
   if (detail.about) return <p className="components-about">{detail.about}</p>;
   if (!canAsk) return null;
@@ -108,6 +136,7 @@ export function ComponentPage(props: PageProps) {
       </header>
       <CopyName name={copyName(detail)} signal={null} />
       <About {...props} />
+      <OnBoard onBoard={props.onBoard} />
       {detail.partial && <p className="components-note">Not all of the code was read, so counts may be low.</p>}
       {sections(detail).map((section) => (
         <PartsSection key={section.title} section={section} tokens={props.tokens} onToken={props.onToken} />

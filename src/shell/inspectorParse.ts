@@ -210,6 +210,14 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     capped: bool,
     settled: bool,
   },
+  'instances-found': {
+    requestId: str,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    unsure: optional(bool),
+    capped: bool,
+    marked: bool,
+    settled: bool,
+  },
   'motion-held': { held: bool },
   'modules-loaded': {
     url,

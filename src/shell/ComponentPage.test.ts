@@ -35,6 +35,13 @@ function page(more: Partial<Parameters<typeof ComponentPage>[0]> = {}) {
     createElement(ComponentPage, {
       detail,
       canAsk: true,
+      onBoard: {
+        text: '9 on 4 screens',
+        outlined: false,
+        canOutline: true,
+        onOutline: () => went.push('outline'),
+        onGo: () => went.push('go'),
+      },
       tokens: new Set(['--accent']),
       screenOf: (route) => (route === '/orders' ? 'f1' : null),
       onBack: () => went.push('back'),
@@ -72,6 +79,14 @@ describe('ComponentPage', () => {
     expect(host.textContent).toContain('×3');
     expect(press('Ask Claude to describe it')).toBe(true);
     expect(went).toEqual(['f1', '--accent', 'describe']);
+    unmount();
+  });
+
+  it('says where it is on the board, with a button to outline them and one to go to one', () => {
+    const { went, press, unmount, host } = page();
+    expect(host.textContent).toContain('9 on 4 screens');
+    expect([press('Outline them'), press('Go to one')]).toEqual([true, true]);
+    expect(went).toEqual(['outline', 'go']);
     unmount();
   });
 

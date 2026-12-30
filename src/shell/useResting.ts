@@ -5,6 +5,7 @@ import { codeChanges } from './codeChanges.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
+import { instanceCounts } from './instanceCounts.ts';
 import { pageModules } from './pageModules.ts';
 import { type Candidate, planResting } from './resting.ts';
 import { candidates, type Facts } from './restingCandidates.ts';
@@ -128,9 +129,20 @@ function staleSince(): number | null {
   return latest([restingScreens.staleSince(), snapshotStore.cameBackAt()]);
 }
 
-/** Those facts, with a screen woken to be counted (Show similar) needing its page until it has said its count. */
+/** Wake those a count is waiting for, and say whether any were. */
+function wakeToCount(counts: typeof similarCounts | typeof instanceCounts, cands: Candidate[], now: number): boolean {
+  const woken = screensToCount(cands, counts, calm);
+  for (const id of woken) {
+    counts.woke(id, now);
+    restingScreens.wake(id, true);
+  }
+  return woken.length > 0;
+}
+
+/** Those facts, with a screen woken to be counted (Show similar, or a component's instances) needing its page until it has said its count. */
 function keepingCounted(facts: Facts, now: number): Facts {
-  const held = facts.frames.filter((f) => similarCounts.holds(f.id, now)).map((f) => f.id);
+  const counting = (id: string) => similarCounts.holds(id, now) || instanceCounts.holds(id, now);
+  const held = facts.frames.filter((f) => counting(f.id)).map((f) => f.id);
   return held.length ? { ...facts, needsPage: new Set([...facts.needsPage, ...held]) } : facts;
 }
 
@@ -139,12 +151,7 @@ function keepingCounted(facts: Facts, now: number): Facts {
  * a time either way, so not both in one look: the next sees what this one woke.
  */
 function wakeToTell(cands: Candidate[], now: number, o: Options): void {
-  const count = screensToCount(cands, similarCounts, calm);
-  for (const id of count) {
-    similarCounts.woke(id, now);
-    restingScreens.wake(id, true);
-  }
-  if (count.length > 0) return;
+  if (wakeToCount(similarCounts, cands, now) || wakeToCount(instanceCounts, cands, now)) return;
   const refresh = screensToRefresh(cands, staleSince(), calm);
   if (refresh.length > 0) codeChanges.woke(now);
   for (const id of refresh) restingScreens.wake(id, true);

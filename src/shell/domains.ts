@@ -34,6 +34,7 @@ import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
+import type { InstancesApi } from './useInstances.ts';
 import type { useLayersTab } from './useLayersTab.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import type { OutlineApi } from './useOutline.ts';
@@ -278,7 +279,7 @@ export interface ShellDomains {
   edits: EditsDomain;
   comments: CommentsDomain;
   claude: ClaudeDomain;
-  components: ComponentsApi;
+  components: ComponentsApi & { instances: InstancesApi };
 }
 
 /** What the canvas learned of the project, with what it read from the live page added to the detection notes. */

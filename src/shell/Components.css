@@ -156,3 +156,19 @@
   flex: none;
   color: var(--muted);
 }
+
+.components-count {
+  margin: 0 0 6px;
+}
+
+.components-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.components-actions button[aria-pressed="true"] {
+  border-color: #b79cf5;
+  background: #2f2a42;
+  color: #b79cf5;
+}

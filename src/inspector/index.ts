@@ -10,6 +10,7 @@ import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
 import { InnerMotion } from './innerMotion.ts';
+import { InstanceMarks } from './instances.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { Overlay } from './overlay.ts';
@@ -63,10 +64,8 @@ function start(shellOrigin: string): void {
   // Before the parts: the picker stops a click from reaching listeners added after its own.
   const loop = wakeOnPointer();
   const motion = holdMotionWhenIdle((held) => send({ type: 'motion-held', held }), new InnerMotion());
-  const { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts } = createParts(
-    send,
-    motion.allow,
-  );
+  const { parts, overlay, picker, pins, working, similar, instances, previews, chosen, use, styles, scripts } =
+    createParts(send, motion.allow);
   redrawWhileBusy(loop, motion, {
     // Whether anything drawn moved: the loop runs every frame only while something does (redraw.ts).
     draw: () => {
@@ -75,13 +74,15 @@ function start(shellOrigin: string): void {
       const pinned = pins.update();
       const marked = working.update();
       const outlined = similar.update();
-      return boxes || pinned || marked || outlined;
+      const counted = instances.update();
+      return boxes || pinned || marked || outlined || counted;
     },
     changed: () => {
       pins.pageChanged();
       similar.pageChanged();
+      instances.pageChanged();
     },
-    busy: () => picker.active || pins.active || working.active || similar.active,
+    busy: () => picker.active || pins.active || working.active || similar.active || instances.active,
     // Claude working on something in it, focus in it, the board having chosen it or using it itself count as using it
     // (inUse.ts).
     inUse: () => picker.inUse || working.active || chosen() || use.active || pageHasFocus(),
@@ -155,6 +156,11 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     (rects) => overlay.drawSimilar(rects),
     () => picker.selected,
   );
+  const instances = new InstanceMarks(
+    send,
+    (rects) => overlay.drawInstances(rects),
+    (el) => picker.select(el),
+  );
   picker.onLost = () => similar.selectedLost();
   picker.takeOut = (x, y) => similar.takeAt(x, y);
   overlay.takeable = true;
@@ -183,6 +189,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
     pins,
     working,
     similar,
+    instances,
     use,
     holdMotion,
     windowUnits: new WindowUnits(),
@@ -195,5 +202,5 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       skip: (el) => el.localName.startsWith('canvas-inspector'),
     }),
   };
-  return { parts, overlay, picker, pins, working, similar, previews, chosen, use, styles, scripts };
+  return { parts, overlay, picker, pins, working, similar, instances, previews, chosen, use, styles, scripts };
 }

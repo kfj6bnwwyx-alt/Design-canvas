@@ -4,6 +4,7 @@ import { resolveAnchor } from './anchors.ts';
 import { candidatesFor } from './candidates.ts';
 import { probeClasses } from './classProbe.ts';
 import { findLater } from './findLater.ts';
+import type { InstanceMarks } from './instances.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
@@ -51,6 +52,7 @@ export interface InspectorParts {
   working: Pick<WorkingMark, 'set'>;
   /** Outlining what is like the selection; a published board's inspector has none. */
   similar?: Pick<SimilarMarks, 'set' | 'mayReplace'>;
+  instances?: Pick<InstanceMarks, 'set' | 'goTo'>;
   /** Whether the board is using this screen itself. */
   use: Pick<BoardUse, 'set'>;
   holdMotion: (hold: boolean) => void;
@@ -225,6 +227,12 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'show-similar':
       parts.similar?.set(msg.ask);
+      break;
+    case 'show-instances':
+      parts.instances?.set(msg.ask);
+      break;
+    case 'go-to-instance':
+      parts.instances?.goTo(msg.requestId);
       break;
     case 'busy':
       parts.use.set(msg.busy);

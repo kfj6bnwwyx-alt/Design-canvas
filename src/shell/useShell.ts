@@ -56,6 +56,7 @@ import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
+import { tellInstances, useInstances } from './useInstances.ts';
 import { useKeptScreen } from './useKeptScreen.ts';
 import { useLatest } from './useLatest.ts';
 import { useLayers } from './useLayers.ts';
@@ -188,6 +189,7 @@ export function useShell(): ShellView {
     sendInspectorSettings(frameId);
     sendFocus(frameId);
     similar.tell(frameId);
+    tellInstances(inspectors, frameId);
   };
   const owner = useOwner(ownerSubject(elementSel, frames, config));
   const snapshots = useSnapshotReading(status.connected, selection);
@@ -229,6 +231,7 @@ export function useShell(): ShellView {
   const components = useComponents(config.componentsOn, panels.view === 'components', () =>
     panels.showRight('components'),
   );
+  const instances = useInstances(inspectors, frames, components.open);
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -296,7 +299,7 @@ export function useShell(): ShellView {
     layered: boards.layered,
     commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
     keepLive: ui.keepLive,
-    counting: similar.version,
+    counting: similar.version + instances.version,
     pageLeaving: status.pageLeaving,
   });
   const { draftText, history, pageMoved } = useBoardHistory({
@@ -600,7 +603,7 @@ export function useShell(): ShellView {
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show),
-      components,
+      components: { ...components, instances },
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),

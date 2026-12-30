@@ -7,6 +7,7 @@ import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
+import type { InstancesAsk } from './instances.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
 import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
@@ -302,6 +303,19 @@ export type InspectorMessage =
    * may be more to come.
    */
   | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
+  /**
+   * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
+   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
+   */
+  | {
+      type: 'instances-found';
+      requestId: string;
+      count: number;
+      unsure?: boolean;
+      capped: boolean;
+      marked: boolean;
+      settled: boolean;
+    }
   /** The × on a match's outline was pressed: the board leaves it out from here on. */
   | { type: 'similar-taken-out'; page: string; selector: string }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
@@ -425,6 +439,10 @@ export type ShellMessage =
    * outlines off. What's sent is a description, not a selector, so a screen of any page can answer. Throwaway.
    */
   | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness; except?: TakenOut[] } | null }
+  /** Count the instances of a component, outlining them if asked (answered with `instances-found`); null stops. */
+  | { type: 'show-instances'; ask: InstancesAsk | null }
+  /** Bring the first counted instance into view and select it. */
+  | { type: 'go-to-instance'; requestId: string }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**
