@@ -34,7 +34,7 @@ export function fallbackOf(source: SourceCode, [from, to]: Span): string | undef
 function untyped(name: string, fallback: string | undefined, quoted: boolean): Declared {
   if (name === 'children') return { name, kind: 'slot' };
   if (fallback === undefined) return untypedProp(name);
-  return { name, kind: !quoted && /^(true|false)$/.test(fallback) ? 'state' : 'content', fallback };
+  return untypedProp(name, { kind: !quoted && /^(true|false)$/.test(fallback) ? 'state' : 'content', fallback });
 }
 
 /** `key`, `key = default`, `key: local = default` or `'a-b': local`: false for anything else. */

@@ -108,7 +108,7 @@ export interface Part {
   inCode: number;
   /** The uses that leave it out. */
   unset: number;
-  /** Of another kind, and what it is given may be put on the page. */
+  /** No slot, and yet what it is given may be put on the page. */
   mayHold?: true;
 }
 

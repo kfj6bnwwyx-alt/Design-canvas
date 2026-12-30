@@ -104,7 +104,13 @@ describe('usesIn', () => {
     ['a.tsx', 'const all = { a: Button, b: 1 }'],
     ['a.tsx', 'createElement(Button, null)'],
     ['a.tsx', 'const T = big ? Button : Small'],
+    ['a.tsx', 'const pick = () => Button;'],
+    ['a.tsx', 'function pick() { return Button; }'],
     ['a.vue', '<component :is="Button"/>'],
+    ['a.vue', '<component :is="big ? Button : Small"/>'],
+    ['a.vue', '<Link :as="Button"/>'],
+    ['a.vue', "<Link v-bind:as='Button'/>"],
+    ['a.vue', '<script>\nexport default { components: { Card, MyBtn: Button } }\n</script>\n<MyBtn/>'],
   ])('says there may be more where a file with a tag also gives it to something else: %s %s', (file, also) => {
     expect(usesIn(file, `<Button/>\n${also}`, (w) => w === 'Button').partial).toBe(true);
   });
@@ -115,6 +121,8 @@ describe('usesIn', () => {
     ['a.tsx', 'type P = ComponentProps<typeof Button>;\nButton.displayName = "x";'],
     ['a.tsx', 'const o = { Button: 1 }; const s = "Button"; // = Button'],
     ['a.vue', '<script>\nexport default { components: { Button, Card } }\n</script>'],
+    ['a.vue', '<script>\nexport default { components: { Card: Card, Button: Button } }\n</script>'],
+    ['a.vue', '<Link :as="ButtonGroup" title="Button"/>'],
   ])('is sure where it is only named: %s %s', (file, also) => {
     expect(usesIn(file, `${also}\n<Button/>`, (w) => w === 'Button').partial).toBe(false);
   });

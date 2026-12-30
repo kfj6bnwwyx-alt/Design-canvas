@@ -97,9 +97,14 @@ describe('a slot beside props that nothing types', () => {
 
   it('is not said to hold what may be another’s: `<Card title={<Icon/>}/>`', () => {
     expect(holds('title', contents([at('Button.tsx:2:1')]))).toBeNull();
+    // A default is what it is when nothing is given, and says nothing of what may be.
+    for (const start of ["''", "'Hi'", '3', 'false', 'null']) {
+      expect(holds(`title = ${start}`, contents([at('Button.tsx:2:1')]))).toBeNull();
+    }
   });
 
   it('is said to hold it where the others can’t: `<Card className="x" onClick={f}>Hello</Card>`', () => {
     expect(holds('className, onClick', contents([at('Home.tsx:5:1', true)]))).toBe('text');
+    expect(holds("className = '', id = 'x'", contents([at('Home.tsx:5:1', true)]))).toBe('text');
   });
 });
