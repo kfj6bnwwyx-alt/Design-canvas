@@ -7,6 +7,7 @@ import type { SourcePlace } from '../../src/shared/sourcePlace.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
 import { choose, type Wanted, wantedOf } from '../direct/candidates.ts';
 import { classLiterals, lineOf } from '../direct/classLiterals.ts';
+import { Meter, TookTooLong } from '../direct/meter.ts';
 import { startsWithText } from '../direct/ownText.ts';
 import { BUDGET, placesIn } from '../direct/sourceSearch.ts';
 import { isCommented, ownTag, tagRound } from '../direct/tags.ts';
@@ -79,8 +80,8 @@ type Search = Awaited<ReturnType<typeof placesIn>>;
 
 /** The place a search is certain of. A list with an element's classes says where that list is, not whose it is. */
 function certain(root: string, { found, incomplete }: Search, wanted: Wanted): Place {
-  const { sole, conditional, count } = choose(found, wanted);
   if (incomplete) return { why: 'incomplete' };
+  const { sole, conditional, count } = choose(found, wanted);
   if (conditional || (!sole && count > 1)) return { why: 'several' };
   if (!sole) return { why: 'notFound' };
   const { file, lists, candidate } = sole;
@@ -102,5 +103,14 @@ export async function searchedPlace(root: string, el: ElementAsked): Promise<Pla
   // Without a text that tells it apart nothing could make a place certain, so the project isn't read for it.
   if (wanted.phrase === null) return { why: 'onlyClasses' };
   // A file too large to be one that is written by hand is not read through: it counts as unread.
-  return certain(root, await placesIn(root, wanted, BUDGET, undefined, MAX_CODE), wanted);
+  const meter = new Meter();
+  const search = await placesIn(root, wanted, BUDGET, undefined, { most: MAX_CODE, meter });
+  meter.start();
+  try {
+    return certain(root, search, wanted);
+  } catch (error) {
+    // Too many places to tell apart in the time: the same as one that may have been missed.
+    if (error instanceof TookTooLong) return { why: 'incomplete' };
+    throw error;
+  }
 }

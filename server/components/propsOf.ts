@@ -1,22 +1,25 @@
 // The props of one component, read from its file as text and never run (SPEC.md "The Components view"): a destructured
 // first argument, its type or interface in the same file, defaults, `cva` variants, and what Vue, Svelte and Astro
-// write instead. What can't be read is said to be unread, with no guess.
+// write instead. They are said to be all there are only where the whole of what declares them was in a form known here:
+// a wrong list is worse than *See the file*.
 
 import type { FoundComponent } from '../../src/shared/components.ts';
 import { unitEnd } from '../detect/jsLiteral.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
-import { afterEquals, type Span, splitTop, trimmed } from './codeSpans.ts';
+import { afterEquals, beforeEquals, type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
 import { cvaNames, cvaVariants } from './cvaProps.ts';
+import { type Declared, Props } from './props.ts';
+import { ReadBudget } from './readBudget.ts';
 import { signatureAt } from './signature.ts';
 import { SourceCode } from './sourceCode.ts';
-import { type Declared, Props, TypeReader } from './typeProps.ts';
+import { TypeReader } from './typeProps.ts';
 import { vueProps } from './vueProps.ts';
 
 export type { Declared };
 
 export interface Declaration {
   props: Declared[];
-  /** There may be others. */
+  /** There may be others, or more to one of them than is said. */
   unread: boolean;
 }
 
@@ -29,155 +32,199 @@ export function fallbackOf(source: SourceCode, [from, to]: Span): string | undef
 
 /** What a destructured name is where nothing types it, by its default alone. */
 function untyped(name: string, fallback: string | undefined, quoted: boolean): Declared {
-  const kind =
-    name === 'children'
-      ? 'slot'
-      : fallback === undefined
-        ? 'other'
-        : !quoted && /^(true|false)$/.test(fallback)
-          ? 'state'
-          : 'content';
-  return { name, kind, ...(fallback !== undefined && { fallback }) };
+  if (name === 'children') return { name, kind: 'slot' };
+  if (fallback === undefined) return { name, kind: 'other', mayHold: true };
+  return { name, kind: !quoted && /^(true|false)$/.test(fallback) ? 'state' : 'content', fallback };
 }
 
-/** `key`, `key = default`, `key: local = default`, `'a-b': local` or `...rest`. */
-function destructured(source: SourceCode, span: Span, out: Props): void {
+/** `key`, `key = default`, `key: local = default` or `'a-b': local`: false for anything else. */
+function destructured(source: SourceCode, [from, to]: Span, out: Props, typed: boolean): boolean {
   const { code } = source;
-  const [from, to] = trimmed(code, span);
   const text = code.slice(from, to);
-  if (text.startsWith('...')) {
-    // Where the type is read it says all there is; with none, whatever comes is passed on unseen.
-    if (!out.list().length) out.unread = true;
-    return;
-  }
+  // Where the type is read it says all there is; with none, whatever comes is passed on unseen.
+  if (text.startsWith('...')) return typed;
   const m = /^(?:(["'])[^"']*\1|([A-Za-z_$][\w$]*))/.exec(text);
-  if (!m) return;
+  if (!m) return false;
   const name = m[2] ?? source.string(from);
   const at = afterEquals(code, [from + m[0].length, to]);
   const fallback = at ? fallbackOf(source, at) : undefined;
-  if (!out.has(name)) out.add(untyped(name, fallback, !!at && /["'`]/.test(code[at[0]])));
+  const had = out.has(name);
+  if (!had) out.add(untyped(name, fallback, !!at && /["'`]/.test(code[at[0]])));
   else if (fallback !== undefined) out.set(name, { fallback });
+  // One the type didn't have is a sign that it wasn't read as it is.
+  return had || !typed;
 }
 
-/** The entries of `{ … }` at `from`, each taken as a prop. */
-export function takeDestructured(source: SourceCode, from: number, out: Props): void {
+/** The entries of `{ … }` at `from`, each taken as a prop: whether they are all there are, or the type has said. */
+export function takeDestructured(source: SourceCode, from: number, out: Props, typed: boolean): boolean {
   const close = unitEnd(source.code, from) - 1;
-  for (const span of splitTop(source.code, [from + 1, close], ',')) destructured(source, span, out);
+  let whole = source.code[close] === '}';
+  for (const span of splitTop(source.code, [from + 1, close], ',')) {
+    whole = destructured(source, trimmed(source.code, span), out, typed) && whole;
+  }
+  return whole;
 }
 
-/** Variants of a `cva` the component calls, for names it takes that nothing typed. */
-function calledVariants(source: SourceCode, body: string, out: Props): void {
-  for (const name of cvaNames(source)) {
-    if (!new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(body)) continue;
-    const variants = new Props();
-    cvaVariants(source, name, variants, (key) => out.has(key));
-    for (const { name: key, ...said } of variants.list()) {
-      if (out.list().find((p) => p.name === key)?.kind === 'other') out.set(key, said);
-    }
-  }
+/** Variants of a `cva` the component calls, for names it takes that nothing typed: false when one can't be read. */
+function calledVariants(source: SourceCode, [from, to]: Span, out: Props, budget: ReadBudget): boolean {
+  const open = new Set(
+    out
+      .list()
+      .filter((p) => p.kind === 'other')
+      .map((p) => p.name),
+  );
+  const names = open.size ? cvaNames(source) : [];
+  const words = new Set(names.length && budget.spend(to - from) ? source.code.slice(from, to).match(/[\w$]+/g) : []);
+  return names
+    .filter((name) => words.has(name))
+    .every((name) => cvaVariants(source, name, out, budget, (key) => open.has(key)));
 }
 
 /** The props a first parameter and its type declare. */
-function fromParam(source: SourceCode, [from, to]: Span, hint: Span | null, out: Props): void {
+function fromParam(source: SourceCode, [from, to]: Span, hint: Span | null, out: Props, types: TypeReader): boolean {
   const { code } = source;
   const isPattern = code[from] === '{';
   const patternEnd = isPattern ? unitEnd(code, from) : from + (/^[\w$]*/.exec(code.slice(from, to))?.[0].length ?? 0);
   const colon = /^\s*\??\s*:/.exec(code.slice(patternEnd, to));
-  const type: Span | null = colon ? [patternEnd + colon[0].length, to] : hint;
-  if (type) new TypeReader(source, out).take(trimmed(code, type));
-  else if (!isPattern) out.unread = true;
-  if (isPattern) takeDestructured(source, from, out);
+  const type: Span | null = colon ? beforeEquals(code, [patternEnd + colon[0].length, to]) : hint;
+  const whole = type ? types.take(type, out) : isPattern;
+  return (!isPattern || takeDestructured(source, from, out, type !== null)) && whole;
 }
 
-function reactProps(source: SourceCode, component: FoundComponent): Declaration {
-  const out = new Props();
+const declaration = (out: Props, whole: boolean, budget: ReadBudget): Declaration => ({
+  props: out.list(),
+  unread: !whole || out.more || budget.ranOut,
+});
+
+function reactProps(source: SourceCode, component: FoundComponent, budget: ReadBudget): Declaration {
   const from = source.startOfLine(component.line);
   const found = signatureAt(source.code, from);
   if (!found) return { props: [], unread: true };
-  if (found.param) fromParam(source, found.param, found.hint, out);
-  calledVariants(source, source.code.slice(from, source.startOfLine(component.end + 1)), out);
-  return { props: out.list(), unread: out.unread };
+  const out = new Props();
+  const types = new TypeReader(source, budget);
+  let whole = found.sure;
+  if (found.param) whole = fromParam(source, found.param, found.hint, out, types) && whole;
+  else if (found.hint) whole = types.take(found.hint, out) && whole;
+  whole = calledVariants(source, [from, source.startOfLine(component.end + 1)], out, budget) && whole;
+  return declaration(out, whole, budget);
 }
 
-/** The `<slot>`s of a template: the unnamed one is what goes between the tags. */
-export function takeSlots(source: SourceCode, out: Props): void {
+const SLOT_TAG = /<slot(?=[\s/>])/g;
+const SLOT_SAYS = 500;
+
+/** The `<slot>`s of a template, the unnamed one being what goes between the tags: false where a name is worked out. */
+export function takeSlots(source: SourceCode, out: Props, budget: ReadBudget): boolean {
   const { code } = source;
-  for (const m of code.matchAll(/<slot(?=[\s/>])/g)) {
-    const { parts } = readJsxTag(code.slice(m.index + 5, m.index + 505), 0);
-    const named = parts.find((p) => !p.spread && p.name === 'name');
-    const at = named && !named.spread && named.value !== null ? m.index + 5 + named.value : null;
-    out.add({ name: at === null ? 'children' : source.string(at), kind: 'slot' });
+  let whole = !source.hides(SLOT_TAG);
+  for (const m of code.matchAll(SLOT_TAG)) {
+    const at = m.index + m[0].length;
+    if (!budget.spend(SLOT_SAYS * 4)) return false;
+    const { parts } = readJsxTag(code.slice(at, at + SLOT_SAYS), 0);
+    const named = parts.find((p) => !p.spread && /^(?:name|:name|v-bind:name)$/.test(p.name));
+    if (!named || named.spread) out.add({ name: 'children', kind: 'slot' });
+    else if (named.name === 'name' && named.value !== null && /["']/.test(code[at + named.value])) {
+      const name = source.string(at + named.value);
+      out.add({ name: name === 'default' ? 'children' : name, kind: 'slot' });
+    } else whole = false;
   }
+  return whole;
 }
 
-/** `export let name: Type = default`, from just after its name. */
-function exportLet(source: SourceCode, name: string, at: number, types: TypeReader): Declared {
+/** `export let name: Type = default`, from just after its name: false for one whose type can't be read. */
+function exportLet(source: SourceCode, name: string, [at, to]: Span, types: TypeReader, out: Props): boolean {
   const { code } = source;
-  const stops = [code.indexOf(';', at), code.indexOf('\n', at)].filter((i) => i >= 0);
-  const to = Math.min(code.length, ...stops);
-  const typedFrom = code[at] === ':' ? at + 1 : null;
-  const given = afterEquals(code, [typedFrom ?? at, to]);
+  const typed = code[at] === ':';
+  const given = afterEquals(code, [typed ? at + 1 : at, to]);
   const fallback = given ? fallbackOf(source, given) : undefined;
   const own = untyped(name, fallback, !!given && /["'`]/.test(code[given[0]]));
-  if (typedFrom === null) return own;
-  const [type] = splitTop(code, [typedFrom, to], '=');
-  return type ? { ...own, ...types.kindOf(name, trimmed(code, type)) } : own;
+  if (!typed) {
+    out.add(own);
+    // `export let a, b` has another.
+    return code[at] !== ',' && splitTop(code, [at, to], ',').length < 2;
+  }
+  const { said, sure } = types.kindOf(name, beforeEquals(code, [at + 1, to]));
+  out.add({ name, ...(fallback !== undefined && { fallback }), ...said });
+  return sure;
 }
 
 /** Svelte's `export let` and `$props()`. */
-function svelteProps(source: SourceCode): Declaration {
+function svelteProps(source: SourceCode, budget: ReadBudget): Declaration {
+  const { code } = source;
   const out = new Props();
-  const types = new TypeReader(source, out);
-  for (const m of source.code.matchAll(/(?<![\w$.])export\s+let\s+([A-Za-z_$][\w$]*)\s*/g)) {
-    out.add(exportLet(source, m[1], m.index + m[0].length, types));
+  const types = new TypeReader(source, budget);
+  // What it exports by a list, and what it passes on unseen.
+  let whole = !/(?<![\w$.])export\s*\{|\$\$(?:rest)?[pP]rops(?![\w$])/.test(code);
+  for (const m of code.matchAll(/(?<![\w$.])export\s+let\s+([A-Za-z_$][\w$]*)?\s*/g)) {
+    const at = m.index + m[0].length;
+    const [, to] = statementSpan(code, at);
+    if (!budget.spend(to - at)) break;
+    whole = m[1] !== undefined && exportLet(source, m[1], [at, to], types, out) && whole;
   }
-  runes(source, out);
-  takeSlots(source, out);
-  return { props: out.list(), unread: out.unread };
+  whole = runes(source, types, out) && whole;
+  whole = takeSlots(source, out, budget) && whole;
+  return declaration(out, whole, budget);
 }
 
-function runes(source: SourceCode, out: Props): void {
+function runes(source: SourceCode, types: TypeReader, out: Props): boolean {
   const { code } = source;
-  const call = /=\s*\$props\s*\(/.exec(code);
-  if (!call) return;
+  const all = code.match(/\$props(?![\w$])/g)?.length ?? 0;
+  if (!all) return true;
+  const call = /=\s*\$props\s*\(\s*\)/.exec(code);
+  if (!call) return false;
   const head = /(?<![\w$.])(?:let|const)\s+(?=\{)/g;
   let at = -1;
   for (const m of code.slice(0, call.index).matchAll(head)) at = m.index + m[0].length;
-  if (at < 0) {
-    out.unread = true;
-    return;
-  }
-  const after = unitEnd(code, at);
-  const colon = /^\s*:/.exec(code.slice(after, call.index));
-  if (colon) new TypeReader(source, out).take(trimmed(code, [after + colon[0].length, call.index]));
-  takeDestructured(source, at, out);
+  const after = at < 0 ? -1 : unitEnd(code, at);
+  if (after < 0 || after > call.index) return false;
+  const between = trimmed(code, [after, call.index]);
+  const typed = code[between[0]] === ':' && between[1] > between[0];
+  if (!typed && between[1] > between[0]) return false;
+  const whole = !typed || types.take(trimmed(code, [between[0] + 1, between[1]]), out);
+  return takeDestructured(source, at, out, typed) && whole && all === 1;
 }
+
+const PROPS_NAME = /(?<![\w$.])Props(?![\w$])/;
 
 /** Astro's `interface Props` and `Astro.props`. */
-function astroProps(source: SourceCode): Declaration {
+function astroProps(source: SourceCode, budget: ReadBudget): Declaration {
   const { code } = source;
   const out = new Props();
-  const types = new TypeReader(source, out);
-  if (/(?<![\w$.])(?:interface|type)\s+Props(?![\w$])/.test(code)) {
-    const at = code.search(/(?<![\w$.])(?:interface|type)\s+Props(?![\w$])/);
-    types.take([at + code.slice(at).indexOf('Props'), at + code.slice(at).indexOf('Props') + 5]);
-  }
-  const taken = /(?<![\w$.])const\s+(?=\{)/g;
-  for (const m of code.matchAll(taken)) {
+  const named = PROPS_NAME.exec(code);
+  let whole = !named || new TypeReader(source, budget).take([named.index, named.index + 5], out);
+  /** The places `Astro.props` is taken apart, of all it is read at. */
+  let taken = 0;
+  for (const m of code.matchAll(/(?<![\w$.])const\s+(?=\{)/g)) {
     const at = m.index + m[0].length;
-    if (/^\s*=\s*Astro\.props/.test(code.slice(unitEnd(code, at), unitEnd(code, at) + 40))) {
-      takeDestructured(source, at, out);
-    }
+    const end = unitEnd(code, at);
+    if (!budget.spend(end - at)) break;
+    if (!/^\s*=\s*Astro\.props\s*(?:[;\n]|$)/.test(code.slice(end, end + 40))) continue;
+    taken++;
+    whole = takeDestructured(source, at, out, named !== null) && whole;
   }
-  takeSlots(source, out);
-  return { props: out.list(), unread: out.unread };
+  if (!named && taken < (code.match(/(?<![\w$.])Astro\.props(?![\w$])/g)?.length ?? 0)) whole = false;
+  whole = takeSlots(source, out, budget) && whole;
+  return declaration(out, whole, budget);
 }
 
-export function propsOf(file: string, text: string, component: FoundComponent): Declaration {
-  const source = new SourceCode(text);
-  if (file.endsWith('.vue')) return vueProps(source);
-  if (file.endsWith('.svelte')) return svelteProps(source);
-  if (file.endsWith('.astro')) return astroProps(source);
+/** The props of a component of a file, within a budget that has begun on the file. */
+export function propsIn(file: string, source: SourceCode, component: FoundComponent, budget: ReadBudget): Declaration {
+  if (file.endsWith('.vue')) {
+    const out = new Props();
+    return declaration(out, vueProps(source, out, budget), budget);
+  }
+  if (file.endsWith('.svelte')) return svelteProps(source, budget);
+  if (file.endsWith('.astro')) return astroProps(source, budget);
   if (/\.component\.ts$/.test(file)) return { props: [], unread: true };
-  return reactProps(source, component);
+  return reactProps(source, component, budget);
+}
+
+/** What `propsIn` says of a file's text; nothing read when there is no time for the file. */
+export function propsOf(
+  file: string,
+  text: string,
+  component: FoundComponent,
+  budget: ReadBudget = new ReadBudget(),
+): Declaration {
+  if (!budget.file(text.length)) return { props: [], unread: true };
+  return propsIn(file, new SourceCode(text), component, budget);
 }

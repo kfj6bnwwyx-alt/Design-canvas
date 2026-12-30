@@ -1,25 +1,41 @@
 // The variants a `cva()` call of a file makes (class-variance-authority), by the names of its keys. Its object is read
 // as a literal and never run.
 
-import { isPartial, type Lit, readLiteralAt, SKIPPED, unitEnd } from '../detect/jsLiteral.ts';
+import { isPartial, type Lit, readLiteralAt, unitEnd } from '../detect/jsLiteral.ts';
 import { splitTop, trimmed } from './codeSpans.ts';
+import type { Props } from './props.ts';
+import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
-import type { Props } from './typeProps.ts';
 
 type Table = Record<string, Lit>;
 
 const tableOf = (v: Lit | undefined): Table | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null;
 
-/** The options object of the `cva` call a constant is set to. */
-function optionsOf(source: SourceCode, name: string): Table | null {
+const CALL = /(?<![\w$.])([A-Za-z_$][\w$]{0,99})\s*=\s*cva\s*\(/g;
+
+/** Where the bracket opens of the `cva` call each constant is set to, found once for each file. */
+const callsIn = new WeakMap<SourceCode, Map<string, number>>();
+
+function calls(source: SourceCode): Map<string, number> {
+  const known = callsIn.get(source);
+  if (known) return known;
+  const found = new Map<string, number>();
+  for (const m of source.code.matchAll(CALL)) if (!found.has(m[1])) found.set(m[1], m.index + m[0].length - 1);
+  callsIn.set(source, found);
+  return found;
+}
+
+/** The options object of the `cva` call a constant is set to; `none` when it is given none, null when it can't be read. */
+function optionsOf(source: SourceCode, name: string, budget: ReadBudget): Table | 'none' | null {
   const { code } = source;
-  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
-  const m = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\s*=\\s*cva\\s*\\(`).exec(code);
-  if (!m) return null;
-  const open = m.index + m[0].length - 1;
-  const second = splitTop(code, [open + 1, unitEnd(code, open) - 1], ',')[1];
-  if (!second) return null;
+  const open = calls(source).get(name);
+  if (open === undefined) return null;
+  const close = unitEnd(code, open);
+  // It is gone over to find its end, to split it and to read it.
+  if (!budget.spend((close - open) * 3)) return null;
+  const second = splitTop(code, [open + 1, close - 1], ',')[1];
+  if (!second) return 'none';
   const [at] = trimmed(code, second);
   if (code[at] !== '{') return null;
   // The literal is read in the file's own text, where its strings are.
@@ -30,26 +46,35 @@ function oneVariant(out: Props, name: string, choices: Table, fallback: Lit | un
   const values = Object.keys(choices);
   const onOff = values.length > 0 && values.every((v) => v === 'true' || v === 'false');
   const said = typeof fallback === 'string' || typeof fallback === 'number' ? String(fallback) : undefined;
-  out.add({ name, ...(onOff ? { kind: 'state' } : { kind: 'variant', values }), ...(said && { fallback: said }) });
-  if (isPartial(choices)) out.unread = true;
+  const kind = onOff ? { kind: 'state' as const } : { kind: 'variant' as const, values };
+  const of = { ...kind, ...(said && { fallback: said }) };
+  if (out.get(name)?.kind === 'other') out.retype(name, of);
+  else out.add({ name, ...of });
 }
 
-/** Add the variants of the `cva` call called `name`; false when there is none that can be read. */
-export function cvaVariants(source: SourceCode, name: string, out: Props, only?: (key: string) => boolean): boolean {
-  const options = optionsOf(source, name);
-  if (!options) return false;
-  const variants = tableOf(options.variants);
-  if (!variants) return options.variants === undefined;
-  if (isPartial(options) || isPartial(variants) || options.variants === SKIPPED) out.unread = true;
-  for (const [key, choices] of Object.entries(variants)) {
-    const table = tableOf(choices);
-    if (only && !only(key)) continue;
+/**
+ * Add the variants of the `cva` call called `name`: whether those are all it has. With `only`, no other is added, and
+ * one that couldn't be read says nothing of the rest.
+ */
+export function cvaVariants(
+  source: SourceCode,
+  name: string,
+  out: Props,
+  budget: ReadBudget,
+  only: (key: string) => boolean = () => true,
+): boolean {
+  const options = optionsOf(source, name, budget);
+  if (options === 'none') return true;
+  const variants = tableOf(options?.variants);
+  if (!options || !variants) return options !== null && options.variants === undefined && !isPartial(options);
+  let whole = !isPartial(options) && !isPartial(variants);
+  for (const key of Object.keys(variants).filter(only)) {
+    const table = tableOf(variants[key]);
     if (table) oneVariant(out, key, table, tableOf(options.defaultVariants)?.[key]);
-    else out.unread = true;
+    whole = whole && table !== null && !isPartial(table);
   }
-  return true;
+  return whole;
 }
 
 /** The constants of a file that are set to a `cva` call. */
-export const cvaNames = (source: SourceCode): string[] =>
-  Array.from(source.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,99})\s*=\s*cva\s*\(/g), (m) => m[1]).slice(0, 20);
+export const cvaNames = (source: SourceCode): string[] => [...calls(source).keys()].slice(0, 20);
