@@ -206,11 +206,11 @@ What changes:
 
 **Files:** `README.md`, `SPEC.md`, `PRD.md`, `docs/index.html`, `docs/gaps.md`, `docs/assets/board.png`, `CLAUDE.md`, `scripts/publishDocs.test.ts`, this file
 
-- [ ] **Step 1:** Change *Design panel* and *Design* to *Controls*, and what says where the panels, the outline and Claude are, `O` included. Add the limits above to `docs/gaps.md`. Add `plan-layout.md` to the list of plans in `scripts/publishDocs.test.ts`, which names each one kept off the public site.
-- [ ] **Step 2:** Take `docs/assets/board.png` again at 1600 × 760, both panels open.
-- [ ] **Step 3:** Run lint, types and unit tests, then the whole browser suite. Any failure that isn't this change's is shown to be so on `main`, not assumed.
-- [ ] **Step 4:** Look at it in Chrome at 1440, 1200, 1000 and 700 px, with a run going, and with the example shop's board.
-- [ ] **Step 5: Commit** `docs: the new layout`, and ask before pushing.
+- [x] **Step 1:** Change *Design panel* and *Design* to *Controls*, and what says where the panels, the outline and Claude are, `O` included. Add the limits above to `docs/gaps.md`. Add `plan-layout.md` to the list of plans in `scripts/publishDocs.test.ts`, which names each one kept off the public site.
+- [x] **Step 2:** Take `docs/assets/board.png` again at 1600 × 760, both panels open.
+- [x] **Step 3:** Run lint, types and unit tests, then the whole browser suite. Any failure that isn't this change's is shown to be so on `main`, not assumed.
+- [x] **Step 4:** Look at it in Chrome at 1440, 1200, 1000 and 700 px, with a run going, and with the example shop's board.
+- [x] **Step 5: Commit** `docs: the new layout`, and ask before pushing.
 
 ---
 
