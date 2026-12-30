@@ -716,6 +716,14 @@ test('a thread opened in the panel stays when the Comment tool is left', async (
   await page.keyboard.press('h');
   await expect(inspect(page)).not.toBeChecked();
   await expect(thread).toBeVisible();
+  // Closed by hand, and another tool pressed: the tool has had its turn, so the threads stay.
+  await thread.getByRole('button', { name: /All comments/ }).click();
+  await expect(threads(page)).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(inspect(page)).toBeChecked();
+  await page.keyboard.press('h');
+  await expect(inspect(page)).not.toBeChecked();
+  await expect(threads(page)).toBeVisible();
   await clearComments(page);
 });
 

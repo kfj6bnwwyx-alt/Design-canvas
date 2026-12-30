@@ -101,9 +101,13 @@ export function commentToolOn(s: PanelsState): PanelsState {
   return commented(openSide(s, 'right'));
 }
 
-/** The Comment tool left: back to the tab, if the tool left the panel on the list of threads. */
+/**
+ * The Comment tool left: back to the tab, if the tool left the panel on the list of threads. With a thread open the
+ * panel stays, and the tool's turn is over either way: the next tool pressed turns nothing.
+ */
 export function commentToolOff(s: PanelsState, threadOpen: boolean): PanelsState {
-  return s.byTool && !threadOpen ? turnView(s, s.tab) : s;
+  if (!s.byTool) return s;
+  return threadOpen ? { ...s, byTool: false } : turnView(s, s.tab);
 }
 
 /** The panels with what decides when Claude's opens and what is saved. */

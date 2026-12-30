@@ -113,6 +113,10 @@ describe('the Comment tool', () => {
     expect(commentToolOff(commentToolOn(layers), true).view).toBe('comments');
     expect(commentToolOff(showRight(layers, 'comments'), false).view).toBe('comments');
   });
+  it('has had its turn once it is left with a thread open', () => {
+    const left = commentToolOff(commentToolOn(layers), true);
+    expect(commentToolOff(left, false).view).toBe('comments');
+  });
   it('never opens a panel for a comment', () => {
     expect(commented({ ...both, right: false }).right).toBe(false);
   });
