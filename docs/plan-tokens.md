@@ -1,6 +1,6 @@
 # Tokens: the right ones in each field, and in layers
 
-**Status: step 1 is built; step 2 is a plan to review.** Each step has its own task list.
+**Status: both steps are built.** Each step has its own task list.
 
 **Goal:** A radius field offers radius tokens first, and the canvas helps you use a token that says what it's for over a raw value.
 
@@ -11,7 +11,7 @@ Drawn in `canvas.pen`, page *What's next (review)*, frame 9.
 | Step | What | Size | Needs |
 |---|---|---|---|
 | 1 | Scope: fitting tokens first (built) | Small | |
-| 2 | Layers: semantic before primitive | Medium | Step 1 |
+| 2 | Layers: semantic before primitive (built) | Medium | Step 1 |
 
 ## Proposed decisions
 
