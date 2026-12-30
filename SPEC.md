@@ -320,6 +320,16 @@ With an element selected, a switch in *Controls* outlines everything like it in 
 - **View state:** never saved, no step of undo, off as soon as something else is selected. A load of the page that holds the selected element, or the app drawing that element afresh, isn't that: the selection is kept while the page finds it (`select-anchored`, `similarFollow.ts`), and let go after 5 s if it isn't there. How many an element had is remembered for the session (`similarReaches.ts`), for the edits made to it (section 5).
 - **Let go:** If the element it follows can't be found again after a page load or a redraw, Show similar turns off and *Controls* says so, naming the element, with *Pick it again*: one likely match is selected and Show similar turned on again, several are listed to choose from, and none says it isn't on the page now. It never picks without that click.
 
+### The component label (done)
+
+Under a selected element's name, *Controls* says what it is (phase 7, step 1 of docs/plan-components.md).
+
+- **The index** (`server/components/componentIndex.ts`): the project's own script and component files are read as text, never run, within the direct swap search's walk and budget, tests, stories and `__tests__` left out. `exportsOf.ts` finds each file's exported components and the lines each spans (`.vue`, `.svelte` and `.astro` are one each), `importsOf.ts` and `moduleGraph.ts` follow imports, the config's aliases and re-exports to say which files use which, and `pageFiles.ts` says which files are pages (route files, components a router names, the entry and the one component it renders). 500 components at most, most used first. It is kept until the code watcher says the code changed, or for 5 s where there is none (`componentReader.ts`).
+- **The owner** (`ownerOf.ts`, `POST components/owner`, the canvas's own page only): the page's source mark (section 4) where it names a real file of the project, else the direct swap's class search, taken only when it is certain (one place, all of the element's classes searched, nothing left unread, not conditional or commented, a host tag). The line decides which component of a file. The answer is a component, a page, or unknown with why; never an absolute path.
+- **The label** (`src/shell/componentLabel.ts`): a component with its uses; else *Looks repeated* where others are alike (the page's count, or Show similar's total once it has counted), *One-off* for a page's, else *Not sure* with a tooltip. Purple marks a component; blue still means selected.
+- **For Claude:** `canvas://edits/{id}/context` gives `component` when certain, and marks the older guesses by name `guessed`.
+- Off (`componentsOn` in `server/canvas.ts`) under `--review`, `--no-app`, a site elsewhere without `--source-here`, and with no project folder.
+
 ### Tokens on an element (done)
 
 The first slice of phase 6, from the live page alone (no adapters, no mapping file, any CSS framework or none).

@@ -1,6 +1,6 @@
 # The component label: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -58,17 +58,17 @@ export function importsIn(text: string): ImportLine[];
 ```
 - `imported` is `default`, `*` or the name.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Found: `export function Card`, `export const Card = (…) =>`, `forwardRef(…)` and `memo(…)` around either, `export default function Card`, `function Card` with a later `export { Card }` or `export default Card`.
   - Not found: a lower-case name, `useCard`, a constant that isn’t a function (`export const SIZES = …`), a type, and anything inside a comment or a string.
   - `.vue`, `.svelte` and `.astro` give one, named for the file, over all its lines. A `.component.ts` gives its class.
   - An unnamed default export takes its file’s name, or its folder’s for `index`.
   - Two components in one file each have their own `line` and `end`.
   - Imports: named, renamed, default, namespace, both at once, over several lines, `import type` left out, `import('./Page')`, `export { A } from`, `export * from`.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/components`
-- [ ] **Step 3: Implement.** Step over strings, comments and brackets with `stringAt` and `unitEnd` from `server/detect/jsLiteral.ts`. No parser is added.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: read components and imports as text`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/components`
+- [x] **Step 3: Implement.** Step over strings, comments and brackets with `stringAt` and `unitEnd` from `server/detect/jsLiteral.ts`. No parser is added.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: read components and imports as text`
 
 ---
 
@@ -86,17 +86,17 @@ export function componentIndex(root: string): Promise<ComponentIndex>;
 ```
 - `id` is `src/ui/Button.tsx#Button`. `uses` is the files that import it, each once, never its own. At most 500 components, those most used first.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `./Button` finds `Button.tsx`, then `.ts`, `.jsx`, `.js`, `.vue`, `.svelte`, `.astro`, then `Button/index.*`. A `.js` import finds the `.tsx` it’s written for.
   - An alias from a tsconfig, a rename, a default import under another name, and one through two `index` files all count for the right component.
   - `import * as UI` counts for those written `<UI.Button`. A test or a story isn’t a use.
   - A circle of `export *` ends. A package’s name resolves to nothing.
   - Pages: a route file; the file of a component named in a `<Route element>`, `Component:` or `component:`, lazily loaded or not; and the entry an `index.html` loads, with the one component it renders when there’s only one. Those have `page: true`.
   - Out of budget: `complete` is false and what was read stands.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/components server/detect/routes.test.ts`
-- [ ] **Step 3: Implement.** Read each file once and keep only what Task 1 gives, not its text.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: index the project’s components and their uses`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/components server/detect/routes.test.ts`
+- [x] **Step 3: Implement.** Read each file once and keep only what Task 1 gives, not its text.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: index the project’s components and their uses`
 
 ---
 
@@ -116,16 +116,16 @@ export function ownerOf(root: string, index: ComponentIndex, el: ElementAsked): 
 - `POST components/owner` takes `{ classes, html, text, source }` and answers an `Owner`.
 - `canvas://edits/{id}/context` gives `component` when the owner is certain. Today's guess by name stays as `components`, with `guessed: true`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - A `source` in a component’s lines gives that component. In a page file’s, the page. In a file the index doesn’t know, or on a line in no component, unknown.
   - With no `source`, a certain class search gives the same. Two places, or an incomplete search, is unknown with its `why`. An element with no classes is `noSource`.
   - A `source` that isn’t a place (`isSourcePlace`), or names a file outside the project, is as if there were none.
   - The index is kept until the project’s code changes (`tellOfCode`), and one read serves questions asked together.
   - Another origin gets 403. No answer holds an absolute path.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/components server/mcp server/origins.test.ts`
-- [ ] **Step 3: Implement.** `ownerOf` never uses `sourceWithin`. Add the route to `server/origins.test.ts` and `hostileClone.test.ts`, as the direct swaps’ are.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: say which component an element is written in`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/components server/mcp server/origins.test.ts`
+- [x] **Step 3: Implement.** `ownerOf` never uses `sourceWithin`. Add the route to `server/origins.test.ts` and `hostileClone.test.ts`, as the direct swaps’ are.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: say which component an element is written in`
 
 ---
 
@@ -139,15 +139,15 @@ export function ownerOf(root: string, index: ComponentIndex, el: ElementAsked): 
   - `useOwner(selection): Owner | null`: asks once for each element, and drops an answer for one no longer selected
 - `alike` is Show similar's total once it has counted, else `el.similar`, less the element itself.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - A component is *Component: Card* and its uses, whatever `alike` is. A page with 0 alike is *One-off*, with 5 *Looks repeated · 5 alike*. Unknown with some alike is *Looks repeated*, else *Not sure* with a tooltip saying what would help.
   - While waiting there’s no label and no jump in height. A last-seen snapshot has the label too.
   - `fixtures/components` is a small Vite React app with the source plugin, a router with two pages, `Button`, `Card`, `Field` and one `OrderRow` list. `Card` takes `children`.
   - Browser: the button reads *Component: Button*, the text a page put in the card *One-off*, a row *Component: OrderRow*. *Select parent* from the button reaches the card.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/componentLabel.test.ts`
-- [ ] **Step 3: Implement.** Under the element’s name, above `SourceLine`. It’s plain text until step 2 gives it somewhere to go. The fixture takes ports nothing in `playwright.config.ts` has.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: Controls says what is a component`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/componentLabel.test.ts`
+- [x] **Step 3: Implement.** Under the element’s name, above `SourceLine`. It’s plain text until step 2 gives it somewhere to go. The fixture takes ports nothing in `playwright.config.ts` has.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: Controls says what is a component`
 
 ---
 
@@ -155,11 +155,11 @@ export function ownerOf(root: string, index: ComponentIndex, el: ElementAsked): 
 
 **Files:** `README.md`, `docs/index.html`, `SPEC.md`, `docs/gaps.md`, `CLAUDE.md`, the plan this belongs to, `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
-- [ ] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
-- [ ] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass.
-- [ ] **Step 4:** Look at it in the running canvas beside its drawing.
-- [ ] **Step 5: Commit** `docs: the component label`
+- [x] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
+- [x] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
+- [x] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass.
+- [x] **Step 4:** Look at it in the running canvas beside its drawing.
+- [x] **Step 5: Commit** `docs: the component label`
 
 ## Order
 

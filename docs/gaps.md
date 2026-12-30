@@ -563,3 +563,15 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | 4,900 elements, cards four deep | 0.3 ms | 3.1 ms | 7.9 ms |
 | 5,000 elements in 20 lists | 1.6 ms | 2.3 ms | 7.5 ms |
 
+
+## The component label
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Only the project's own folder is indexed | An element of a component in a package outside it, a monorepo's sibling included, is *Not sure* | Index the linked folders `server/projectCode.ts` watches | Small |
+| A page is told by how the router names it | A route's element with anything around it (`<Suspense><Home/></Suspense>`) isn't taken for a page, so it reads as a component; so does a layout file, such as Next's `layout.tsx`. A component written in a route file is taken as part of the page | Read more router forms | Small |
+| A component is told by a capital name | A capital-named exported function in a `.tsx` file that draws nothing counts, though no element is ever placed in it | Ask for markup in its lines | Small |
+| Without the plugin, classes decide | An installed package's element whose classes happen to be written in one place of a page reads as that page's | The source plugin | |
+| A very large project is read in part | The uses may be understated, past the walk's budget or 500 components | | |
+| Vue, Svelte and Astro | One component to a file, placed by classes alone (the plugin covers JSX only), so many read *Not sure* | More adapters | Medium |
+| With no code watcher (`--source-here`) | The index is read again after 5 s, so a label can be that far behind | | |
