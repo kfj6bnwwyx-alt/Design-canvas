@@ -97,5 +97,16 @@ export function resolveValue(el: Element, prop: StyleProp, value: string): Resol
 export function valueHolds(el: Element, prop: NameProp | Corner, value: string): boolean {
   if (!CSS.supports(prop, value)) return false;
   const base = readStyle(el, prop);
-  return readUnder(el, prop, value, () => readStyle(el, prop)) === base && canMove(el, prop, base);
+  return readsAs(el, prop, value, base) && canMove(el, prop, base);
+}
+
+/**
+ * Whether the property reads under `value` as it would under `base`. An animation can read a value back in another
+ * notation than the rule's (Chrome holds `oklch()`, `lab()` and `display-p3` colours as `oklab()`), so where the
+ * two texts differ, what the property holds now is tried the same way and those two readings are compared.
+ */
+function readsAs(el: Element, prop: NameProp | Corner, value: string, base: string): boolean {
+  const under = (v: string) => readUnder(el, prop, v, () => readStyle(el, prop));
+  const held = under(value);
+  return held === base || held === under(base);
 }

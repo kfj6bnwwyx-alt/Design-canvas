@@ -107,13 +107,14 @@ test('an element filled in OKLCH is picked in OKLCH, and sent as an oklch class'
   await screen(page, 1).locator('.oklch-card').click();
   await expect(page.locator('.sel-name')).toHaveText('div.oklch-card');
   const fill = page.locator('.field.color[title^="background-color"]');
+  await expect(fill.locator('.color-value')).toHaveText('--clay');
   await openPicker(fill);
   await expect(fill.getByRole('combobox', { name: 'Format' })).toHaveValue('oklch');
   await slider(fill, 'Hue').press('ArrowRight');
-  await expect(fill.getByRole('textbox', { name: 'Colour value' })).toHaveValue('oklch(0.72 0.11 76)');
+  await expect(fill.getByRole('textbox', { name: 'Colour value' })).toHaveValue('oklch(72% 0.11 76)');
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   const [edit] = await pendingFromClaude();
-  expect(edit.changes[0].to).toBe('bg-[oklch(0.72_0.11_76)]');
+  expect(edit.changes[0]).toMatchObject({ to: 'bg-[oklch(72%_0.11_76)]', fromToken: '--clay' });
 });
 
 /** --lime's chroma taken to 0.24 and sent: the edit, waiting. */

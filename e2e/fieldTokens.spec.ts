@@ -505,3 +505,16 @@ test('a fill field lists background colours first, with every other colour open 
   await menuRow(page, '--surface').click();
   await expect(screen(page, 1).locator('.scoped')).toHaveCSS('background-color', 'rgb(255, 238, 221)');
 });
+
+test('a token written in OKLCH is named on the field it fills, and sent with a change that replaces it', async ({
+  page,
+}) => {
+  await selectOn(page, '/oklch.html', '.oklch-card', 'div.oklch-card');
+  await expect(textColour(page).locator('.color-value')).toHaveText('--sea');
+  await expect(fill(page).locator('.color-value')).toHaveText('--clay');
+  await pickColor(fill(page), '#d12f2f');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'background-color', from: 'oklch(0.72 0.11 75)', to: 'bg-[#d12f2f]', fromToken: '--clay' },
+  ]);
+});
