@@ -93,7 +93,7 @@ function makeSheet() {
 
 /** How the fixture's button looks in each option of it: `Compact` is built for all but one of its tones. */
 const BUTTON_STYLES = {
-  Roomy: { padding: '14px 28px', borderRadius: '9999px', background: '#155dfc' },
+  Roomy: { padding: '14px 28px', borderRadius: '9999px', background: '#00a63e' },
   Compact: { padding: '2px 6px', borderRadius: '0px' },
   Marked: { padding: '8px 16px', borderRadius: '20px' },
 };
@@ -102,7 +102,7 @@ const WEIGHT_STYLES = { Bold: { fontWeight: '700' }, Heavy: { fontWeight: '900' 
 const styleOf = (name) => BUTTON_STYLES[name] ?? WEIGHT_STYLES[name];
 /** The same look as it comes from a project's own classes, which write some of it another way. */
 const BUILT_STYLES = {
-  Roomy: { padding: '14px 28px', borderRadius: '3.35544e+07px', background: 'oklch(0.546 0.245 262.881)' },
+  Roomy: { padding: '14px 28px', borderRadius: '3.35544e+07px', background: 'oklch(0.627 0.194 149.214)' },
 };
 const cssOf = (style) =>
   Object.entries(style)

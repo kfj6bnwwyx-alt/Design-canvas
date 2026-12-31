@@ -58,8 +58,17 @@ describe('sameValue', () => {
     expect(same('color', 'hsl(0deg 100% 50%)', 'rgb(255, 0, 0)')).toBe(true);
   });
 
-  it('never takes a colour a wide screen shows stronger for the sRGB one it is cut to elsewhere', () => {
-    expect(same('color', 'color(display-p3 1 0 0)', 'rgb(255, 0, 0)')).toBe(false);
+  it('says where a colour is alike but for a wide screen, wherever a value has it', () => {
+    const [hex, ok] = ['#e7000b', 'oklch(0.577 0.245 27.325)'];
+    expect(same('color', hex, ok)).toBe('stronger');
+    expect(same('box-shadow', `${hex} 0px 1px 2px 0px`, `${ok} 0px 1px 2px 0px`)).toBe('stronger');
+    expect(same('box-shadow', `${hex} 0px 1px 2px 0px`, `${ok} 0px 3px 2px 0px`)).toBe(false);
+    expect(same('border-color', `${hex} #fff`, `${ok} #fdfdfd`)).toBe(false);
+    const cut = (color: string) => whole(`${color} 0px 1px 2px 0px${', rgb(1, 1, 1) 0px'.repeat(50)}`);
+    expect(same('box-shadow', cut(hex), cut(ok))).toBeNull();
+  });
+
+  it('tells two apart that both could say how strong they are', () => {
     expect(same('color', 'color(display-p3 1 0 0)', 'color(srgb 1 0 0)')).toBe(false);
     expect(same('color', 'oklch(0.7 0.3 150)', 'oklch(0.7 0.35 150)')).toBe(false);
     expect(same('color', 'color(display-p3 1 1 1)', '#fff')).toBe(true);

@@ -34,11 +34,17 @@ function sameNumber(a: string, b: string): boolean {
   return Math.abs(m - n) <= SPECK;
 }
 
-const sameToken = (a: string, b: string): boolean =>
+/** Whether two draw the same: `stronger`, but for a colour that a wide-gamut screen shows stronger in one of them. */
+export type Alike = boolean | 'stronger';
+
+const sameToken = (a: string, b: string): Alike =>
   a === b || (COLOR.test(a) && COLOR.test(b) ? sameDrawnColor(a, b) : sameNumber(a, b));
 
-const sameTokens = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((one, i) => sameToken(one, b[i]));
+function sameTokens(a: readonly string[], b: readonly string[]): Alike {
+  if (a.length !== b.length) return false;
+  const each = a.map((one, i) => sameToken(one, b[i]));
+  return !each.includes(false) && (each.includes('stronger') ? 'stronger' : true);
+}
 
 /** A family of these names is a kind of font only without quotes. */
 const KINDS =
@@ -133,7 +139,7 @@ function sameStart(a: string, b: string): boolean | null {
 }
 
 /** Whether a value of `a` draws what one of `b` does; null where too little was read of them to tell. */
-export function sameValue(prop: string, was: string, is: string, a: Drawn, b: Drawn): boolean | null {
+export function sameValue(prop: string, was: string, is: string, a: Drawn, b: Drawn): Alike | null {
   if (was === is) return true;
   if (prop === 'border-radius') {
     const alike = sameRadius(was, is, [a, b]);

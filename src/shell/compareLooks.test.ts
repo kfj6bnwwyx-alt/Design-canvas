@@ -49,6 +49,13 @@ describe('compareLooks', () => {
     expect(compareLooks(on('#155dfc'), on('oklch(0.546 0.245 262.881)')).what).toEqual([]);
   });
 
+  it('says that a colour is stronger on a wide screen where a hex stands for it', () => {
+    const on = (color: string) => styled(at, { 'background-color': color });
+    expect(compareLooks(on('#e7000b'), on('oklch(0.577 0.245 27.325)'))).toMatchObject({ what: [], stronger: true });
+    expect(compareLooks(on('#155dfc'), on('oklch(0.546 0.245 262.881)'))).not.toHaveProperty('stronger');
+    expect(compareLooks(on('#dc2626'), on('oklch(0.577 0.245 27.325)'))).not.toHaveProperty('stronger');
+  });
+
   it('can’t tell of a long style that is written another way as far as it was read', () => {
     const shadow = (color: string) =>
       styled(at, { 'box-shadow': whole(`${color} 0px 1px 2px 0px${', rgb(1, 1, 1) 0px 1px'.repeat(50)}`) });

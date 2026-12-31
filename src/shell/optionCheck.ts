@@ -4,7 +4,7 @@
 
 import type { MatchRead } from '../shared/makeComponent.ts';
 import { LOOK_PROPS, type PlaceLook, type Unread } from '../shared/placeLook.ts';
-import { compareLooks } from './compareLooks.ts';
+import { compareLooks, strongerNote } from './compareLooks.ts';
 import { comparable } from './lookAddresses.ts';
 
 /** What one screen has of the cells, by their names: null for one it doesn't show. */
@@ -39,6 +39,8 @@ export interface CellsCompared {
   unchecked: { cell: string; why: CellWhy }[];
   /** Those compared without their sizes and places, a font being missing; absent where there are none. */
   sizeless?: string[];
+  /** Some have a colour that a wide-gamut screen shows stronger on one side; absent where none has. */
+  stronger?: true;
 }
 
 /** The cell's own box is as wide as the widest beside it, and so says nothing of what is in it. */
@@ -64,6 +66,8 @@ const fontless = (look: PlaceLook, sized: PlaceLook): PlaceLook => ({
 });
 
 type Verdict = { what: string[] } | CellWhy | 'same';
+/** `stronger` as `Compared`'s. */
+type Judged = { is: Verdict; stronger?: boolean };
 
 /** Why the two say nothing of each other, or null. */
 function whyNot(option: MatchRead, sheet: MatchRead): CellWhy | null {
@@ -84,21 +88,21 @@ function ofBare(option: PlaceLook, sheet: PlaceLook): Verdict | null {
 /** Whether either is drawn without a font of its own, so that its sizes say nothing. */
 const isSizeless = (...reads: (MatchRead | null)[]): boolean => reads.some((read) => !!read?.look?.fonts?.length);
 
-function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly string[][]): Verdict {
-  if (!sheet?.look) return 'notOnSheet';
-  if (!option?.look) return 'notDrawn';
+function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly string[][]): Judged {
+  if (!sheet?.look) return { is: 'notOnSheet' };
+  if (!option?.look) return { is: 'notDrawn' };
   const said = whyNot(option, sheet) ?? ofBare(option.look, sheet.look);
-  if (said) return said;
+  if (said) return { is: said };
   const { a, b, untold } = comparable(
     { look: boxless(option.look), at: { page: option.page, own: own[0] } },
     { look: boxless(sheet.look), at: { page: sheet.page, own: own[1] } },
   );
   const noFont = isSizeless(option, sheet);
-  const { what, unsure } = noFont
+  const { what, unsure, stronger } = noFont
     ? compareLooks(fontless(a, b), fontless(b, b), 'the option')
     : compareLooks(a, b, 'the option');
-  if (what.length) return { what };
-  return unsure ?? (noFont ? 'font' : null) ?? untold ?? 'same';
+  const is = what.length ? { what } : (unsure ?? (noFont ? 'font' : null) ?? untold ?? 'same');
+  return { is, stronger };
 }
 
 /** The sheet's cells against the option's, in the order the sheet has them. */
@@ -108,7 +112,8 @@ export function compareCells(option: CellLooks, sheet: CellLooks): CellsCompared
   for (const cell of new Set([...sheet.cells.keys(), ...option.cells.keys()])) {
     const own = [[...option.own], [...sheet.own]];
     const [drawn, built] = [option.cells.get(cell) ?? null, sheet.cells.get(cell) ?? null];
-    const verdict = judge(drawn, built, own);
+    const { is: verdict, stronger } = judge(drawn, built, own);
+    if (stronger) got.stronger = true;
     const isCompared = typeof verdict !== 'string' || verdict === 'font';
     if (isCompared && isSizeless(drawn, built)) sizeless.push(cell);
     if (verdict === 'same') got.same++;
@@ -154,6 +159,7 @@ export function optionNotes(got: CellsCompared): string[] {
     const it = cells.length === 1 ? 'it' : 'them';
     return `Not checked: ${named(cells)}. ${REASONS[why].replace('#', it)}`;
   });
+  if (got.stronger) reasons.push(strongerNote('in the option or in the component'));
   if (!same && !differ.length) return reasons;
   return [...reasons, comparedBy(got)];
 }

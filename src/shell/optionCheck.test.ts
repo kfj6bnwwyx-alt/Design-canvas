@@ -219,6 +219,23 @@ describe('what is told besides', () => {
     ]);
   });
 
+  it('is that some colours are stronger on a wide screen, where the option had them as hex', () => {
+    const [hex, ok] = ['#00a63e', 'oklch(0.627 0.194 149.214)'].map((color) =>
+      styled(Save, { 'background-color': color }),
+    );
+    const got = compared({ a: hex, b: Save }, { a: ok, b: Save });
+    expect(optionHeadline(got)).toBe('Looks like the option');
+    const note =
+      'Some colours are stronger on a wide-gamut screen in the option or in the component: the other has them as hex or rgb().';
+    expect(optionNotes(got)).toEqual([
+      note,
+      'Compared: what is in each example, by size, place, styles, words, pictures and links.',
+    ]);
+    expect(optionNotes(compared({ a: Save }, { a: Save })).join()).not.toContain('gamut');
+    // One whose sizes can't be compared had its colours compared all the same.
+    expect(optionNotes(compared({ a: { ...hex, fonts: ['Inter 700'] } }, { a: ok }))).toContain(note);
+  });
+
   it('is that sizes and places were left out where a font is missing', () => {
     const without = { ...Save, fonts: ['Inter 700'] };
     const red = styled(taller(Save), { color: 'red' });

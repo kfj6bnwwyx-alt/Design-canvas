@@ -979,6 +979,8 @@ test('one of three options of a component is picked, and the sheet and the appâ€
     await expect(screens(page)).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Pick this' })).toHaveCount(0);
     await expect(compared(page)).toContainText('Looks like the option', { timeout: 40_000 });
+    // The option has a hex, and the project's own colour is stronger than any hex on a screen that can show it.
+    await expect(compared(page)).toContainText('stronger on a wide-gamut screen');
     await shot(page, 'option-alike');
     expect(await paddings(page, 0)).toEqual(['14px 28px']);
     expect(await paddings(page, 1)).toEqual(Array.from({ length: 9 }, () => '14px 28px'));

@@ -13,7 +13,13 @@ export interface Compared {
   unsure: Unread | 'built' | null;
   /** What it says is all that is different, but for the room the words take: it may be the page's own data. */
   onlyWords: boolean;
+  /** A colour of one is what an sRGB screen paints of the other's, which a wide-gamut one shows stronger; absent where none is. */
+  stronger?: true;
 }
+
+/** What is said of colours that are so, `where` being the two. */
+export const strongerNote = (where: string): string =>
+  `Some colours are stronger on a wide-gamut screen ${where}: the other has them as hex or rgb().`;
 
 /** A page may be laid out a fraction off, and the person is told of a pixel no more than this. */
 const PIXEL = 1;
@@ -39,12 +45,15 @@ interface StylesApart {
   of: (i: number) => string[];
   /** Whether any could not be told, being cut short. */
   isUnsure: () => boolean;
+  /** Whether any colour is alike but on a wide-gamut screen. */
+  isStronger: () => boolean;
 }
 
 /** Each two sets of values are compared once however many have them, on a box of each size. */
 function stylesApart(before: PlaceLook, after: PlaceLook, than: string): StylesApart {
   const known = new Map<string, string[]>();
   let unsure = false;
+  let stronger = false;
   const drawn = ({ elements, styles }: PlaceLook, i: number): Drawn => ({
     width: elements[i].box[2],
     height: elements[i].box[3],
@@ -56,6 +65,7 @@ function stylesApart(before: PlaceLook, after: PlaceLook, than: string): StylesA
     return PROPS.flatMap(({ prop, i: at }) => {
       const same = sameValue(prop, was[at], is[at], from, to);
       unsure ||= same === null;
+      stronger ||= same === 'stronger';
       return same === false ? [styleApart(prop, was[at], is[at], than)] : [];
     });
   };
@@ -65,7 +75,7 @@ function stylesApart(before: PlaceLook, after: PlaceLook, than: string): StylesA
     known.set(key, what);
     return what;
   };
-  return { of, isUnsure: () => unsure };
+  return { of, isUnsure: () => unsure, isStronger: () => stronger };
 }
 
 /** The words where they part, since two long texts may start alike. */
@@ -139,5 +149,6 @@ export function compareLooks(before: PlaceLook, after: PlaceLook, than = 'was'):
     ]),
     unsure: before.unread ?? after.unread ?? (styles.isUnsure() ? 'long' : isAlike ? null : 'built'),
     onlyWords: words.length > 0 && !looks.length && isAlike,
+    ...(styles.isStronger() && { stronger: true }),
   };
 }

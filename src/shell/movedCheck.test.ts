@@ -113,6 +113,21 @@ describe('movedOnBoard', () => {
     expect(turned('oklch(0.984 0.003 247.858)')).toMatchObject({ same: 1, differ: [] });
   });
 
+  it('says that some colours are stronger on a wide screen, in whichever size it was seen', () => {
+    const on = (color: string): MatchRead => ({
+      ...A,
+      look: styled(A.look ?? looks(''), { 'background-color': color }),
+    });
+    const turned = look('f', [on('#e7000b')], [on('oklch(0.577 0.245 27.325)')]);
+    const got = movedOnBoard([turned, look('g', [A], [A])], []);
+    expect(got).toMatchObject({ same: 1, differ: [], stronger: true });
+    expect(headline(got)).toBe('Nothing moved');
+    expect(notesOf(got)[0]).toBe(
+      'Some colours are stronger on a wide-gamut screen before the change or after it: the other has them as hex or rgb().',
+    );
+    expect(notesOf(movedOnBoard([look('g', [A], [A])], [])).join()).not.toContain('gamut');
+  });
+
   it('gives what finds it now', () => {
     const now = { ...sized(A, { height: 90 }), selector: '.order' };
     expect(movedOnBoard([look('f', [A], [now])], []).differ[0].now).toBe('.order');

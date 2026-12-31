@@ -6,7 +6,7 @@ import type { MatchRead } from '../shared/makeComponent.ts';
 import { pageKey } from '../shared/paths.ts';
 import { UNREAD, type Unread } from '../shared/placeLook.ts';
 import type { TakenOut } from '../shared/similar.ts';
-import { compareLooks, isFar } from './compareLooks.ts';
+import { compareLooks, isFar, strongerNote } from './compareLooks.ts';
 import { matchKey } from './makeForm.ts';
 
 /** Why one was not checked, as it's told: after how many. */
@@ -58,6 +58,8 @@ export interface Moved {
   why: Partial<Record<Why, number>>;
   /** Of those that differ, how many say something else and are otherwise as they were. */
   onlyWords: number;
+  /** Some have a colour that a wide-gamut screen shows stronger before or after; absent where none has. */
+  stronger?: true;
 }
 
 /** What one match came to, the worst last: of the sizes that show it, that one stands. */
@@ -67,6 +69,7 @@ interface Verdict {
   what: string[];
   why?: Why;
   onlyWords?: boolean;
+  stronger?: boolean;
 }
 
 const unchecked = (why: Why): Verdict => ({ is: 'unchecked', what: [], why });
@@ -78,11 +81,11 @@ function judge(before: MatchRead, after: MatchRead | null | Why): Verdict {
   if (!before.look || !after.look) return unchecked('unseen');
   // Seen in one look and not in the other, it would be told as a change of the page's own.
   if (before.look.unread === 'preview' || after.look.unread === 'preview') return unchecked('preview');
-  const { what, unsure, onlyWords } = compareLooks(before.look, after.look);
-  if (what.length) return { is: 'differ', what, onlyWords };
-  if (unsure) return unchecked(unsure);
+  const { what, unsure, onlyWords, stronger } = compareLooks(before.look, after.look);
+  if (what.length) return { is: 'differ', what, onlyWords, stronger };
+  if (unsure) return { ...unchecked(unsure), stronger };
   const isShifted = isFar(before.rect.x, after.rect.x) || isFar(before.rect.y, after.rect.y);
-  return { is: isShifted ? 'shifted' : 'same', what };
+  return { is: isShifted ? 'shifted' : 'same', what, stronger };
 }
 
 interface Judged extends Verdict {
@@ -109,9 +112,11 @@ export function movedOnBoard(
   noLook: 'unseen' | 'unkept' = 'unseen',
 ): Moved {
   const all = new Map<string, Judged>();
+  const stronger: true[] = [];
   for (const { frameId, before, after } of looks) {
     before.forEach((match, i) => {
       const found = judged(frameId, match, typeof after === 'string' ? after : (after[i] ?? null));
+      if (found.stronger) stronger.push(true);
       const had = all.get(matchKey(match));
       all.set(matchKey(match), had ? worse(had, found) : found);
     });
@@ -128,6 +133,7 @@ export function movedOnBoard(
     unchecked: count('unchecked') + unseen,
     why,
     onlyWords: list.filter((j) => j.is === 'differ' && j.onlyWords).length,
+    ...(stronger.length && { stronger: true as const }),
   };
 }
 
@@ -152,7 +158,7 @@ export function headline({ same, differ, shifted, unchecked }: Moved): string {
 }
 
 /** What the headline leaves out: why some were not checked, what was compared, and what never is. */
-export function notesOf({ same, shifted, differ, why, onlyWords }: Moved): string[] {
+export function notesOf({ same, shifted, differ, why, onlyWords, stronger }: Moved): string[] {
   const reasons = Object.entries(why).map(([w, n]) => `Not checked, ${n}: ${REASONS[w as Why]}`);
   return [
     ...reasons,
@@ -161,6 +167,7 @@ export function notesOf({ same, shifted, differ, why, onlyWords }: Moved): strin
           `Only words and the room they take differ in ${onlyWords === differ.length ? 'these' : onlyWords}: that may be the page’s own data.`,
         ]
       : []),
+    ...(stronger ? [strongerNote('before the change or after it')] : []),
     ...(same || shifted || differ.length
       ? [
           'Compared: the place, size, styles, words, pictures and links of each and what is in it, at the sizes on the board. Nothing outside them was looked at.',
