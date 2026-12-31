@@ -206,3 +206,39 @@ describe('a comment on something only the project names', () => {
     expect(publish([]).board.threads.map((t) => t.anchor)).toMatchObject(three.map(() => ({ text: 'zq8' })));
   });
 });
+
+describe('a comment or a line on something in a recorder’s mark, recorded before the canvas left it out', () => {
+  const element = (page: string, selector: string, html: string) => ({ page, selector, text: 'zq8', html });
+  const gone = element('/gone', 'main > div.ph-no-capture > b.k', '<b class="k">zq8</b>');
+  const moved = element(PAGE, 'main > div#zq.sentry-mask > i', '<i>zq8</i>');
+  const bare = element(PAGE, 'main > p.fs-mask', '');
+  const made = assemble({
+    title: 'T',
+    publishedAt: '2026-12-01T12:00:01Z',
+    board: {
+      ...board,
+      connectors: [
+        {
+          id: 'l',
+          from: { item: 'shot', element: moved },
+          to: { item: 'shot', element: bare },
+          arrow: 'end',
+          dash: false,
+        },
+      ],
+    },
+    threads: [gone, moved, bare].map((el, i) => thread(`t${i}`, { kind: 'element', ...el, offset })),
+    plans,
+    // No picture finds any of them, and the project names nothing itself.
+    shots,
+    leaveOut: [],
+  });
+
+  it('says nothing of it, wherever it is, and counts it', () => {
+    expect(JSON.stringify(made.board.threads)).not.toMatch(/zq/);
+    expect(JSON.stringify(made.board.board.connectors)).not.toMatch(/zq/);
+    for (const [name, body] of made.files) if (typeof body === 'string') expect(body, name).not.toMatch(/zq/);
+    expect(made.board.threads[0].anchor).toMatchObject({ selector: 'main > div > b', text: '' });
+    expect(made.left.elements).toBe(5);
+  });
+});

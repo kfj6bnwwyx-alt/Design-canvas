@@ -54,6 +54,12 @@ export const unfollowedSetting = (selector: string): PrivateSetting =>
     `has “${selector}”, which can’t be followed in a saved page (use a class, an id, an attribute or a place like :nth-child(2), with no more than a few steps)`,
   );
 
+/** One that took too long on a page, named: what it says is fine, but not over a list as long as that page has. */
+export const slowSetting = (selector: string): PrivateSetting =>
+  stopped(
+    `has “${selector}”, which took too long to look for in one of your pages (give what is private a class or an attribute and name that, or use fewer “~” and “:has()”)`,
+  );
+
 /** The selector a browser says isn't one, named. */
 export const badSelectorProblem = (selector: string): string =>
   stopped(`has “${selector}”, which isn’t a selector`).problem as string;

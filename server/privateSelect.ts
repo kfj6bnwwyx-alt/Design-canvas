@@ -6,6 +6,7 @@
 import { compile, type Options } from 'css-select';
 import { parse as parseCss, type Selector } from 'css-what';
 import type { DefaultTreeAdapterMap } from 'parse5';
+import { childPlaces, readNth } from './childPlaces.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -24,9 +25,11 @@ const shownIn = (node: Node): Node[] => {
 };
 
 /**
- * How much of a page its selectors may look at between them, in steps to an element, its parent or those beside it:
- * about half a second’s worth. An ordinary one takes a few for each element, but `.a ~ * ~ * ~ b` goes over a long list again
- * and again, and nothing else the canvas does goes on meanwhile.
+ * How much of a page its selectors may look at between them, in steps to an element, its parent or those beside it.
+ * Steps, not time, so a busy machine changes nothing: all of them take the server from about half a second to a second
+ * and a quarter, by the kind of step. An ordinary selector takes a few for each element, a place
+ * in a list too (childPlaces.ts), but `.a ~ * ~ * ~ b` goes over a long list again and again, as `body:has(.a) p` does
+ * over a whole page, and nothing else the canvas does goes on meanwhile.
  */
 const MAX_STEPS = 100_000_000;
 class TooSlow extends Error {}
@@ -62,8 +65,10 @@ class Spent {
   most = (): string => [...this.by].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 }
 
+type Places = ReturnType<typeof childPlaces>;
+
 /** parse5's own tree, read as css-select reads one, in so many steps. Names as HTML compares them, in either case. */
-function parse5Tree(take: (steps: number) => void): NonNullable<Options<Node, Element>['adapter']> {
+function parse5Tree(take: (steps: number) => void, places: Places): NonNullable<Options<Node, Element>['adapter']> {
   const step = <T>(value: T, size = 1): T => {
     take(size);
     return value;
@@ -77,6 +82,7 @@ function parse5Tree(take: (steps: number) => void): NonNullable<Options<Node, El
     getName: (el) => step(el.tagName.toLowerCase()),
     getParent: (el) => step(el.parentNode && isElement(el.parentNode) ? el.parentNode : null),
     getSiblings: (node) => listed('parentNode' in node && node.parentNode ? shownIn(node.parentNode) : [node]),
+    prevElementSibling: (node) => (isElement(node) ? places.before(node) : null),
     getText: textOf,
     removeSubsets: (nodes) => nodes,
   };
@@ -97,7 +103,7 @@ function followsPart(part: Selector): boolean {
   if (part.type !== 'pseudo' || !FROM_MARKUP.has(part.name)) return false;
   // `:has(> a)` starts with a combinator by right.
   if (Array.isArray(part.data)) return follows(part.data, part.name === 'has');
-  return !part.name.startsWith('nth-') || /^[\s\dn+-]+$|^\s*(odd|even)\s*$/i.test(part.data ?? '');
+  return !part.name.startsWith('nth-') || readNth(part.data ?? '') !== null;
 }
 
 /** Whether every part of a list of selectors is one of those above, none of them starting or ending in the air. */
@@ -129,13 +135,16 @@ const combinatorsIn = (parts: Selector[]): number =>
   );
 
 /** A copy is compiled: the engine puts the parts of what it is given in an order of its own. */
-const compiled = (list: Selector[][], quirksMode: boolean, take: (steps: number) => void = () => {}) =>
-  compile<Node, Element>(structuredClone(list), {
-    adapter: parse5Tree(take),
+function compiled(list: Selector[][], quirksMode: boolean, take: (steps: number) => void = () => {}) {
+  const places = childPlaces(shownIn, take);
+  return compile<Node, Element>(structuredClone(list), {
+    adapter: parse5Tree(take, places),
+    pseudos: places.pseudos,
     quirksMode,
     relativeSelector: false,
     cacheResults: false,
   });
+}
 
 /**
  * Whether the text has only what CSS writes a selector with, since css-what takes more (`..a`, `.a!b`, `.1a`): looked
@@ -164,7 +173,10 @@ function read(selector: string): Selector[][] | null {
 
 /** The first of the project's selectors that can't be followed here; undefined where all can. */
 export const unfollowedSelector = (selectors: readonly string[]): string | undefined =>
-  selectors.find((s) => slow.has(s) || read(s) === null);
+  selectors.find((s) => read(s) === null);
+
+/** The first that took too long on a page, since the canvas started. */
+export const slowSelector = (selectors: readonly string[]): string | undefined => selectors.find((s) => slow.has(s));
 
 /** Each tree of a page: its own, and what each template holds, which is how an open shadow root is written. */
 function trees(root: Node): Node[] {

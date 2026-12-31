@@ -1,7 +1,7 @@
 // An element as it was recorded for an edit, a comment, a line's end or the activity log, as others are given it. The
 // inspector leaves out what is private as it writes one down (src/inspector/elementMarkup.ts); this is for what was
-// written before it did, before its page marked it, or before the project named it (`.canvas/private.json`). A mark is in
-// the element's own markup. What a selector of the project's names only its page can say, and that page isn't here, so
+// written before it did, before its page marked it, or before the project named it (`.canvas/private.json`). A mark is told
+// by what was recorded: the element's own markup, and its selector, which says what it is in. What a selector of the project's names only its page can say, and that page isn't here, so
 // nothing is worked out: the inspector says with each element what it left out by (`leftOut`), and one recorded under
 // less than is named now is given as blocks until it's picked again.
 
@@ -12,7 +12,7 @@ import type { AskRequest } from '../src/shared/claude.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import type { NamedThing } from '../src/shared/names.ts';
-import { isMasked, MASKED, maskText, quietClasses, saysPrivate } from '../src/shared/privacy.ts';
+import { isMasked, MASKED, maskText, quietClasses, recordedUnderMark, saysPrivate } from '../src/shared/privacy.ts';
 import { coversPrivate, type RecordedUnder } from '../src/shared/privateSelectors.ts';
 import { inside, isElement, isText, maskNode, maskTree, maskWhole, typedIn, withoutSecrets } from './privateHtml.ts';
 
@@ -28,8 +28,14 @@ interface Recorded extends RecordedUnder {
 
 const NONE: readonly string[] = [];
 
-/** Whether an element was recorded with all that the project names now left out, so that what it says is open. */
-const isKnownOpen = (el: RecordedUnder, selectors: readonly string[]): boolean => coversPrivate(el.leftOut, selectors);
+/**
+ * Whether what an element says is open: it was recorded with all that the project names now left out, and nothing it
+ * was recorded with is a recorder's mark, on it or on what it is in.
+ */
+const isKnownOpen = (
+  el: RecordedUnder & { selector?: string; classes?: string; html?: string },
+  selectors: readonly string[],
+): boolean => coversPrivate(el.leftOut, selectors) && !recordedUnderMark(el);
 
 /** Without what it was recorded under, which is the project's to know. */
 function plain<T extends RecordedUnder>(el: T): T {
@@ -82,15 +88,14 @@ export function quietElement<T extends Recorded>(recorded: T, selectors: readonl
   const el = plain(recorded);
   if (!isKnownOpen(recorded, selectors)) return inBlocks(el);
   const html = quietHtml(el.html);
-  // Its markup is what says whether the text is of something marked, or has something marked in it.
-  const less = html !== el.html || saysPrivate(html);
-  if (!less || isMasked(el.text)) return html === el.html ? el : { ...el, html };
+  if (html === el.html) return el;
+  // Its markup is what says whether the text has that of something marked in it.
+  if (isMasked(el.text)) return { ...el, html };
   return { ...el, html, text: quietText(html, el.text) };
 }
 
-/** The text as the markup now has it: all of it in blocks for a marked element, else what its markup still says. */
+/** The text as the markup now has it, where something in it was left out. */
 function quietText(html: string, text: string): string {
-  if (saysPrivate(html)) return maskText(text);
   const said = (node: Node): string => (isText(node) ? node.value : inside(node).map(said).join(''));
   const root = parseFragment(html);
   const first = inside(root).find(isElement);

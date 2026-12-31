@@ -383,6 +383,25 @@ export function saysPrivate(html: string): boolean {
   return hasPrivateMark(attributes.map(([, name, value]) => ({ name: name.toLowerCase(), value: value ?? '' })));
 }
 
+/** Every attribute, then every class, a selector says, on whatever level: `div.ph-no-capture > [data-sl="mask"]`. */
+function saidIn(selector: string): { name: string; value: string }[] {
+  const ATTRIBUTE = /\[\s*([^\s[\]=~|^$*]+)\s*(?:[~|^$*]?=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?[^\]]*\]/g;
+  const attributes = [...selector.matchAll(ATTRIBUTE)].map(([, name, a, b, c]) => ({
+    name: name.toLowerCase(),
+    value: a ?? b ?? c ?? '',
+  }));
+  const classes = [...selector.replace(ATTRIBUTE, '').matchAll(/\.((?:\\.|[\w-])+)/g)].map((m) => m[1]);
+  return [...attributes, { name: 'class', value: classes.join(' ') }];
+}
+
+/**
+ * Whether what was recorded of an element says that it, or something it is in, carries a mark: its selector names what
+ * it is in, down to the element itself. No `.canvas/private.json` is needed to tell, so this holds with none.
+ */
+export const recordedUnderMark = (el: { selector?: string; classes?: string; html?: string }): boolean =>
+  saysPrivate(el.html ?? '') ||
+  hasPrivateMark([...saidIn(el.selector ?? ''), { name: 'class', value: el.classes ?? '' }]);
+
 /** What the canvas says of what it masked, wherever Claude is given it. */
 export const PRIVATE_NOTE =
   'Blocks (█) and data-canvas-masked stand for what the page marks private: it was left out on purpose. Find the ' +
