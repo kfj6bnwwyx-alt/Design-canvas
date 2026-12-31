@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
@@ -7,9 +5,10 @@ import { parseCommand, portProblem } from '../cliArgs.ts';
 import { findDevCommand } from '../devServer.ts';
 import { isClone } from '../install.ts';
 import { ghBin } from '../issues/gh.ts';
+import { readProjectFile } from '../ownFile.ts';
 import { portInUse } from '../ports.ts';
 import { browserOptions } from '../screenshot.ts';
-import { startTool } from '../tools.ts';
+import { startTool, whyPassedOver } from '../tools.ts';
 import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
 
 const USAGE = `Usage: canvas setup [--check] [--all] [--port 4400]
@@ -25,16 +24,9 @@ Claude Code to the canvas for every folder.
 /** Long enough for `claude mcp list`, which checks on each server. */
 const COMMAND_TIMEOUT = 60_000;
 
-/**
- * Away from the project, whose settings an agent's command goes by where it stands: `claude mcp list` starts the servers
- * a folder's `.mcp.json` names once they're approved, and `claude auth status` may run what its settings give for a key.
- */
-const awayFrom = () => (fs.existsSync(os.homedir()) ? os.homedir() : path.parse(process.cwd()).root);
-
 function run(bin: string, args: string[]): Promise<CommandResult> {
   return new Promise((resolve) => {
     const child = startTool(bin, args, {
-      cwd: awayFrom(),
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: COMMAND_TIMEOUT,
     });
@@ -74,6 +66,9 @@ const probes: Omit<Probes, 'fromClone'> = {
     const used = await Promise.all(ports.map(portInUse));
     return ports.filter((_, i) => used[i]);
   },
+  whyPassedOver,
+  // Read here, since `claude mcp list` is asked from the home folder: in this one it would start the servers of that file.
+  folderServers: () => readProjectFile(path.resolve('.mcp.json')).catch(() => ''),
   otherAgents: async () => (await findOtherAgents()).map((a) => a.name),
 };
 

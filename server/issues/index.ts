@@ -5,7 +5,7 @@ import { parseCommand } from '../cliArgs.ts';
 import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
 import { gitOrigin } from '../git.ts';
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
-import { neverRunFrom } from '../tools.ts';
+import { neverRunFrom, whyPassedOver } from '../tools.ts';
 import { forgetAddresses, forgetPulled } from './forget.ts';
 import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
 import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
@@ -139,7 +139,11 @@ async function findRepo(project: string, given: string | undefined): Promise<{ r
   const repo = parseGithubRemote((await gitOrigin(project)) ?? '');
   return repo
     ? { repo }
-    : { problem: "This project's origin isn't a github.com repository. Say which with --repo owner/name." };
+    : {
+        problem:
+          whyPassedOver('git') ??
+          "This project's origin isn't a github.com repository. Say which with --repo owner/name.",
+      };
 }
 
 /** The threads now in the project's file; null when there's a file the canvas can't read, which nothing may write over. */

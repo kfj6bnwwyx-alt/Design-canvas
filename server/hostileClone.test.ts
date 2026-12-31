@@ -268,10 +268,30 @@ describe('a clone that brings programs named as the canvas’s tools', () => {
     expect(await theirs.ours()).toContain(`mcp list in ${theirs.home}`);
   });
 
-  it('is said to have no Claude Code where only it brings one', STARTS, async () => {
-    await fs.rm(path.join(theirs.real, 'claude'));
-    expect(await runCanvas(theirs, ['setup', '--check', '--all'])).toContain("Claude Code isn't installed");
+  it('is said to be where the only Claude Code is, and which variable names one', STARTS, async () => {
+    for (const name of ['claude', 'codex', 'gh']) await fs.rm(path.join(theirs.real, name));
+    const said = await runCanvas(theirs, ['setup', '--check', '--all']);
+    for (const words of ['Claude Code is only', 'Codex is only', 'The GitHub CLI (gh) is only'])
+      expect(said).toContain(words);
+    for (const tool of ['CLAUDE', 'CODEX', 'GH']) expect(said).toContain(`CANVAS_${tool}_BIN`);
+    expect(said).not.toContain("isn't installed");
+    const issues = await runCanvas(theirs, ['issues']);
+    expect(issues).toContain('CANVAS_GH_BIN');
+    await fs.rm(path.join(theirs.real, 'git'));
+    expect(await runCanvas(theirs, ['issues'])).toContain('CANVAS_GIT_BIN');
+    const args = ['--no-app', '--no-open', '--agent', 'codex', ...(await ports())];
+    expect(await runCanvas(theirs, args)).toContain('CANVAS_CODEX_BIN');
     expect(await theirs.theirs()).toEqual([]);
+  });
+
+  it('has none run by a shim that goes by the folder it is started in', STARTS, async () => {
+    theirs.PATH = [theirs.shims, theirs.real].join(path.delimiter);
+    await runCanvas(theirs, ['--no-app', '--open', ...(await ports())], /connect Claude Code.*\n\n/s);
+    await runCanvas(theirs, ['setup', '--all']);
+    await runCanvas(theirs, ['issues']);
+    expect(await theirs.theirs()).toEqual([]);
+    const ran = (await theirs.ours()).map((line) => line.split(' ')[0]);
+    expect(ran).toEqual(expect.arrayContaining(['git', 'claude', 'codex', 'devin', 'gh']));
   });
 
   it('has none run by publish', STARTS, async () => {

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { gitOrigin, gitSays } from './git.ts';
 
 let root: string;
@@ -45,6 +45,18 @@ it('keeps git from the config’s file watcher, which a look at the files would 
   expect(await evilRan()).toBe(false);
   execFileSync('git', ['-C', root, 'status', '--short']);
   expect(await evilRan()).toBe(true);
+});
+
+it('is the git the person named', async () => {
+  const mine = path.join(root, 'mine');
+  await fs.writeFile(mine, '#!/bin/sh\necho mine\n', { mode: 0o755 });
+  vi.stubEnv('CANVAS_GIT_BIN', mine);
+  expect(await gitOrigin(root)).toBe('mine');
+  vi.unstubAllEnvs();
+});
+
+it('takes a folder named from here', async () => {
+  expect(await gitOrigin(path.relative(process.cwd(), root))).toBe('https://github.com/acme/site.git');
 });
 
 it('gives null where git has nothing to say, or there is no such folder', async () => {

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { startTool } from './tools.ts';
 
 /**
@@ -9,7 +10,7 @@ const CAREFUL = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPa
 /** What git prints about a folder, trimmed; null where there's nothing, no git, or it takes too long. */
 export function gitSays(folder: string, args: string[], timeout = 10_000): Promise<string | null> {
   return new Promise((resolve) => {
-    const child = startTool('git', [...CAREFUL, '-C', folder, ...args], {
+    const child = startTool(process.env.CANVAS_GIT_BIN || 'git', [...CAREFUL, '-C', path.resolve(folder), ...args], {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout,
     });

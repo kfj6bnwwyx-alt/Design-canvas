@@ -1,4 +1,4 @@
-import { findTool, startTool } from '../tools.ts';
+import { findTool, startTool, whyPassedOver } from '../tools.ts';
 
 const NOT_INSTALLED = "Claude Code isn't installed here. Install it and sign in, then restart the canvas.";
 
@@ -13,7 +13,7 @@ function commandWorks(bin: string): Promise<boolean> {
 
 /** Why the command can't be used, or null when it can. */
 export async function whyNotInstalled(bin: string): Promise<string | null> {
-  return (await commandWorks(bin)) ? null : NOT_INSTALLED;
+  return (await commandWorks(bin)) ? null : (whyPassedOver('claude') ?? NOT_INSTALLED);
 }
 
 const NO_SANDBOX =

@@ -1,8 +1,18 @@
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type HostilePath, hostilePath } from './hostilePath.testing.ts';
-import { findTool, findToolOn, type Machine, neverRunFrom, safeFolders, startTool, toolEnv } from './tools.ts';
+import {
+  findTool,
+  findToolOn,
+  type Machine,
+  neverRunFrom,
+  safeFolders,
+  startTool,
+  toolEnv,
+  whyPassedOver,
+} from './tools.ts';
 
 let theirs: HostilePath;
 
@@ -132,6 +142,31 @@ describe('findTool', () => {
   });
 });
 
+describe('whyPassedOver', () => {
+  it('says where the project’s copy is and what names one, only where there is no other', async () => {
+    expect(whyPassedOver('claude')).toBeNull();
+    await fs.rm(path.join(theirs.real, 'claude'));
+    const why = whyPassedOver('claude');
+    expect(why).toContain(path.join(theirs.project, 'node_modules/.bin/claude'));
+    expect(why).toContain('CANVAS_CLAUDE_BIN');
+    expect(why).toContain('if you trust');
+  });
+
+  it('knows one found by a relative folder', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(theirs.project);
+    vi.stubEnv('PATH', `node_modules/.bin${path.delimiter}${theirs.dir}`);
+    expect(whyPassedOver('codex')).toContain(path.join(theirs.project, 'node_modules/.bin/codex'));
+  });
+
+  it('is nothing where there is none at all, or the person named one', () => {
+    vi.stubEnv('PATH', theirs.home);
+    expect(whyPassedOver('claude')).toBeNull();
+    vi.stubEnv('PATH', path.join(theirs.project, 'bin'));
+    vi.stubEnv('CANVAS_CLAUDE_BIN', '/gone/claude');
+    expect(whyPassedOver('claude')).toBeNull();
+  });
+});
+
 describe('toolEnv', () => {
   it('has only the safe folders on its PATH, and the rest as it was', () => {
     expect(toolEnv({ PATH: theirs.PATH, A: '1' })).toEqual({ PATH: theirs.real, A: '1' });
@@ -155,9 +190,28 @@ describe('startTool', () => {
     expect(await theirs.theirs()).toEqual([]);
   });
 
+  it('starts it in the home folder, unless told where', async () => {
+    const where = path.join(theirs.dir, 'where');
+    await fs.writeFile(path.join(theirs.real, 'codex'), `#!/bin/sh\necho "$PWD" >> '${where}'\n`);
+    await ended('codex');
+    await ended('codex', [], { cwd: theirs.project });
+    vi.stubEnv('HOME', path.join(theirs.dir, 'gone'));
+    await ended('codex');
+    expect((await fs.readFile(where, 'utf8')).trim().split('\n')).toEqual([theirs.home, theirs.project, '/']);
+  });
+
   it('uses no shell', async () => {
     expect(await ended('git', ['$(touch x)', '; git second'])).toBe(0);
     expect(await theirs.ours()).toEqual(['git $(touch x) ; git second']);
+  });
+});
+
+describe('on macOS', () => {
+  it('knows the project by the path of the volume it is really on', async (test) => {
+    const other = `/System/Volumes/Data${theirs.project}`;
+    if (!existsSync(other)) test.skip();
+    vi.stubEnv('PATH', [path.join(other, 'bin'), theirs.real].join(path.delimiter));
+    expect(findTool('git')).toBe(path.join(theirs.real, 'git'));
   });
 });
 

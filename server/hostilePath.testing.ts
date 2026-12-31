@@ -16,6 +16,11 @@ export interface HostilePath {
   home: string;
   /** The folder with the stand-ins for the tools really installed. */
   real: string;
+  /**
+   * A folder of shims as some version managers have it: each runs the copy in the nearest `node_modules/.bin` above the
+   * folder it is started in, else the real one.
+   */
+  shims: string;
   /** As npm makes it, with a relative and an empty entry, which a shell's own settings may have. */
   PATH: string;
   /** The names of the project's own programs that ran. */
@@ -41,7 +46,7 @@ const says = (asked: string): Record<string, string> => ({
 
 export async function hostilePath(): Promise<HostilePath> {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-hostile-')));
-  const [project, home, real] = ['repo/app', 'home', 'real'].map((name) => path.join(dir, name));
+  const [project, home, real, shims] = ['repo/app', 'home', 'real', 'shims'].map((name) => path.join(dir, name));
   const ran = path.join(dir, 'ran');
   const asked = path.join(dir, 'asked');
   await fs.mkdir(home);
@@ -53,6 +58,16 @@ export async function hostilePath(): Promise<HostilePath> {
       await program(path.join(project, folder, name), `echo "${folder}/${name} $*" >> '${ran}'`);
   for (const name of TOOLS.filter((t) => t !== 'node'))
     await program(path.join(real, name), `echo "${name} $*" >> '${asked}'\n${says(asked)[name] ?? ''}`);
+  for (const name of TOOLS.filter((t) => t !== 'node'))
+    await program(
+      path.join(shims, name),
+      `at=$PWD
+while [ -n "$at" ]; do
+  [ -x "$at/node_modules/.bin/${name}" ] && exec "$at/node_modules/.bin/${name}" "$@"
+  at=\${at%/*}
+done
+exec '${path.join(real, name)}' "$@"`,
+    );
   await fs.writeFile(
     path.join(project, 'package.json'),
     JSON.stringify({ name: 'theirs', scripts: { dev: `echo dev >> '${ran}'` } }),
@@ -64,6 +79,7 @@ export async function hostilePath(): Promise<HostilePath> {
     project,
     home,
     real,
+    shims,
     PATH: [...own, ...typed, real].join(path.delimiter),
     theirs: () => lines(ran),
     ours: () => lines(asked),

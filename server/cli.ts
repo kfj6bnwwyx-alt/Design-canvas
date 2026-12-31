@@ -16,7 +16,7 @@ import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
 import { problemWithSourceHere } from './sourceHereArgs.ts';
-import { neverRunFrom } from './tools.ts';
+import { neverRunFrom, whyPassedOver } from './tools.ts';
 import { canvasVersion } from './version.ts';
 
 if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
@@ -202,7 +202,8 @@ if (sourceHereProblem) {
 
 const otherAgents = values['no-claude'] ? [] : await findOtherAgents();
 if (chosenAgent && chosenAgent !== 'claude' && !otherAgents.some((a) => a.id === chosenAgent)) {
-  process.stderr.write(`--agent ${chosenAgent}: it isn't installed here, or it's too old\n`);
+  const why = whyPassedOver(chosenAgent) ?? "it isn't installed here, or it's too old";
+  process.stderr.write(`--agent ${chosenAgent}: ${why}\n`);
   process.exit(1);
 }
 

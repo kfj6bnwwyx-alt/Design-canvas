@@ -31,6 +31,8 @@ function machine(answers: Record<string, CommandResult> = {}, more: Partial<Prob
     whyNoSandbox: async () => null,
     portsInUse: async () => [],
     otherAgents: async () => [],
+    whyPassedOver: () => null,
+    folderServers: async () => '',
     ...more,
   };
   return { probes, run };
@@ -266,6 +268,47 @@ describe('report', () => {
   it('tells a sandbox that is missing to someone with Claude Code', async () => {
     const { probes } = machine({ 'mcp list': connected() }, { whyNoSandbox: async () => 'no sandbox' });
     expect(await said(probes)).toContain("Sandbox for Claude's commands: no sandbox");
+  });
+});
+
+describe('checkConnection for one folder', () => {
+  const servers = (url: string) => async () => JSON.stringify({ mcpServers: { canvas: { type: 'http', url } } });
+
+  it('sees the connection in the folder’s .mcp.json, says it is for that folder only, and adds none', async () => {
+    const { probes, run } = machine({}, { folderServers: servers('http://localhost:4400/__canvas/mcp') });
+    const check = await checkConnection(probes, 4400, true);
+    expect(check).toMatchObject({ ok: true, told: expect.stringMatching(/this folder only.*\.mcp\.json/) });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no other server there for it, nor a file it can’t read', async () => {
+    for (const text of [
+      'http://localhost:4400/__canvas/mcp',
+      'null',
+      '{"mcpServers":[null]}',
+      '{"mcpServers":{"a":null}}',
+    ])
+      expect((await checkConnection(machine({}, { folderServers: async () => text }).probes, 4400, false)).ok).toBe(
+        false,
+      );
+    const other = machine({}, { folderServers: servers('http://localhost:4500/__canvas/mcp') });
+    expect((await checkConnection(other.probes, 4400, false)).ok).toBe(false);
+  });
+
+  it('says what it looked at', async () => {
+    const check = await checkConnection(machine().probes, 4400, false);
+    expect(check.detail).toMatch(/every folder.*\.mcp\.json.*--scope local/);
+  });
+});
+
+describe('a tool that only the project has', () => {
+  it('is said to be there, in place of not installed, with no other fix', async () => {
+    const whyPassedOver = (tool: string) => `${tool} is only in this project`;
+    const { probes } = machine({ '--version': done('', null, 'ENOENT') }, { whyPassedOver });
+    const text = report(await runChecks(probes, 4400, true), 4400, { all: true }).text;
+    for (const tool of ['claude', 'gh', 'codex', 'devin']) expect(text).toContain(`${tool} is only in this project`);
+    expect(text).not.toContain("isn't installed");
+    expect(text).not.toContain('https://claude.com');
   });
 });
 

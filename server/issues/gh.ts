@@ -1,4 +1,4 @@
-import { startTool } from '../tools.ts';
+import { startTool, whyPassedOver } from '../tools.ts';
 
 export interface RunResult {
   code: number | null;
@@ -82,7 +82,10 @@ export function ghProblem(r: RunResult, repo: string): string | null {
   if (r.code === 0) return null;
   const err = r.stderr;
   if (r.code === null && /ENOENT/.test(err))
-    return "The GitHub command line, gh, isn't installed. Install it from https://cli.github.com and run again.";
+    return (
+      whyPassedOver('gh') ??
+      "The GitHub command line, gh, isn't installed. Install it from https://cli.github.com and run again."
+    );
   if (r.code === null && r.signal)
     return `gh took too long and was stopped (over ${COMMAND_TIMEOUT / 60_000} minutes for one read). Run again; a slow connection or a very long list of issues can need a second try.`;
   if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401|Bad credentials|401 Unauthorized/i.test(err))

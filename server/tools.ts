@@ -40,8 +40,10 @@ const thisMachine = (): Machine => ({
   platform: process.platform,
   home: os.homedir(),
   cwd: orElse<string | null>(() => process.cwd(), null),
-  // The system's own: on a disk that takes any case, it gives the one spelling there is.
-  real: (file) => orElse<string | null>(() => fs.realpathSync.native(file), null),
+  // The system's own: on a disk that takes any case, it gives the one spelling there is. But macOS has every folder of
+  // the person's by two paths, and it leaves the longer one be.
+  real: (file) =>
+    orElse<string | null>(() => fs.realpathSync.native(file).replace(/^\/System\/Volumes\/Data(?=\/)/, ''), null),
   exists: fs.existsSync,
   isProgram: (file) => orElse(() => canRun(file), false),
 });
@@ -108,8 +110,29 @@ export function safeFolders(PATH: string | undefined, m: Machine = thisMachine()
     .filter((folder) => isWhole(m, folder) && m.real(folder) !== null && !theirs(folder));
 }
 
+/** The variables that name a tool for the canvas to run instead of the one it finds. */
+export const VARIABLES = {
+  claude: 'CANVAS_CLAUDE_BIN',
+  codex: 'CANVAS_CODEX_BIN',
+  devin: 'CANVAS_DEVIN_BIN',
+  gh: 'CANVAS_GH_BIN',
+  git: 'CANVAS_GIT_BIN',
+};
+export type ToolName = keyof typeof VARIABLES;
+
+const CALLED: Record<ToolName, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  devin: 'Devin',
+  gh: 'The GitHub CLI (gh)',
+  git: 'git',
+};
+
 /** What Windows starts without a shell: a `.cmd` or `.bat`, which PATHEXT has too, needs one. */
 const endings = (platform: NodeJS.Platform) => (platform === 'win32' ? ['.com', '.exe'] : ['']);
+
+const placesIn = (m: Machine, folders: string[], name: string) =>
+  folders.flatMap((folder) => endings(m.platform).map((ending) => pathsOf(m).join(folder, name + ending)));
 
 /** `findTool` with this PATH, on this machine. */
 export function findToolOn(name: string, PATH: string | undefined, m: Machine): string | null {
@@ -117,15 +140,27 @@ export function findToolOn(name: string, PATH: string | undefined, m: Machine): 
   // A path is one the person gave, in an environment variable of theirs, or the canvas's own: taken as it is.
   if (name.includes('/') || name.includes(paths.sep)) return paths.resolve(m.cwd ?? m.home, name);
   const theirs = isTheirs(m);
-  const places = safeFolders(PATH, m).flatMap((folder) =>
-    endings(m.platform).map((ending) => paths.join(folder, name + ending)),
-  );
+  const places = placesIn(m, safeFolders(PATH, m), name);
   // By this path, not where it leads: the links of a version manager lead to one program, told by its name which to be.
   return places.find((file) => m.isProgram(file) && !theirs(file)) ?? null;
 }
 
 /** Where a tool of the canvas's own is, or null when there's none but perhaps the project's. */
 export const findTool = (name: string): string | null => findToolOn(name, process.env.PATH, thisMachine());
+
+/** Why a tool that a shell would find isn't used, or null where it's found or isn't there at all. */
+export function whyPassedOver(name: ToolName): string | null {
+  if (process.env[VARIABLES[name]] || findTool(name)) return null;
+  const m = thisMachine();
+  const folders = (process.env.PATH ?? '').split(path.delimiter).map((folder) => path.resolve(m.cwd ?? m.home, folder));
+  const theirs = placesIn(m, folders, name).find(m.isProgram);
+  if (!theirs) return null;
+  return (
+    `${CALLED[name]} is only in this project, at ${theirs}. The canvas doesn't run a project's own copy, since a ` +
+    `repository can bring any program under that name. Install it for every folder or, if you trust this one, set ` +
+    `${VARIABLES[name]} to that path.`
+  );
+}
 
 const isPath = (name: string, { platform }: Machine) =>
   platform === 'win32' ? name.toUpperCase() === 'PATH' : name === 'PATH';
@@ -145,7 +180,17 @@ export function toolEnv(env: NodeJS.ProcessEnv = process.env, m: Machine = thisM
 /** Nothing is here, so starting it fails as for any program that isn't installed, and callers hear of it the same way. */
 const nowhere = (name: string) => path.join(import.meta.dirname, 'not-installed', name);
 
-/** Start a tool of the canvas's own. One that isn't found ends in an `error` event with the code ENOENT. */
+/**
+ * Where a tool starts unless its work is in the project: a version manager's one program picks which to be by the folder
+ * it is started in, the project's own copy among them, and an agent goes by the settings of that folder.
+ */
+const awayFromProjects = () => (fs.existsSync(os.homedir()) ? os.homedir() : path.parse(import.meta.dirname).root);
+
+/**
+ * Start a tool of the canvas's own, in the home folder unless told where. One that isn't found ends in an `error` event
+ * with the code ENOENT.
+ */
 export function startTool(bin: string, args: string[], options: Omit<SpawnOptions, 'shell'> = {}): ChildProcess {
-  return spawn(findTool(bin) ?? nowhere(bin), args, { ...options, env: toolEnv(options.env), shell: false });
+  const cwd = options.cwd ?? awayFromProjects();
+  return spawn(findTool(bin) ?? nowhere(bin), args, { ...options, cwd, env: toolEnv(options.env), shell: false });
 }
