@@ -9,16 +9,11 @@ import {
   parseActivity,
   type ScreenActivity,
 } from '../src/shared/activity.ts';
-import { cameFromIssue, pageOf, type Thread } from '../src/shared/comment.ts';
+import { pageOf, type Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { samePage } from '../src/shared/paths.ts';
-import { seenText } from './comments/outside.ts';
 import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
-
-/** An element's selector or text, for the log. An issue's says what its author wrote, and Claude reads the log. */
-const placeText = (text: string, thread: Thread, max: number): string =>
-  cameFromIssue(thread) ? seenText(text, max) : text;
 
 /** What the activity log calls a token edit: the token, and the theme whose declaration it changes. */
 const tokenLabel = (token: NonNullable<Edit['token']>): string =>
@@ -90,8 +85,8 @@ export class ActivityLog {
       thread: thread.id,
       page: pageOf(a) ?? '',
       ...(a.kind === 'doc' && { doc: a.slug }),
-      selector: a.kind === 'element' ? placeText(a.selector, thread, 300) : '',
-      text: a.kind === 'element' ? placeText(a.text, thread, 40) : '',
+      selector: a.kind === 'element' ? a.selector : '',
+      text: a.kind === 'element' ? a.text : '',
       changes: '',
       ...(agent && (event === 'asked' || event === 'unasked') && { agent }),
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),

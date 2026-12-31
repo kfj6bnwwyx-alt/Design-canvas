@@ -59,6 +59,8 @@ export interface AskedClaude {
   /** ISO time. */
   at: string;
   by: string;
+  /** The message that was the request when they asked; none where it was only to look (`requestIn`). */
+  about?: string;
 }
 
 /** The GitHub issue a thread was pulled in from (`canvas issues`). */
@@ -122,7 +124,8 @@ function parseActor(v: unknown): Actor | null {
 }
 
 export function parseAsked(v: unknown): AskedClaude | null {
-  return isObject(v) && str(v.at, 64) && str(v.by, 200) ? { at: v.at, by: v.by } : null;
+  if (!isObject(v) || !str(v.at, 64) || !str(v.by, 200)) return null;
+  return { at: v.at, by: v.by, ...(isId(v.about) && { about: v.about }) };
 }
 
 const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\/\d{1,9}$/;
@@ -174,18 +177,24 @@ export const outsiders = (t: Pick<Thread, 'messages'>): string[] => [
 
 /**
  * The comment that is the request when Claude is asked about a thread: the last one a person wrote, and only if it was
- * written here. None where someone outside wrote it, since only the people at the canvas ask for anything. One from
- * outside that only says the same again is passed over: a reply sent to the issue comes back as one.
+ * written here. None where someone outside wrote after it, since only the people at the canvas ask for anything, unless
+ * the thread was already waiting on those words: a comment pulled since doesn't take back what somebody here asked.
  */
-export function requestIn(t: Pick<Thread, 'messages'>): CommentMessage | undefined {
-  const people = t.messages.filter((m) => m.author.kind === 'person');
-  const here = people.findLast((m) => !isOutside(m));
-  const last = people.findLast((m) => !isOutside(m) || !here || !sameWords(m, here));
-  return last === here ? here : undefined;
+export function requestIn(t: Pick<Thread, 'messages' | 'askedClaude' | 'resolved'>): CommentMessage | undefined {
+  const written = t.messages.filter((m) => m.author.kind === 'person' && !isOutside(m));
+  const mine = written.at(-1);
+  if (!mine || waitsOn(t, mine)) return mine;
+  // A reply sent to the issue comes back as an outside comment, which says nothing new.
+  const said = new Set(written.map(words));
+  const last = t.messages.findLast((m) => m.author.kind === 'person' && !(isOutside(m) && said.has(words(m))));
+  return last === mine ? mine : undefined;
 }
 
 const words = (m: CommentMessage): string => m.body.replace(/\s+/g, ' ').trim();
-const sameWords = (a: CommentMessage, b: CommentMessage): boolean => words(a) === words(b);
+
+/** Whether the thread waits for Claude on this message: it was asked about it, or it was written while waiting. */
+const waitsOn = (t: Parameters<typeof requestIn>[0], m: CommentMessage): boolean =>
+  !!t.askedClaude && awaitingClaude(t) && (t.askedClaude.about === m.id || m.createdAt > t.askedClaude.at);
 
 /** A thread from untrusted JSON (the file, possibly edited by hand or merged); null when it isn't usable. */
 export function parseThread(v: unknown): Thread | null {
@@ -215,7 +224,7 @@ export function parseThread(v: unknown): Thread | null {
  * Claude hasn't answered since. A person's reply after Claude's, or asking
  * again, puts it back in Claude's queue; a comment pulled from an issue doesn't.
  */
-export function awaitingClaude(t: Thread): boolean {
+export function awaitingClaude(t: Pick<Thread, 'messages' | 'askedClaude' | 'resolved'>): boolean {
   if (t.resolved || !t.askedClaude) return false;
   const last = lastHere(t);
   return last?.author.kind !== 'claude' || t.askedClaude.at > last.createdAt;

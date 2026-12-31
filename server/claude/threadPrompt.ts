@@ -3,31 +3,25 @@
 
 import type { AskRequest, AskTarget, ThreadContext, ThreadMessage } from '../../src/shared/claude.ts';
 import { cameFromIssue, isOutside, outsideName, outsiders, requestIn, type Thread } from '../../src/shared/comment.ts';
-import { outsideLabel, quoteOutside, seenText } from '../comments/outside.ts';
+import { ISSUE_PLACE, MAX_PLACE, outsideLabel, quoteOutside, seenText, withoutMiddle } from '../comments/outside.ts';
 import { pageContent } from './material.ts';
 
 /** The request where nobody here has said what they want. Shown in the panel as what was asked. */
 export const LOOK_AT_THREAD = 'Look at this comment thread and suggest what to do about it.';
 
-/** Comments from outside in one prompt: the first, which the thread is about, and the latest. */
-const MAX_OUTSIDE_MESSAGES = 20;
-const MAX_PLACE = 300;
-
-const placeOf = ({ doc }: ThreadContext): string =>
-  doc ? `on the document "${doc}" (read it with read_doc)` : "pinned to what's described above";
-
-/** The outside comments past the most a prompt takes: not the first, nor the latest. */
-function leftOut(messages: ThreadMessage[]): Set<ThreadMessage> {
-  const outside = messages.filter((m) => m.outside);
-  return new Set(outside.slice(1, Math.max(1, outside.length - MAX_OUTSIDE_MESSAGES + 1)));
+function placeOf({ doc, fromIssue }: ThreadContext): string {
+  if (!doc) return "pinned to what's described above";
+  return fromIssue
+    ? `which an issue on GitHub says is on the document "${doc}"`
+    : `on the document "${doc}" (read it with read_doc)`;
 }
 
 const outsideLines = ({ who, body }: ThreadMessage): string[] => [outsideLabel(who), quoteOutside(body)];
 
 function threadLines(messages: ThreadMessage[], says: (m: ThreadMessage) => string): string[] {
-  const skipped = leftOut(messages);
-  const lines = messages.filter((m) => !skipped.has(m)).flatMap((m) => (m.outside ? outsideLines(m) : [says(m)]));
-  return skipped.size ? [...lines, `Left out here: ${skipped.size} more from outside. list_comments has them.`] : lines;
+  const { kept, leftOut } = withoutMiddle(messages, (m) => !!m.outside);
+  const lines = kept.flatMap((m) => (m.outside ? outsideLines(m) : [says(m)]));
+  return leftOut ? [...lines, `Left out here: ${leftOut} more from outside.`] : lines;
 }
 
 /** Nobody here said what they want of it, so the canvas says it, before the thread and again after it. */
@@ -69,7 +63,7 @@ export function describeIssueTarget(t: AskTarget): string[] {
     ...(t.element
       ? [`It says it is about this element. Selector: ${said(t.element.selector)}`, `Its text: ${said(t.element.text)}`]
       : []),
-    'The person has not checked that place: look at the page to see what is there.',
+    ISSUE_PLACE,
   ];
 }
 

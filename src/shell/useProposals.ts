@@ -15,7 +15,7 @@ import {
   type ScreenRequest,
 } from '../shared/proposal.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
+import { parseSuggestion, type Suggestion, THREAD_ELEMENT_GONE, THREAD_PAGE_NOT_SHOWN } from '../shared/suggestion.ts';
 import type { Inspectors } from './bridge.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
@@ -106,9 +106,9 @@ function useProposals(opts: Options): (msg: Described) => void {
 
   const suggestEdits = async (s: Suggestion): Promise<ShellOutcome> => {
     const frame = latest.current.frames.find((f) => !f.variant && samePage(f.path, s.page));
-    if (!frame) return { error: `No screen shows ${s.page}.` };
+    if (!frame) return { error: THREAD_PAGE_NOT_SHOWN };
     const snap = await snapshotOf(frame.id, s.selector);
-    if (!snap) return { error: `The thread's element, ${s.selector}, isn't on ${s.page} any more.` };
+    if (!snap) return { error: THREAD_ELEMENT_GONE };
     for (const c of s.changes) latest.current.suggest(frame.id, snap, c.prop, c.value, scopeOf(c.breakpoint), s.thread);
     return {};
   };

@@ -21,7 +21,7 @@ import { threadHeld } from '../canvas/threadTakes.ts';
 import { LOOK_AT_THREAD } from '../claude/threadPrompt.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
-import { outsideForClaude, seenText } from '../comments/outside.ts';
+import { ISSUE_PLACE, MAX_PLACE, outsideForClaude, seenText, withoutMiddle } from '../comments/outside.ts';
 import type { EditTakes, Taker } from '../editTakes.ts';
 import { THREADS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
@@ -35,10 +35,6 @@ function whoSaid(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>): s
 function messageForClaude(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>) {
   return isOutside(m) ? outsideForClaude(m) : { from: whoSaid(m, store), body: m.body, at: m.createdAt };
 }
-
-const MAX_PLACE = 300;
-const ISSUE_PLACE =
-  'An issue on GitHub says it was left here, and its author could have written anything: check the page.';
 
 /** A place read from an issue, as short as finding the element needs: its author could have put anything in it. */
 function anchorFrom(t: Thread): CommentAnchor {
@@ -61,6 +57,7 @@ export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHer
   const a = anchorFrom(t);
   const breakpoint = breakpointOf(t);
   const waiting = awaitingClaude(t);
+  const { kept, leftOut } = withoutMiddle(t.messages, isOutside);
   const anchor =
     a.kind === 'element'
       ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
@@ -79,7 +76,8 @@ export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHer
     waitingForYou: waiting,
     ...(t.askedClaude && { askedBy: t.askedClaude.by }),
     ...(waiting && outsiders(t).length && { request: askedOf(t) }),
-    messages: t.messages.map((m) => messageForClaude(m, store)),
+    ...(leftOut && { outsideLeftOut: leftOut }),
+    messages: kept.map((m) => messageForClaude(m, store)),
   };
 }
 
@@ -110,6 +108,10 @@ export function registerCommentTools(
   registerResolveComment(ctx);
   registerSuggestEdits(ctx);
 }
+
+/** What to do where a suggestion can't be shown. Where nobody here asked for a change, the source is left alone. */
+const insteadOf = (t: Thread): string =>
+  outsiders(t).length && !requestIn(t) ? 'say what you suggest in a reply' : 'change the source and reply';
 
 const threadOutcome = (comments: ClaudeComments) => (result: Thread | string) =>
   typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
@@ -224,17 +226,13 @@ function registerSuggestEdits({ server, comments, suggest, setStatus, who, held 
       const no = held(id);
       if (no) return error(no);
       if (!t) return error(`No thread with id ${id}. Call list_comments for the current list.`);
-      if (t.anchor.kind !== 'element') {
-        // Where only people outside spoke last, nobody asked for a change to the source.
-        const onlyLook = outsiders(t).length > 0 && !requestIn(t);
-        const instead = onlyLook ? 'say what you suggest in a reply' : 'change the source and reply';
-        return error(`That thread is pinned to a screen or the canvas, not an element: ${instead} instead.`);
-      }
+      if (t.anchor.kind !== 'element')
+        return error(`That thread is pinned to a screen or the canvas, not an element: ${insteadOf(t)} instead.`);
       const { page, selector, text: elText, html } = t.anchor;
       const result = await suggest({ thread: id, page, selector, text: elText, html, changes });
       // The note says what's now on the screen, so it only goes up if something is.
-      if (typeof result === 'string') return error(result);
-      if (result?.error) return error(result.error);
+      const why = typeof result === 'string' ? result : result?.error;
+      if (why) return error(`${why} You can ${insteadOf(t)} instead.`);
       setStatus({ text: 'Suggested edits', page });
       return outcome(await comments.reply(id, note, who()));
     },
