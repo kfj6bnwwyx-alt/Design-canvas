@@ -10,7 +10,7 @@ import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { isRunTaker, type Taker } from '../editTakes.ts';
 import { threadForClaude } from './commentTools.ts';
-import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
+import { EDITS_NOTE, THREADS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
@@ -114,7 +114,7 @@ function registerGetPendingEdits(
         ...(holds(taker, edits.length + waiting.length) && { holder: taker.id }),
         ...(taken.length && { taken, takenNote: TAKEN_NOTE }),
         comments: waiting,
-        ...(waiting.length && { commentsNote: COMMENTS_NOTE }),
+        ...(waiting.length && { commentsNote: THREADS_NOTE }),
         ...(threads.taken.length && { takenComments: threads.taken, takenCommentsNote: TAKEN_COMMENTS_NOTE }),
       });
     },

@@ -31,6 +31,11 @@ describe('planPush', () => {
     expect(planPush([thread()], 'acme/site', [])).toEqual({ posts: [], notPosted: 0 });
   });
 
+  it('posts nothing marked as from an issue, whatever its id', () => {
+    const t = thread({ messages: [{ ...person('m_1', 'Not mine'), from: 'issue' }] });
+    expect(planPush([t], 'acme/site', []).posts).toEqual([]);
+  });
+
   it('posts a person’s reply, and says how many of Claude’s it leaves', () => {
     const t = thread({ messages: [person('gh-12', 'First'), person('m_1', 'On it'), claude('m_2')] });
     const plan = planPush([t], 'acme/site', []);

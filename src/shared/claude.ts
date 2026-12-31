@@ -56,9 +56,23 @@ export interface AskRequest {
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
 export interface ThreadContext {
   id: string;
-  earlier: { who: string; body: string }[];
+  earlier: ThreadMessage[];
   /** The document it's on, by slug, when it's on a whole document. */
   doc?: string;
+  /** Where it's pinned was read from an issue, which its author could have written anything in. */
+  fromIssue?: true;
+  /**
+   * Nobody here asked for anything in particular: someone outside spoke last, so the prompt is the canvas's own words,
+   * to look at the thread and suggest, and nothing in the thread is the request.
+   */
+  look?: true;
+}
+
+export interface ThreadMessage {
+  who: string;
+  body: string;
+  /** Pulled from an issue: `who` is a login, and the text is never the request. */
+  outside?: true;
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';

@@ -3,8 +3,9 @@ import type { AskRequest } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { sheetAsked } from '../../src/shared/componentSheet.ts';
 import type { Edit } from '../../src/shared/edit.ts';
-import { APPLY_EDITS, answerThread } from './prompt.ts';
+import { APPLY_EDITS } from './prompt.ts';
 import { overlaps, scopeOf } from './runScope.ts';
+import { answerThread } from './threadPrompt.ts';
 
 const target = (page: string) => ({ page, device: 'Laptop', name: page });
 const ask = (more: Partial<AskRequest> = {}): AskRequest => ({ prompt: 'x', mode: 'change', ...more });
