@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub, and steps 2, 3 and 4 are built. The other steps are not.**
+**Status: step 1 is written and not yet run on GitHub, and steps 2, 3, 4 and 5 are built. The other steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -22,7 +22,7 @@ Each is a branch of its own.
 | 2. Safe libraries | Three libraries inside the package have known problems | Before the easy install is released |
 | 3. Short instructions (built) | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
 | 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
-| 5. Split `useShell` | One function calls 66 hooks | Before components step 2 |
+| 5. Split `useShell` (built) | One function calls 66 hooks | Before components step 2 |
 | 6. One list of what a screen forgets | Live state in 23 shared objects, each cleared in its own way | After 5 |
 | 7. Board rules in their own folder | The server imports from the interface's folder | Last, with no other branch open |
 
@@ -176,6 +176,8 @@ Built with these differences: `PartBoundary` also takes `wrap` and `onClose`, an
 - [ ] **Step 4:** Done when `useShell` is under 150 lines and only joins areas, and no new hook is over 150. If an area needs more than 12 values from another, the line is in the wrong place: move it, and say so.
 - [ ] **Step 5:** Run the browser suite, and compare `scripts/measureBoard.ts` before and after. No worse by more than 5%.
 - [ ] **Step 6: Commit** each area as `refactor: useShell hands the board to useBoardShell`, and so on
+
+Built with these differences. An area is more than one hook where one call would have moved its effects past another area's: undo needs the edits, which need the board, for one. So the order `shellOrder.test.ts` recorded first never changed. The board's last hook has a file of its own, `useBoardViewShell.ts`. What agents say they're doing is started in `useBoardShell`, not `useClaudeShell`, and proposals and pointing are called from `useShell.ts`, all to keep that order. Components, their options and sheets, which came after this plan, are in `useClaudeShell.ts`. `useShell` is 137 lines, in a file of 187.
 
 Don't make anything faster here. Whether the canvas redraws too much hasn't been measured, and it's a separate question.
 
