@@ -4,7 +4,6 @@ import { RootWatch } from './rootWatch.ts';
 import { ThemeFollow } from './themeFollow.ts';
 
 const root = document.documentElement;
-const settle = () => new Promise((r) => setTimeout(r, 0));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 afterEach(() => {
@@ -47,16 +46,28 @@ describe('RootWatch', () => {
   });
 
   it('tells at most once a gap, however often the root changes', async () => {
-    const changed = vi.fn();
-    new RootWatch(document, () => true, changed, 60).update();
-    for (let i = 0; i < 5; i++) {
-      root.classList.toggle('dark');
-      await settle();
+    // A clock of its own: on a busy machine 60 real ms go by between two of these changes.
+    vi.useFakeTimers();
+    try {
+      const changed = vi.fn();
+      const watch = new RootWatch(
+        document,
+        () => true,
+        changed,
+        60,
+        () => Date.now(),
+      );
+      watch.update();
+      for (let i = 0; i < 5; i++) {
+        root.classList.toggle('dark');
+        await vi.advanceTimersByTimeAsync(5);
+      }
+      expect(changed).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60);
+      expect(changed).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
     }
-    await wait(5);
-    expect(changed).toHaveBeenCalledTimes(1);
-    await wait(80);
-    expect(changed).toHaveBeenCalledTimes(2);
   });
 });
 
