@@ -1,16 +1,18 @@
 import path from 'node:path';
-import type { Approval } from '../../src/shared/claude.ts';
+import { type Approval, NETWORK_TOOL, type RefusedCommand } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER, fileSlug } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
 import type { ClosedPorts } from '../canvas/ownPorts.ts';
-import { changesShown, fileShown, newText } from './changeShown.ts';
+import { refusalOf, TOLD } from './cantWork.ts';
+import { cardNotes } from './cardNotes.ts';
+import { alsoSaid, changesShown, fileShown, newText, withHiddenShown } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
 import { changesOf, filesOf, isOrdinary, plainFile } from './fileChanges.ts';
 import { FileClaims } from './fileClaims.ts';
 import { LOOKING_ONLY, readsProject } from './lookOnly.ts';
 import { realPath } from './realPath.ts';
 import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
-import { CANVAS_CLOSED, NETWORK_TOOL, namesCanvas, networkDetail } from './runNetwork.ts';
+import { CANVAS_CLOSED, namesCanvas, networkDetail } from './runNetwork.ts';
 
 /** What Claude Code expects back from a permission tool. */
 type Decision = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
@@ -56,10 +58,6 @@ export function isDraftChange(tool: string, input: Input, root: string): boolean
   return real === path.join(root, DRAFT_FOLDER, name) && name === path.basename(file) && fileSlug(name) !== null;
 }
 
-/** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
-const withHiddenShown = (text: string) =>
-  text.replace(/[\p{Zl}\p{Zp}\u3164]|[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
-
 /** What a tool would do, for the person deciding. */
 export const approvalDetail = (input: Input, root: string, tool = 'Edit'): string =>
   withHiddenShown(rawDetail(tool, input, root));
@@ -68,7 +66,7 @@ function rawDetail(tool: string, input: Input, root: string): string {
   if (tool === NETWORK_TOOL && typeof input.host === 'string') return networkDetail(input);
   const changes = tool === 'NotebookEdit' ? [] : changesOf(tool, input);
   const files = changes.length ? changesShown(changes, root, typeof input.command === 'string') : '';
-  if (typeof input.command === 'string') return [input.command, files].filter(Boolean).join('\n\n');
+  if (typeof input.command === 'string') return [input.command, files, alsoSaid(input)].filter(Boolean).join('\n\n');
   if (files) return files;
   if (typeof input.file_path === 'string')
     return [fileShown(input.file_path, root), newText(input)].filter(Boolean).join('\n\n');
@@ -151,10 +149,19 @@ export class Approvals {
     private readonly timeout = APPROVAL_TIMEOUT,
     /** Whether commands run in a sandbox here, which a yes for every command depends on. */
     private readonly sandboxed: () => boolean = () => false,
+    /** Whether they do for the agent chosen, whichever that is, so that a yes couldn't make some of them work. */
+    private readonly confined: () => boolean = sandboxed,
     /** The canvas's own ports, which no yes covers. */
     private readonly ownPorts: () => ClosedPorts = () => [],
   ) {
     this.claims = new FileClaims(root);
+  }
+
+  private tellRefused: (turn: string, command: RefusedCommand) => void = () => {};
+
+  /** Hear of a command refused with nobody asked, and the turn it was for, to show the person instead. */
+  onRefused(hear: (turn: string, command: RefusedCommand) => void): void {
+    this.tellRefused = hear;
   }
 
   list(): Approval[] {
@@ -184,7 +191,8 @@ export class Approvals {
         const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
         const decided = this.decided(run, tool, input, grant);
         if (decided) return decided;
-        if (!isQuestion) return this.ask(run, tool, input, { grant }, gone);
+        if (!isQuestion)
+          return this.ask(run, tool, input, { grant, keptForRun: grant !== null && this.sandboxed() }, gone);
         const questions = askedQuestions(input);
         return questions ? this.ask(run, tool, input, { grant: null, questions }, gone) : deny(NOT_SHOWN);
       },
@@ -197,6 +205,11 @@ export class Approvals {
     if (run.refused) return this.whenLooking(run, tool, input);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
     if (namesCanvas(tool, input, this.ownPorts())) return deny(CANVAS_CLOSED);
+    const cant = this.confined() ? refusalOf(tool, input, this.root) : null;
+    if (cant) {
+      this.tellRefused(run.id, cant);
+      return deny(TOLD[cant.why]);
+    }
     if (this.isTaken(run.id, filesOf(tool, input))) return deny(CLAIMED);
     if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
     if (approvalDetail(input, this.root, tool).length > MAX_DETAIL) return deny(TOO_LONG);
@@ -244,7 +257,7 @@ export class Approvals {
     run: Run,
     tool: string,
     input: Input,
-    { grant, questions }: Pick<Waiting, 'grant' | 'questions'>,
+    { grant, questions, keptForRun = false }: Pick<Waiting, 'grant' | 'questions'> & { keptForRun?: boolean },
     gone?: AbortSignal,
   ): Promise<Decision> {
     return new Promise((resolve) => {
@@ -259,7 +272,10 @@ export class Approvals {
         gone?.removeEventListener('abort', left);
       };
       const detail = approvalDetail(input, this.root, tool);
-      const approval = { id, turn: run.id, tool, detail, ...(questions && { questions: questions.map(asShown) }) };
+      const lines = questions
+        ? { questions: questions.map(asShown) }
+        : cardNotes(tool, input, this.root, { keptForRun, confined: this.confined() });
+      const approval = { id, turn: run.id, tool, detail, ...lines };
       this.waiting.set(id, { approval, run, input, resolve, release, grant, questions });
       this.onChange();
     });

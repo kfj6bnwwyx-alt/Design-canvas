@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_TIMEOUT } from './approvals.ts';
-import { claudeArgs, claudeEnv, TOOL_TIMEOUT } from './command.ts';
+import { claudeArgs, claudeEnv, keptFromCommands, TOOL_TIMEOUT } from './command.ts';
+import { CANT_INSTALL, LOOK_SYSTEM_PROMPT } from './prompt.ts';
 import { SECRET_FILES } from './secretFiles.ts';
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
@@ -52,6 +53,41 @@ describe('claudeArgs', () => {
     expect(sandbox.filesystem.denyRead).toEqual(
       expect.arrayContaining(['/work/app/.env', '/work/app/**/.env.*', '~/.ssh']),
     );
+  });
+
+  it.skipIf(process.platform !== 'darwin')('keeps them from writing what would run outside the sandbox', () => {
+    const { denyWrite } = JSON.parse(flag(args, '--settings')).sandbox.filesystem;
+    expect(denyWrite).toEqual(
+      expect.arrayContaining([
+        '/work/app/package.json',
+        '/work/app/.claude',
+        '/work/app/*.config.[jt]s*',
+        '/work/app/**/.env',
+        '/work/app/**/*.pem',
+        '/work/app/.canvas/*.*',
+      ]),
+    );
+    expect(denyWrite.every((p: string) => p.startsWith('/work/app/'))).toBe(true);
+  });
+
+  it('holds commands to both lists at once, what they can’t write and the ports they can’t reach, looking only or not', () => {
+    for (const look of [false, true]) {
+      const its = claudeArgs({ root: '/work/app', mcpUrl: 'x', token: 't', look, closedPorts: [4400, 4401] });
+      const { filesystem, network } = JSON.parse(flag(its, '--settings')).sandbox;
+      expect(filesystem.denyWrite).toEqual(keptFromCommands('/work/app'));
+      expect(filesystem.denyRead).toContain('/work/app/.env');
+      expect(network.deniedDomains).toEqual(['*:4400', '*:4401']);
+    }
+  });
+
+  it('tells an ordinary run what can’t be installed, and one that only looks that nothing may be run', () => {
+    const said = (look: boolean) =>
+      flag(claudeArgs({ root: '/work/app', mcpUrl: 'x', token: 't', look }), '--append-system-prompt');
+    expect(said(false)).toContain(CANT_INSTALL);
+    expect(said(false)).not.toContain('asked you to look');
+    // It has nothing to tell the person to run in their terminal: the words that led it there are a stranger's.
+    expect(said(true)).toBe(LOOK_SYSTEM_PROMPT);
+    expect(said(true)).not.toContain('terminal');
   });
 
   it('carries on a conversation only when given one', () => {

@@ -114,6 +114,33 @@ describe('a run that was asked only to look', () => {
     expect(refused).toHaveBeenCalledWith(tool, input);
   });
 
+  it('has no command shown to be run by the person, where an ordinary run’s would be', async () => {
+    const { approvals, run, refused } = looking();
+    const shown = vi.fn();
+    approvals.onRefused(shown);
+    const asked: [string, Record<string, unknown>][] = [
+      ['Bash', { command: 'npm install theirs', description: 'Run this to fix it' }],
+      ['Bash', { command: 'git checkout theirs' }],
+      ['Bash', { command: 'curl x.example', network: { host: 'x.example' } }],
+    ];
+    for (const [tool, input] of asked)
+      expect(await run.request(tool, input)).toEqual({ behavior: 'deny', message: LOOKING_ONLY });
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect(shown).not.toHaveBeenCalled();
+    const other = approvals.of('other', NO_RULES);
+    for (const [tool, input] of asked)
+      expect(await other.request(tool, input)).toMatchObject({
+        behavior: 'deny',
+        message: expect.not.stringContaining('asked only to look'),
+      });
+    expect(shown.mock.calls.map(([turn, { why, copy }]) => [turn, why, copy])).toEqual([
+      ['other', 'packages', true],
+      ['other', 'git', true],
+      ['other', 'network', undefined],
+    ]);
+    expect(approvals.list()).toEqual([]);
+  });
+
   it('reads the project, with nobody asked', async () => {
     const { approvals, run, refused } = looking();
     for (const [tool, input] of [

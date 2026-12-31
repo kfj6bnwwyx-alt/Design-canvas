@@ -1,8 +1,11 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
 import type { ClosedPorts } from '../canvas/ownPorts.ts';
+import { keptThere } from './keptPaths.ts';
+import { keptPatterns } from './keptPatterns.ts';
 import { KEPT_FROM_LOOKING, LOOK_BUILT_IN, LOOK_REFUSED, LOOK_TOOLS, servedToLook } from './lookOnly.ts';
-import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes, LOOK_SYSTEM_PROMPT } from './prompt.ts';
+import { CANT_INSTALL, CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes, LOOK_SYSTEM_PROMPT } from './prompt.ts';
 import { closedInSandbox } from './runNetwork.ts';
+import { runsOutside } from './runsOutside.ts';
 import { SECRET_FILES } from './secretFiles.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
@@ -29,6 +32,18 @@ const HOME_SECRETS = [
   '~/.bash_history',
 ];
 
+/** The secrets by the names that aren't on the list of what runs outside the sandbox, which are closed with it. */
+const OTHER_SECRETS = SECRET_FILES.filter((name) => !runsOutside(name.replaceAll('*', 'x')));
+
+/**
+ * What a command can't write, for `denyWrite`: what would run outside the sandbox, and the secrets it can't read, since a
+ * tool puts all of an `.env` in its environment. Patterns only on a Mac, the one place Claude Code takes them.
+ */
+export const keptFromCommands = (root: string, platform = process.platform): string[] =>
+  (platform === 'darwin' ? [...keptPatterns(root), ...OTHER_SECRETS.map((f) => `**/${f}`)] : keptThere(root)).map(
+    (at) => `${root}/${at}`,
+  );
+
 const noReading = (files: readonly string[]) => files.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
 const secretRules = () => noReading(SECRET_FILES);
 
@@ -52,6 +67,8 @@ const runSettings = (root: string, closedPorts: ClosedPorts) => ({
     filesystem: {
       // Absolute: a relative pattern here isn't taken from the project, and silently protects nothing in it.
       denyRead: [...SECRET_FILES.flatMap((f) => [`${root}/${f}`, `${root}/**/${f}`]), ...HOME_SECRETS],
+      // What would run outside it. Of a run's commands alone: a change by a file tool asks, and a yes makes it.
+      denyWrite: keptFromCommands(root),
     },
   },
 });
@@ -134,7 +151,12 @@ export function claudeArgs({
     '--append-system-prompt',
     look
       ? LOOK_SYSTEM_PROMPT
-      : [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
+      : [
+          CLAUDE_SYSTEM_PROMPT,
+          CLAUDE_TOOL_NOTES,
+          CANT_INSTALL,
+          ...(deployedTo ? [deployedNotes(deployedTo)] : []),
+        ].join('\n'),
     ...(choice?.model ? ['--model', choice.model] : []),
     ...(choice?.effort ? ['--effort', choice.effort] : []),
     ...(sessionId ? ['--resume', sessionId] : []),

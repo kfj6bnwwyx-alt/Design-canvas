@@ -163,7 +163,8 @@ describe('Codex', () => {
       return cardFor(tool, input);
     };
     expect(await cardOf(known)).toBeNull();
-    expect(await cardOf({ ...known, reason: 'to write outside' })).toContain('reason: "to write outside"');
+    // The reason has a line of its own on the card (cardNotes.ts), and still means the person is asked.
+    expect(await cardOf({ ...known, reason: 'to write outside' })).toContain(DRAFT);
     expect(await cardOf({ ...known, additionalRoot: '/' })).toContain('additionalRoot: "/"');
   });
 

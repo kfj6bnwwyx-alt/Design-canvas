@@ -1,7 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { fileChangeInput, noteItem, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+import {
+  commandInput,
+  fileChangeInput,
+  noteItem,
+  readCodexNotification,
+  turnFailure,
+  unwrapCommand,
+} from './events.ts';
 
 const UPDATE = { type: 'update', move_path: null };
+
+describe('a command’s request', () => {
+  it('keeps the folder, the reason and the host with the command', () => {
+    const networkApprovalContext = { host: 'example.com', protocol: 'https' };
+    const said = {
+      kind: 'command',
+      command: `/bin/zsh -lc 'ls'`,
+      cwd: '/x',
+      reason: 'to look',
+      networkApprovalContext,
+    };
+    expect(commandInput({ ...said, approvalId: null })).toEqual({
+      command: 'ls',
+      cwd: '/x',
+      reason: 'to look',
+      network: networkApprovalContext,
+    });
+    expect(commandInput({ command: 'ls' })).toEqual({ command: 'ls' });
+    expect(commandInput({})).toEqual({ command: 'a command it did not name' });
+  });
+
+  it('says every field it does not know, under a name that can’t stand in for one the card goes by', () => {
+    const more = { environmentId: 'cloud', grantEverything: true, kind: 'command', itemId: 'c', turnId: 't' };
+    expect(commandInput({ command: 'ls', startedAtMs: 1, cwd: ['/x'], ...more })).toEqual({
+      command: 'ls',
+      'request.environmentId': 'cloud',
+      'request.grantEverything': true,
+      'request.cwd': ['/x'],
+    });
+    expect(commandInput({ command: 'ls', environmentId: null })).toEqual({ command: 'ls' });
+  });
+
+  it.each([{ approvalId: 'again' }, { kind: 'writeStdin' }, { kind: 'humanCommand' }, { additionalPermissions: {} }])(
+    'is refused where a yes would be for something its card can’t say: %j',
+    (more) => {
+      expect(commandInput({ command: 'npm test', ...more })).toBeNull();
+    },
+  );
+});
 
 describe('unwrapCommand', () => {
   it('takes off the shell a command runs under', () => {

@@ -70,6 +70,7 @@ describe('a request that names the canvas', () => {
       () => {},
       undefined,
       undefined,
+      undefined,
       () => PORTS,
     );
 
@@ -87,6 +88,28 @@ describe('a request that names the canvas', () => {
         expect(await run.request('SandboxNetworkAccess', named)).toMatchObject({ behavior: 'deny' });
         expect(await run.request('SandboxNetworkAccess', { host, port })).toMatchObject({ behavior: 'deny' });
       }
+    expect(all.list()).toEqual([]);
+  });
+
+  it('is refused beside a command that can’t work, which is still shown to be run by the person', async () => {
+    const confined = () => true;
+    const all = new Approvals(
+      '/p',
+      () => {},
+      undefined,
+      confined,
+      confined,
+      () => PORTS,
+    );
+    const shown: string[] = [];
+    all.onRefused((turn, { why }) => shown.push(`${turn} ${why}`));
+    const run = all.of('r1', NO_RULES);
+    const canvas = { host: 'localhost', port: PORTS[0] };
+    expect(await run.request('SandboxNetworkAccess', canvas)).toMatchObject({ message: CANVAS_CLOSED });
+    expect(shown).toEqual([]);
+    const install = await run.request('Bash', { command: 'npm install dayjs' });
+    expect(install).toMatchObject({ behavior: 'deny', message: expect.not.stringContaining(CANVAS_CLOSED) });
+    expect(shown).toEqual(['r1 packages']);
     expect(all.list()).toEqual([]);
   });
 

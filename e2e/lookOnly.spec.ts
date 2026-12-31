@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { openClaude, screen, showComments } from './helpers.ts';
+import { inspectorStarted, openClaude, screen, screenSettled, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // What a run may do that the person didn't ask for in their own words: one started by a stranger's comment only looks,
@@ -36,7 +36,9 @@ test.beforeAll(async () => {
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   const args = ['bin/canvas.js', '--target', `http://localhost:${APP}`, '--port', String(PORT)];
   args.push('--app-port', String(PORT + 1), '--draft-port', String(PORT + 2), '--project', project);
-  canvas = spawn('node', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  // The stand-in takes the edits it's sent, and goes on for one of the words "hold the run" until it's stopped.
+  const env = { ...process.env, CANVAS_FAKE_TAKES: '1' };
+  canvas = spawn('node', args, { stdio: ['ignore', 'pipe', 'ignore'], env });
   canvas.stdout?.on('data', (text) => {
     printed += text;
   });
@@ -134,16 +136,20 @@ test('Claude asked about a stranger’s comment only looks: what it tries is ref
     'Looking only The last comment is from outside, so this can read and suggest, not change anything.',
   );
   await expect(turn.locator('.claude-text')).toHaveText(
-    'Write deny, Write deny, Bash deny, SandboxNetworkAccess deny, add_note refused, draft_screen refused, resolve_comment refused, reply_to_comment went',
+    'Write deny, Write deny, Bash deny, Bash deny, SandboxNetworkAccess deny, add_note refused, draft_screen refused, resolve_comment refused, reply_to_comment went',
   );
   for (const tried of [
     "Didn't change src/app.css",
     "Didn't change drafts/any.html",
     "Didn't run ./deploy.sh",
+    "Didn't run npm install theirs",
     "Didn't connect to evil.example",
   ])
     await expect(turn).toContainText(`${tried} (asked only to look)`);
   expect(await page.evaluate(() => (window as unknown as { cards: number }).cards)).toBe(0);
+  // An install an outsider's words led to is never held out to be copied and run, as an ordinary run's is.
+  await expect(turn.locator('.claude-refused')).toHaveCount(0);
+  await expect(turn.getByRole('button', { name: 'Copy' })).toHaveCount(0);
   await expect(page.locator('.note')).toHaveCount(0);
   expect(await files()).toEqual(before);
   // Its answer is in the thread, which is still open for the person to settle.
@@ -255,12 +261,15 @@ test('a browser that first opens the canvas while a run goes can look, say no an
 
 test('an edit Claude has isn’t discarded from a browser that can’t take it back', async ({ page, browser }, info) => {
   await open(page);
-  await expect(page.locator('.device-status.ok')).toHaveCount(1);
+  await inspectorStarted(page, 0);
+  await screenSettled(page, 0);
   await screen(page, 0).locator('h2').click();
   await page.locator('.field[title="font-size"] input').press('ArrowUp');
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
   const server = async (what: string) => (await fetch(`${ORIGIN}/__canvas/api/${what}`)).json();
-  await expect.poll(async () => (await server('claude')).turns.at(-1)?.status).toBe('running');
+  const turn = async () => (await server('claude')).turns.at(-1);
+  await expect.poll(async () => JSON.stringify(await turn())).toContain('got e_');
+  expect((await turn()).status).toBe('running');
   await expect(page.locator('.edit-state')).toBeVisible();
 
   const context = await browser.newContext({ baseURL: ORIGIN });

@@ -51,8 +51,11 @@ export interface Agent {
   name: string;
   /** Why it can't be used here, or null when it can. */
   whyUnavailable(): Promise<string | null>;
-  /** What the person should know about how far a run is kept in here, or null. */
-  caveat(): Promise<string | null>;
+  /**
+   * What the person should know about how far a run is kept in here, or null. Any slow look at the project that its
+   * runs need is taken here, ahead of the first.
+   */
+  caveat(root: string): Promise<string | null>;
   /** Whether a run failed because the conversation it was asked to carry on is gone. */
   isSessionGone(end: RunEnd): boolean;
   start(setup: RunSetup, hears: RunHears): AgentRun;

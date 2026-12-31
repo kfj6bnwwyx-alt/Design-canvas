@@ -77,6 +77,7 @@
 .ask-actions button,
 .ask-actions select,
 .claude-approval-actions button,
+.claude-refused button,
 .claude-compose-actions > button:not(.link-btn) {
   height: 26px;
   padding: 0 10px;
@@ -117,6 +118,7 @@
 
 .ask-actions button:hover:not(:disabled),
 .claude-approval-actions button:hover,
+.claude-refused button:hover,
 .claude-compose-actions > button:hover:not(:disabled) {
   filter: brightness(1.15);
 }
@@ -563,6 +565,54 @@
   margin: 6px 0 0;
   color: var(--warn);
   font-size: var(--small);
+}
+
+.claude-approval .claude-approval-note,
+.claude-approval .claude-approval-says {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+.claude-approval .claude-approval-says,
+.claude-refused .claude-approval-says {
+  font-style: italic;
+}
+
+.claude-refused {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.claude-refused p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+/* Whole, however long: what's under a fold would be run unread. */
+.claude-refused > code {
+  align-self: stretch;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  font-size: var(--small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What the agent named, in the canvas's own line: plainly not the canvas's words. */
+.claude-refused p code,
+.claude-approval .claude-approval-note code {
+  display: inline;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-input);
 }
 
 .claude-approval .claude-approval-scope {

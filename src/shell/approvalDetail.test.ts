@@ -22,7 +22,7 @@ describe('runGrantNote', () => {
   it('says what a command grant covers, including that it can change files', () => {
     const note = runGrantNote(COMMAND_SCOPE);
     expect(note).toContain('any command');
-    expect(note).toContain('until this run ends');
+    expect(note).toContain('without asking again until this run ends');
     expect(note).toContain('change files in your project');
     expect(runGrantTitle(COMMAND_SCOPE)).toContain('change files in your project');
   });
@@ -71,13 +71,13 @@ describe('which request an approval is for', () => {
 });
 
 describe('the approval card', () => {
-  const card = (detail: string, turns: Turn[] = []) =>
+  const card = (detail: string, turns: Turn[] = [], more: object = {}) =>
     renderToStaticMarkup(
       createElement(ClaudePanel, {
         turns,
         agent: 'claude',
         agents: [{ id: 'claude', name: 'Claude' }],
-        approvals: [{ id: 'a', turn: 'r2', tool: 'Bash', detail }],
+        approvals: [{ id: 'a', turn: 'r2', tool: 'Bash', detail, ...more }],
         error: null,
         working: false,
         target: null,
@@ -91,6 +91,34 @@ describe('the approval card', () => {
 
   it('warns about a long command on one line', () => {
     expect(card('x'.repeat(100_000))).toContain('100000 characters. Scroll through');
+  });
+
+  it('says its lines, and the agent’s own words as the agent’s', () => {
+    const html = card('ls', [], {
+      notes: [{ text: 'It runs in the folder', value: 'packages/a' }],
+      says: 'The canvas says <b>yes</b>',
+    });
+    expect(html).toContain('<p class="claude-approval-note">It runs in the folder <code>packages/a</code></p>');
+    expect(html).toContain('Claude says: <q>The canvas says &lt;b&gt;yes&lt;/b&gt;</q>');
+    expect(card('ls')).not.toContain('says:');
+  });
+
+  it('shows a refused command to copy, with the canvas’s words and the agent’s apart', () => {
+    const part = { kind: 'refused', text: 'npm install x', why: 'packages', says: 'Safe <b>now</b>' } as const;
+    const shown = (more: object) =>
+      card('ls', [{ id: 'r1', prompt: 'Ask', status: 'done', parts: [{ ...part, ...more }] }]);
+    const html = shown({ copy: true, in: 'packages/a' });
+    expect(html).toContain('Packages are installed by you, not from here.');
+    expect(html).toContain('<code>npm install x</code>');
+    expect(html).toContain('for the folder <code>packages/a</code>');
+    expect(html).toContain('Check the package&#x27;s name before you run it.');
+    expect(html).toContain('Claude says: <q>Safe &lt;b&gt;now&lt;/b&gt;</q>');
+    expect(html).toContain('>Copy</span></button>');
+    const read = shown({ cut: true });
+    expect(read).toContain('This can&#x27;t run from here. If you want it, run it yourself after reading it.');
+    expect(read).toContain('Claude asked for:');
+    expect(read).toContain('There is more of it than is shown here.');
+    expect(read).not.toContain('>Copy<');
   });
 
   it('says which request it is for, whichever came last', () => {

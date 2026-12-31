@@ -3,12 +3,10 @@
 // until the run ends. So a yes for this machine would reach the canvas too, where the routes that answer for the person
 // are, and its ports are closed by the settings, which go before any yes.
 
+import { NETWORK_TOOL } from '../../src/shared/claude.ts';
 import type { ClosedPorts } from '../canvas/ownPorts.ts';
 
 type Input = Record<string, unknown>;
-
-/** Claude Code's name for a command of a run's wanting to connect somewhere. */
-export const NETWORK_TOOL = 'SandboxNetworkAccess';
 
 /** What a run is told when it's the canvas it wants to reach. */
 export const CANVAS_CLOSED =

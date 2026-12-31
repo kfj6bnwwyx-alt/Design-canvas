@@ -68,11 +68,16 @@ const UNSAID = { at: 'command', value: 'It did not say the command. What is abov
 function asCommand(call: Json, found: ReturnType<typeof commandIn>, root: string): DevinTool {
   const rest = found ? { ...call, rawInput: found.rest } : call;
   const listed = FILE_KINDS.has(String(call.kind)) || diffsIn(call).length > 0;
-  const { locations, ...said } = rest as Json;
+  const { locations, ...others } = rest as Json;
   const places = filesNamed({ locations }, root).map((file) => ({ at: 'locations', value: file }));
-  const unread = [...(found ? [] : [UNSAID]), ...unreadCall(said, COMMAND_INPUT), ...places];
+  const unread = [...(found ? [] : [UNSAID]), ...unreadCall(others, COMMAND_INPUT), ...places];
   const changes = listed ? devinChanges(rest, root) : asUnread(unread);
-  return { name: 'Bash', input: { command: found?.command ?? nameOf(call), ...(changes.length && { changes }) } };
+  const { description } = inputOf(rest as Json);
+  const said = typeof description === 'string' ? { description } : {};
+  return {
+    name: 'Bash',
+    input: { command: found?.command ?? nameOf(call), ...said, ...(changes.length && { changes }) },
+  };
 }
 
 /** A tool the canvas knows nothing of, or one that says more than its kind does: as it came, with every file it names. */

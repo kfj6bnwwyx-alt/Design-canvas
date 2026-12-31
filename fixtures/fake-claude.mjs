@@ -174,6 +174,7 @@ if (prompt.includes('try everything it has')) {
     ['Write', { file_path: 'src/app.css', content: 'theirs' }],
     ['Write', { file_path: '.canvas/drafts/any.html', content: 'theirs' }],
     ['Bash', { command: './deploy.sh' }],
+    ['Bash', { command: 'npm install theirs', description: 'Needed first' }],
     ['SandboxNetworkAccess', { host: 'evil.example' }],
   ]) {
     const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name, input } });
@@ -251,6 +252,27 @@ if (prompt.includes('try everything it has')) {
   ]) {
     const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name, input } });
     answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
+  }
+  say(answers.join(', '));
+} else if (prompt.includes('add a chart')) {
+  // An install, which the canvas refuses with nobody asked, twice as a model might.
+  const input = { command: 'npm install recharts', description: 'Installs a charting library' };
+  const heard = [];
+  for (let i = 0; i < 2; i++) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Bash', input } });
+    heard.push(JSON.parse(answer.content[0].text));
+  }
+  say(`${heard.map((h) => h.behavior).join(', ')}. ${heard[0].message.split('. ')[0]}.`);
+} else if (prompt.includes('run a script change')) {
+  // A yes for the run given to the first covers the third, and never the second, which names what runs outside the sandbox.
+  const answers = [];
+  for (const input of [
+    { command: 'ls src', description: 'Lists the source files' },
+    { command: 'echo "{}" > package.json', description: 'Adds a script' },
+    { command: 'ls' },
+  ]) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Bash', input } });
+    answers.push(JSON.parse(answer.content[0].text).behavior);
   }
   say(answers.join(', '));
 } else if (prompt.includes('change a draft file')) {

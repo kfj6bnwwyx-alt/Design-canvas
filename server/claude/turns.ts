@@ -1,4 +1,11 @@
-import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
+import {
+  type AskRequest,
+  isOpenTurn,
+  type RefusedCommand,
+  type Turn,
+  type TurnPart,
+  type TurnStatus,
+} from '../../src/shared/claude.ts';
 import type { RanWith } from '../../src/shared/runChoice.ts';
 import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
@@ -73,6 +80,20 @@ export type ToolsUnderway = Map<string, string>;
 export const withLine =
   (text: string) =>
   (t: Turn): Turn => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] });
+
+/** As many refused commands as one turn shows, so that a run can't fill the conversation with them. */
+const MAX_REFUSED = 5;
+
+const isRefused = (part: Turn['parts'][number]) => part.kind === 'refused';
+
+/** The turn with a command that couldn't be let run, once however often it was asked for. */
+export const withRefused =
+  (refused: RefusedCommand) =>
+  (t: Turn): Turn => {
+    const shown = t.parts.filter(isRefused);
+    const isNew = shown.length < MAX_REFUSED && !shown.some((p) => p.text === refused.text);
+    return isNew ? { ...t, parts: [...t.parts, refused] } : t;
+  };
 
 /** What a piece of a reply adds to its turn, and the status line it gives; null if nothing to show. */
 export function fromReply(
