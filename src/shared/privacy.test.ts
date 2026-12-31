@@ -163,7 +163,7 @@ describe('what an unmarked element keeps', () => {
 it('gives a page’s address with the names in its query and none of their values', () => {
   expect(publicPage('/orders')).toBe('/orders');
   expect(publicPage('/orders?customer=jane&tab=open')).toBe('/orders?customer=&tab=');
-  expect(publicPage('/orders?new')).toBe('/orders?new');
+  expect(publicPage('/orders?new')).toBe('/orders');
   expect(publicPage('/#/orders?customer=jane')).toBe('/#/orders?customer=');
   expect(publicPage('/#/orders')).toBe('/#/orders');
   expect(publicPage('/a#access_token=abc')).toBe('/a#access_token=');

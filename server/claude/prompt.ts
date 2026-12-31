@@ -5,7 +5,7 @@ import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
 import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
-import { isPrivate, quietElement } from '../privateHtml.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
 import { ADDS, howToChange, howToExploreComponent, NOTHING_YET, ofComponent } from './componentPrompt.ts';
 import { howToSheet } from './sheetPrompt.ts';
 

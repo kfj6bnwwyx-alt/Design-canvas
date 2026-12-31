@@ -4,13 +4,13 @@
 // page itself writes into an address or a text is kept as seen. The canvas's own nodes and previews are left out. It's a picture of
 // the page to look at, not a page that works. The server takes scripts out again before serving it, whatever it's sent.
 
-import { maskText, metaContent, openValue } from '../shared/privacy.ts';
+import { maskText, metaContent, openValue, secretMeta } from '../shared/privacy.ts';
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
 import { addStyle, maskAttributes } from './pageMasked.ts';
-import { fieldState, secretMeta, typedText } from './pagePrivacy.ts';
+import { fieldState, typedText } from './pagePrivacy.ts';
 import { holdsPrivate, MASKED_RULE, markedPrivate } from './pagePrivate.ts';
 import { adoptedStyles, type CssAssets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
-import { PrivateEchoes } from './privateEchoes.ts';
+import { PrivateEchoes, quietRefs } from './privateEchoes.ts';
 import { ruleWithoutPrivate } from './privateRules.ts';
 import type { SharedImages } from './sharedImages.ts';
 
@@ -265,7 +265,7 @@ function cleanAttribute(w: Writer, el: Element, name: string, value: string): st
   if (open === '' && value !== '') return '';
   if (lower === 'style') return styleAttribute(w, el, value);
   if (lower === 'srcset') return wholeSrcset(value, w.base);
-  const kept = w.echoes ? w.echoes.refs(el, lower, open) : open;
+  const kept = w.echoes ? quietRefs(el, lower, open) : open;
   if (kept === null || !URL_ATTRIBUTES.has(lower)) return kept;
   return runsScript(kept) ? null : wholeUrl(kept, w.base);
 }
@@ -297,7 +297,7 @@ function stateOf(w: Writer, el: Element, list: Map<string, string>): void {
 function metaState(w: Writer, el: Element, list: Map<string, string>): void {
   const content = list.get('content');
   if (content === undefined) return;
-  if (secretMeta(el)) list.delete('content');
+  if (secretMeta((name) => el.getAttribute(name))) list.delete('content');
   else list.set('content', w.echoes?.quiet(metaContent(content)) ?? metaContent(content));
 }
 

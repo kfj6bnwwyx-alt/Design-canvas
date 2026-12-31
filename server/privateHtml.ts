@@ -2,44 +2,33 @@
 // last-seen snapshot was written without it, taking it out of a draft that is published, and out of an element's
 // markup recorded before the page marked it, before anyone else is given it.
 
-import { type DefaultTreeAdapterMap, html as html5, parse, parseFragment, serialize } from 'parse5';
-import type { Edit } from '../src/shared/edit.ts';
+import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
 import {
   hasPrivateMark,
-  isMasked,
   keptUnderMark,
   MASKED,
   MASKED_CSS,
   maskText,
-  openValue,
-  saysPrivate,
-  valueLeftOut,
+  openAttributes,
+  PRIVATE_MARKS,
 } from '../src/shared/privacy.ts';
 import { SCROLL_MARK } from '../src/shared/snapshots.ts';
+import { selectedIn } from './privateSelect.ts';
 import { withStyle } from './publish/draftStyle.ts';
-import { type Element, findAll, parseSelector } from './selectorMatch.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
+type Element = DefaultTreeAdapterMap['element'];
 
-const isElement = (node: Node): node is Element => 'attrs' in node;
-const isText = (node: Node): node is DefaultTreeAdapterMap['textNode'] => node.nodeName === '#text' && 'value' in node;
+export const isElement = (node: Node): node is Element => 'attrs' in node;
+export const isText = (node: Node): node is DefaultTreeAdapterMap['textNode'] =>
+  node.nodeName === '#text' && 'value' in node;
 const attr = (el: Element, name: string) => el.attrs.find((a) => a.name === name)?.value;
 const has = (el: Element, name: string) => attr(el, name) !== undefined;
 
 /** What is in a node, a template's content too (an open shadow root is written as one). */
-function inside(node: Node): Node[] {
+export function inside(node: Node): Node[] {
   const children: Node[] = 'childNodes' in node ? [...node.childNodes] : [];
   return 'content' in node ? [...children, node.content] : children;
-}
-
-/** The elements the project's selectors name, of those selectors that can be read here (`parseSelector`). */
-function named(root: Node, selectors: readonly string[]): Set<Element> {
-  const found = new Set<Element>();
-  for (const selector of selectors) {
-    const read = parseSelector(selector);
-    if ('parts' in read) for (const el of findAll(root, read.parts)) found.add(el);
-  }
-  return found;
 }
 
 /* ------------------------------------------------------------------ checking a snapshot */
@@ -50,8 +39,12 @@ const isOwn = (el: Element): boolean =>
   (el.tagName === 'style' && el.attrs.some((a) => a.name.startsWith('data-canvas-'))) ||
   (el.tagName === 'meta' && has(el, 'charset'));
 
+/** An open shadow root as a snapshot writes one: what is in it is looked at as the rest is. */
+const isOpenRoot = (el: Element): boolean =>
+  el.tagName === 'template' && el.attrs.length === 1 && attr(el, 'shadowrootmode') === 'open';
+
 const keepsLittle = (el: Element): boolean =>
-  el.attrs.every(({ name, value }) => keptUnderMark(el.tagName, name, value) === value);
+  isOpenRoot(el) || el.attrs.every(({ name, value }) => keptUnderMark(el.tagName, name, value) === value);
 
 /** Whether everything under a masked element was taken down to what it may keep. */
 function isQuiet(node: Node, inHead: boolean): boolean {
@@ -71,18 +64,21 @@ function allMasked(node: Node, selected: Set<Element>): boolean {
   return inside(node).every((child) => allMasked(child, selected));
 }
 
-/** What a page with nothing marked in it has none of: the parser is only asked about the others. */
-const MAY_BE_MARKED = /data-(canvas-(private|masked)|private|sl|hj-suppress|rrweb)|ph-no-capture|fs-|sentry-|rr-block/i;
+/** What a page with nothing marked in it has none of, each mark's attribute or class: the parser is only asked about the others. */
+const MAY_BE_MARKED = new RegExp(
+  [MASKED, ...PRIVATE_MARKS.map((m) => m.replace(/^[.[]|[=\]].*$/g, ''))].join('|'),
+  'i',
+);
 
 /**
- * Whether a snapshot was written leaving out what its page marks private, and what the project names in selectors that
- * can be read here: by its attributes and its text, not by what whoever sent it says.
+ * Whether a snapshot was written leaving out what its page marks private, and what the project's selectors name:
+ * by its attributes and its text, not by what whoever sent it says.
  */
 export function leavesOutPrivate(html: string, selectors: readonly string[]): boolean {
   if (!selectors.length && !MAY_BE_MARKED.test(html)) return true;
   try {
     const doc = parse(html);
-    return allMasked(doc, named(doc, selectors));
+    return allMasked(doc, selectedIn(doc, selectors));
   } catch {
     return false; // Too deep to be looked through, so it isn't known to.
   }
@@ -109,84 +105,64 @@ function maskNode(node: Node): void {
   for (const child of node.childNodes) maskNode(child);
 }
 
+/** An element taken down to what it may keep, all that is in it too, and marked as such. */
+export function maskWhole(el: Element): void {
+  maskNode(el);
+  el.attrs = [...el.attrs.filter((a) => a.name !== MASKED), { name: MASKED, value: '' }];
+}
+
 /**
- * Take what is marked private in a page out of it, and what the project's selectors name (those that can be read here).
+ * Take what is marked private in a page out of it, and what the project's selectors name.
  * How many marked elements there were, one in another not counted.
  */
 export function maskTree(root: Node, selectors: readonly string[] = []): number {
-  const selected = named(root, selectors);
+  const selected = selectedIn(root, selectors);
   const visit = (node: Node): number => {
     if (!isElement(node) || !(hasPrivateMark(node.attrs) || selected.has(node)))
       return inside(node).reduce((sum, child) => sum + visit(child), 0);
-    maskNode(node);
-    node.attrs = [...node.attrs.filter((a) => a.name !== MASKED), { name: MASKED, value: '' }];
+    maskWhole(node);
     return 1;
   };
   return visit(root);
 }
 
-/** A page's HTML with what is private in it taken out, and how many parts that was; as it was where there are none. */
-export function maskedPage(html: string, selectors: readonly string[]): { html: string; masked: number } {
-  if (!selectors.length && !MAY_BE_MARKED.test(html)) return { html, masked: 0 };
-  const doc = parse(html);
-  const masked = maskTree(doc, selectors);
-  return masked ? { html: withStyle(serialize(doc), MASKED_CSS), masked } : { html, masked };
-}
-
-const TYPED = (el: Element) =>
+export const typedIn = (el: Element) =>
   el.tagName === 'textarea' ||
   attr(el, 'role') === 'textbox' ||
   (has(el, 'contenteditable') && attr(el, 'contenteditable')?.toLowerCase() !== 'false');
 
 /** An unmarked element's secrets and what is typed in its fields, taken out. */
-function withoutSecrets(node: Node): void {
+export function withoutSecrets(node: Node, alone = false): void {
   if (isElement(node) && !has(node, MASKED)) {
-    const field = valueLeftOut(node.tagName, (name) => attr(node, name));
-    node.attrs = node.attrs.map((a) => ({
-      ...a,
-      value: field && a.name === 'value' ? '' : openValue(a.name, a.value),
-    }));
-    if (TYPED(node)) node.childNodes = [];
+    node.attrs = openAttributes(node.tagName, node.attrs, '', alone);
+    if (typedIn(node)) node.childNodes = [];
   }
-  for (const child of inside(node)) withoutSecrets(child);
+  for (const child of inside(node)) withoutSecrets(child, alone);
 }
 
 /**
- * An element's markup as others are given it: what the inspector writes already (src/inspector/elementMarkup.ts), so
- * that comes back as it is, and what was recorded before it did, or before the page marked the element, is taken down.
+ * A page's HTML with what is private in it, what is in its fields and what is named like a secret taken out, and how
+ * many marked parts that was; as it was, to the letter, where there is nothing to take. Throws for a selector that
+ * can't be followed, naming it.
  */
-export function quietHtml(html: string): string {
-  if (!html) return html;
-  const root = parseFragment(html);
-  const before = serialize(root);
-  maskTree(root);
-  withoutSecrets(root);
-  const after = serialize(root);
-  return after === before ? html : after;
+export function maskedPage(html: string, selectors: readonly string[]): { html: string; masked: number } {
+  const doc = parse(html);
+  const before = serialize(doc);
+  const masked = maskTree(doc, selectors);
+  withoutSecrets(doc);
+  const after = serialize(doc);
+  if (after === before) return { html, masked };
+  return { html: masked ? withStyle(after, MASKED_CSS) : after, masked };
 }
 
-/** An element as it was recorded, its text and markup as others are given them. */
-export function quietElement<T extends { text: string; html: string }>(el: T): T {
-  const html = quietHtml(el.html);
-  // Its markup is what says whether the text is of something marked, or has something marked in it.
-  const less = html !== el.html || saysPrivate(html);
-  if (!less || isMasked(el.text)) return html === el.html ? el : { ...el, html };
-  return { ...el, html, text: quietText(html, el.text) };
+/** A page's HTML with none of its scripts: a draft runs none, and they hold what the page was given of a person. */
+export function withoutScripts(html: string): string {
+  const doc = parse(html);
+  const take = (node: Node): number => {
+    const own = 'childNodes' in node ? node.childNodes : [];
+    const kept = own.filter((c) => c.nodeName !== 'script');
+    if ('childNodes' in node && kept.length < own.length) node.childNodes = kept;
+    return own.length - kept.length + inside(node).reduce((sum, child) => sum + take(child), 0);
+  };
+  return take(doc) ? serialize(doc) : html;
 }
-
-/** The text as the markup now has it: all of it in blocks for a marked element, else what its markup still says. */
-function quietText(html: string, text: string): string {
-  if (saysPrivate(html)) return maskText(text);
-  const said = (node: Node): string => (isText(node) ? node.value : inside(node).map(said).join(''));
-  const root = parseFragment(html);
-  const first = inside(root).find(isElement);
-  const typed = !!first && first.namespaceURI === html5.NS.HTML && TYPED(first);
-  return typed ? '' : said(root).includes('█') ? said(root).replace(/\s+/g, ' ').trim() : text;
-}
-
-/** Whether something in an element was left out for being private. */
-export const isPrivate = (el: { text?: string; html?: string } | undefined): boolean =>
-  !!el && (!!el.html?.includes(MASKED) || !!el.text?.includes('█'));
-
-/** An edit as Claude is given it. */
-export const quietEdit = (e: Edit): Edit => (e.element ? ({ ...e, element: quietElement(e.element) } as Edit) : e);

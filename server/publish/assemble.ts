@@ -147,7 +147,7 @@ export function assemble(input: AssembleInput): Published {
     board.frames.map((f) => [f.id, sourceFor(f, plans.get(f.id) ?? { kind: 'none', why: '' }, shots.get(f.id))]),
   );
   const name = pageNames(board.frames, plans);
-  const hidden = hiddenIn(shots);
+  const hidden = hiddenIn(shots, input.leaveOut ?? []);
   const published: PublishedBoard = {
     version: PUBLISHED_VERSION,
     title: boardTitle(input.title),
@@ -166,5 +166,5 @@ export function assemble(input: AssembleInput): Published {
   for (const [rel, bytes] of input.images?.files ?? []) files.set(rel, bytes);
   for (const [rel, bytes] of input.appFiles ?? []) files.set(rel, bytes);
   files.set(PUBLISHED_FILE, publishedText(published));
-  return { board: published, files, left: countPrivate(board, threads, name, shots, masked) };
+  return { board: published, files, left: countPrivate(board, threads, name, shots, masked, hidden) };
 }

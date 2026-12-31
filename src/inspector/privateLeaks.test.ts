@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { collect } from './capture.ts';
 import { leaveOut } from './pagePrivate.ts';
 import { serializePage } from './pageSerialize.ts';
+import { pageTitle } from './privateEchoes.ts';
 import { snapshot } from './snapshot.ts';
 import { privateBlock, SAID } from './testPrivateBlock.ts';
 
@@ -70,5 +71,29 @@ describe('an element as the board, a comment and an edit are given it', () => {
     // `likeness` has the classes as they are, to find what is like it by: it stays between the page and the board.
     const { likeness: _, ...said } = snapshot($(tag), 'e1', [], true);
     expect(leak(JSON.stringify(said))).toBeNull();
+  });
+});
+
+describe('what is outside a mark and says what is in it', () => {
+  it('is out of an element’s markup: ids of marked elements, a field’s value again, a signed address', () => {
+    document.body.innerHTML = `<main><h2 id="jane-id" data-private>x</h2><p id="open">y</p>
+      <a href="#jane-id" aria-labelledby="open jane-id" aria-describedby="jane-id">Up</a>
+      <a class="far" href="#open">Up</a>
+      <input type="email" value="" data-initial="jane">
+      <img src="/img/ok.png?X-Amz-Signature=T0K3N&token=T0K3N&w=4" srcset="/a.png?sig=T0K3N 1x, /b.png?sig=T0K3N&w=2 2x"
+        style="background:url(/c.png?token=T0K3N)"></main>`;
+    ($('input') as HTMLInputElement).value = 'jane';
+    for (const tag of ['a', 'input', 'img', 'main']) expect(leak(snapshot($(tag), 'e1', []).html), tag).toBeNull();
+    expect(snapshot($('a'), 'e1', []).html).toBe('<a aria-labelledby="open">Up</a>');
+    expect(snapshot($('.far'), 'e1', []).html).toBe('<a class="far" href="#open">Up</a>');
+    expect(snapshot($('img'), 'e1', []).html).toContain('src="/img/ok.png?X-Amz-Signature=&amp;token=&amp;w=4"');
+  });
+
+  it('is out of the page’s title, as the board and Claude are told it', () => {
+    document.title = 'Account of Jane Okafor';
+    document.body.innerHTML = '<b data-private>Jane Okafor</b>';
+    expect(pageTitle()).toBe('Account of ████ ██████');
+    document.body.innerHTML = '<b>Jane Okafor</b>';
+    expect(pageTitle()).toBe('Account of Jane Okafor');
   });
 });

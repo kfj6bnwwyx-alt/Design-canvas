@@ -9,7 +9,7 @@ import type { ElementRef } from '../../src/shared/elementRef.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { isMasked, openingTag, publicPage, saysPrivate, withoutSecretQuery } from '../../src/shared/privacy.ts';
 import { plural } from '../../src/shared/text.ts';
-import { quietElement } from '../privateHtml.ts';
+import { quietElement } from '../privateElement.ts';
 import type { CaptureResult } from './capture.ts';
 import type { Plan } from './sources.ts';
 
@@ -29,29 +29,52 @@ export function pageNames(frames: FrameModel[], plans: ReadonlyMap<string, Plan>
 /** Text typed in a field is the field's text for a `textarea`: no published element has it. */
 const isTyped = (html: string) => /^<textarea\b/i.test(html);
 
+const COMBINATOR = /(\s*>>>\s*|\s*>\s*|\s+)/;
+const ownTag = (html: string): string => /^<([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase() ?? '*';
+
+/** A selector by tag and place alone, the last by the element's own tag: an id, a class or an attribute can be a name. */
+export function placeOnly(selector: string, html: string): string {
+  const parts = selector.replace(/\[(?:"[^"]*"|[^\]])*\]/g, '').split(COMBINATOR);
+  return parts
+    .map((part, i) => {
+      if (i % 2) return part;
+      const tag = /^[a-z][\w-]*/i.exec(part)?.[0] ?? (i === parts.length - 1 ? ownTag(html) : '*');
+      return tag + (/:nth-of-type\(\d+\)/.exec(part)?.[0] ?? '');
+    })
+    .join('');
+}
+
 /**
  * An element as the board has it: where it is, its tag and its classes, which is all that finding it again asks for,
- * and its text, which says which one it is, unless that is private. `hidden` is that the page said it is, as its
- * picture was taken: an element recorded before it was marked may have its name in its selector too.
+ * and its text, which says which one it is, unless that is private. `hidden` is that it is private, or may be: an
+ * element recorded before it was marked may have its name in its selector too.
  */
 export function publishedElement<T extends ElementRef>(ref: T, name: PageName, hidden = false): T {
   const now = quietElement(ref);
   const secret = hidden || saysPrivate(now.html);
-  const was = ref.html.includes('data-canvas-masked');
+  const was = /^<[^<>]*\sdata-canvas-masked[\s=>]/.test(ref.html);
   return {
     ...now,
     page: name(ref.page),
-    selector: secret && !was ? (/^<([a-z][\w-]*)/i.exec(ref.html)?.[1]?.toLowerCase() ?? '*') : ref.selector,
+    selector: secret && !was ? placeOnly(ref.selector, ref.html) : ref.selector,
     text: secret || isTyped(ref.html) || isMasked(now.text) ? '' : now.text,
     html: hidden ? openingTag(now.html).replace(/ class="[^"]*"/, '') : openingTag(now.html),
   };
 }
 
-export type Hidden = ReadonlySet<string>;
+/** The threads and line ends whose element is private, or may be, by the names `captureJobs` looks for them by. */
+export type Hidden = Pick<ReadonlySet<string>, 'has'>;
 
-/** The threads and line ends whose element a picture found to be private, by the names `captureJobs` looks for them by. */
-export const hiddenIn = (shots: ReadonlyMap<string, CaptureResult>): Hidden =>
-  new Set([...shots.values()].flatMap((shot) => (shot.ok ? shot.hidden : [])));
+/**
+ * Private is what a picture found to be. Where the project names anything itself, only a page can say what it names, so
+ * then an element no picture found (its page is live, a draft or gone, or it isn't on it) may be too, and is taken as such.
+ */
+export function hiddenIn(shots: ReadonlyMap<string, CaptureResult>, named: readonly string[]): Hidden {
+  const taken = [...shots.values()].flatMap((shot) => (shot.ok ? [shot] : []));
+  const hidden = new Set(taken.flatMap((shot) => shot.hidden));
+  const seen = new Set(taken.flatMap((shot) => Object.keys(shot.found).filter((key) => shot.found[key])));
+  return { has: (key) => hidden.has(key) || (named.length > 0 && !seen.has(key)) };
+}
 
 export function publishedThread(thread: Thread, name: PageName, hidden: Hidden): Thread {
   const { anchor } = thread;
@@ -94,8 +117,8 @@ export function countPrivate(
   name: PageName,
   shots: ReadonlyMap<string, CaptureResult>,
   inDrafts: number,
+  hidden: Hidden = hiddenIn(shots, []),
 ): LeftPrivate {
-  const hidden = hiddenIn(shots);
   const refs = [
     ...threads.flatMap((t) => (t.anchor.kind === 'element' ? [{ ref: t.anchor, key: t.id }] : [])),
     ...board.connectors.flatMap((c) =>
@@ -123,7 +146,8 @@ export function describePrivate(left: LeftPrivate): string {
   const lines = [
     left.covered && `${plural(left.covered, 'part')} of pictures covered in grey`,
     left.inDrafts && `${plural(left.inDrafts, 'part')} of drafts written as blocks`,
-    left.elements && `${plural(left.elements, 'comment or line end', 'comments and line ends')} on them with no text`,
+    left.elements &&
+      `${plural(left.elements, 'comment or line end', 'comments and line ends')} on something private, or that may be, with no text`,
     left.addresses && `${plural(left.addresses, 'page address', 'page addresses')} without the values in the query`,
   ].filter(Boolean);
   return lines.length ? `\nLeft out as private:\n${lines.map((l) => `  ${l}`).join('\n')}\n` : '';

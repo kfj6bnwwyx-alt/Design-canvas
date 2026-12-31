@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Board } from '../../src/model/board.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
@@ -83,7 +83,8 @@ const shots = new Map<string, CaptureResult>([
       ok: true,
       png: new Uint8Array([1]),
       capturedAt: '2026-12-01T12:00:00Z',
-      found: {},
+      // Where the project names anything, only what a picture found is known not to be it.
+      found: { field: {}, marked: {}, open: {} } as never,
       hidden: ['c:from'],
       covered: 3,
       elements: [
@@ -133,4 +134,49 @@ it('puts a comment that comes back on the page the saved board has', () => {
   expect(back('/orders?customer=&page=')).toMatchObject({ page: PAGE });
   expect(back('/live?view=list&token=')).toMatchObject({ page: LIVE });
   expect(back('/other')).toMatchObject({ page: '/other' });
+});
+
+describe('a comment on something only the project names', () => {
+  const said = (id: string, screen: string, page: string) =>
+    [
+      id,
+      thread(id, {
+        kind: 'element',
+        page,
+        selector: 'section#zq > p.zq-1:nth-of-type(2)',
+        text: 'zq8',
+        html: '<p class="zq-1" data-pii>zq8</p>',
+        offset,
+      }),
+      screen,
+    ] as const;
+  const three = [
+    said('gone', 'shot', PAGE),
+    said('onLive', 'live', LIVE),
+    said('onDraft', 'draft', board.frames[2].path),
+  ];
+  const publish = (leaveOut: string[], found: string[] = []) =>
+    assemble({
+      title: 'T',
+      publishedAt: '2026-12-01T12:00:01Z',
+      board: { ...board, connectors: [] },
+      threads: three.map(([, t]) => t),
+      plans,
+      shots: new Map([
+        ['shot', { ...shots.get('shot'), hidden: [], found: Object.fromEntries(found.map((f) => [f, {}])) } as never],
+      ]),
+      leaveOut,
+    });
+
+  it('says nothing it said unless a picture found it and it was not named', () => {
+    const anchors = publish(['[data-pii]']).board.threads.map((t) => t.anchor);
+    expect(JSON.stringify(anchors)).not.toMatch(/zq/);
+    expect(anchors[0]).toMatchObject({ selector: 'section > p:nth-of-type(2)', text: '', html: '<p>' });
+    expect(publish(['[data-pii]']).left.elements).toBe(3);
+    expect(publish(['.other'], ['gone']).board.threads[0].anchor).toMatchObject({ text: 'zq8' });
+  });
+
+  it('is published as it was where the project names nothing', () => {
+    expect(publish([]).board.threads.map((t) => t.anchor)).toMatchObject(three.map(() => ({ text: 'zq8' })));
+  });
 });

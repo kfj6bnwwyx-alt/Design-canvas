@@ -65,6 +65,7 @@ const SECRET_PARTS = [
   'token',
   'secret',
   'passw',
+  'passcode',
   'apikey',
   'csrf',
   'xsrf',
@@ -81,7 +82,7 @@ const SECRET_PARTS = [
   'email',
 ];
 /** Only as whole words: `author` and `sessions` are ordinary. */
-const SECRET_WORDS = new Set(['auth', 'session', 'sid']);
+const SECRET_WORDS = new Set(['auth', 'session', 'sid', 'otp', 'hmac', 'ssn', 'cvv', 'cvc', 'iban', 'phone']);
 
 /** Whether a name is a secret's: `data-auth-token`, `data-csrftoken`, `data-jwt`, `api_key`, but not `data-author`. */
 export function secretName(name: string): boolean {
@@ -111,19 +112,30 @@ export function metaContent(value: string): string {
   return value.replace(/[?#].*$/, '');
 }
 
-/** What an address calls its one-time and signing values, beside the names of `secretName`. */
-const SECRET_KEYS = new Set(['code', 'otp', 'sig', 'hmac', 'invite']);
+/**
+ * What only an address calls a one-time or signing value, beside the names of `secretName`: elsewhere they are a
+ * component's own words (`data-state="open"`, `data-pin`).
+ */
+const SECRET_KEYS = new Set(['code', 'sig', 'invite', 'state', 'pin']);
 const secretKey = (key: string) => secretName(key) || SECRET_KEYS.has(key.toLowerCase());
 
+/** Which of a query's values go. `bare` is a part with no `=`, a value as often as a name (`?abc123`). */
+interface Drops {
+  key: (key: string) => boolean;
+  bare?: boolean;
+}
+
 /** A query's text (no `?`) with the values of the names `drop` says left out, and every name kept. */
-const withoutValues = (query: string, drop: (key: string) => boolean): string =>
+const withoutValues = (query: string, drop: Drops): string =>
   query
     .split('&')
+    .filter((pair) => !drop.bare || pair.includes('='))
     .map((pair) => {
       const [key] = pair.split('=', 1);
-      return pair.includes('=') && drop(plain(key)) ? `${key}=` : pair;
+      return pair.includes('=') && drop.key(plain(key)) ? `${key}=` : pair;
     })
     .join('&');
+const asQuery = (query: string) => (query ? `?${query}` : '');
 
 function plain(key: string): string {
   try {
@@ -134,20 +146,20 @@ function plain(key: string): string {
 }
 
 /** An address with the values dropped from its query, and from a query or a list of values in its hash. */
-function dropped(address: string, drop: (key: string) => boolean): string {
+function dropped(address: string, drop: Drops): string {
   const [, path, query, hash] = /^([^?#]*)(\?[^#]*)?(#.*)?$/s.exec(address) ?? [];
   if (path === undefined) return address;
   const inHash = /^#([^?]*)\?(.*)$/s.exec(hash ?? '');
-  const values = inHash ? `#${inHash[1]}?${withoutValues(inHash[2], drop)}` : hashValues(hash ?? '', drop);
-  return path + (query ? `?${withoutValues(query.slice(1), drop)}` : '') + values;
+  const values = inHash ? `#${inHash[1]}${asQuery(withoutValues(inHash[2], drop))}` : hashValues(hash ?? '', drop);
+  return path + asQuery(withoutValues(query?.slice(1) ?? '', drop)) + values;
 }
 
 /** A hash that is a list of values itself (`#access_token=…&state=…`), and not a route or a plain anchor. */
-const hashValues = (hash: string, drop: (key: string) => boolean): string =>
+const hashValues = (hash: string, drop: Drops): string =>
   hash.includes('=') ? `#${withoutValues(hash.slice(1), drop)}` : hash;
 
 /** An address without the values its query names like a secret: a reset link's `token`, a signed link's `sig`. */
-export const withoutSecretQuery = (address: string): string => dropped(address, secretKey);
+export const withoutSecretQuery = (address: string): string => dropped(address, { key: secretKey });
 
 /** What a Storybook's address says which story it is by: without them it is no page at all. */
 const STORY_KEYS = new Set(['id', 'viewMode']);
@@ -159,7 +171,7 @@ const STORY_KEYS = new Set(['id', 'viewMode']);
  */
 export function publicPage(page: string): string {
   const story = /^\/iframe\.html\?/.test(page);
-  return dropped(page, (key) => !(story && STORY_KEYS.has(key)));
+  return dropped(page, { key: (key) => !(story && STORY_KEYS.has(key)), bare: true });
 }
 
 /* ------------------------------------------------------------------ attributes of what isn't marked */
@@ -173,6 +185,12 @@ export function openValue(name: string, value: string): string {
   return FOLLOWED.has(name.toLowerCase()) ? withoutSecretQuery(value) : value;
 }
 
+/** A secret-named value in any address inside a value: a signed picture's `src`, one of a `srcset`, one in a style. */
+const withoutSignatures = (value: string): string =>
+  value.replace(/([?&#;])([\w.%[\]-]{1,80})=([^&#\s"'),;]+)/g, (all, before, key) =>
+    secretKey(plain(key)) ? `${before}${key}=` : all,
+  );
+
 /** Inputs whose value is their label. */
 const BUTTON_INPUTS = new Set(['submit', 'button', 'reset', 'image']);
 
@@ -184,6 +202,41 @@ export function valueLeftOut(tag: string, of: (name: string) => string | null | 
   if (tag === 'button') return true;
   if (tag !== 'input') return false;
   return !BUTTON_INPUTS.has((of('type') ?? '').toLowerCase()) || secretName(of('name') ?? '');
+}
+
+/** A copied field's other places for its value: any `data-*` that says it again, and every one of a field never seen. */
+export function saysValue(of: (name: string) => string | null | undefined, typed = '') {
+  const said = new Set([of('value'), typed].filter(Boolean));
+  const unseen = of('type')?.toLowerCase() === 'hidden' || secretName(of('name') ?? '');
+  return (name: string, value: string): boolean => {
+    const again = name.startsWith('data-') && value !== '';
+    return again && (unseen || said.has(value) || /(^|-)(initial|default|value|raw)(-|$)/.test(name.slice(5)));
+  };
+}
+
+type Attribute = { name: string; value: string };
+const NAMED_BY = ['name', 'property', 'http-equiv', 'itemprop'];
+
+/** Whether a `<meta>` is a secret's: `<meta name="csrf-token" content="…">`. */
+export const secretMeta = (of: (name: string) => string | null | undefined): boolean =>
+  NAMED_BY.some((a) => secretName(of(a) ?? ''));
+
+/**
+ * The attributes of an element that isn't marked, as others are given them: secrets, what is in a field and what says
+ * it again emptied, a `<meta>`'s secret too. `typed` is what the field holds now. An element described by itself has no
+ * need of its picture, so with `alone` a signed address says no signature either.
+ */
+export function openAttributes<T extends Attribute>(tag: string, attributes: T[], typed = '', alone = false): T[] {
+  const of = (name: string) => attributes.find((a) => a.name === name)?.value;
+  const field = valueLeftOut(tag, of) || tag === 'textarea';
+  const again = field ? saysValue(of, typed) : () => false;
+  const value = ({ name, value: v }: Attribute): string => {
+    if ((field && name === 'value') || again(name, v)) return '';
+    if (tag === 'meta' && name === 'content') return secretMeta(of) ? '' : metaContent(v);
+    const open = openValue(name, v);
+    return alone ? withoutSignatures(open) : open;
+  };
+  return attributes.map((a) => ({ ...a, value: value(a) }));
 }
 
 /* ------------------------------------------------------------------ attributes of what is marked */
@@ -247,11 +300,17 @@ export function keptUnderMark(tag: string, name: string, value: string): string 
   return ok?.(value) ? value : null;
 }
 
+/** What a class says in its own brackets is a size and nothing else: `w-[40px]`, not `bg-[/jane.png]` or `[--n:jane]`. */
+const quietBrackets = (c: string): boolean => {
+  const [, before, inside] = /^([^[\]]*)\[([^[\]]*)\]$/.exec(c) ?? [];
+  return inside !== undefined && before !== '' && layoutValue(inside.replaceAll('_', ' '));
+};
+
 /** Classes without those that hold a text or an address of their own (`bg-[url(/jane.png)]`, `before:content-['Jane']`). */
 export const quietClasses = (value: string): string =>
   value
     .split(/\s+/)
-    .filter((c) => c && !/url\(|content-\[|["'<>]/i.test(c))
+    .filter((c) => c && !/["'<>]/.test(c) && (!c.includes('[') || quietBrackets(c)))
     .join(' ');
 
 /** The properties that place and size a box. None of them paints or says anything. */

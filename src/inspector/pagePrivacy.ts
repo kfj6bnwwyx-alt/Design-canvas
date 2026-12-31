@@ -6,7 +6,7 @@
 // framework state in attributes, a one-time value in a link's query and the query of an address in a `<meta>`: those
 // rules are src/shared/privacy.ts's, the same for every copy of a page.
 
-import { secretName, valueLeftOut } from '../shared/privacy.ts';
+import { saysValue, valueLeftOut } from '../shared/privacy.ts';
 
 /** An element whose text is someone's typing: a textarea, or what's editable in place. */
 export function typedText(el: Element): boolean {
@@ -30,16 +30,11 @@ export function fieldState(el: Element, list: Map<string, string>): void {
 /** The value, and any `data-*` that says the same again (a framework's `data-initial`); a hidden field's all go. */
 function forgetValue(el: Element, list: Map<string, string>): void {
   list.delete('value');
-  const said = new Set([el.getAttribute('value'), (el as HTMLInputElement).value].filter(Boolean));
-  const unseen = el.getAttribute('type')?.toLowerCase() === 'hidden' || secretName(el.getAttribute('name') ?? '');
-  for (const [name, value] of list) if (name.startsWith('data-') && (unseen || said.has(value))) list.set(name, '');
+  const again = saysValue((name) => el.getAttribute(name), (el as HTMLInputElement).value);
+  for (const [name, value] of list) if (again(name, value)) list.set(name, '');
 }
 
 function choose(list: Map<string, string>, name: string, on: boolean): void {
   if (on) list.set(name, '');
   else list.delete(name);
 }
-
-/** `<meta name="csrf-token" content="…">` and the like. */
-export const secretMeta = (el: Element) =>
-  ['name', 'property', 'http-equiv', 'itemprop'].some((a) => secretName(el.getAttribute(a) ?? ''));

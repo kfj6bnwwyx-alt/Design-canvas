@@ -12,7 +12,7 @@ import { threadHeld } from '../canvas/threadTakes.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditTakes, Taker } from '../editTakes.ts';
-import { isPrivate, quietElement } from '../privateHtml.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 

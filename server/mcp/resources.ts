@@ -10,7 +10,7 @@ import { type Story, storyId } from '../../src/shared/stories.ts';
 import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
-import { isPrivate, quietEdit } from '../privateHtml.ts';
+import { isPrivate, quietEdit } from '../privateElement.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
 import { storiesSoon, storyOn } from './storyTools.ts';
 

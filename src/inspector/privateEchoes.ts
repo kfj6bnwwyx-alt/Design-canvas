@@ -44,17 +44,20 @@ export class PrivateEchoes {
     for (const said of this.texts) out = out.replaceAll(said, maskText(said));
     return out;
   }
+}
 
-  /** An attribute's value without the ids of marked elements; null when nothing is left of it. */
-  refs(el: Element, name: string, value: string): string | null {
-    const root = el.getRootNode() as Document | ShadowRoot;
-    const marked = (id: string) => {
-      const target = root.getElementById?.(id);
-      return !!target && underPrivate(target);
-    };
-    if (LINKS.has(name)) return value.startsWith('#') && marked(value.slice(1)) ? null : value;
-    if (!REFERS.has(name)) return value;
-    const kept = value.split(/\s+/).filter((id) => id && !marked(id));
-    return kept.length ? kept.join(' ') : null;
-  }
+/** The page's title, as the board and Claude are told it. */
+export const pageTitle = (doc: Document = document): string => PrivateEchoes.of(doc)?.quiet(doc.title) ?? doc.title;
+
+/** An attribute's value without the ids of marked elements; null when nothing is left of it. */
+export function quietRefs(el: Element, name: string, value: string): string | null {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const marked = (id: string) => {
+    const target = root.getElementById?.(id);
+    return !!target && underPrivate(target);
+  };
+  if (LINKS.has(name)) return value.startsWith('#') && marked(value.slice(1)) ? null : value;
+  if (!REFERS.has(name)) return value;
+  const kept = value.split(/\s+/).filter((id) => id && !marked(id));
+  return kept.length ? kept.join(' ') : null;
 }

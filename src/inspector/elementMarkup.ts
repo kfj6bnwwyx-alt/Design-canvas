@@ -2,11 +2,12 @@
 // to Claude and into a published board, so what is marked private is in neither (src/shared/privacy.ts), nor what is
 // typed in a field, nor a value named like a secret.
 
-import { keptUnderMark, MASKED, maskText, openValue, valueLeftOut } from '../shared/privacy.ts';
+import { keptUnderMark, MASKED, maskText, openAttributes } from '../shared/privacy.ts';
 import { SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { clip } from '../shared/text.ts';
 import { typedText } from './pagePrivacy.ts';
 import { holdsPrivate, markedPrivate, underPrivate } from './pagePrivate.ts';
+import { quietRefs } from './privateEchoes.ts';
 
 const HTML_LIMIT = 600;
 const MOST_TEXT = 80;
@@ -35,17 +36,20 @@ export function saidText(el: Element, hidden = underPrivate(el)): string {
 /** Whether `saidText` leaves out some of what the page shows of an element: marked in or around it, or typed. */
 export const saysLess = (el: Element): boolean => underPrivate(el) || typedText(el) || parted(el);
 
-/** The attributes of the element's copy: what is kept under a mark, or the page's own without its secrets. */
+/** What the element's copy says in its attributes, by name: what is kept under a mark, or the page's own without its secrets. */
+function keptAttributes(el: Element, hidden: boolean): Map<string, string | null> {
+  const own = Array.from(el.attributes, ({ name, value }) => ({ name, value }));
+  if (hidden) return new Map(own.map(({ name, value }) => [name, keptUnderMark(el.localName, name, value)]));
+  const open = openAttributes(el.localName, own, (el as HTMLInputElement).value?.toString(), true);
+  return new Map(open.map(({ name, value }) => [name, quietRefs(el, name, value)]));
+}
+
 function writeAttributes(el: Element, copy: Element, hidden: boolean): void {
-  const tag = el.localName;
-  for (const { name, value } of Array.from(copy.attributes)) {
-    const kept = hidden ? keptUnderMark(tag, name, value) : openValue(name, value);
+  for (const [name, kept] of keptAttributes(el, hidden)) {
     if (kept === null || name === SOURCE_ATTRIBUTE) copy.removeAttribute(name);
-    else if (kept !== value) copy.setAttribute(name, kept);
+    else if (kept !== copy.getAttribute(name)) copy.setAttribute(name, kept);
   }
   if (hidden) copy.setAttribute(MASKED, '');
-  else if (copy.hasAttribute('value') && valueLeftOut(tag, (name) => el.getAttribute(name)))
-    copy.setAttribute('value', '');
 }
 
 function copyOf(el: Element, depth: number, hidden: boolean): Element {

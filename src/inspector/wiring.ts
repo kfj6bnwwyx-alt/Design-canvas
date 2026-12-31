@@ -9,6 +9,7 @@ import type { InnerMotion } from './innerMotion.ts';
 import { withLeeway } from './lateFrames.ts';
 import { leftWindow } from './leftWindow.ts';
 import { MotionHold } from './motion.ts';
+import { pageTitle } from './privateEchoes.ts';
 import { type Drawing, Redraw } from './redraw.ts';
 
 /** How often to check for SPA navigation (polled rather than patching the app's history API). */
@@ -105,7 +106,7 @@ export function reportNavigation(send: (msg: InspectorMessage) => void, onNaviga
   setInterval(() => {
     if (location.href === lastUrl) return;
     lastUrl = location.href;
-    send({ type: 'navigated', url: location.href, title: document.title });
+    send({ type: 'navigated', url: location.href, title: pageTitle() });
     onNavigated();
   }, NAV_POLL);
 }

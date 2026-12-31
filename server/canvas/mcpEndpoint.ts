@@ -26,7 +26,7 @@ import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { learnNamed } from '../namedPaths.ts';
 import { readAppPage } from '../pageFetch.ts';
-import { maskedPage } from '../privateHtml.ts';
+import { maskedPage, withoutScripts } from '../privateHtml.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
 import type { VisitorCookie } from '../visitor.ts';
@@ -209,7 +209,9 @@ export function mcpEndpoint({
           const onRead = asked && learnNamed(asked, pageHeaders);
           const read = await readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
           // A draft made of it is a copy of the page, which Claude reads, as its snapshot is.
-          return 'html' in read ? { ...read, html: maskedPage(read.html, (await leftOut()).leaveOut).html } : read;
+          return 'html' in read
+            ? { ...read, html: maskedPage(withoutScripts(read.html), (await leftOut()).leaveOut).html }
+            : read;
         },
         promote: promoter({ ...promote, comments }),
       },

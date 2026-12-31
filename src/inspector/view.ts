@@ -15,6 +15,7 @@ import { Overlay } from './overlay.ts';
 import { ownScript } from './ownScript.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
+import { pageTitle } from './privateEchoes.ts';
 import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { SimilarMarks } from './similarMarks.ts';
@@ -87,7 +88,7 @@ function start(boardOrigin: string, ticket?: string): void {
   whenParsed(() => {
     overlay.mount();
     loop.start();
-    send({ type: 'ready', url: location.href, title: document.title });
+    send({ type: 'ready', url: location.href, title: pageTitle() });
   });
 }
 

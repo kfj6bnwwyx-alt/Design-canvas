@@ -46,6 +46,10 @@ const stopped = (why: string): PrivateSetting => ({
 
 export const unreadableSetting = (): PrivateSetting => stopped('can’t be read');
 
+/** A selector that can't be told from a page's markup, named. */
+export const unfollowedSetting = (selector: string): PrivateSetting =>
+  stopped(`has “${selector}”, which can’t be followed in a saved page (a state like :hover, or no selector)`);
+
 /** The selector a browser says isn't one, named. */
 export const badSelectorProblem = (selector: string): string =>
   stopped(`has “${selector}”, which isn’t a selector`).problem as string;

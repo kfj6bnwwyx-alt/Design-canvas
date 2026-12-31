@@ -10,7 +10,7 @@ import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { isRunTaker, type Taker } from '../editTakes.ts';
-import { isPrivate, quietEdit } from '../privateHtml.ts';
+import { isPrivate, quietEdit } from '../privateElement.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
