@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readProjectFile } from '../ownFile.ts';
-import { boundedTo, goThrough, noteUnread, notingUnread } from '../readBudget.ts';
+import { boundedTo, goThrough, letOthersIn, noteUnread, notingUnread } from '../readBudget.ts';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
 import { hasDynamicRoute, pagesOf, patternsOf, type RouteNode } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
@@ -92,8 +92,7 @@ async function routesIn(root: string): Promise<RouterRoutes> {
   const nodes: RouteNode[] = [];
   for (const { file, text } of found) {
     for (const node of goThrough(file, 'routes', text, routesInSource, unread)) nodes.push(node);
-    // Between two files the canvas answers what waits.
-    await new Promise((done) => setImmediate(done));
+    await letOthersIn();
   }
   const made = togetherRoutes(nodes);
   if (!made) return { paths: [], patterns: [], dynamic: true, read: false };

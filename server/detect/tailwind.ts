@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { TailwindTheme } from '../../src/shared/project.ts';
 import { readOwnFile, readProjectFile } from '../ownFile.ts';
-import { bounded, goThrough, noteUnread, spend } from '../readBudget.ts';
+import { bounded, goThrough, letOthersIn, noteUnread, spend } from '../readBudget.ts';
 import { firstExisting, readJson } from './files.ts';
 import { type Aliases, importAliases } from './importAliases.ts';
 import { isThemeWhole, type SheetFacts, sheetFacts } from './paletteRead.ts';
@@ -71,8 +71,14 @@ async function readV4Theme(root: string): Promise<{ theme: Omit<TailwindTheme, '
     facts.push(read?.facts ?? { file, entry: false, code: true, imports: null, named: [] });
     if (read?.says) themes.set(file, read.says);
   };
-  for (const file of files) take(file, await readProjectFile(file).catch(() => null));
-  for (const { file, text } of await largeSheets(root)) take(file, text);
+  for (const file of files) {
+    take(file, await readProjectFile(file).catch(() => null));
+    await letOthersIn();
+  }
+  for (const { file, text } of await largeSheets(root)) {
+    take(file, text);
+    await letOthersIn();
+  }
   const aliases = await importAliases(root);
   const components = await componentThemes(root);
   // A component's theme is its own build's: its names are offered, and it takes none away.

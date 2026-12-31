@@ -190,6 +190,9 @@ export function unreadNote(names: string[]): string | null {
   return `Couldn't read ${listed}: going through ${names.length > 1 ? 'them takes' : 'it takes'} too long, so nothing was taken from ${names.length > 1 ? 'them' : 'it'}.`;
 }
 
+/** Between two files the canvas answers what waits. */
+export const letOthersIn = (): Promise<void> => new Promise((done) => setImmediate(done));
+
 /**
  * At most one run at a time, and one waiting: whoever asks during a run shares the one that starts after it, so what
  * they are told was read after they asked, and asking often multiplies nothing.
