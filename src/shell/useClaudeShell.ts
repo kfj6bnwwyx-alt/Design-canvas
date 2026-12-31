@@ -1,19 +1,18 @@
 import { type RefObject, useMemo, useRef } from 'react';
 import type { FrameModel } from './board.ts';
-import type { Inspectors } from './bridge.ts';
 import { isVerified } from './editSending.ts';
 import { checkDoors, goToMoved, hearsCode } from './movedDoors.ts';
 import { cellRef } from './optionRun.ts';
 import { componentInView } from './panels.ts';
-import type { ElementSelection } from './selection.ts';
 import { exploreDoors, optionDoors, sheetDoors } from './sheetDoors.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import { useAskClaude } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
+import type { Screens } from './useBoardShell.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import { useComponentOptions } from './useComponentOptions.ts';
-import { type ReachEdits, useComponentReach } from './useComponentReach.ts';
+import { useComponentReach } from './useComponentReach.ts';
 import { useComponentSheet } from './useComponentSheet.ts';
 import { useComponents } from './useComponents.ts';
 import type { DraftTextApi } from './useDraftText.ts';
@@ -32,9 +31,8 @@ import type { SimilarApi } from './useSimilar.ts';
 
 interface ClaudeOptions {
   config: Pick<ShellConfig, 'projectKey' | 'componentsOn'>;
-  frames: FrameModel[];
+  screens: Pick<Screens, 'frames' | 'inspectors'>;
   selection: SelectionApi['selection'];
-  inspectors: Inspectors;
   actions: Pick<BoardActionsApi, 'addScreens' | 'addStories' | 'reveal' | 'reloadPage'>;
   /** Where the selected element is written. */
   owner: OwnerAnswer | null;
@@ -44,7 +42,8 @@ interface ClaudeOptions {
 
 /** Asking Claude and its runs, the side panels it opens, and the Components view, whose sheets and options it draws. */
 export function useClaudeShell(options: ClaudeOptions) {
-  const { config, frames, selection, inspectors, actions, owner, uiHidden, setActivityOpen } = options;
+  const { config, selection, actions, owner, uiHidden, setActivityOpen } = options;
+  const { frames, inspectors } = options.screens;
   // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
   const summonClaude = useRef(() => {});
   const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
@@ -90,18 +89,13 @@ interface OnComponentsOptions {
   config: Pick<ShellConfig, 'projectKey' | 'componentsOn' | 'deployed' | 'codeHeard' | 'origins'>;
   /** What `useClaudeShell` gave. */
   asking: Pick<ClaudeShell, 'claude' | 'panels' | 'boardDoors'> & { boardFrames: RefObject<FrameModel[]> };
-  frames: FrameModel[];
-  elementSel: ElementSelection | null;
-  selectItem: SelectionApi['selectItem'];
-  inspectors: Inspectors;
+  screens: Pick<Screens, 'frames' | 'inspectors'>;
+  selection: Pick<SelectionApi, 'elementSel' | 'selectItem'>;
   boards: Pick<BoardApi, 'removeFrames' | 'updateFrame'>;
   outline: Pick<OutlineApi, 'entries' | 'pick'>;
   draftText: Pick<DraftTextApi, 'read' | 'replace'>;
   checkpoint: () => void;
-  edits: EditingApi['edits'];
-  sent: EditingApi['sentEdits']['sent'];
-  pages: ReachEdits['pages'];
-  sending: Pick<EditingApi['sending'], 'discardVariant' | 'sendVersion'>;
+  editing: Pick<EditingApi, 'edits' | 'sentEdits' | 'pages' | 'sending'>;
   similar: SimilarApi;
   owner: OwnerAnswer | null;
   say: (text: string) => void;
@@ -113,15 +107,18 @@ interface OnComponentsOptions {
  * `useClaudeShell` because it needs undo and the edits, which need Claude first.
  */
 export function useClaudeOnComponents(options: OnComponentsOptions) {
-  const { config, asking, frames, elementSel, inspectors, boards, outline, draftText, checkpoint, say } = options;
-  const { edits, sent, sending, similar, owner } = options;
+  const { config, asking, boards, outline, draftText, checkpoint, editing, similar, owner, say } = options;
+  const { frames, inspectors } = options.screens;
+  const { elementSel, selectItem } = options.selection;
+  const { edits, pages, sending } = editing;
+  const { sent } = editing.sentEdits;
   const { claude, panels, boardFrames, boardDoors } = asking;
   const reach = useComponentReach({
     owner,
     selected: elementSel,
     inspectors,
     frames,
-    edits: { ...edits, list: edits.edits, pages: options.pages, isVerified: (t) => isVerified(t, sent) },
+    edits: { ...edits, list: edits.edits, pages, isVerified: (t) => isVerified(t, sent) },
     checkpoint,
   });
   const hears = hearsCode(config);
@@ -174,7 +171,7 @@ export function useClaudeOnComponents(options: OnComponentsOptions) {
     sendVersion: sending.sendVersion,
     readDraft: draftText.read,
     replaceDraft: draftText.replace,
-    select: (id) => options.selectItem({ kind: 'frame', id }),
+    select: (id) => selectItem({ kind: 'frame', id }),
     ask: claude.ask,
     changeComponent: picked.change,
   });

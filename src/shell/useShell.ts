@@ -1,13 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
 import type { InspectMode } from '../shared/protocol.ts';
-import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { askTarget } from './askTarget.ts';
-import { type FrameModel, sizeOf } from './board.ts';
-import { useInspectors } from './bridge.ts';
 import { verifyingScreens } from './busyScreens.ts';
-import { copyNameAsked } from './copyAsk.ts';
-import { useDocRenaming } from './docRenaming.ts';
 import {
   boardDomain,
   claudeDomain,
@@ -18,73 +14,45 @@ import {
   selectionDomain,
   viewDomain,
 } from './domains.ts';
-import { isInSource, isVerified } from './editSending.ts';
-import { frameHearing } from './frameHearing.ts';
-import { type Layers, visibleBoard } from './layers.ts';
 import { nameIndex } from './names.ts';
 import { ownerSubject } from './ownerAsk.ts';
-import { pressListKey } from './panelFocus.ts';
-import { appLayout } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
-import { frameOfSelection, stillDrawn } from './selection.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
-import { useActivity } from './useActivity.ts';
-import { useActivityView } from './useActivityView.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
-import { useBoard } from './useBoard.ts';
-import { useBoardActions } from './useBoardActions.ts';
-import { useBoardCamera } from './useBoardCamera.ts';
-import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
+import { useBoardActing, useBoardSelection, useBoardShell, useBoardUndo } from './useBoardShell.ts';
+import { useBoardViewShell } from './useBoardViewShell.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClaudeCommands } from './useClaudeCommands.ts';
 import { useClaudeOnComponents, useClaudeShell } from './useClaudeShell.ts';
-import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
-import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
 import { useDirectSwaps } from './useDirectSwaps.ts';
-import { useDocPlacing } from './useDocPlacing.ts';
 import { useDocs } from './useDocs.ts';
 import { useDraftChanges } from './useDraftChanges.ts';
 import { useEditing } from './useEditing.ts';
-import { useFitOnLoad } from './useFitOnLoad.ts';
-import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { tellInstances } from './useInstances.ts';
-import { useKeptScreen } from './useKeptScreen.ts';
 import { useLatest } from './useLatest.ts';
-import { useLayers } from './useLayers.ts';
-import { useLayersTab } from './useLayersTab.ts';
-import { useLeftPages } from './useLeftPages.ts';
-import { useMenuClipboard } from './useMenuClipboard.ts';
-import { useNewScreen } from './useNewScreen.ts';
-import { useOutline } from './useOutline.ts';
 import { useOwner } from './useOwner.ts';
-import { usePanelShift } from './usePanelShift.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useRefreshOnTheme } from './useRefreshOnTheme.ts';
-import { useResting } from './useResting.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
-import { useSelection } from './useSelection.ts';
-import { behindDialog, useShortcuts } from './useShortcuts.ts';
+import { useShortcuts } from './useShortcuts.ts';
 import { useSimilar } from './useSimilar.ts';
 import { useSimilarLetGo } from './useSimilarLetGo.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
-import { useStepThrough } from './useStepThrough.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
 import { plan } from './verify.ts';
-import type { Box } from './viewport.ts';
 
-const NO_FRAMES: FrameModel[] = [];
 const NO_TOKEN_FILES: Record<string, string[]> = {};
 
 /** What App draws from: each area takes the domains it needs. */
@@ -112,28 +80,17 @@ export function useShell(): ShellView {
   const trouble = useTrouble();
   usePrivateSetting(trouble);
 
-  const boards = useBoard(target, config.projectKey);
-  const agentStatus = useAgentStatus();
-  const sayings = useAgentSayings();
-  const { board, sizes } = boards;
-  const { layers, show, toggle } = useLayers(target);
-  // What's drawn: the board less anything hidden from view.
-  const drawn = useMemo(() => board && visibleBoard(board, layers), [board, layers]);
-  const { viewport, toolbar, camera } = useBoardCamera(uiHidden);
   // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
   const events = useRef<ShellEvents | null>(null);
-  const inspectors = useInspectors(origins, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
-  const { events: activity, failed: activityFailed } = useActivity();
-  const activityView = useActivityView(config.projectKey, activity);
+  const run = (action: Action) => events.current?.run(action);
+  const base = useBoardShell(config, uiHidden, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
+  const { boards, camera, inspectors, agents, activity, activityView } = base;
   const comments = useComments();
   const docs = useDocs(config.projectKey);
-  const status = useFrameStatus();
-  useEffect(() => frameHearing.onSilent(status.pageLeaving), [status.pageLeaving]);
-  useLeftPages(status.connected, boards.pageLoaded);
-  const { selection, kept } = useKeptScreen(useSelection(board, inspectors), board?.frames);
+  const chosen = useBoardSelection(base, docs);
+  const { selection, status, outline, screens } = chosen;
   const { active, elementSel } = selection;
-  const menu = useContextMenu(selection.selectItem, selection.canvasSel, camera.stop);
-  const frames = board?.frames ?? NO_FRAMES;
+  const { board, sizes, frames } = screens;
   const editing = useEditing({
     board,
     frames,
@@ -149,15 +106,15 @@ export function useShell(): ShellView {
     trouble,
   });
   const { edits, sending } = editing;
-  useShortcuts((action) => events.current?.run(action), ui.setSpaceHeld);
+  useShortcuts(run, ui.setSpaceHeld);
 
   // The inspector knows "inspect" (it owns clicks), "comment" (clicks drop pins) or "interact" (the page has them).
   const mode: InspectMode = tool === 'interact' ? 'interact' : tool === 'comment' ? 'comment' : 'inspect';
 
   // Every screen and edited (or selected) element by name, kept on the server for resolve_name.
   const names = useMemo(
-    () => nameIndex(board?.frames ?? NO_FRAMES, status.titles, elementSel, edits.edits, editing.pages),
-    [board?.frames, status.titles, elementSel, edits.edits, editing.pages],
+    () => nameIndex(frames, status.titles, elementSel, edits.edits, editing.pages),
+    [frames, status.titles, elementSel, edits.edits, editing.pages],
   );
   useBoardReports(board, names, sizes, docs.bySlug);
 
@@ -186,37 +143,11 @@ export function useShell(): ShellView {
   };
   const owner = useOwner(ownerSubject(elementSel, frames, config));
   const snapshots = useSnapshotReading(status.connected, selection);
-  const actions = useBoardActions({
-    boards,
-    camera,
-    selection,
-    edits,
-    sending,
-    inspectors,
-    origins,
-    show,
-    setTool,
-    setEditingNote: ui.setEditingNote,
-    setOpenDoc: ui.setOpenDoc,
-    docs,
-    pageLeaving: status.pageLeaving,
-    onDraftAdded: ui.focusAsk,
-    onFailed: trouble.say,
-  });
-  useClipboardEvents({
-    selected: () => selection.canvasSel,
-    copy: actions.copySelected,
-    paste: actions.pasteAtPointer,
-    tell: trouble.say,
-    project: () => config.projectKey ?? null,
-    behindDialog,
-  });
-  const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
+  const { actions, menuActions } = useBoardActing({ base, chosen, config, editing, docs, ui, say: trouble.say });
   const asking = useClaudeShell({
     config,
-    frames,
+    screens,
     selection: selection.selection,
-    inspectors,
     actions,
     owner,
     uiHidden,
@@ -250,7 +181,7 @@ export function useShell(): ShellView {
     [config.deployed, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
   );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
-  const agentMarks = useWorkedOn(claude.runs.turns, agentStatus, sayings, frames);
+  const agentMarks = useWorkedOn(claude.runs.turns, agents.status, agents.sayings, frames);
   const commentFlow = useCommentFlow({
     frames: board?.frames,
     docs: board?.docs,
@@ -275,70 +206,21 @@ export function useShell(): ShellView {
     inspectors,
     verifying,
   });
-  useResting({
-    frames,
-    sizes,
-    getView: camera.getView,
-    viewport,
-    selection: selection.selection,
-    edits: edits.edits,
-    pages: editing.pages,
-    verified: (t) => isVerified(t, editing.sentEdits.sent),
-    sent: editing.sentEdits.sent,
-    snapshotAgain: (frameId) => inspectors.send(frameId, { type: 'snapshot-again' }),
-    working: working.marks,
-    layered: boards.layered,
-    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
-    keepLive: ui.keepLive,
-    counting: similar.version + instances.version,
-    pageLeaving: status.pageLeaving,
-  });
-  const { draftText, history, pageMoved } = useBoardHistory({
-    boards,
-    edits,
+  const undo = useBoardUndo({
+    base,
+    chosen,
     actions,
-    selection,
-    layers,
-    inSource: (t) => isInSource(t, editing.sentEdits.sent),
-    ledger: editing.ledger,
-    takenBack: editing.takenBack,
-    undone: (from, to) => editing.takenBack.undone(from, to),
-    report: claude.report,
-    typedLost: (typed) =>
-      trouble.say(
-        `The text you typed wasn't put in the draft, which changed meanwhile. Here it is to copy: "${typed}"`,
-        true,
-      ),
-  });
-  const outline = useOutline({
-    board,
-    docs: docs.bySlug,
-    sizes,
-    camera,
-    selection: selection.selection,
-    selectItem: selection.selectItem,
-    show,
-  });
-  const newScreen = useNewScreen({
-    boards,
-    selection,
-    checkpoint: history.checkpoint,
-    reveal: actions.reveal,
-    say: trouble.say,
-    setTool,
-    worldAt: camera.worldAt,
-    ask: claude.ask,
+    editing,
+    docs,
+    claude,
+    ui,
     noApp: config.noApp,
-    unavailable: claude.runs.unavailable,
+    working: working.marks,
+    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
+    counting: similar.version + instances.version,
+    say: trouble.say,
   });
-  const renameDoc = useDocRenaming({
-    failed: trouble.say,
-    moved: docs.moved,
-    during: docs.during,
-    renamed: docs.renamed,
-    rewriteHistory: history.rewrite,
-    renameCards: boards.renameDocCards,
-  });
+  const { history, draftText } = undo;
   const onProposalDescribed = useBoardProposals({
     frames,
     names,
@@ -353,18 +235,13 @@ export function useShell(): ShellView {
   const onComponents = useClaudeOnComponents({
     config,
     asking,
-    frames,
-    elementSel,
-    selectItem: selection.selectItem,
-    inspectors,
+    screens,
+    selection,
     boards,
     outline,
     draftText,
     checkpoint: history.checkpoint,
-    edits,
-    sent: editing.sentEdits.sent,
-    pages: editing.pages,
-    sending,
+    editing,
     similar,
     owner,
     say: trouble.say,
@@ -376,7 +253,7 @@ export function useShell(): ShellView {
     inspectors,
     connected: status.connected,
     checkpoint: history.claudeCheckpoint,
-    run: (action) => events.current?.run(action),
+    run,
     hideUi: ui.hideUi,
   });
   const onDescribed = (msg: Described) => {
@@ -385,102 +262,31 @@ export function useShell(): ShellView {
     onLineDescribed(msg);
     direct.onDescribed(msg);
   };
-  const { refit } = useFitOnLoad(drawn, sizes, camera, uiHidden);
-  const placing = useDocPlacing({
-    boards,
+  const shown = useBoardViewShell({
+    base,
+    chosen,
+    undo,
+    ui,
     docs,
-    camera,
-    selectItem: selection.selectItem,
-    show,
-    checkpoint: history.checkpoint,
-    claudeCheckpoint: history.claudeCheckpoint,
-  });
-
-  const step = useStepThrough({
-    entries: outline.entries,
-    board,
-    sizes,
-    stage: viewport,
-    camera,
-    onStep: (id) => id && selection.selectItem({ kind: 'frame', id }),
-  });
-  // What's open over the board is put away first: the screen is shown on its own. A document stays, and nothing is
-  // stepped through under it.
-  const startStepping = () => {
-    if (ui.openDoc) return;
-    commentFlow.closeFloating();
-    commentFlow.cancelDraft();
-    ui.setEditingNote(null);
-    menu.closeMenu();
-    ui.setHelp(() => false);
-    step.start(frameOfSelection(selection.selection));
-  };
-  // Stepping hides the interface as ⌘\ does, leaving what the person had as it was.
-  const hidden = ui.uiHidden || step.open;
-
-  const boxOf = (f: FrameModel): Box => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) });
-  usePanelShift({
-    claude: appLayout(panels.shown, hidden, claude.runs.approvals.length > 0).claude,
-    hidden,
-    stepping: step.open,
-    settled: panels.settled,
-    stage: viewport,
-    drawn: !!drawn,
-    camera,
-    refit,
-    screens: () => (drawn?.frames ?? NO_FRAMES).map(boxOf),
-    chosen: () => {
-      const id = frameOfSelection(selection.selection);
-      const frame = drawn?.frames.find((f) => f.id === id);
-      return frame ? boxOf(frame) : null;
-    },
-  });
-
-  // Something hidden lets go of the selection and any open comment.
-  const toggleLayer = (layer: keyof Layers) => {
-    const next = toggle(layer);
-    if (next[layer]) return;
-    if (layer === 'comments') commentFlow.closeFloating();
-    if (board && !stillDrawn(selection.selection, visibleBoard(board, next), sizes)) selection.setSelection(null);
-  };
-
-  const elementTree = useLayersTab({
-    board,
-    sizes,
-    titles: status.titles,
-    selection: selection.selection,
-    kept,
-    selectItem: selection.selectItem,
+    names,
+    commentFlow,
     panels,
-    hidden,
-    inspectors,
-    camera,
-    stage: () => viewport.current?.getBoundingClientRect() ?? null,
+    asked: claude.runs.approvals.length > 0,
+    uiHiddenNow,
+    theme,
+    say: trouble.say,
   });
 
   const now = shellEvents(
     {
-      boards,
-      camera,
+      ...base.hears,
+      ...chosen.hears,
+      ...undo.hears,
+      ...shown.hears,
       commentFlow,
       edits,
-      selection,
-      status,
-      inspectors,
-      origins,
-      stage: viewport.current,
       inSource: sending.inSource,
       sendSettings,
-      pageMoved,
-      personActed: history.personActed,
-      draftText: (frameId, page, change) => {
-        history.checkpoint();
-        return draftText.commit(frameId, page, change).catch(claude.report);
-      },
-      reloadScreen: (frameId) => {
-        const page = boards.board?.frames.find((f) => f.id === frameId)?.path;
-        if (page) actions.navigate(frameId, page);
-      },
       pickedInPage: panels.pickedInPage,
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
@@ -489,59 +295,30 @@ export function useShell(): ShellView {
       onMeasured: editing.onMeasured,
       onTokensRead: editing.onTokensRead,
       onRootChanged: editing.tokens.rootChanged,
-      onTreeRead: elementTree.onTreeRead,
-      onTreeChanged: elementTree.onTreeChanged,
-      onPageReady: elementTree.onPageReady,
-      onElementSelected: elementTree.onSelected,
       onDescribed,
       onCandidates: (msg) => {
         editing.reanchor.onCandidates(msg);
         similarLetGo.onCandidates(msg);
       },
-      openMenu: menu.openMenu,
       say: trouble.say,
       mode,
       interacting: tool === 'interact',
     },
     {
-      boards,
+      ...base.does,
+      ...chosen.does,
+      ...undo.does,
+      ...shown.does,
       actions,
-      camera,
       commentFlow,
-      selection,
-      inspectors,
-      drawn,
-      sizes,
       help: ui.help,
       setHelp: ui.setHelp,
-      undo: history.undo,
-      redo: history.redo,
       openDoc: (id) => ui.setOpenDoc({ id, edit: false }),
-      stage: viewport.current,
-      openMenu: menu.openMenu,
-      closeMenu: menu.closeMenu,
       tool,
       setTool,
       say: trouble.say,
-      show,
       showThreads: panels.commentToolOn,
       toggleUi: ui.toggleUi,
-      toggleOutline: () => pressListKey(panels, hidden),
-      stepping: step.open,
-      stepThrough: startStepping,
-      copyName: () =>
-        copyNameAsked({
-          selection: selection.selection,
-          names,
-          frames: board?.frames ?? NO_FRAMES,
-          // The menu shows the interface and then runs what it was made with, so this is read as it is now.
-          hidden: uiHiddenNow.current,
-          ask: () => {
-            panels.showRight('controls');
-            ui.signalCopy();
-          },
-          failed: trouble.say,
-        }),
     },
   );
 
@@ -551,28 +328,17 @@ export function useShell(): ShellView {
 
   const askingAbout = board && askTarget(selection.selection, board);
   return {
-    ready: readyOf(board, drawn, active, origins),
+    ready: readyOf(board, base.drawn, active, origins),
     tidying: boards.tidying,
     seenPages,
     help: ui.help,
     closeHelp: () => ui.setHelp(false),
     domains: {
       config: configDomain(config, blocked, editing.probeNotes),
-      view: viewDomain({
-        frame: { viewport, toolbar, camera },
-        ui: { ...ui, uiHidden: hidden },
-        history,
-        menu,
-        panels,
-        theme,
-        layers,
-        show,
-        toggleLayer,
-        run: now.run,
-      }),
+      view: viewDomain({ ...shown.view, run: now.run }),
       board: boardDomain({
-        renameDoc,
-        newScreen,
+        renameDoc: undo.renameDoc,
+        newScreen: undo.newScreen,
         snapshotBack: now.snapshotBack,
         trouble,
         boards,
@@ -586,9 +352,9 @@ export function useShell(): ShellView {
         lineRects: commentFlow.pinRects,
         working: working.marks,
         names,
-        activity,
+        activity: activity.events,
         activityView,
-        activityFailed,
+        activityFailed: activity.failed,
       }),
       selection: selectionDomain(
         selection,
@@ -602,13 +368,12 @@ export function useShell(): ShellView {
         onComponents.make,
       ),
       components,
-      outline: { ...outline, ...placing, tree: elementTree.tree },
-      step,
+      outline: shown.outline,
+      step: shown.step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
       claude: claudeDomain(claude, ui, {
-        status: agentStatus,
-        sayings,
+        ...agents,
         target: askingAbout,
         pickOption: onComponents.pickOption,
         moved: onComponents.moved,
