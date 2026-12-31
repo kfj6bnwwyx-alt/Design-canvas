@@ -119,8 +119,9 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex', () => {
   );
 });
 
-// Which temporary folders leave secrets readable, so that the canvas warns of those and no others (tempFolder.ts).
-describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the temporary folders', () => {
+// What a run that only looks may do, and which temporary folders leave secrets readable, so that the canvas warns of those
+// and no others (tempFolder.ts).
+describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox', () => {
   const made: string[] = [];
   const folderIn = async (base: string) => {
     const dir = await fs.realpath(await fs.mkdtemp(path.join(base, 'canvas-codex-sandbox-')));
@@ -134,6 +135,28 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the te
       (r) => r.stdout,
       () => '',
     );
+
+  it(
+    'lets a run that only looks read the project and write nowhere in it',
+    async () => {
+      const project = await folderIn(os.homedir());
+      const file = path.join(project, 'plain.txt');
+      await fs.writeFile(file, 'plain');
+      const run = (look: boolean, ...command: string[]) =>
+        promisify(execFile)('codex', ['sandbox', ...codexFlags(look), '--', ...command], { cwd: project }).then(
+          (r) => r.stdout,
+          () => null,
+        );
+      expect(await run(true, 'cat', 'plain.txt')).toBe('plain');
+      expect(await run(true, 'cat', '.env')).toBeNull();
+      expect(await run(true, 'sh', '-c', 'echo theirs >> plain.txt')).toBeNull();
+      expect(await run(true, 'touch', 'new.txt')).toBeNull();
+      expect(await fs.readFile(file, 'utf8')).toBe('plain');
+      // The same command by an ordinary run's rules, so that it's the look that refused it.
+      expect(await run(false, 'touch', 'new.txt')).toBe('');
+    },
+    LONG,
+  );
 
   afterAll(async () => {
     for (const dir of made) await fs.rm(dir, { recursive: true, force: true });
