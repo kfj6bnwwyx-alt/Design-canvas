@@ -22,6 +22,13 @@ describe('a project’s build scripts', () => {
     'vite build --sourcemap=hidden',
     'NODE_ENV=production npx vite build',
     'cross-env NODE_ENV=production vite build',
+    // What only looks at the source, or takes the output folder away.
+    'eslint . --ext ts,tsx --max-warnings 0 && vite build',
+    'eslint "src/**/*.{ts,tsx}" && vite build',
+    'npx biome ci . && vite build',
+    "prettier --check 'src/**/*.tsx' && oxlint && stylelint src/*.css && vite build",
+    'rm -rf dist && vite build',
+    'rimraf dist && vite build && prettier --write dist',
   ])('are known to leave the sheet out for %s', async (script) => {
     expect(await build(script)).toBeNull();
   });
@@ -39,6 +46,16 @@ describe('a project’s build scripts', () => {
     'vite build --ssr',
     'vite build $MORE',
     'nx build app',
+    'eslint . | cp -r . out && vite build',
+    'eslint . > dist/x && vite build',
+    'eslint $(cp -r . out) && vite build',
+    'eslint "a && cp -r . out" && vite build',
+    'biome migrate && vite build',
+    'vite build && cp dist/index.html dist/404.html',
+    'vitest run && vite build',
+    'rm-all && vite build',
+    'vite build --outDir "out"',
+    'vite build && npm publish',
     'npm run gone',
     'tsc src/a.ts && vite build',
     'toString',
@@ -70,5 +87,16 @@ describe('a project’s build scripts', () => {
     expect(await app('{\n// what the app is\n"compilerOptions":{"noEmit":true},"include":["src"]}')).toBeNull();
     expect(await app('{"include":["src", ".canvas-sheet/**/*"]}')).toBe('build');
     expect(await build('tsc && vite build')).toBe('build');
+    expect(await build('eslint . && tsc --noEmit && vite build', { 'tsconfig.json': '{}' })).toBeNull();
+    // A list of what it extends, and a comment with a bracket in it.
+    const listed = (b: string) =>
+      build('tsc && vite build', {
+        'tsconfig.json': '{ "extends": ["./a", // the [usual] ones\n "./b.json"], "include": ["src"] }',
+        'a.json': '{ /* "include": [".canvas-sheet"] */ }',
+        'b.json': b,
+      });
+    expect(await listed('{"include":["src"]}')).toBeNull();
+    expect(await listed('{"include":["src", ".canvas-sheet"]}')).toBe('build');
+    expect(await listed('{"include":["\\u002ecanvas-sheet"]}')).toBe('build');
   });
 });

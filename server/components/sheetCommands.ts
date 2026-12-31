@@ -1,6 +1,6 @@
 // Whether a project's own build scripts are known to leave a hidden folder of it out (SPEC.md "The component sheet"):
-// Vite's build by itself, with TypeScript before it where no config of its names the folder. Anything else a script
-// runs may copy or bundle what it likes, so it isn't known. The scripts are read as text and never run.
+// Vite's build, with TypeScript where no config of its names the folder, and what only looks at the source or removes
+// something. Anything else a script runs may copy or bundle what it likes, so it isn't known. The scripts are read as text and never run.
 
 import path from 'node:path';
 import { SHEET_FOLDER } from '../../src/shared/componentSheet.ts';
@@ -47,6 +47,8 @@ const TSC: Options = {
   '--declaration': 'maybe',
   '--outDir': 'value',
 };
+/** Commands that can't copy the project anywhere, whatever they are given: linters and formatters, and removing. */
+const HARMLESS = /^(?:(?:eslint|oxlint|stylelint|prettier|rm|rimraf)(?: |$)|biome (?:check|lint|format|ci)(?: |$))/;
 const FEW = /^(?:true|false|inline|hidden|esbuild|terser|oxc)$/;
 
 interface Said {
@@ -84,13 +86,22 @@ function optionsIn(words: string[], known: Options): Said | null {
 
 const isViteBuild = (words: string[]): boolean => optionsIn(words, VITE)?.rest.length === 0;
 
+/** A config's text without its comments, which may name anything. A pattern in a string may look like one. */
+const withoutComments = (text: string): string =>
+  text.replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m.startsWith('"') ? m : ' '));
+
+/** What `extends` says: one config, or a list of them. */
+const EXTENDS = /"extends"\s{0,40}:\s{0,40}("[^"\n]*"|\[[^\]]*\])/g;
+
 const record = (text: string, name: string): string =>
   new RegExp(String.raw`"${name}"\s{0,40}:\s{0,40}\[([^\]]*)\]`).exec(text)?.[1] ?? '';
 
-/** The configs a TypeScript config takes in: one it extends, and those it only references. */
+/** The configs a TypeScript config takes in: those it extends, and those it only references. */
 function configsIn(file: string, text: string): string[] {
   const dir = path.dirname(file);
-  const parents = Array.from(text.matchAll(/"extends"\s{0,40}:\s{0,40}"(\.[^"\n]*)"/g), (m) => m[1]);
+  const parents = Array.from(text.matchAll(EXTENDS), (m) => m[1])
+    .flatMap((written) => Array.from(written.matchAll(/"([^"\n]*)"/g), (m) => m[1]))
+    .filter((to) => /^[./]/.test(to));
   const others = Array.from(record(text, 'references').matchAll(/"path"\s{0,40}:\s{0,40}"([^"\n]+)"/g), (m) => m[1]);
   return [
     ...parents.map((to) => path.resolve(dir, to.endsWith('.json') ? to : `${to}.json`)),
@@ -106,8 +117,10 @@ async function leavesOut(root: string, configs: string[]): Promise<boolean> {
   // A set goes on to what is added to it on the way.
   for (const file of files) {
     if (files.size > MAX_TSCONFIGS) return false;
-    const text = await readProjectFile(file, MAX_TSCONFIG).catch(() => null);
-    if (text === null) return false;
+    const written = await readProjectFile(file, MAX_TSCONFIG).catch(() => null);
+    // A letter written as its number may be any.
+    if (written === null || written.includes('\\u')) return false;
+    const text = withoutComments(written);
     if (Array.from(text.matchAll(/"([^"\n]*)"/g), (m) => m[1]).some(namesFolder)) return false;
     for (const next of configsIn(file, text)) files.add(next);
   }
@@ -156,7 +169,7 @@ export class BuildScripts {
 
   private async isQuiet(text: string, depth: number): Promise<boolean> {
     // Only commands one after the other, with nothing the shell would work out.
-    if (/[|;`$<>()*?\\\n"']|(?<!&)&(?!&)/.test(text)) return false;
+    if (/[|;`$<>\\\n]|(?<!&)&(?!&)/.test(text)) return false;
     for (const step of text.split('&&')) {
       if (!(await this.isKnownStep(step, depth))) return false;
     }
@@ -166,6 +179,8 @@ export class BuildScripts {
   private async isKnownStep(step: string, depth: number): Promise<boolean> {
     const plain = step.trim().replace(/^(?:cross-env\s+)?(?:[A-Za-z_]\w*=\S*\s+)*/, '');
     const words = plain.replace(/^(?:npx|bunx|pnpm\s+exec|yarn\s+exec)\s+/, '').split(/\s+/);
+    if (HARMLESS.test(words.join(' '))) return true;
+    if (/[()*?"']/.test(plain)) return false;
     if (words[0] === 'vite' && words[1] === 'build') return isViteBuild(words.slice(2));
     if (words[0] === 'tsc') return isQuietTsc(this.root, words.slice(1));
     const other = scriptRun(words);
