@@ -124,6 +124,29 @@ describe('sheetPlace', () => {
     expect(await withConfig("build: { rollupOptions: { input: '.canvas-sheet/index.html' } }")).toMatchObject(names);
   });
 
+  it('is none where it copies by any other spelling, and is there where it only asks git something', async () => {
+    const puts = { why: expect.stringContaining('copies files or runs something') };
+    const using = (head: string, line: string) =>
+      withConfig(`plugins: [{ name: 'own', closeBundle() { ${line} } }]`, head);
+    for (const [head, line] of [
+      ["import * as files from 'node:fs';", "files.cp('.', 'dist/all', { recursive: true }, () => {});"],
+      ["import fs from 'node:fs';", "fs.promises.cp('.', 'dist/all', { recursive: true });"],
+      ["import fs from 'node:fs';", "fs['cpSync']('.', 'dist/all');"],
+      ["import { cpSync as copy } from 'node:fs';", "copy('.', 'dist/all', { recursive: true });"],
+      ["import { cp } from 'node:fs/promises';", "cp('.', 'dist/all', { recursive: true });"],
+      ["import fs from 'node:fs';", "fs.symlinkSync('..', 'dist/all');"],
+      ["import { execSync as run } from 'node:child_process';", "run('cp -r . dist/all');"],
+      ["import * as child from 'node:child_process';", "child.exec('cp -r . dist/all');"],
+      ["import * as cp from 'node:child_process';", "cp.execSync('git clone . dist/all');"],
+      ["import cp from 'node:child_process';", "cp.execSync('git status && cp -r . dist/all');"],
+    ]) {
+      expect(await using(head, line), line).toMatchObject(puts);
+    }
+    const cp = "import * as cp from 'node:child_process';";
+    expect(await withConfig("define: { v: cp.execSync('git rev-parse HEAD') }", cp)).toEqual({ base: '/' });
+    expect(await withConfig('define: { v: 1 }', '// Vite does cp and execSync by itself.')).toEqual({ base: '/' });
+  });
+
   it('is none where a build script isn’t known to be Vite’s own', async () => {
     const build = (script: string) =>
       placed({

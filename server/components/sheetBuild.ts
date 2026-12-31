@@ -71,9 +71,35 @@ function importsOf(source: SourceCode): string[] | null {
 
 /** What in one of the config's files may be anything: words that find files, or put another config in. */
 const FINDS = /\b(?:glob|globSync|globby|globbySync|readdir|readdirSync)\b/;
-/** Calls that put files in a build, or run what may: all but asking git something, as for a version. */
-const PUTS =
-  /\bemitFile\b|(?<![.\w])(?:(?:fs|fsp|cp|child_process)\s?\.\s?)?(?:cp|cpSync|copyFile\w*|(?:exec|spawn)\w*|fork)\s?\((?!\s*["'`]git\b)/;
+/** What copies, whatever it is called on or renamed to. `cp` is also what some call the module that runs commands. */
+const COPIES =
+  /\b(?:emitFile|cpSync|copyFile\w*|symlink\w*)\b|(?<!\bas )(?<!\b(?:import|const|let|var) )\bcp\b(?!\s?\.)/;
+/** The same, or what runs a command, by its name as a string. */
+const BY_NAME = /\[\s*["'`](?:cp|cpSync|copyFile\w*|symlink\w*|exec\w*|spawn\w*|fork)["'`]/;
+/** What runs a command. A pattern has an `exec` too. */
+const RUNS = /\b(?:execSync|execFile\w*|spawn\w*)\b|(?<![.\w])(?:exec|fork)\b/g;
+const RUNS_ANY = /\b(?:exec|execSync|execFile\w*|spawn\w*|fork)\b/g;
+/** Taking names out of a module as they are, which runs nothing. */
+const TAKEN = /\b(?:import|const|let|var)\s?\{[\w\s,]*\}/g;
+/** Asking git something, as for a version, and nothing after it. Its other commands may write files. */
+const ASKS_GIT =
+  /^git(?:$|\s+(?:branch|describe|diff|log|rev-list|rev-parse|show|status|symbolic-ref|tag)\b[^&|;`$<>\n]*$)/;
+
+/** Whether a config's code may put files in a build itself, or run what may. */
+function putsFiles(text: string, source: SourceCode): boolean {
+  const { code } = source;
+  if (COPIES.test(code) || BY_NAME.test(text)) return true;
+  const taken = Array.from(code.matchAll(TAKEN))
+    // One given another name may run anywhere.
+    .filter((m) => !/\sas\s/.test(m[0]))
+    .map((m) => [m.index, m.index + m[0].length]);
+  return Array.from(code.matchAll(/\bchild_process\b/.test(text) ? RUNS_ANY : RUNS)).some((m) => {
+    if (taken.some(([from, to]) => m.index > from && m.index < to)) return false;
+    const asked = /^\s?\(\s?(?=["'`])/.exec(code.slice(m.index + m[0].length, m.index + m[0].length + 9));
+    return !asked || !ASKS_GIT.test(source.string(m.index + m[0].length + asked[0].length));
+  });
+}
+
 const HIDDEN_KEY = /["'](?:input|rollupOptions|rolldownOptions|publicDir|root|base)["']\s*:/;
 
 /** What an `input` is made of besides strings: ways to write a path, and the names it gives its pages. */
@@ -123,7 +149,7 @@ function whyFile(text: string, source: SourceCode): string | null {
   const { code } = source;
   if (/\binput\b|\brollupOptions\b|\brolldownOptions\b/.test(code) && FINDS.test(code)) return TAKES_ALL;
   if (FINDS.test(code)) return unsure('its Vite config looks for files');
-  if (PUTS.test(text)) return unsure('its Vite config copies files or runs something');
+  if (putsFiles(text, source)) return unsure('its Vite config copies files or runs something');
   if (text.includes(SHEET_FOLDER)) return unsure('its Vite config names the sheet’s folder');
   if (/\bmergeConfig\b/.test(code)) return unsure('mergeConfig');
   const folder = /\bpublicDir\b(?!\s*:\s*false\b)/.exec(code);
