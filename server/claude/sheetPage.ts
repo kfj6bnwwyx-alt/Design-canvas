@@ -244,6 +244,13 @@ function Cell({ cell }) {
     box?.addEventListener('canvas-cell-focus', () => setTookFocus(true));
   }, [box]);
   const why = error ?? (answer || null);
+  // One that doesn't show may once its code is changed, which nothing would draw it again for.
+  React.useEffect(() => {
+    if (why === null) return;
+    const again = () => location.reload();
+    import.meta.hot?.on('vite:afterUpdate', again);
+    return () => import.meta.hot?.off('vite:afterUpdate', again);
+  }, [why === null]);
   const said = [
     why !== null && "Doesn't show here: " + why,
     cell.needs?.length > 0 && 'Shown inside ' + cell.needs.join(', ') + '.',
@@ -322,7 +329,10 @@ function Sheet() {
   );
 }
 
-if (import.meta.env.DEV) {
+// Run again in the same page, as when it's changed, it starts over: what it put in place is there once.
+if (import.meta.env.DEV && window.canvasSheet) location.reload();
+else if (import.meta.env.DEV) {
+  window.canvasSheet = true;
   const root = document.getElementById('canvas-sheet');
   keepStorage();
   keepFocus();

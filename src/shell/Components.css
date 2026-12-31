@@ -26,7 +26,7 @@
   list-style: none;
 }
 
-.components-list button {
+.components-list li button {
   display: flex;
   /* The count goes under a name there is no room for beside it. */
   flex-wrap: wrap;
@@ -41,7 +41,7 @@
   text-align: left;
 }
 
-.components-list button:hover {
+.components-list li button:hover {
   background: var(--bg-input);
   color: var(--text);
 }
@@ -170,8 +170,32 @@
   gap: 6px;
 }
 
+.components-actions button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .components-actions button[aria-pressed="true"] {
   border-color: #b79cf5;
   background: #2f2a42;
   color: #b79cf5;
+}
+
+.sheet-section .components-count:empty {
+  display: none;
+}
+
+.sheet-section .components-count {
+  margin: 6px 0 0;
+}
+
+.component-page .sheet-section .components-note,
+.components-list .sheet-section .components-note {
+  padding: 6px 0 0;
+}
+
+/* Over the list it is a part of the head, not a section of a component. */
+.components-list > .sheet-section {
+  padding: 4px 12px 8px;
+  border-bottom: 1px solid var(--line);
 }

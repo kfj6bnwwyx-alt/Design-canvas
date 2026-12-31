@@ -29,6 +29,7 @@ import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
 import type { ReachSwitchModel } from './useComponentReach.ts';
+import type { ComponentSheetApi } from './useComponentSheet.ts';
 import type { ComponentsApi } from './useComponents.ts';
 import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
@@ -289,7 +290,7 @@ export interface ShellDomains {
   edits: EditsDomain;
   comments: CommentsDomain;
   claude: ClaudeDomain;
-  components: ComponentsApi & { instances: InstancesApi };
+  components: ComponentsApi & { instances: InstancesApi; sheet: ComponentSheetApi };
 }
 
 /** What the canvas learned of the project, with what it read from the live page added to the detection notes. */

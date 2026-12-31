@@ -1,5 +1,6 @@
 // Asking the server for the project's components, and for what one is made of.
 
+import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
 import type {
   ComponentDetail,
   ComponentList,
@@ -9,6 +10,7 @@ import type {
   SlotRow,
 } from '../shared/components.ts';
 import { isObject, str } from '../shared/guards.ts';
+import { isPath } from '../shared/paths.ts';
 
 async function post(name: string, body: object, ask: typeof fetch): Promise<Response | null> {
   try {
@@ -66,3 +68,19 @@ export const askMadeBy = async (
   const { classes, tag, source, around } = el;
   return answer(await post('made', { classes, html: `<${tag}>`, text: '', source, around }, ask), isMadeBy);
 };
+
+const isWhy = (v: unknown): v is string | null => v === null || str(v);
+
+const isSheetCan = (v: unknown): v is SheetCan =>
+  isObject(v) && ['stories', 'page', 'none'].includes(v.way as string) && isWhy(v.why);
+
+/** How a component sheet can be shown here, or null when the server couldn't say. */
+export const askSheetWay = async (ask: typeof fetch = fetch): Promise<SheetCan | null> =>
+  answer(await post('sheet-way', {}, ask), isSheetCan);
+
+const isSheetPlan = (v: unknown): v is SheetPlan =>
+  isObject(v) && str(v.title) && isPath(v.path) && [v.cells, v.left, v.missing].every(Number.isInteger) && isWhy(v.why);
+
+/** What a sheet of one component would have, or with null one of each; null when there's no such one or no saying. */
+export const askSheet = async (id: string | null, ask: typeof fetch = fetch): Promise<SheetPlan | null> =>
+  answer(await post('sheet', { id }, ask), isSheetPlan);

@@ -21,7 +21,16 @@ const STORIES = {
 
 const entry = (type, id, title, name, tags) => [
   id,
-  { type, id, title, name, tags, importPath: `./src/${title.split('/').pop()}.stories.js` },
+  {
+    type,
+    id,
+    title,
+    name,
+    tags,
+    importPath: `./src/${title.split('/').pop()}.stories.js`,
+    // Said of the one whose own file is here, as Storybook does where it can tell.
+    ...(title === 'Forms/Button' && { componentPath: './src/Button.jsx' }),
+  },
 ];
 
 const INDEX = {

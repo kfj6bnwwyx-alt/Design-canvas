@@ -32,6 +32,13 @@ describe('what Claude is told to make a sheet', () => {
     expect(more).not.toContain(SHEET_CODE);
     expect(more).toContain('leave the rest of the file as it is');
     expect(more).toContain('Button/calm/default');
+    // One import that finds nothing and Vite serves none of the script.
+    expect(more).toContain('Take out any example whose file is no longer there');
+  });
+
+  it('has a page another request wrote meanwhile added to, not written over', () => {
+    expect(told()).toContain('If both are there by now, starting with that comment, write neither again');
+    expect(told({ exists: true })).not.toContain('by now');
   });
 
   it('gives what the project calls things as data, which can’t close its mark', () => {

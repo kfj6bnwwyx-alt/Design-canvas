@@ -1,7 +1,9 @@
-import { type MutableRefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { type MutableRefObject, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ComponentList as List } from '../shared/components.ts';
 import { ComponentPage, type PageProps } from './ComponentPage.tsx';
 import { componentsList, filesText } from './componentsList.ts';
+import { SheetOnBoard } from './SheetSection.tsx';
+import type { ComponentSheetApi } from './useComponentSheet.ts';
 import type { ComponentsApi } from './useComponents.ts';
 import './Components.css';
 
@@ -15,6 +17,8 @@ interface ListProps {
   last: string | null;
   onSearch: (query: string) => void;
   onShow: (id: string) => void;
+  /** *Show on a sheet*, for one of each. */
+  sheet?: ReactNode;
 }
 
 /** What is said in place of rows, or above them. */
@@ -70,6 +74,7 @@ export function ComponentList(props: ListProps) {
         onChange={(e) => onSearch(e.target.value)}
       />
       <div className="components-list" ref={rows} onScroll={(e) => (scroll.current = e.currentTarget.scrollTop)}>
+        {!!list?.components.length && props.sheet}
         <ListNotes {...props} found={found.length} />
         <ul>
           {found.map((c) => (
@@ -88,17 +93,27 @@ export function ComponentList(props: ListProps) {
 }
 
 interface Props {
-  components: ComponentsApi;
-  page: Omit<PageProps, 'detail' | 'onBack' | 'onDescribe'> & { onDescribe: (detail: PageProps['detail']) => void };
+  components: ComponentsApi & { sheet: ComponentSheetApi };
+  /** The screen that shows a component's sheet, by its page, or the sheet of them all with null. */
+  sheetScreen: (path: string | null) => string | null;
+  page: Omit<PageProps, 'detail' | 'onBack' | 'onDescribe' | 'sheet'> & {
+    onDescribe: (detail: PageProps['detail']) => void;
+  };
 }
 
 /** The list, or the page of the component that was opened from it. */
-export function ComponentsView({ components, page }: Props) {
-  const { open, openId } = components;
+export function ComponentsView({ components, sheetScreen, page }: Props) {
+  const { open, openId, list, sheet } = components;
+  const total = list ? list.components.length + list.more : 0;
   if (openId === null) {
     return (
       <div className="components">
-        <ComponentList {...components} onSearch={components.search} onShow={components.show} />
+        <ComponentList
+          {...components}
+          onSearch={components.search}
+          onShow={components.show}
+          sheet={<SheetOnBoard sheet={sheet} target={null} total={total} frameId={sheetScreen(null)} />}
+        />
       </div>
     );
   }
@@ -109,6 +124,7 @@ export function ComponentsView({ components, page }: Props) {
           key={open.id}
           {...page}
           detail={open}
+          sheet={<SheetOnBoard sheet={sheet} target={open} frameId={sheet.plan && sheetScreen(sheet.plan.path)} />}
           onBack={components.back}
           onDescribe={() => page.onDescribe(open)}
         />

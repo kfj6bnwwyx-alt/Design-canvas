@@ -5,6 +5,12 @@ function passFocusOn(row: HTMLElement | null) {
   if (row && row === document.activeElement) (row.nextElementSibling as HTMLElement | null)?.focus();
 }
 
+/** The target's stories: none where it isn't a Storybook. */
+export const askStories = (): Promise<Story[]> =>
+  fetch('/__canvas/api/stories')
+    .then((r) => r.json())
+    .then(parseStories);
+
 /**
  * The target's stories, asked for each time the Add menu opens and kept until the next answer, so the menu has its row
  * at once after the first time. None where the target isn't a Storybook, or it can't be told. `row` is the menu's row
@@ -15,11 +21,9 @@ export function useStories(asking: boolean, row: RefObject<HTMLElement | null>):
   useEffect(() => {
     if (!asking) return;
     let current = true;
-    fetch('/__canvas/api/stories')
-      .then((r) => r.json())
-      .then((body) => {
+    askStories()
+      .then((next) => {
         if (!current) return;
-        const next = parseStories(body);
         if (!next.length) passFocusOn(row.current);
         setStories(next);
       })

@@ -9,6 +9,7 @@ import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
 import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';
+import { sheetScreen } from './sheetRun.ts';
 import './Panel.css';
 
 interface PanelProps extends Omit<ShellDomains, 'config'> {
@@ -68,7 +69,13 @@ export function Panel(props: PanelProps) {
         components={components}
         openThreads={openCount(comments.threads)}
       >
-        {showing === 'components' && <ComponentsView components={components} page={componentPageProps(ready, props)} />}
+        {showing === 'components' && (
+          <ComponentsView
+            components={components}
+            sheetScreen={(path) => sheetScreen(ready.board.frames, path)?.id ?? null}
+            page={componentPageProps(ready, props)}
+          />
+        )}
         {showing === 'comments' && (
           <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
         )}

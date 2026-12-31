@@ -29,6 +29,7 @@ import { appLayout, componentInView } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
+import { sheetDoors } from './sheetDoors.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
 import { useActivityView } from './useActivityView.ts';
@@ -45,6 +46,7 @@ import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import { useComponentReach } from './useComponentReach.ts';
+import { useComponentSheet } from './useComponentSheet.ts';
 import { useComponents } from './useComponents.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
@@ -235,6 +237,14 @@ export function useShell(): ShellView {
   const components = useComponents(config.componentsOn, panels.view === 'components', () =>
     panels.showRight('components'),
   );
+  const sheet = useComponentSheet({
+    on: config.componentsOn,
+    showing: componentInView(true, panels, ui.uiHidden) === true,
+    open: components.openId,
+    turns: claude.runs.turns,
+    heard: claude.runs.heard,
+    doors: sheetDoors({ frames, actions, claude }),
+  });
   const inView = componentInView(components.open, panels, ui.uiHidden);
   const instances = useInstances(inspectors, frames, inView);
   const direct = useDirectSwaps({
@@ -643,7 +653,7 @@ export function useShell(): ShellView {
         activityFailed,
       }),
       selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach, make),
-      components: { ...components, instances },
+      components: { ...components, instances, sheet },
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),

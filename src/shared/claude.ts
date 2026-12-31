@@ -153,7 +153,7 @@ export const agentName = ({ agent, agents }: Pick<ClaudeState, 'agent' | 'agents
   agents.find((a) => a.id === agent)?.name ?? CLAUDE_CHOICE.name;
 
 /** Asked for, and not over yet. */
-export const isOpenTurn = (t: Turn) => t.status === 'queued' || t.status === 'running';
+export const isOpenTurn = (t: Pick<Turn, 'status'>) => t.status === 'queued' || t.status === 'running';
 
 export const NO_CLAUDE: ClaudeState = {
   unavailable: 'Connecting…',

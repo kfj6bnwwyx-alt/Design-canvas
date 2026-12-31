@@ -582,3 +582,200 @@ test('one that is a component already is offered in its place', async ({ page })
     ).toBeVisible();
   });
 });
+
+// A component sheet (SPEC.md): Claude, played by fixtures/fake-claude.mjs, writes the page the canvas gives it with an
+// entry for each example, and the canvas shows it as a screen.
+
+const SHEET = ['fixtures/components/canvas-sheet.html', 'fixtures/components/src/canvas-sheet.tsx'];
+
+/** A button with three tones and two states, which throws for one of them where that is asked for. */
+const toned =
+  (throws = '') =>
+  () =>
+    `import type { ReactNode } from 'react';
+
+export function Button({ children, tone, disabled, busy }: {
+  children: ReactNode;
+  tone?: 'plain' | 'calm' | 'loud';
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  ${throws}
+  return (
+    <button type="button" className="btn" data-tone={tone} disabled={disabled} aria-busy={busy}>
+      {children}
+    </button>
+  );
+}
+`;
+
+async function withSheet(button: Files, run: () => Promise<void>) {
+  const clear = () => Promise.all(SHEET.map((file) => fs.rm(file, { force: true })));
+  await clear();
+  try {
+    await withFiles(button, run);
+  } finally {
+    await clear();
+  }
+}
+
+const sheetOf = (page: Page) => page.getByRole('region', { name: 'Sheet' });
+const showSheet = (page: Page) => sheetOf(page).getByRole('button', { name: 'Show on a sheet' });
+const screens = (page: Page) => page.locator('.device');
+
+test('a component’s sheet is made by Claude, shows its nine cells, and is changed and commented on as any page', async ({
+  page,
+}) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await open(page);
+    const before = await screens(page).count();
+    await openPage(page, 'Button');
+    await showSheet(page).click();
+    await expect(screens(page)).toHaveCount(before + 1, { timeout: 20_000 });
+    await expect(screens(page).last()).toContainText('Button sheet');
+    await expect(sheetOf(page).getByRole('status')).toHaveText('9 of 9 show', { timeout: 20_000 });
+    const cells = screen(page, before).locator('[data-canvas-cell]');
+    await expect(cells).toHaveCount(9);
+    await expect(cells.first()).toHaveAttribute('data-canvas-cell', 'Button/plain/default');
+
+    // Asked again, the page is there: its screen is shown, and Claude isn't asked.
+    const turns = await page.request.get(`${AT}/__canvas/api/claude`).then((r) => r.json());
+    await showSheet(page).click();
+    await expect(showSheet(page)).toBeFocused();
+    await expect(showSheet(page)).not.toHaveAttribute('aria-disabled');
+    const after = await page.request.get(`${AT}/__canvas/api/claude`).then((r) => r.json());
+    expect(after.turns).toHaveLength(turns.turns.length);
+    await expect(screens(page)).toHaveCount(before + 1);
+
+    // One is picked as any element is, and with Every Button on all nine change.
+    await screenSettled(page, before);
+    await cells.first().locator('.btn').click();
+    await expect(name(page)).toHaveText('button.btn');
+    await expect(label(page)).toContainText('Component: Button');
+    await expect(way(page, /^Every Button/)).toBeChecked();
+    await changeRadius(page, '12px');
+    await expect.poll(() => radii(page, before)).toEqual(Array.from({ length: 9 }, () => '12px'));
+
+    await page.getByRole('radio', { name: 'Comment' }).click();
+    await cells.nth(3).locator('.btn').click();
+    await page.getByRole('textbox', { name: 'Comment' }).fill('Too quiet');
+    await page.getByRole('button', { name: 'Post' }).click();
+    await expect(page.locator('.comment-pin[data-thread]')).toHaveCount(1);
+    const { threads } = await page.request.get(`${AT}/__canvas/api/comments`).then((r) => r.json());
+    await page.request.post(`${AT}/__canvas/api/comments/delete`, { data: { id: threads[0].id } });
+    expect(threads[0].anchor).toMatchObject({ kind: 'element', page: '/canvas-sheet.html?show=Button' });
+  });
+});
+
+test('a component that throws says why in its cells, and takes no other with it', async ({ page }) => {
+  const throws = toned("if (tone === 'loud') throw new Error('No router here');");
+  await withSheet({ [BUTTON]: throws }, async () => {
+    await open(page);
+    const before = await screens(page).count();
+    await openPage(page, 'Button');
+    await showSheet(page).click();
+    await expect(sheetOf(page).getByRole('status')).toHaveText('6 of 9 show', { timeout: 30_000 });
+    const failed = sheetOf(page).getByRole('list', { name: 'Doesn’t show' });
+    await expect(failed.getByRole('listitem')).toHaveCount(3);
+    await expect(failed).toContainText('Button/loud/default');
+    await expect(failed).toContainText('No router here');
+    await expect(screen(page, before).getByText("Doesn't show here: No router here")).toHaveCount(3);
+
+    // Put right, they show, with no one asked to load the sheet again.
+    await fs.writeFile(BUTTON, toned()());
+    await expect(sheetOf(page).getByRole('status')).toHaveText('9 of 9 show', { timeout: 20_000 });
+    await expect(failed).toHaveCount(0);
+  });
+});
+
+test('the sheet of them all has one of each, by adding to the page that is there, and leaves the list as it was', async ({
+  page,
+}) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await open(page);
+    const before = await screens(page).count();
+    await page.getByRole('tab', { name: 'Components' }).click();
+    const rows = page.locator('button[data-component]');
+    await expect(rows.first()).toBeVisible();
+    const listed = await rows.allTextContents();
+    await openPage(page, 'Button');
+    await showSheet(page).click();
+    await expect(sheetOf(page).getByRole('status')).toHaveText('9 of 9 show', { timeout: 20_000 });
+
+    await page.getByRole('button', { name: 'Back to the components' }).click();
+    await page.getByRole('searchbox', { name: 'Search components' }).fill('');
+    await showSheet(page).click();
+    await expect(screens(page)).toHaveCount(before + 2, { timeout: 20_000 });
+    await expect(screens(page).last()).toContainText('Component sheet');
+    const cells = screen(page, before + 1).locator('[data-canvas-cell]');
+    await expect(cells).toHaveCount(listed.length);
+    // The page and its script are no component, and no use of one.
+    await expect.poll(() => rows.allTextContents()).toEqual(listed);
+  });
+});
+
+test('a file of the sheet’s name that isn’t the canvas’s is left alone, and the button says so', async ({ page }) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await fs.writeFile(SHEET[0], '<p>Mine</p>');
+    await open(page);
+    await openPage(page, 'Button');
+    await expect(showSheet(page)).toBeDisabled();
+    await expect(sheetOf(page)).toContainText('canvas-sheet.html is already in the project and isn’t the canvas’s');
+    expect(await fs.readFile(SHEET[0], 'utf8')).toBe('<p>Mine</p>');
+  });
+});
+
+/** One that draws over the page, one that takes the focus and writes to storage, and one that draws nothing. */
+const unruly = () => `import { type ReactNode, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+
+export function Button({ children, tone }: { children: ReactNode; tone?: 'over' | 'grabs' | 'nothing' }) {
+  useEffect(() => {
+    if (tone === 'grabs') localStorage.setItem('from-the-sheet', 'yes');
+  }, [tone]);
+  if (tone === 'over') {
+    const cover = { position: 'fixed', inset: 0, background: 'rgb(120, 20, 20)' } as const;
+    return createPortal(<div className="cover" style={cover}>{children}</div>, document.body);
+  }
+  if (tone === 'nothing') return <div className="nothing" />;
+  return tone === 'grabs' ? <input autoFocus defaultValue="Name" /> : <button type="button" className="btn">{children}</button>;
+}
+`;
+
+test('what draws over the page stays in its cell, nothing takes the focus or the app’s storage, and the page says so', async ({
+  page,
+}) => {
+  await withSheet({ [BUTTON]: unruly }, async () => {
+    await open(page);
+    const before = await screens(page).count();
+    await openPage(page, 'Button');
+    await showSheet(page).click();
+    await expect(sheetOf(page).getByRole('status')).toHaveText('2 of 3 show', { timeout: 30_000 });
+    await expect(sheetOf(page).getByRole('list', { name: 'Doesn’t show' })).toHaveText(
+      'Button/nothing/defaultIt draws nothing as it opens here.',
+    );
+    const sheet = screen(page, before);
+    const cell = (name: string) => sheet.locator(`[data-canvas-cell="Button/${name}/default"]`);
+    const boxOf = (at: ReturnType<typeof cell>) => at.evaluate((el) => el.getBoundingClientRect().toJSON());
+    // Over the whole of its cell, which was given room for it, and of nothing else.
+    const [over, cover] = [await boxOf(cell('over')), await boxOf(cell('over').locator('.cover'))];
+    expect(over.height).toBeGreaterThanOrEqual(480);
+    expect([cover.top, cover.bottom, cover.left]).toEqual([over.top, over.bottom, over.left]);
+    await expect(sheet.locator('body > .cover')).toHaveCount(0);
+
+    await expect(sheet.getByText('It took the focus as it opened, and the page took it back.')).toHaveCount(1);
+    expect(await cell('grabs').evaluate((el) => el.contains(document.activeElement))).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('IFRAME');
+    const kept = () => localStorage.getItem('from-the-sheet');
+    expect(await screen(page, 0).locator('body').evaluate(kept)).toBeNull();
+    expect(await cell('grabs').evaluate(kept)).toBe('yes');
+
+    // What Claude says of an example is on its cell.
+    const script = await fs.readFile(SHEET[1], 'utf8');
+    await fs.writeFile(SHEET[1], script.replace('"name":"Button/grabs/default"', "$&,needs:['a router'],unread:true"));
+    await expect(sheet.getByText('Shown inside a router.')).toHaveCount(1);
+    await expect(sheet.getByText("Not all of its props could be read, so it's drawn with what is known.")).toHaveCount(
+      1,
+    );
+  });
+});

@@ -23,6 +23,7 @@ const examples = (sheet: SheetRequest): string[] => [
 
 const NEW = [
   `Write two files at these paths, exactly as they are here but for the parts this names: ${SHEET_HTML} and ${SHEET_SCRIPT}.`,
+  'If both are there by now, starting with that comment, write neither again: add the examples to CELLS, in place of any of the same name.',
   `In ${SHEET_HTML}, add only what the app’s own index.html has that its look needs: attributes of html and body, fonts and stylesheets, no script.`,
   `In ${SHEET_SCRIPT}, put the examples in place of the line "${CELLS_HERE.trim()}", and the stylesheets the app’s entry imports in place of "${STYLES_HERE}".`,
   '',
@@ -33,7 +34,7 @@ const NEW = [
 ];
 
 const MORE = [
-  `The page is there already: ${SHEET_HTML}, with its script ${SHEET_SCRIPT}. Add these examples to CELLS in the script, in place of any of the same name, and leave the rest of the file as it is. Make no other file.`,
+  `The page is there already: ${SHEET_HTML}, with its script ${SHEET_SCRIPT}. Add these examples to CELLS in the script, in place of any of the same name, and leave the rest of the file as it is. Take out any example whose file is no longer there. Make no other file.`,
   '',
 ];
 

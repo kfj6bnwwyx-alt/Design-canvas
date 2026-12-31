@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import type { ComponentDetail, Part } from '../shared/components.ts';
 import { CopyName } from './CopyName.tsx';
 import { copyName, filesText, type Section, sections, usedText } from './componentsList.ts';
@@ -25,6 +25,8 @@ export interface PageProps {
   onScreen: (frameId: string) => void;
   onToken: (name: string) => void;
   onDescribe: () => void;
+  /** *Show on a sheet*, and what the sheet shows of it. */
+  sheet?: ReactNode;
 }
 
 function PartRow({ part }: { part: Part }) {
@@ -142,6 +144,7 @@ export function ComponentPage(props: PageProps) {
       <CopyName name={copyName(detail)} signal={null} />
       <About {...props} />
       <OnBoard onBoard={props.onBoard} />
+      {props.sheet}
       {detail.partial && (
         <p className="components-note">Some uses may be missing or can’t be told, so counts may be low.</p>
       )}
