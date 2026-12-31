@@ -528,7 +528,7 @@ browser ── http://localhost:4400/__canvas/   the canvas: shell UI, API, even
                                  websockets/HMR are tunnelled untouched)
 ```
 
-The canvas, the proxied app and the drafts are separate origins (three ports), so the app's own scripts can't reach the canvas's window, storage or API. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
+The canvas, the proxied app and the drafts are separate origins (three ports), so the app's own scripts can't reach the canvas's window, storage or API. Anything on the canvas's port that changes or starts something takes only requests from its own page (its `Origin`), so a script or `curl` that sends none gets a 403; MCP is how other programs work with the canvas. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
 
 | Path | What it is |
 |---|---|

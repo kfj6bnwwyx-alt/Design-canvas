@@ -22,7 +22,7 @@ Each area's file says more, and has rules of its own about behaviour.
 - Undo never changes the source.
 
 **The project's files**
-- The canvas's files in a project go through `server/ownFile.ts`; new routes on the canvas's port get its Origin check without asking. Leave both so.
+- The canvas's files in a project go through `server/ownFile.ts`. Leave that so.
 - A home folder or filesystem root gets no `.canvas/` without `--project`. A local file of `.canvas/` is in `LOCAL_FILES`, its writer calling `keepLocalFilesOutOfGit` first.
 - A `board.json` or `tracked-edits.json` that can't be read is kept aside before it is replaced; a kept copy of the board is never written over by a different one.
 - Project text is read as text, never run (configs, Sass, route files; git is never run), and no regex goes over it that can go back over it. No reader of project source looks in `.canvas-sheet/`, and a new one mustn't. A command joins `HARMLESS` (what a build may run for a component sheet) only if it can't copy a file, whatever it is given.
@@ -30,6 +30,7 @@ Each area's file says more, and has rules of its own about behaviour.
 - What people typed or changed is never lost: two tabs' boards and edits are merged, never overwritten, typing in a draft survives a change on disk, and writing a document never refuses or throws it away.
 
 **Trust**
+- A route on the canvas's port that acts, any but a `GET`, is the canvas's own page's alone (`mayAct`), a new one without asking; a `GET` never changes or starts anything. Never add another way round it, nor a switch that turns it off: only MCP is outside it (`othersMayAct`).
 - What a page, a screen's message, a fetched published board, an issue or a file in the project says is untrusted. The shell and inspector talk only over `postMessage` after the handshake; the proxied app keeps its own origin; the published viewer only reads. A message that changes a page is never in `viewMessages.ts`'s `READING`. Markdown shows raw HTML as text, links only `http` and `https`, and loads another site's image only on a click.
 - The inspector never wraps the page's `fetch`. Before a site elsewhere, a draft may have only what the site's own pages use, never what a draft names, and Claude's pictures of it lend and take no cookie.
 - Nothing uncertain is claimed: an owner of a component, or that nothing moved.
@@ -78,7 +79,7 @@ Read the file for the area before you change it.
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. See README.md "Developing the canvas" for what each covers and the code conventions.
 - `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, and its token only reads. It also runs `npm run audit:shipped`: a known problem in a bundled package. Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and for the licence notices `npm run build` writes into the package (`scripts/notices.mjs`, `dist/THIRD-PARTY-NOTICES.txt`; a package with no licence file fails the build), and the viewer's share of them into `dist/viewer`, which `canvas publish` copies beside a board. Never `npm audit fix`.
 - `README.md` and `docs/index.html` explain how to use the canvas, to people and to AI agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo, which GitHub Pages serves, leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
-- The canvas's files in a project go through `server/ownFile.ts`, and new routes on the canvas's port get its Origin check without asking: leave both that way.
+- The canvas's files in a project go through `server/ownFile.ts`, and new routes on the canvas's port get its Origin check without asking (one that acts is its own page's alone): leave both that way.
 - A project's source is written only through `server/sourceFile.ts`, which can only put one class where another was. Never give it a function that takes text to write.
 - A panel, view, card, overlay or dialog fails by itself (`PartBoundary.tsx`; `CardBoundary.tsx` for what's on the board): mount a new one inside a boundary, name it as the person would, and keep what must not be lost outside it (`claudeDraft.ts`); a `resetKey` must stay the same between renders where nothing changed, and `data-part` stand-ins (`testParts.ts`) test a new mount. Screens' frames are never wrapped in one with something else.
 - Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; put new logic in a plain module with a unit test, or in the hook that owns that state. `npm run lint` refuses a function over cognitive complexity 15.

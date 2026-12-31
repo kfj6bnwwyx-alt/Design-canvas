@@ -5,7 +5,8 @@ export const BASE = '/__canvas/';
 /**
  * Whether a request may reach the canvas at all. It listens on this machine only, so any web page the user has open
  * could otherwise call it: browsers send an Origin header on cross-site requests, and it must be our own. Requests
- * without one (curl, MCP clients, and a page's plain `<img>` or link) pass here, so nothing a GET does may matter.
+ * without one (another program, an MCP client, and a page's own GET, `<img>` or link) pass here, so nothing a GET does
+ * may matter; whatever acts is held to `fromOwnPage` besides (`mayAct` in routes/route.ts).
  */
 export function sameOrigin(req: http.IncomingMessage): boolean {
   // A browser says so even where it sends no Origin, as with an `<img>` or an event stream. Opening a link is fine.
@@ -15,7 +16,10 @@ export function sameOrigin(req: http.IncomingMessage): boolean {
   return origin === `http://${req.headers.host}`;
 }
 
-/** Whether this came from the canvas's own page, which alone may answer for the person. */
+/**
+ * Whether this came from the canvas's own page, which alone may act for the person. A browser puts an Origin on every
+ * request but a `GET` or `HEAD`, so one of those can't be told this way.
+ */
 export const fromOwnPage = (req: http.IncomingMessage): boolean => req.headers.origin !== undefined && sameOrigin(req);
 
 /**

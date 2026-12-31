@@ -1,17 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, it } from 'vitest';
-import type { RouteOptions } from '../routes.ts';
+import { answering, type RouteOptions } from '../routes.ts';
 import { componentRoutes } from './components.ts';
 
 /** A server with the routes, and what `post` says to it from its own page or from another. */
 async function served(components: object, root = '/nowhere', sheets: object = {}) {
   const routes = componentRoutes({ components, root, sheets } as unknown as RouteOptions);
-  const server = http.createServer((req, res) => {
-    const route = routes.find((r) => r.matches((req.url ?? '').split('?')[0], req.url ?? '', req.method));
-    if (route) void route.handle(req, res);
-    else res.writeHead(404).end();
-  });
+  const server = http.createServer(answering(routes, (_req, _res, next) => next()));
   await new Promise<void>((done) => server.listen(0, done));
   const own = `http://localhost:${(server.address() as AddressInfo).port}`;
   const post = (name: string, body: object, origin = own) =>

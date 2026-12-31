@@ -3,15 +3,9 @@ import type { DirectPutBack, DirectWrite } from '../../src/shared/directSwap.ts'
 import type { Edit } from '../../src/shared/edit.ts';
 import { DirectSwaps } from '../direct/directSwaps.ts';
 import { parseEdits } from '../edits.ts';
-import { fail, fromOwnPage, json } from '../http.ts';
+import { fail, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { answer, api, at, type Handler, onBody, type Route } from './route.ts';
-
-/** Only for the canvas's own page: it answers with the names of the project's files, and changes them. */
-const ownPageOnly =
-  (handle: Handler): Handler =>
-  (req, res) =>
-    fromOwnPage(req) ? handle(req, res) : json(res, { error: 'forbidden' }, 403);
 
 /** A handler for one edit, checked as one that is sent is. */
 const onEdit = (use: (edit: Edit, res: http.ServerResponse) => unknown): Handler =>
@@ -30,7 +24,8 @@ const done = (res: http.ServerResponse, act: Promise<DirectWrite | DirectPutBack
 /**
  * Direct class swaps (SPEC.md section 6b): where one would be written, writing it, and putting that back. Not there at
  * all unless this canvas has them (`directSwapsOn` in canvas.ts). What is written, and where, is worked out here from
- * the edit and the source: a request can't name a file or give a text.
+ * the edit and the source: a request can't name a file or give a text. All are posts, the search too, so that they are
+ * the canvas's own page's alone (`mayAct`): they answer with the names of the project's files, and change them.
  */
 export function directRoutes({ direct, root, edits, runs }: RouteOptions): Route[] {
   if (!direct) return [];
@@ -41,8 +36,8 @@ export function directRoutes({ direct, root, edits, runs }: RouteOptions): Route
   const find = onEdit((edit, res) => answer(res, swaps.find(edit)));
   const write = onEdit((edit, res) => done(res, swaps.write(edit)));
   return [
-    at(api('edits/direct/find'), ownPageOnly(find), 'POST'),
-    at(api('edits/direct'), ownPageOnly(write), 'POST'),
-    at(api('edits/direct/put-back'), ownPageOnly(putBack), 'POST'),
+    at(api('edits/direct/find'), find, 'POST'),
+    at(api('edits/direct'), write, 'POST'),
+    at(api('edits/direct/put-back'), putBack, 'POST'),
   ];
 }
