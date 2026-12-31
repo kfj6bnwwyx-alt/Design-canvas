@@ -3,8 +3,8 @@
  * many of a project's components show by themselves on a component sheet. The measurement of step 5's first task
  * (docs/plan-components-step-5-trial.md).
  *
- * `<copy>` is a copy of a Vite project, never the project itself, with a sheet written in it by hand: `canvas-sheet.html`
- * at its root, whose cells are `data-canvas-cell="<component>"`, with `data-canvas-cell-error` on one that threw. The
+ * `<copy>` is a copy of a Vite project, never the project itself, with a sheet written in it by hand:
+ * `.canvas-sheet/index.html`, whose cells are `data-canvas-cell="<component>"`, with `data-canvas-cell-error` on one that threw. The
  * copy's own Vite serves it, on this machine only; the browser is kept from every other address. Then the project's
  * own build (`npm run build`, to `dist`) is run and its output is searched for anything of the sheet. `--components` is
  * where the project's components are read, for a copy of it without the sheet: a page that shows them all makes them
@@ -17,7 +17,7 @@ import { type Browser, chromium, type Page } from '@playwright/test';
 import { ComponentReader } from '../server/components/componentReader.ts';
 import { type Env, freePorts, run, startUntil, stopAndWait } from './packRun.ts';
 
-const SHEET = 'canvas-sheet.html';
+const SHEET = '.canvas-sheet/index.html';
 /** What a build's output would hold if the sheet were in it. */
 const OF_THE_SHEET = /canvas-sheet|data-canvas-cell/;
 /** How long the page is given to draw everything, once it has loaded. */

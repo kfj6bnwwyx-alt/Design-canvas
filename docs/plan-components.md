@@ -182,7 +182,7 @@ The sticker sheet: the components themselves, laid out to look over.
 **How it works**
 
 - **With Storybook as the canvas's target**, the sheet is its stories, placed as *Component states…* places them today.
-- **In a Vite app**, Claude writes one page that draws the real components: `canvas-sheet.html` and its script, in the project. Vite serves it in development and leaves it out of a normal build. The person sees and approves the files like any change.
+- **In a Vite app**, Claude writes one page that draws the real components: a page and its script in a hidden folder, `.canvas-sheet/`, at the project's root. Vite serves it in development and leaves it out of a normal build. The person sees and approves the files like any change.
 - **Anywhere else** (Next.js among them) a page like that would ship with the app, so the canvas says a sheet needs Storybook.
 - The combinations come from step 2's variants and states: 40 cells at most, then only the ones really used.
 - Example content comes from a real use in the project. Where a component needs data or a provider, Claude adds the least that makes it show.

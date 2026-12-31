@@ -100,7 +100,7 @@ export type SheetWay = 'stories' | 'page' | 'none';
 - Consumes: Task 2.
 - Produces:
   - `AskRequest.sheet?: { cells: SheetCell[]; title: string }`, parsed as untrusted
-  - Files `canvas-sheet.html` and `src/canvas-sheet.tsx`, each starting with a comment that names the canvas. `?show=Button` picks one component
+  - Files in `.canvas-sheet/`: `sheet.tsx`, `index.html` and one page for each component’s sheet (`Button.html`), each starting with a comment that names the canvas. (First built as `canvas-sheet.html` and `src/canvas-sheet.tsx` with `?show=Button`: a dynamic import or a glob over `src` shipped the script, and a run’s tools take no address with a query)
   - Each cell is `data-canvas-cell="Button/primary/disabled"`, with `data-canvas-cell-error` when it failed; `sheet-cells` `{ shown; failed: { cell; why }[] }` reports them
 
 - [ ] **Step 1: Write the failing tests**
