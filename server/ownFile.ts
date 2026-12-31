@@ -23,11 +23,21 @@ export class OwnFileTooLarge extends Error {
   }
 }
 
+class NotAFile extends Error {
+  readonly code = 'EINVAL';
+  constructor(name: string) {
+    super(`${name} is not a file.`);
+  }
+}
+
 /** Whether the file system said no, rather than what was read being no use. */
 export const isFileError = (err: unknown): boolean => typeof (err as NodeJS.ErrnoException).code === 'string';
 
 /** Windows has no such flag, and making a link there takes more than a clone. */
 const NO_LINKS = constants.O_NOFOLLOW ?? 0;
+
+/** Windows has no such flag, and no such files. */
+const NO_WAIT = constants.O_NONBLOCK ?? 0;
 
 /** Whether `dir` really is that folder of the project, with no link on the way to it. */
 export async function isRealFolder(root: string, dir: string): Promise<boolean> {
@@ -80,8 +90,21 @@ export const readOwnBytes = (root: string, file: string, max: number): Promise<B
 
 /** The text of one of the project's files that isn't the canvas's, which can be any size too. */
 export async function readProjectFile(file: string, max = MAX_OWN_FILE): Promise<string> {
-  if ((await fs.stat(file)).size > max) throw new OwnFileTooLarge(file);
-  return fs.readFile(file, 'utf8');
+  // It may be a link, and a clone's can lead to a device: one that never ends, or a pipe that nothing is said on.
+  const handle = await fs.open(file, constants.O_RDONLY | NO_WAIT);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new NotAFile(file);
+    if (stat.size > max) throw new OwnFileTooLarge(file);
+    // No more than that is read either: some files of the system's say they hold nothing.
+    const parts: Buffer[] = [];
+    for await (const part of handle.createReadStream({ end: max, autoClose: false })) parts.push(part);
+    const bytes = Buffer.concat(parts);
+    if (bytes.length > max) throw new OwnFileTooLarge(file);
+    return bytes.toString('utf8');
+  } finally {
+    await handle.close();
+  }
 }
 
 /** The end of a log, up to `bytes` of it, and how long the whole file is. */

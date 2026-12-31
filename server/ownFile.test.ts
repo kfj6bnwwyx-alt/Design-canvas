@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -148,6 +149,25 @@ describe('a file too large to read', () => {
     await expect(readProjectFile(file)).rejects.toThrow(OwnFileTooLarge);
     await fs.writeFile(file, 'small');
     await expect(readProjectFile(file)).resolves.toBe('small');
+  });
+
+  it('reads nothing of the project’s that isn’t a file, wherever a link leads', async () => {
+    const link = path.join(root, 'index.html');
+    await fs.symlink('/dev/zero', link);
+    await expect(readProjectFile(link)).rejects.toThrow('not a file');
+    await expect(readProjectFile(root)).rejects.toThrow('not a file');
+    const pipe = path.join(root, 'pipe');
+    execFileSync('mkfifo', [pipe]);
+    await expect(readProjectFile(pipe)).rejects.toThrow('not a file');
+  });
+
+  it('still follows a link to one of the project’s files, and reads up to the most allowed', async () => {
+    await fs.writeFile(path.join(root, 'real.css'), 'é2345');
+    await fs.symlink('real.css', path.join(root, 'link.css'));
+    await expect(readProjectFile(path.join(root, 'link.css'), 6)).resolves.toBe('é2345');
+    await expect(readProjectFile(path.join(root, 'link.css'), 5)).rejects.toThrow(OwnFileTooLarge);
+    await fs.writeFile(path.join(root, 'empty.css'), '');
+    await expect(readProjectFile(path.join(root, 'empty.css'))).resolves.toBe('');
   });
 });
 
