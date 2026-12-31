@@ -3,9 +3,9 @@
 import { type Board, defaultBoard, newId } from '../model/board.ts';
 import { type BoardFix, type KeptHidden, serverFix } from '../model/boardChanges.ts';
 import { BOARD_VERSION, MAX_SAVED, parseBoard } from '../model/boardParse.ts';
+import { unhiddenIds } from '../model/unhidden.ts';
 import { isDocSlug } from '../shared/docs.ts';
 import { SINCE } from '../shared/savedBoard.ts';
-import { unhiddenIds } from './unhidden.ts';
 
 /**
  * Where a held board is kept: by project as well as address, since every project's canvas runs on the same port by

@@ -1,8 +1,8 @@
 // A screen being drawn on the board with the Draw tool, and the rectangle waiting to be told what it shows. Kept
 // outside the board, as a drag is (itemDrag.ts): nothing is saved, and undo knows of it only to cancel it.
 
+import type { Drawn } from '../model/drawnSize.ts';
 import type { Point } from '../model/shapes.ts';
-import type { Drawn } from './drawnSize.ts';
 
 export type Pending =
   /** Under the pointer; `why` it can't be added there, if it can't. */

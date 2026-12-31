@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { drawnLabel } from './drawnSize.ts';
+import { drawnLabel } from '../model/drawnSize.ts';
 import { screenDraw } from './screenDraw.ts';
 
 /** The screen being drawn, on the board at its place: its size, or why it can't go there. */

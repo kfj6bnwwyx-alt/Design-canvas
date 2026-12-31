@@ -6,6 +6,6 @@ A table's rows and columns move a place from the toolbar (`moveRow`, `moveColumn
 
 Cards for Claude's new documents are queued in `.canvas/doc-cards.json` (`server/docCardQueue.ts`, `DocPlacements`) until a tab claims them (`POST doc-cards/claim`, `src/shell/docClaims.ts`), so several tabs make one card and a restart forgets none.
 
-The count of documents past the limit rides on the documents list and the `docs` event (`omitted`) and the outline says it (`omittedNotice` in `src/shell/unplacedDocs.ts`); a pick in the published viewer's outline flies clear of it (`fitBeside` in `src/shell/outlineFly.ts`, `OUTLINE_INSET`).
+The count of documents past the limit rides on the documents list and the `docs` event (`omitted`) and the outline says it (`omittedNotice` in `src/model/unplacedDocs.ts`); a pick in the published viewer's outline flies clear of it (`fitBeside` in `src/shell/outlineFly.ts`, `OUTLINE_INSET`).
 
 `DocFiles.rename(slug, title, text?)` writes the typing in the same step, and the docs event is held while this tab's own rename is followed (`src/shell/eventHold.ts`, `during` in `useDocs`).

@@ -2,21 +2,21 @@
 // callbacks are told what was placed, so the screens the canvas laid out can be laid out again when their pages turn out
 // another height (usePlacedScreens.ts).
 
+import type { NewScreen } from '../model/addPages.ts';
 import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Heading, type Note } from '../model/board.ts';
+import { arrangeWith, cornerOf, newScreensAt } from '../model/boardArrange.ts';
 import { newDoc, newHeading, newNote } from '../model/boardChanges.ts';
 import { obstaclesFor } from '../model/freeSpace.ts';
+import { type Rider, ridersOf, withRidersAt } from '../model/headingRiders.ts';
 import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize, headingBox } from '../model/headings.ts';
+import { acrossNoScreenEdge, freeDocAt, freeHeadingAt, freeNoteAt } from '../model/newCardSpot.ts';
+import { freeNoteSpot, type NoteView } from '../model/noteSpot.ts';
+import type { Riding } from '../model/placed.ts';
+import { type SizeRow, sizeRow } from '../model/sizeSets.ts';
+import { tidyWith } from '../model/tidyGrid.ts';
 import type { Box, Size } from '../model/viewport.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
-import type { NewScreen } from './addPages.ts';
-import { arrangeWith, cornerOf, newScreensAt } from './boardArrange.ts';
 import { cardHeights } from './cardHeights.ts';
-import { type Rider, ridersOf, withRidersAt } from './headingRiders.ts';
-import { acrossNoScreenEdge, freeDocAt, freeHeadingAt, freeNoteAt } from './newCardSpot.ts';
-import { freeNoteSpot, type NoteView } from './noteSpot.ts';
-import type { Riding } from './placed.ts';
-import { type SizeRow, sizeRow } from './sizeSets.ts';
-import { tidyWith } from './tidyGrid.ts';
 
 type Sizes = Record<string, Size>;
 

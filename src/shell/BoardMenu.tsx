@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import type { CanvasItem, FrameModel } from '../model/board.ts';
+import { whyNoDocCopy, whyNotDuplicated } from '../model/duplicates.ts';
+import { whyNoSizes } from '../model/sizeSets.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
 import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
@@ -21,10 +23,8 @@ import {
   withElement,
 } from './contextMenu.ts';
 import type { BoardDomain, ClaudeDomain, SelectionDomain, ViewDomain } from './domains.ts';
-import { whyNoDocCopy, whyNotDuplicated } from './duplicates.ts';
 import { menuTitle } from './menuTitle.ts';
 import type { Ready } from './ready.ts';
-import { whyNoSizes } from './sizeSets.ts';
 
 export interface BoardMenuProps {
   ready: Ready;

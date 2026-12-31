@@ -1,11 +1,11 @@
 import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from '../model/board.ts';
+import { connectorRoute } from '../model/connectorRoute.ts';
 import { connectorLine } from '../model/connectors.ts';
 import { gapsOverScreens } from '../model/headingStand.ts';
 import { headingBox, headingBoxAt } from '../model/headings.ts';
 import { DOC_HEIGHT } from '../model/shapes.ts';
 import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { connectorRoute } from './connectorRoute.ts';
 
 /** What's selected on the canvas: an element inside a screen, a screen, a note, a heading, a document's card or a line. */
 export type Selection =

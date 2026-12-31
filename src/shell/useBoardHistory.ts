@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from '../model/boardChanges.ts';
 import { withChangeCarried } from '../model/carriedChange.ts';
+import { startedAt } from '../model/outsideBoard.ts';
+import { pageMoved as pageMovedIn } from '../model/pageMoves.ts';
+import { movedSnapshot } from '../model/placed.ts';
 import { withEditsCarried } from './carriedEdits.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type Layers, visibleBoard } from './layers.ts';
-import { startedAt } from './outsideBoard.ts';
-import { pageMoved as pageMovedIn } from './pageMoves.ts';
-import { movedSnapshot } from './placed.ts';
 import { stillDrawn } from './selection.ts';
 import type { SourceLedger } from './sourceLedger.ts';
 import { rebaseUndone } from './undoRebase.ts';

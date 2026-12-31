@@ -3,7 +3,7 @@ import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
 
-// Screens the canvas places before their pages are measured are laid out again once they are (src/shell/placed.ts).
+// Screens the canvas places before their pages are measured are laid out again once they are (src/model/placed.ts).
 
 const TALL = 2000;
 

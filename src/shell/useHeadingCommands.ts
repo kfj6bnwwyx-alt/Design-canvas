@@ -1,11 +1,11 @@
 import { MAX_HEADINGS } from '../model/boardParse.ts';
+import { FULL_HEADINGS } from '../model/duplicates.ts';
+import { wantedHeadingSpot } from '../model/headingCommands.ts';
+import { isError } from '../model/lineCommands.ts';
+import { placedAt } from '../model/noteCommands.ts';
 import { type AddHeadingRequest, parseAddHeading } from '../shared/headingCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { cardHeights } from './cardHeights.ts';
-import { FULL_HEADINGS } from './duplicates.ts';
-import { wantedHeadingSpot } from './headingCommands.ts';
-import { isError } from './lineCommands.ts';
-import { placedAt } from './noteCommands.ts';
 import { answerWith } from './proposals.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useClaimedEvent } from './useClaimedEvent.ts';

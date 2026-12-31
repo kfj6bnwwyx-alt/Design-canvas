@@ -1,9 +1,9 @@
 import { type MutableRefObject, type RefObject, useCallback, useRef, useState } from 'react';
 import type { Board } from '../model/board.ts';
 import { boardText } from '../model/boardParse.ts';
+import type { Adopted } from '../model/outsideBoard.ts';
 import { MAX_MERGES, resolveMerge } from '../model/resolveMerge.ts';
 import { fetchSaved } from './boardStore.ts';
-import type { Adopted } from './outsideBoard.ts';
 
 /** What `useSavedBoard` keeps track of, which a merge has to agree with. */
 export interface MergeTracks {

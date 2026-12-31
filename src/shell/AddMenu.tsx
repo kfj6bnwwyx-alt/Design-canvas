@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import type { NewScreen } from '../model/addPages.ts';
 import type { FrameModel } from '../model/board.ts';
+import { FULL_BOARD } from '../model/duplicates.ts';
+import type { StoryScreen } from '../model/storySheet.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
 import { AddStoriesForm } from './AddStoriesForm.tsx';
-import type { NewScreen } from './addPages.ts';
 import { onAddPages } from './addPagesAsk.ts';
-import { FULL_BOARD } from './duplicates.ts';
 import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon, StatesIcon } from './icons.tsx';
 import { NewScreenForm } from './NewScreenForm.tsx';
-import type { StoryScreen } from './storySheet.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';

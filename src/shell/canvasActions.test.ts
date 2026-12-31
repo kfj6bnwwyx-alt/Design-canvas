@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FULL_BOARD } from '../model/duplicates.ts';
 import { type ActionContext, runCanvasAction } from './canvasActions.ts';
-import { FULL_BOARD } from './duplicates.ts';
 import { itemDrag } from './itemDrag.ts';
 import { screenDraw } from './screenDraw.ts';
 

@@ -2,8 +2,8 @@ import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, use
 import type { Board } from '../model/board.ts';
 import type { BoardFix } from '../model/boardChanges.ts';
 import { boardText } from '../model/boardParse.ts';
+import type { Adopted } from '../model/outsideBoard.ts';
 import { holdBoard, openBoard, releaseHeldBoard, saveBoard } from './boardStore.ts';
-import type { Adopted } from './outsideBoard.ts';
 import { saveNotice } from './saveNotice.ts';
 import { useBoardMerge } from './useBoardMerge.ts';
 import { useLatest } from './useLatest.ts';

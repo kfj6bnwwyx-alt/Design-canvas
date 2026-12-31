@@ -10,6 +10,7 @@ import {
   sizeOf,
 } from '../model/board.ts';
 import type { Stands } from '../model/headingStand.ts';
+import type { Yields } from '../model/headingYield.ts';
 import type { Heights } from '../model/shapes.ts';
 import type { Box, Size, View } from '../model/viewport.ts';
 import type { DocInfo } from '../shared/docs.ts';
@@ -23,7 +24,6 @@ import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { HeadingCard, type HeadingEvents } from './HeadingCard.tsx';
-import type { Yields } from './headingYield.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { Board, Connector } from '../model/board.ts';
+import { arrowHead, connectorRoute, middleOf, roundedPath } from '../model/connectorRoute.ts';
 import { connectorLine } from '../model/connectors.ts';
 import type { EndBoxes } from '../model/lineEnds.ts';
 import type { Heights } from '../model/shapes.ts';
 import type { Size } from '../model/viewport.ts';
 import type { PublishedEnd } from '../shared/published.ts';
-import { arrowHead, connectorRoute, middleOf, roundedPath } from '../shell/connectorRoute.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import { lineBoxes } from './lineBoxes.ts';
 

@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board, FrameModel } from '../model/board.ts';
-import type { Size } from '../model/viewport.ts';
-import type { ArrangeRequest } from '../shared/screenCommands.ts';
-import { cardHeights } from './cardHeights.ts';
-import { itemDrag } from './itemDrag.ts';
 import {
   followsPage,
   type Move,
@@ -15,7 +11,11 @@ import {
   withMoves,
   withoutHeld,
   withPlaced,
-} from './placed.ts';
+} from '../model/placed.ts';
+import type { Size } from '../model/viewport.ts';
+import type { ArrangeRequest } from '../shared/screenCommands.ts';
+import { cardHeights } from './cardHeights.ts';
+import { itemDrag } from './itemDrag.ts';
 
 /** Screens moved because their pages turned out another height than was reserved for them. */
 export interface PlacedMoves {

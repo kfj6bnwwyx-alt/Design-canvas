@@ -1,9 +1,9 @@
 import type { ConnectorEnd } from '../model/board.ts';
 import { canConnect } from '../model/connectors.ts';
+import { endOnElement, type Found, isError, pointFor, thingFor } from '../model/lineCommands.ts';
 import { type DrawLineRequest, type LineEndRequest, parseDrawLine, parseRemoveLine } from '../shared/lineCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import type { Inspectors } from './bridge.ts';
-import { endOnElement, type Found, isError, pointFor, thingFor } from './lineCommands.ts';
 import { answerWith } from './proposals.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useClaimedEvent } from './useClaimedEvent.ts';

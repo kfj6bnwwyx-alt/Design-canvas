@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { type Board, FRAME_GAP, type FrameModel, type Note } from '../model/board.ts';
 import { MAX_NOTES } from '../model/boardParse.ts';
+import { FULL_BOARD, FULL_NOTES, NO_ROOM, withDuplicate } from '../model/duplicates.ts';
 import { boxesOverlap, itemBoxes } from '../model/freeSpace.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { boardClipboard, canCopy, clipOf, NOTHING_COPIED, pasteOf, whyNotPasted } from './boardClipboard.ts';
-import { FULL_BOARD, FULL_NOTES, NO_ROOM, withDuplicate } from './duplicates.ts';
 
 const frame = (id: string, x: number, more: Partial<FrameModel> = {}): FrameModel => ({
   id,

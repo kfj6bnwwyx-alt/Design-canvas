@@ -1,10 +1,10 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { FrameModel } from '../model/board.ts';
+import type { Drawn } from '../model/drawnSize.ts';
 import type { Point } from '../model/shapes.ts';
 import type { View } from '../model/viewport.ts';
 import { askSpot } from './askTarget.ts';
 import { chooserSpot } from './chooserSpot.ts';
-import type { Drawn } from './drawnSize.ts';
 import { NewScreenForm } from './NewScreenForm.tsx';
 import { floating, PartBoundary } from './PartBoundary.tsx';
 import { screenDraw } from './screenDraw.ts';

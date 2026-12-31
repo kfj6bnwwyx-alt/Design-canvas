@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { type NewScreen, pagesToOffer, screensToAdd, withAsked } from '../model/addPages.ts';
 import type { FrameModel } from '../model/board.ts';
 import { DEVICES } from '../model/viewport.ts';
-import { type NewScreen, pagesToOffer, screensToAdd, withAsked } from './addPages.ts';
 import { useSeenPages } from './seenPages.ts';
 import { usePageSuggestions } from './usePageSuggestions.ts';
 

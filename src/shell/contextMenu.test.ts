@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { Board, FrameModel } from '../model/board.ts';
+import { FULL_BOARD, NO_ROOM } from '../model/duplicates.ts';
 import { LABEL_SPACE } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import {
@@ -22,7 +23,6 @@ import {
   stepTo,
   withElement,
 } from './contextMenu.ts';
-import { FULL_BOARD, NO_ROOM } from './duplicates.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
 
 const frame = (id: string, more: Partial<FrameModel> = {}): FrameModel => ({

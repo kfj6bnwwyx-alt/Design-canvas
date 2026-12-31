@@ -1,10 +1,10 @@
 // Choosing stories to add as screens: grouped by component, narrowed by a filter, and what a choice of them makes.
 
 import type { FrameModel } from '../model/board.ts';
+import type { StoryScreen } from '../model/storySheet.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Story, storyId, storyPath } from '../shared/stories.ts';
 import { clip, plural } from '../shared/text.ts';
-import type { StoryScreen } from './storySheet.ts';
 
 /** The longest name a story's screen is given. */
 const MAX_NAME = 60;

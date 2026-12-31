@@ -14,9 +14,6 @@ import {
   sizeOf,
 } from '../model/board.ts';
 import { MAX_HEADINGS, MAX_NOTES } from '../model/boardParse.ts';
-import type { Heights } from '../model/shapes.ts';
-import type { Size } from '../model/viewport.ts';
-import { MAX_SCREENS } from '../shared/proposal.ts';
 import {
   type Duplicate,
   FULL_BOARD,
@@ -26,7 +23,10 @@ import {
   headingCopy,
   NO_ROOM,
   noteCopy,
-} from './duplicates.ts';
+} from '../model/duplicates.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 
 type Sizes = Record<string, Size>;
 interface Point {

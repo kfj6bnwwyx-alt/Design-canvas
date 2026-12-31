@@ -16,8 +16,8 @@ import {
   SUB_RATIO,
   subFont,
 } from '../model/headings.ts';
+import { yieldRules } from '../model/headingYield.ts';
 import { letterSpacing, type TrackingTable } from './fontTracking.ts';
-import { yieldRules } from './headingYield.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */
 export interface ZoomSheets {

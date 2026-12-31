@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { NewScreen } from '../model/addPages.ts';
 import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Heading, Note } from '../model/board.ts';
 import type { OptionMark } from '../model/boardChanges.ts';
 import {
@@ -22,17 +23,16 @@ import {
   withoutFrames,
   withoutItem,
 } from '../model/boardChanges.ts';
+import { type Duplicate, docCopy, duplicateOf, withDuplicate } from '../model/duplicates.ts';
 import type { HeadingAlign, HeadingSize } from '../model/headings.ts';
+import type { NoteView } from '../model/noteSpot.ts';
+import type { Adopted } from '../model/outsideBoard.ts';
+import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from '../model/sizeSets.ts';
+import { type StoryScreen, storySheet, withStorySheet } from '../model/storySheet.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
-import type { NewScreen } from './addPages.ts';
 import { type Clip, pasteOf } from './boardClipboard.ts';
 import { arrangedBoard, docAt, headingAt, noteNear, screensAdded, sizesAdded, tidiedBoard } from './boardMaking.ts';
 import { cardHeights } from './cardHeights.ts';
-import { type Duplicate, docCopy, duplicateOf, withDuplicate } from './duplicates.ts';
-import type { NoteView } from './noteSpot.ts';
-import type { Adopted } from './outsideBoard.ts';
-import { type SizeRow, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
-import { type StoryScreen, storySheet, withStorySheet } from './storySheet.ts';
 import { useChanges } from './useChanges.ts';
 import { type FrameSizesApi, useFrameSizes } from './useFrameSizes.ts';
 import { type KeptNotice, useKeptBoard } from './useKeptBoard.ts';

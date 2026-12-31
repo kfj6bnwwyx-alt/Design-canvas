@@ -1,10 +1,10 @@
 import { type PointerEvent, useSyncExternalStore } from 'react';
 import { type Board, type Connector, SIDES, type Side } from '../model/board.ts';
+import { arrowHead, connectorRoute, middleOf, roundedPath } from '../model/connectorRoute.ts';
 import { connectorLine, type LineEnds } from '../model/connectors.ts';
 import { type EndBoxes, type EndName, endBoxes } from '../model/lineEnds.ts';
 import { type Heights, type Point, type Shape, shapeOf, sidePoint } from '../model/shapes.ts';
 import type { Size } from '../model/viewport.ts';
-import { arrowHead, connectorRoute, middleOf, roundedPath } from './connectorRoute.ts';
 import type { PinRectStore } from './pins.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 

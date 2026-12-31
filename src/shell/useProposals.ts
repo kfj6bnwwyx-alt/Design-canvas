@@ -1,3 +1,4 @@
+import { addEnd, twinNotice } from '../model/addEnds.ts';
 import type { FrameModel } from '../model/board.ts';
 import type { OptionMark } from '../model/boardChanges.ts';
 import { DEFAULT_DEVICE } from '../model/viewport.ts';
@@ -14,7 +15,6 @@ import {
 } from '../shared/proposal.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
-import { addEnd, twinNotice } from './addEnds.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
