@@ -45,6 +45,33 @@ describe('entriesIn', () => {
   });
 });
 
+describe('a comment, or words in an example', () => {
+  const page = script(
+    `  // { name: 'Old/default', component: 'Old', page: 'Old', load: () => import('../src/Old.tsx'), draw: () => null },
+  { name: 'Mail/default', component: 'Mail', page: 'Mail',
+    // load: () => import('../src/OldMail.tsx'),
+    load: () => import('../src/Mail.tsx'), draw: ({ Mail }) => <Mail title="Import it from './button'">Don't: from './other'</Mail> },
+  /*
+  { name: 'Away/default', component: 'Away', page: 'Away', load: () => import('../src/Away.tsx'), draw: () => null },
+  */`,
+    "// import '../src/old.css';\nimport '../src/style.css';\nexport const logo = './logo.svg';\n/*\nimport '../src/older.css';\n*/",
+  );
+
+  it('is no example', () => {
+    expect(entriesIn(page)).toEqual([
+      { name: 'Mail/default', component: 'Mail', page: 'Mail', file: 'src/Mail.tsx', unread: false },
+    ]);
+  });
+
+  it('takes no file in', async () => {
+    const root = await writeProject({ 'src/Mail.tsx': '', 'src/style.css': '' });
+    made.push(root);
+    expect(await goneFrom(root, page)).toEqual([]);
+    const named = script('', "import {\n  one,\n  two,\n} from '../src/tokens';");
+    expect(await goneFrom(root, named)).toEqual(['src/tokens']);
+  });
+});
+
 it('goneFrom is every file of the project the script takes in that isn’t there, styles too', async () => {
   const root = await writeProject({ 'src/Button.tsx': '', 'src/ui/index.ts': '', 'public/font.css': '' });
   made.push(root);

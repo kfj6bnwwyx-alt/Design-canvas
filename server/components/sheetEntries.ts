@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { SHEET_FOLDER } from '../../src/shared/componentSheet.ts';
 import { firstExisting } from '../detect/files.ts';
+import { SourceCode } from './sourceCode.ts';
 
 export interface SheetEntry {
   name: string;
@@ -23,8 +24,18 @@ const STARTS = new RegExp(
   String.raw`\{\s{0,40}${key('name')}${Q}\s{0,20},\s{0,40}${key('component')}${Q}\s{0,20},\s{0,40}${key('page')}${Q}`,
   'g',
 );
-const LOADS = new RegExp(String.raw`\bimport\s{0,20}\(\s{0,40}${Q}`);
-const TAKES = new RegExp(String.raw`\b(?:from|import)\s{0,20}\(?\s{0,40}${Q}`, 'g');
+const LOADS = new RegExp(String.raw`\bimport\s{0,20}\(\s{0,40}${Q}`, 'g');
+/** In code with its strings blanked: an import that starts a line, or one as it runs. Words in markup are neither. */
+const TAKES = /(?:(?:^|\n) ?(?:import\s?|(?:import|export)\b[^"'`;=]{0,2000}?\bfrom\s?)|\bimport\s?\(\s?)(?=["'`])/g;
+
+/** The script as code; null for one too tangled to be read so. */
+function codeIn(script: string): SourceCode | null {
+  try {
+    return new SourceCode(script);
+  } catch {
+    return null;
+  }
+}
 
 const said = (quoted: string): string => {
   const text = quoted.slice(1, -1);
@@ -50,10 +61,15 @@ function fileOf(specifier: string): string | null {
 }
 
 export function entriesIn(script: string): SheetEntry[] {
-  const starts = [...script.matchAll(STARTS)];
+  const source = codeIn(script);
+  // What is in a comment is nowhere in the code.
+  const live = source && new Set(Array.from(source.code.matchAll(/\{|\bimport\b/g), (m) => source.inFile(m.index)));
+  const isLive = (at: number) => !live || live.has(at);
+  const starts = [...script.matchAll(STARTS)].filter((m) => isLive(m.index));
   return starts.map((m, i) => {
-    const rest = script.slice(m.index + m[0].length, starts[i + 1]?.index);
-    const loads = LOADS.exec(rest);
+    const from = m.index + m[0].length;
+    const rest = script.slice(from, starts[i + 1]?.index);
+    const loads = [...rest.matchAll(LOADS)].find((one) => isLive(from + one.index)) ?? null;
     // What comes after is how it is drawn, whose props may be called anything.
     const marks = rest.slice(0, loads?.index ?? 0);
     return {
@@ -74,7 +90,11 @@ export const isFrom = (entry: SheetEntry, file: string): boolean =>
 
 /** The files of the project the script takes in that aren't there: with one gone, Vite serves none of it. */
 export async function goneFrom(root: string, script: string): Promise<string[]> {
-  const named = new Set(Array.from(script.matchAll(TAKES), (m) => fileOf(said(m[1]))).filter((f) => f !== null));
+  const source = codeIn(script);
+  const taken = source
+    ? Array.from(source.code.matchAll(TAKES), (m) => fileOf(source.string(m.index + m[0].length)))
+    : [];
+  const named = new Set(taken.filter((f) => f !== null));
   const there = await Promise.all(
     [...named].map((file) =>
       firstExisting(
