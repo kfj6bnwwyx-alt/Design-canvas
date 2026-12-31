@@ -17,6 +17,7 @@ const MAX_PAGE = 2000;
 export const MAX_CLASSES = 4000;
 const MAX_STYLE = 2000;
 const MAX_HINT = 80;
+export const MAX_TAGS = 400;
 
 const KINDS = ['text', 'image', 'link', 'colour'] as const;
 
@@ -33,6 +34,8 @@ export interface MatchPart {
   among?: string;
   /** No class says what its element is: it goes by its tag alone. */
   tagOnly?: true;
+  /** The tags that lead to it, where each is the only one of its tag beside its siblings: `div/h3`. */
+  tags?: string;
 }
 
 export interface MatchRead {
@@ -91,7 +94,8 @@ const isPart = (v: unknown): v is MatchPart =>
   short(v.hint, MAX_HINT) &&
   (v.of === undefined || short(v.of, MAX_HINT)) &&
   (v.among === undefined || (short(v.among, 400) && PATH.test(v.among))) &&
-  flag(v.tagOnly);
+  flag(v.tagOnly) &&
+  (v.tags === undefined || short(v.tags, MAX_TAGS));
 
 const isRect = (v: unknown): boolean =>
   isObject(v) && finite(v.x) && finite(v.y) && finite(v.width) && finite(v.height);

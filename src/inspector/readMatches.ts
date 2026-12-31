@@ -7,6 +7,7 @@ import {
   MAX_READ_MATCHES,
   MAX_READ_PARTS,
   MAX_READ_VALUE,
+  MAX_TAGS,
   type MatchPart,
   type MatchRead,
   type MatchRef,
@@ -76,19 +77,33 @@ interface Unread {
 
 const isHidden = (el: Element): boolean => FIELDS.has(real(el, 'localName')) || markedPrivate(el);
 
-/** Where an element is in its match: the child positions that lead to it, and how many children there are at each. */
-type Spot = Pick<MatchPart, 'path' | 'among' | 'tagOnly'>;
+/** Where an element is in its match: the child positions that lead to it, how many children there are at each, and its tags. */
+type Spot = Pick<MatchPart, 'path' | 'among' | 'tagOnly' | 'tags'>;
 
 const step = (to: string | undefined, n: number): string => (to ? `${to}.${n}` : `${n}`);
 
+/** The tags that lead to each child, for one that is alone of its tag there, as is all it's in. */
+function tagsTo(children: Element[], { path, tags }: Spot): (child: Element) => Pick<Spot, 'tags'> {
+  if (path && !tags) return () => ({});
+  const often = new Map<string, number>();
+  for (const child of children) often.set(real(child, 'localName'), (often.get(real(child, 'localName')) ?? 0) + 1);
+  return (child) => {
+    const tag = real(child, 'localName');
+    const to = tags ? `${tags}/${tag}` : tag;
+    return often.get(tag) === 1 && to.length <= MAX_TAGS ? { tags: to } : {};
+  };
+}
+
 /** What is in an element, each with its spot, less what doesn't count or isn't read, which is noted. */
-function readable(el: Element, { path, among }: Spot, unread: Unread): [Element, Spot][] {
+function readable(el: Element, at: Spot, unread: Unread): [Element, Spot][] {
   const inside: [Element, Spot][] = [];
   const children = [...real(el, 'children')];
+  const among = step(at.among, Math.min(children.length, 99_999));
+  const tagsOf = tagsTo(children, at);
   children.slice(0, MAX_WALKED).forEach((child, i) => {
     if (!counts(child)) return;
     if (isHidden(child)) unread.hidden = true;
-    else inside.push([child, { path: step(path, i), among: step(among, Math.min(children.length, 99_999)) }]);
+    else inside.push([child, { path: step(at.path, i), among, ...tagsOf(child) }]);
   });
   return inside;
 }

@@ -151,6 +151,22 @@ describe('what varies between them', () => {
     expect(said(deep('New', 'Lamp') + deep('Desk')).flatMap(([, values]) => values)).not.toContain('same');
   });
 
+  it('pairs a tag that comes once beside the others in every one, wherever that puts it', () => {
+    const titled = (extra: string, name: string, price: string) =>
+      `<div class="m">${extra}<div><h3>${name}</h3><p>${price}</p></div></div>`;
+    const three = (extra: string) =>
+      said(titled(extra, 'Lamp', '£1') + titled('', 'Desk', '£2') + titled('', 'Chair', '£3'));
+    expect(three('<span>New</span>')).toEqual([
+      ['text', ['New'], true],
+      ['title', ['Lamp', 'Desk', 'Chair'], false],
+      ['text2', ['£1', '£2', '£3'], false],
+    ]);
+    // A second of its tag in one of them, though nothing is in it, and which is which isn't known.
+    expect(three('<div></div>').every(([, , apart]) => apart)).toBe(true);
+    expect(said(titled('<i>New</i>', 'Lamp', '£1') + titled('', '', '£2'))).toContainEqual(['title', ['Lamp'], true]);
+    expect(said(titled('<i>New</i>', 'Lamp', '£1') + titled('', 'Lamp', '£1'))).toEqual([['text', ['New'], true]]);
+  });
+
   it('lists no colour that every such part has, and one that some have', () => {
     const coloured = (...colours: string[]) =>
       `<div class="m">${colours.map((c) => `<p style="color: ${c}">x</p>`).join('')}</div>`;
@@ -211,6 +227,8 @@ describe('what a page may answer', () => {
       { parts: [{ ...part, kind: 'script' }] },
       { parts: [{ ...part, among: 'x' }] },
       { parts: [{ ...part, tagOnly: 'yes' }] },
+      { parts: [{ ...part, tags: 'x'.repeat(401) }] },
+      { parts: [{ ...part, tags: 3 }] },
       { styles: { ...good.styles, color: 3 } },
       { styles: {} },
       { rect: { x: 0, y: 0, width: Number.NaN, height: 1 } },

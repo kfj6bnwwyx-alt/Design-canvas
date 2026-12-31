@@ -55,7 +55,7 @@ const placeOf = (p: MatchPart): string => [p.path, p.kind, p.hint, p.of ?? ''].j
 const colourOf = (p: MatchPart): string => [p.kind, p.hint, p.of ?? ''].join('|');
 
 /** What makes two parts the same one: a tag alone says so only among as many. */
-const keyOf = (p: MatchPart): string => (p.tagOnly && p.among ? `${placeOf(p)}|${p.among}` : placeOf(p));
+const placeKey = (p: MatchPart): string => (p.tagOnly && p.among ? `${placeOf(p)}|${p.among}` : placeOf(p));
 
 /** How many children there are in each element that a part leads through, by that element's path. */
 function countsOf({ path, among }: MatchPart): [string, string][] {
@@ -69,6 +69,26 @@ function apartIn(matches: MatchRead[]): (part: MatchPart) => boolean {
   for (const m of matches)
     for (const [at, n] of m.parts.flatMap(countsOf)) seen.set(at, (seen.get(at) ?? new Set()).add(n));
   return (part) => !!part.tagOnly && countsOf(part).some(([at]) => (seen.get(at)?.size ?? 0) > 1);
+}
+
+/** What a part goes by where its tags alone lead to it. */
+const tagsKey = (p: MatchPart): string => [p.tags, p.kind, p.hint, p.of ?? ''].join('|');
+
+/**
+ * What the parts are paired by. One that would be listed apart is not, where every match has one that the same tags lead
+ * to, each the only one of its tag beside its siblings: a title is that wherever a badge before it puts it.
+ */
+function pairing(matches: MatchRead[]): { isApart: (part: MatchPart) => boolean; keyOf: (part: MatchPart) => string } {
+  const isLoose = apartIn(matches);
+  const byTags = hadBy(
+    matches.map((m) => ({ ...m, parts: m.parts.filter((p) => p.tags && isLoose(p)) })),
+    tagsKey,
+  );
+  const isPaired = (p: MatchPart) => !!p.tags && isLoose(p) && byTags.get(tagsKey(p))?.in.size === matches.length;
+  return {
+    isApart: (p) => isLoose(p) && !isPaired(p),
+    keyOf: (p) => (isPaired(p) ? `tags|${tagsKey(p)}` : placeKey(p)),
+  };
 }
 
 export interface KeyedVaries extends Varies {
@@ -99,7 +119,7 @@ function hadBy(matches: MatchRead[], by: (part: MatchPart) => string): Map<strin
 /** What differs, in the order it comes in the first that has it. With one match, all of it, switched off. */
 export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
   const alone = matches.length === 1;
-  const isApart = apartIn(matches);
+  const { isApart, keyOf } = pairing(matches);
   const places = hadBy(matches, placeOf);
   const colours = hadBy(matches, colourOf);
   // At its place every one has this and says the same, whichever part of it that is; or it's the colour of them all.
