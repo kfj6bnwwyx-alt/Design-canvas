@@ -30,6 +30,7 @@ import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './scre
 import { screenHover } from './screenHover.ts';
 import { tellScreen } from './screenLife.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { moveOf } from './screenMoves.ts';
 import { selectionRects } from './selectionRect.ts';
 import { sheetReads } from './sheetReads.ts';
 import { similarCounts } from './similarCounts.ts';
@@ -183,11 +184,19 @@ function showSnapshotOf(frameId: string, from: string, to: string, ctx: MessageC
   const { origins } = ctx;
   if (!origins) return;
   snapshotStore.whenBack(() => {
+    const at = snapshotTrail.liveAt(frameId);
     const path = snapshotTrail.settle(frameId);
-    if (path === null) return;
-    const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
-    live?.contentWindow?.location.replace(frameUrl(origins, path));
+    if (path !== null) sendLivePage(frameId, at, frameUrl(origins, path), path);
   });
+}
+
+/** Sends a screen's live page, under its snapshot, to the page the screen now shows. */
+function sendLivePage(frameId: string, at: string | undefined, url: string, path: string): void {
+  const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
+  if (!live?.contentWindow) return;
+  // To the same document at a hash, the same one included, is a load with no hello to come.
+  if (moveOf(at, path) !== 'load') frameHearing.movingWithin(frameId);
+  live.contentWindow.location.replace(url);
 }
 
 /** Back on a screen's name bar: to the snapshot the last link followed was on, while the app is down. */

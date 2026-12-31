@@ -22,6 +22,17 @@ describe('the way back after links followed on snapshots', () => {
     expect(trail.settle('a')).toBeNull();
   });
 
+  it('knows where the live page was left, until it is owed nothing', () => {
+    const trail = new SnapshotTrail();
+    trail.followed('a', '/app#/', '/app#/orders');
+    trail.followed('a', '/app#/orders', '/team');
+    trail.back('a', '/team');
+    trail.back('a', '/app#/orders');
+    expect(trail.liveAt('a')).toBe('/app#/');
+    trail.settle('a');
+    expect(trail.liveAt('a')).toBeUndefined();
+  });
+
   it('gives the live page the page the screen shows, once, and ends the way back', () => {
     const trail = new SnapshotTrail();
     trail.followed('a', '/', '/orders');
