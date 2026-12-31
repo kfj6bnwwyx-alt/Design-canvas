@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // A stand-in for `codex` in tests: its app server's protocol, and no model. Asked to "run the tests" it asks first and says
-// what it heard back; "move x to y" is a file change that moves one, made only once it's allowed; `gone` in a prompt, carrying on a conversation, is a conversation that no longer exists.
+// what it heard back; "move x to y" is a file change that moves one, made only once it's allowed, and
+// "edit x, then move it to y" one that becomes a move while its card is up,
+// and "edit x oddly, to y" one with a field no Codex has; `gone` in a prompt, carrying on a conversation, is a conversation that no longer exists.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -21,22 +23,38 @@ const ask = (method, params) =>
     send({ id, method, params });
   });
 
+/** What a prompt asks to be moved, from where to where, and how it's to be said; null for one about anything else. */
+function moveIn(text) {
+  const said = /\bmove (\S+) to (\S+)|\bedit (\S+?)(?:, then move it| (oddly),) to (\S+)/.exec(text);
+  if (!said) return null;
+  const [, from, to, edited, odd, later] = said;
+  const [a, b] = [from ?? edited, to ?? later].map((file) => path.resolve(file));
+  return { from: a, to: b, odd: !!odd, late: !!edited && !odd };
+}
+
+/** It starts as an edit of the first file: where it goes comes after, as a patch still being written does. */
+async function move(threadId, { from, to, odd, late }) {
+  const plain = { path: from, kind: { type: 'update', move_path: null }, diff: '' };
+  const item = { type: 'fileChange', id: 'f1', changes: [plain], status: 'inProgress' };
+  note('item/started', { item });
+  const kind = { type: 'update', ...(odd ? { move_path: null, movePath: to } : { move_path: to }) };
+  const changes = [{ ...plain, kind }];
+  const becomes = () => note('item/fileChange/patchUpdated', { threadId, itemId: 'f1', changes });
+  if (!late) becomes();
+  const answer = ask('item/fileChange/requestApproval', { threadId, itemId: 'f1' });
+  if (late) becomes();
+  const { decision } = await answer;
+  const status = decision === 'accept' ? 'completed' : 'declined';
+  if (status === 'completed') fs.renameSync(from, to);
+  note('item/completed', { item: { ...item, changes, status } });
+  return `The move was ${status}.`;
+}
+
 async function turn(threadId, text) {
   const say = (delta) => note('item/agentMessage/delta', { itemId: 'm', delta });
-  const move = /\bmove (\S+) to (\S+)/.exec(text);
-  if (move) {
-    const [from, to] = move.slice(1).map((file) => path.resolve(file));
-    const plain = { path: from, kind: { type: 'update', move_path: null }, diff: '' };
-    const item = { type: 'fileChange', id: 'f1', changes: [plain], status: 'inProgress' };
-    note('item/started', { item });
-    // It starts as an edit of the first file: where it goes comes after, as a patch still being written does.
-    const changes = [{ ...plain, kind: { type: 'update', move_path: to } }];
-    note('item/fileChange/patchUpdated', { threadId, itemId: 'f1', changes });
-    const { decision } = await ask('item/fileChange/requestApproval', { threadId, itemId: 'f1' });
-    const status = decision === 'accept' ? 'completed' : 'declined';
-    if (status === 'completed') fs.renameSync(from, to);
-    note('item/completed', { item: { ...item, changes, status } });
-    say(`The move was ${status}.`);
+  const moving = moveIn(text);
+  if (moving) {
+    say(await move(threadId, moving));
   } else if (/\brun (the|them)\b/.test(text)) {
     const item = { type: 'commandExecution', id: 'c1', command: `/bin/zsh -lc 'npm test'`, status: 'inProgress' };
     note('item/started', { item });

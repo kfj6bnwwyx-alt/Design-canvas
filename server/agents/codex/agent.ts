@@ -1,6 +1,7 @@
 import { isObject } from '../../../src/shared/guards.ts';
 import type { RunApprovals } from '../../claude/approvals.ts';
 import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
 import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
@@ -24,15 +25,14 @@ const decision = (allowed: boolean) => ({ decision: allowed ? 'accept' : 'declin
 const NO_THREAD = /no (?:thread|rollout)|not found/i;
 
 /** Answers what Codex asks during a run. */
-function requestHandler(approvals: RunApprovals, items: Map<string, Json>) {
+function requestHandler(approvals: RunApprovals, requests: CurrentRequests, items: Map<string, Json>) {
   const ask = async (tool: string, input: Json) => (await approvals.request(tool, input)).behavior === 'allow';
   return async (method: string, params: Json): Promise<unknown> => {
     if (method === 'item/commandExecution/requestApproval') {
       return decision(await ask('Bash', { command: unwrapCommand(params.command) }));
     }
     if (method === 'item/fileChange/requestApproval') {
-      const { tool, input } = fileChangeInput(items.get(String(params.itemId)), params.grantRoot);
-      return decision(await ask(tool, input));
+      return decision(await requests.ask(() => fileChangeInput(items.get(String(params.itemId)), params)));
     }
     // More access than the sandbox gives isn't something to grant from a panel.
     if (method === 'item/permissions/requestApproval') return { permissions: {} };
@@ -86,6 +86,7 @@ function messageBreaks(onEvent: RunHears['onEvent']) {
 
 function start(bin: string, setup: RunSetup, hears: RunHears) {
   const items = new Map<string, Json>();
+  const requests = new CurrentRequests(setup.approvals);
   const separate = messageBreaks((event) => hears.onEvent(event));
   let finishTurn: (failure: string | null) => void = () => {};
   const turnOver = new Promise<void>((resolve, reject) => {
@@ -93,6 +94,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
   });
   const onNotification = (method: string, params: Json) => {
     noteItem(items, method, params);
+    requests.changed();
     separate(method, params);
     for (const event of readCodexNotification(method, params)) hears.onEvent(event);
     if (method === 'turn/completed') finishTurn(turnFailure(params));
@@ -104,7 +106,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
       cwd: setup.root,
       env: agentEnv(process.env, OWN_VARS),
     },
-    { onRequest: requestHandler(setup.approvals, items), onNotification },
+    { onRequest: requestHandler(setup.approvals, requests, items), onNotification },
     driveTurn(setup, hears, turnOver),
     hears.onEnd,
   );

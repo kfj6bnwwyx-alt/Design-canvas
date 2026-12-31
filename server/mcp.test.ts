@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
+import { CANVAS_TOOL_FIELDS } from './agents/devin/canvasTools.ts';
 import { startCanvas } from './canvas.ts';
 import { EditStore } from './edits.ts';
 import { createMcpServer } from './mcp/server.ts';
@@ -102,6 +103,15 @@ describe('the canvas MCP server', () => {
       'write_doc',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
+    await client.close();
+  });
+
+  it('takes for each tool the fields another agent’s adapter knows it by', async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const fields = tools.map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {}).sort()]);
+    const known = Object.entries(CANVAS_TOOL_FIELDS).map(([name, keys]) => [name, [...keys].sort()]);
+    expect(Object.fromEntries(known)).toEqual(Object.fromEntries(fields));
     await client.close();
   });
 

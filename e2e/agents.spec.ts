@@ -131,7 +131,7 @@ test('an agent that can’t run leaves the button, to switch back with', async (
   }
 });
 
-test('a draft another agent moves over a source file asks first, naming both, and a no leaves them alone', async ({
+test('a draft another agent moves over a source file asks first, however it says so, and a no leaves them alone', async ({
   page,
   request,
 }) => {
@@ -170,6 +170,13 @@ test('a draft another agent moves over a source file asks first, naming both, an
       await card.getByRole('button', { name: "Don't allow" }).click();
       await expect(page.getByRole('log')).toContainText(/Didn't move drafts\/x\.html → \S+\/vite\.config\.ts/);
       await expect(page.locator('.claude-text').last()).toContainText(heard);
+      // Said some way the canvas doesn't know, it isn't taken for an edit of the draft.
+      await box.fill(`edit ${draft} oddly, to vite.config.ts`);
+      await box.press('Enter');
+      await expect(card).toContainText('The agent sent something the canvas doesn’t recognise');
+      await expect(card).toContainText('vite.config.ts');
+      await card.getByRole('button', { name: "Don't allow" }).click();
+      await expect(page.locator('.claude-text').filter({ hasText: heard })).toHaveCount(2);
       expect(await read(draft)).toBe('the draft');
       expect(await read('vite.config.ts')).toBe('the config');
     }

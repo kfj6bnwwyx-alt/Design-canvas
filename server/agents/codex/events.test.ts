@@ -55,13 +55,13 @@ describe('fileChangeInput', () => {
   it('lists several, which no exemption covers', () => {
     const { input } = fileChangeInput({
       changes: [
-        { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '1' },
+        { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '+1' },
         { path: 'b.ts', kind: { type: 'delete' }, diff: '2' },
       ],
     });
     expect(input).toEqual({
       changes: [
-        { kind: 'edit', path: '.canvas/drafts/a.html', content: '1' },
+        { kind: 'edit', path: '.canvas/drafts/a.html', content: '+1' },
         { kind: 'delete', path: 'b.ts', content: '2' },
       ],
     });
@@ -75,14 +75,15 @@ describe('fileChangeInput', () => {
 describe('a file change that changed since it started', () => {
   it('is asked about, and told of, as it is now', () => {
     const items = new Map();
-    const draft = { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '1' };
+    const draft = { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '+1' };
     noteItem(items, 'item/started', { item: { id: 'f', type: 'fileChange', changes: [draft] } });
+    expect(fileChangeInput(items.get('f')).input).toEqual({ file_path: '.canvas/drafts/a.html', content: '+1' });
     const moved = { ...draft, kind: { type: 'update', move_path: 'vite.config.ts' } };
     const update = { itemId: 'f', changes: [moved] };
     noteItem(items, 'item/fileChange/patchUpdated', update);
     const { input } = fileChangeInput(items.get('f'));
     expect(input).toEqual({
-      changes: [{ kind: 'move', path: '.canvas/drafts/a.html', to: 'vite.config.ts', content: '1' }],
+      changes: [{ kind: 'move', path: '.canvas/drafts/a.html', to: 'vite.config.ts', content: '+1' }],
     });
     expect(readCodexNotification('item/fileChange/patchUpdated', update)).toEqual([
       { type: 'tool', id: 'f', name: 'Edit', input },

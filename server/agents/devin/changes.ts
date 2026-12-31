@@ -1,16 +1,15 @@
 // What one of Devin's tool calls says it would do to files. The Agent Client Protocol names them in up to three places
 // (the diffs in its content, its locations, and its raw input, which is Devin's own to shape), and its kinds `move` and
 // `delete` say what happens without saying which path is which. Every path is kept, and what isn't plainly an edit is
-// never given as one.
+// never given as one. An edit is plain only where all of the call is known (known.ts) and it shows what it changes.
 
 import path from 'node:path';
 import { isObject } from '../../../src/shared/guards.ts';
 import type { FileChange } from '../../claude/fileChanges.ts';
+import { anything, type Shape, type Unread, unreadIn, unreadShown } from '../knownShape.ts';
+import { EDIT_INPUT, EDITOR_WORDS, PLAIN_WORDS, unreadCall } from './known.ts';
 
 type Json = Record<string, unknown>;
-
-/** The kinds of call that change something. */
-export const ACTS = new Set(['execute', 'edit', 'delete', 'move']);
 
 export const objectsIn = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
 
@@ -21,14 +20,32 @@ export const nameOf = (call: Json): string =>
 
 export const diffsIn = (call: Json): Json[] => objectsIn(call.content).filter((c) => c.type === 'diff');
 
-/** What the usual text editing tool calls its own plain changes, in an input that says `command` for them. */
-const EDITOR_WORDS = new Set(['create', 'str_replace', 'insert', 'undo_edit']);
+/** Where an input holds a shell command, whatever kind its call says it is. */
+const COMMAND_KEYS = ['command', 'cmd', 'script', 'shell', 'command_line'];
 
-/** A shell command in a call's input, though its kind may say it's something else. Some write one as a list of words. */
-export function commandIn(call: Json): string | null {
-  const { command: said } = inputOf(call);
-  const command = Array.isArray(said) ? said.map(String).join(' ') : said;
-  return typeof command === 'string' && command && !EDITOR_WORDS.has(command) ? command : null;
+/** A shell command, and what else the input holds. */
+interface Command {
+  command: string;
+  rest: unknown;
+}
+
+/** A list of words as one line, each that holds a space in quotes. */
+const asWords = (v: unknown) =>
+  Array.isArray(v) && v.every((w) => typeof w === 'string')
+    ? v.map((w) => (/\s|^$/.test(w) ? JSON.stringify(w) : w)).join(' ')
+    : v;
+
+/** The shell command in a call's input, though its kind may say it's something else. Some write one as a list of words. */
+export function commandIn(call: Json): Command | null {
+  if (typeof call.rawInput === 'string' && call.rawInput) return { command: call.rawInput, rest: null };
+  const input = inputOf(call);
+  for (const key of COMMAND_KEYS) {
+    const command = asWords(input[key]);
+    if (typeof command !== 'string' || !command || EDITOR_WORDS.has(command)) continue;
+    const { [key]: _said, ...rest } = input;
+    return { command, rest };
+  }
+  return null;
 }
 
 /** A path the input names, and the key it's under. */
@@ -45,23 +62,24 @@ const FROM_KEY = /^(from|src|source)$|^(old|from|src|source)(path|file|filename|
 
 const DEEPEST = 6;
 
+const keyName = (key: string) => key.replace(/[_-]/g, '').toLowerCase();
+
 /** Every path in a value, wherever it is, by the name of its key. */
 function pathsIn(v: unknown, key = '', depth = 0): Named[] {
   if (typeof v === 'string') return v && PATH_KEY.test(key) ? [{ key, path: v }] : [];
   if (depth > DEEPEST) return [];
   if (Array.isArray(v)) return v.flatMap((item) => pathsIn(item, key, depth + 1));
   if (!isObject(v)) return [];
-  return Object.entries(v).flatMap(([k, item]) => pathsIn(item, k.replace(/[_-]/g, '').toLowerCase(), depth + 1));
+  return Object.entries(v).flatMap(([k, item]) => pathsIn(item, keyName(k), depth + 1));
 }
 
 const PLAIN_FIELDS = new Set(['type', 'path', 'oldText', 'newText', '_meta']);
-const PLAIN_WORDS = new Set(['add', 'create', 'edit', 'modify', 'update']);
 
 /** What happens to a diff's file. The protocol has only its texts, so anything more said of it is past telling. */
 function kindOf(diff: Json): FileChange['kind'] {
   const said = isObject(diff._meta) ? (diff._meta.kind ?? null) : null;
   if (said === 'delete') return 'delete';
-  const plain = said === null || PLAIN_WORDS.has(String(said));
+  const plain = said === null || PLAIN_WORDS.has(said);
   if (!plain || Object.keys(diff).some((k) => !PLAIN_FIELDS.has(k))) return 'other';
   return (diff.oldText ?? null) === null ? 'create' : 'edit';
 }
@@ -88,8 +106,8 @@ function namedIn(call: Json): Named[] {
   return [...pathsIn(call.locations), ...pathsIn(inputOf(call)), ...pathsIn(beyond)];
 }
 
-/** Every file a call names, each as it's written. */
-export const filesNamed = (call: Json): string[] => [...new Set(namedIn(call).map((n) => n.path))];
+/** Every file a call names but in its diffs, once each. */
+export const filesNamed = (call: Json, root: string): string[] => distinct(namedIn(call), root).map((n) => n.path);
 
 /** Which end of a move is which: by what the input calls them, else in the order they're named. */
 function moveIn(named: Named[], root: string): { from: string | null; to: string | null } {
@@ -125,9 +143,32 @@ function changesByKind(call: Json, root: string): FileChange[] {
   return [...diffs, ...others('other', inDiffs)].map((c) => ({ ...c, kind: c.kind === 'delete' ? c.kind : 'other' }));
 }
 
+/** An input without the paths it names at its top, which are read as the files of a move or a delete. */
+function withoutPaths(call: Json): Json {
+  if (!isObject(call.rawInput)) return call;
+  const rest = Object.entries(call.rawInput).filter(([k, v]) => typeof v !== 'string' || !PATH_KEY.test(keyName(k)));
+  return { ...call, rawInput: Object.fromEntries(rest) };
+}
+
+const NO_FIELDS: Shape = {};
+
+/** What a call holds that its changes don't say. An edit that shows none has all of its input to show instead. */
+function unreadChanges(call: Json): Unread[] {
+  if (call.kind !== 'edit') return unreadCall(withoutPaths(call), NO_FIELDS);
+  if (diffsIn(call).length) return unreadCall(call, EDIT_INPUT);
+  // A shape of no fields accounts for nothing, so it gives back each field of the input by itself.
+  const all = unreadIn(call.rawInput, NO_FIELDS, 'rawInput');
+  return [{ at: 'diff', value: 'none shown' }, ...all, ...unreadCall(call, anything)];
+}
+
+export const asUnread = (parts: Unread[]): FileChange[] =>
+  parts.length ? [{ kind: 'unread', path: null, content: unreadShown(parts) }] : [];
+
 /** Everything a call says it would do to files; one that can't be told, or isn't said, is there without a name. */
 export function devinChanges(call: Json, root: string): FileChange[] {
   const changes = changesByKind(call, root);
-  if (changes.length && !isUnclear(call)) return changes;
-  return [...changes, { kind: call.kind === 'delete' && !changes.length ? 'delete' : 'other', path: null }];
+  const unread = asUnread(unreadChanges(call));
+  if (changes.length && !isUnclear(call)) return [...changes, ...unread];
+  const kind = call.kind === 'delete' && !changes.length ? 'delete' : 'other';
+  return [...changes, { kind, path: null }, ...unread];
 }

@@ -2,9 +2,9 @@ import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
-import { changesShown, fileShown } from './changeShown.ts';
+import { changesShown, fileShown, newText } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
-import { changesOf, filesOf, hasOtherName, plainFile } from './fileChanges.ts';
+import { changesOf, filesOf, isOrdinary, plainFile } from './fileChanges.ts';
 import { FileClaims } from './fileClaims.ts';
 import { realPath } from './realPath.ts';
 import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
@@ -41,19 +41,19 @@ const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller
 /**
  * Drafts aren't the project's source and can be undone, so a plain change of one, or a new one, needs no yes. Everything
  * else does: a draft moved or deleted, one changed along with anything else, one that is another file too (a hard link),
- * and a link in the drafts folder that leads out of it, which a repository can bring with it.
+ * a path with `..` in it, and a link in the drafts folder that leads out of it, which a repository can bring with it.
  */
 export function isDraftChange(tool: string, input: Input, root: string): boolean {
   const file = plainFile(tool, input);
   const real = file && realPath(path.resolve(root, file));
-  if (!real || hasOtherName(real)) return false;
+  if (!real || !isOrdinary(real)) return false;
   const relative = path.relative(path.join(root, DRAFT_FOLDER), real);
   return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
 /** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
 const withHiddenShown = (text: string) =>
-  text.replace(/[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
+  text.replace(/[\p{Zl}\p{Zp}\u3164]|[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
 
 /** What a tool would do, for the person deciding. */
 export const approvalDetail = (input: Input, root: string, tool = 'Edit'): string =>
@@ -64,8 +64,10 @@ function rawDetail(tool: string, input: Input, root: string): string {
   const files = changes.length ? changesShown(changes, root, typeof input.command === 'string') : '';
   if (typeof input.command === 'string') return [input.command, files].filter(Boolean).join('\n\n');
   if (files) return files;
-  if (typeof input.file_path === 'string') return fileShown(input.file_path, root);
-  return typeof input.url === 'string' ? input.url : JSON.stringify(input);
+  if (typeof input.file_path === 'string')
+    return [fileShown(input.file_path, root), newText(input)].filter(Boolean).join('\n\n');
+  const isAddress = tool === 'WebFetch' || Object.keys(input).length === 1;
+  return typeof input.url === 'string' && isAddress ? input.url : JSON.stringify(input);
 }
 
 /** A question as the person reads it, with nothing hidden in its words. */

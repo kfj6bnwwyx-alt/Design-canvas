@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { COMMAND_SCOPE } from '../../src/shared/claude.ts';
-import { hasOtherName, plainFile } from './fileChanges.ts';
+import { isOrdinary, plainFile } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
 
 type Input = Record<string, unknown>;
@@ -58,7 +58,7 @@ export function grantFor(tool: string, input: Input, root: string, sandboxed = f
   // Inside the project, and not by way of a link.
   if (!real || !relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
   if (real !== path.join(realRoot, path.relative(root, file))) return null;
-  if (hasOtherName(real)) return null;
+  if (!isOrdinary(real)) return null;
   const parts = relative.split(path.sep);
   const name = parts[parts.length - 1];
   if (parts.some((p) => p.startsWith('.') || p.toLowerCase() === 'node_modules')) return null;

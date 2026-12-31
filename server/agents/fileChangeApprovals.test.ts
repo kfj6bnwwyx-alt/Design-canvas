@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Approvals } from '../claude/approvals.ts';
 import { NO_RULES } from '../claude/denyRules.ts';
 import { fileChangeInput } from './codex/events.ts';
-import { devinTool, isCanvasTool } from './devin/events.ts';
+import { askedCall, devinTool, isCanvasTool } from './devin/events.ts';
 
 // Every shape of file change the two protocols allow (Codex 0.179.0's generated types, the Agent Client Protocol's
 // schema), from the agent's own words to whether the person is asked and what their card says.
@@ -36,18 +36,32 @@ async function cardFor(tool: string, input: Json): Promise<string | null> {
   return null;
 }
 
-type Change = { path?: string; kind?: unknown; diff?: string };
+type Change = { path?: string; kind?: unknown; diff?: unknown; [more: string]: unknown };
 const update = (move_path: string | null = null) => ({ type: 'update', move_path });
 /** Codex writes every path whole. */
 const whole = ({ path: file, kind, ...rest }: Change) => {
   const to = (kind as Json | undefined)?.move_path;
   const moved = typeof to === 'string' ? { ...(kind as Json), move_path: at(to) } : kind;
-  return { diff: 'THE DIFF', ...rest, ...(kind !== undefined && { kind: moved }), ...(file && { path: at(file) }) };
+  return { diff: '+THE DIFF', ...rest, ...(kind !== undefined && { kind: moved }), ...(file && { path: at(file) }) };
 };
 const codex = (changes: Change[] | undefined, grantRoot?: string) => {
-  const { tool, input } = fileChangeInput(changes && { changes: changes.map(whole) }, grantRoot);
+  const { tool, input } = fileChangeInput(changes && { changes: changes.map(whole) }, { grantRoot });
   return cardFor(tool, input);
 };
+
+/** What a card says beside something the adapter can't account for. */
+const UNREAD = 'something the canvas doesn’t recognise';
+
+/** Texts that say more than a change of the one file they come with. */
+const PATCHES = [
+  `*** Update File: ${DRAFT}\n*** Move to: ${CONFIG}`,
+  `*** Begin Patch\n*** Add File: ${CONFIG}\n+x`,
+  ` *** Delete File: ${CONFIG}`,
+  `diff --git a/${DRAFT} b/${CONFIG}`,
+  `rename from ${DRAFT}\r\nrename to ${CONFIG}`,
+  `--- a/${DRAFT}\n+++ b/${CONFIG}\n@@ -1 +1 @@\n-a\n+b`,
+  `+b\n\nMoved to: ${CONFIG}`,
+];
 
 describe('Codex', () => {
   it('asks nobody for a plain edit of one draft, or a new one', async () => {
@@ -103,6 +117,48 @@ describe('Codex', () => {
     for (const words of says) expect(card).toContain(words);
   });
 
+  const edit = { path: DRAFT, kind: update() };
+
+  it.each(['movePath', 'new_path', 'rename_to', 'target', 'destination', 'to', 'symlink', 'mode', 'move_path'])(
+    'asks where a draft’s edit also has `%s`, wherever it is, and shows it',
+    async (field) => {
+      const more = { [field]: CONFIG };
+      const kinds: Change[] = [{ ...edit, ...more }];
+      if (field !== 'move_path') kinds.push({ ...edit, kind: { ...update(), ...more } });
+      for (const change of kinds) {
+        const card = await codex([change]);
+        expect(card).toContain(UNREAD);
+        expect(card).toContain(`${field}: "${CONFIG}"`);
+      }
+      const { tool, input } = fileChangeInput({ type: 'fileChange', changes: [whole(edit)], ...more });
+      expect(await cardFor(tool, input)).toContain(`${field}: "${CONFIG}"`);
+    },
+  );
+
+  it.each(PATCHES)('asks where the text of a draft’s edit, or of a new one, is more than its own: %j', async (diff) => {
+    for (const kind of [update(), { type: 'add' }]) {
+      const card = await codex([{ ...edit, kind, diff }]);
+      expect(card).toContain(UNREAD);
+      expect(card).toContain(CONFIG);
+    }
+  });
+
+  it.each([undefined, null, '', 3, 'not a diff'])('asks where a draft’s edit shows %j for its diff', async (diff) => {
+    expect(await codex([{ ...edit, diff }])).toContain(UNREAD);
+  });
+
+  it('asks where the request itself says more, such as why it needs more leave', async () => {
+    const item = { changes: [whole(edit)] };
+    const known = { threadId: 't', turnId: 'u', itemId: 'i', startedAtMs: 1, reason: null, grantRoot: null };
+    const cardOf = (request: Json) => {
+      const { tool, input } = fileChangeInput(item, request);
+      return cardFor(tool, input);
+    };
+    expect(await cardOf(known)).toBeNull();
+    expect(await cardOf({ ...known, reason: 'to write outside' })).toContain('reason: "to write outside"');
+    expect(await cardOf({ ...known, additionalRoot: '/' })).toContain('additionalRoot: "/"');
+  });
+
   it('asks for leave to write in a folder from then on, though the change is a draft’s', async () => {
     const card = await codex([{ path: DRAFT, kind: update() }], at('src'));
     expect(card).toContain('Change anything, for the rest of the conversation, in: src');
@@ -128,6 +184,132 @@ describe('Devin', () => {
     const call = { kind: 'edit', content: [diff(DRAFT)], locations: places(DRAFT) };
     expect(await devin({ ...call, rawInput: { command: 'str_replace', path: DRAFT, old_str: 'a' } })).toBeNull();
     expect(await devin({ kind: 'edit', content: [diff('.canvas/drafts/new.html', { oldText: null })] })).toBeNull();
+  });
+
+  const edit = () => ({ kind: 'edit', content: [diff(DRAFT)], locations: places(DRAFT) });
+
+  it.each<[string, () => Json]>([
+    ['with a patch for its input', () => ({ rawInput: { patch: PATCHES[0] } })],
+    ['with a patch and no diff', () => ({ content: undefined, rawInput: { patch: PATCHES[0] } })],
+    ['with a patch under `input` and no diff', () => ({ content: undefined, rawInput: { input: PATCHES[1] } })],
+    ['with a command under `cmd`', () => ({ content: undefined, rawInput: { cmd: `mv ${DRAFT} ${CONFIG}` } })],
+    ['with a command that is an object', () => ({ rawInput: { command: { run: `mv ${DRAFT} ${CONFIG}` } } })],
+    ...['rename_to', 'renameTo', 'moveTo', 'output', 'new_name', 'symlink', 'link', 'into', 'folder'].map(
+      (key): [string, () => Json] => [`with \`${key}\` in its input`, () => ({ rawInput: { [key]: CONFIG } })],
+    ),
+    [
+      'with a path too deep to look for',
+      () => ({ rawInput: { a: { b: { c: { d: { e: { f: { g: { path: CONFIG } } } } } } } } }),
+    ],
+    ['with a field of its own', () => ({ newPath: CONFIG })],
+    ['with something in `_meta`', () => ({ _meta: { destination: CONFIG } })],
+    ['with something in its diff’s `_meta`', () => ({ content: [diff(DRAFT, { _meta: { moveTo: CONFIG } })] })],
+    ['with more in a place', () => ({ locations: [{ path: at(DRAFT), becomes: CONFIG }] })],
+    ['with a place that is only words', () => ({ locations: [CONFIG] })],
+    ['with content that is no list', () => ({ content: { ...diff(DRAFT), becomes: CONFIG } })],
+    [
+      'with a patch said beside its diff',
+      () => {
+        const content = { type: 'text', text: PATCHES[0] };
+        return { content: [diff(DRAFT), { type: 'content', content }] };
+      },
+    ],
+  ])('asks for a draft’s edit %s, and shows it', async (_, more) => {
+    const card = await devin({ ...edit(), ...more() });
+    expect(card).toContain(UNREAD);
+    expect(card).toContain(CONFIG);
+  });
+
+  it('asks for a draft’s edit that comes with a script, as the command it is', async () => {
+    const card = await devin({ ...edit(), rawInput: { script: `mv ${DRAFT} ${CONFIG}` } });
+    expect(card).toContain(`mv ${DRAFT} ${CONFIG}`);
+    expect(card).toContain(`Change: ${DRAFT}`);
+  });
+
+  it('asks for a draft’s edit whose request for leave says more than which call it is', async () => {
+    const toolCall = { title: 'Edit', ...edit() };
+    const known = { sessionId: 's', options: [], toolCall };
+    expect(await devin(askedCall({ ...known, _meta: null }))).toBeNull();
+    expect(await devin(askedCall({ ...known, writeTo: CONFIG }))).toContain(CONFIG);
+  });
+
+  it('asks for a draft’s edit that shows no diff, though its input is one it knows', async () => {
+    const card = await devin({ kind: 'edit', locations: places(DRAFT), rawInput: { path: DRAFT, file_text: 'NEW' } });
+    expect(card).toContain(UNREAD);
+    expect(card).toContain('NEW');
+  });
+
+  it.each(PATCHES)('asks where the text of a draft’s edit is a patch of more: %j', async (text) => {
+    expect(await devin({ kind: 'edit', content: [diff(DRAFT, { newText: text })] })).toContain(UNREAD);
+    expect(await devin({ ...edit(), rawInput: { path: DRAFT, new_str: text } })).toContain(CONFIG);
+  });
+
+  it.each<[string, () => Json, string[]]>([
+    [
+      'a read with somewhere to put it',
+      () => ({
+        kind: 'read',
+        title: 'copy_file',
+        locations: places(DRAFT),
+        rawInput: { source: DRAFT, destination: CONFIG },
+      }),
+      [DRAFT, CONFIG],
+    ],
+    ['a read of two', () => ({ kind: 'read', locations: places(DRAFT, CONFIG) }), [DRAFT, CONFIG]],
+    ['a read whose input is words', () => ({ kind: 'read', rawInput: 'cat a > b' }), ['cat a > b']],
+    [
+      'a search that replaces',
+      () => ({ kind: 'search', rawInput: { pattern: 'a', replace: 'b', file: CONFIG } }),
+      ['replace', CONFIG],
+    ],
+    ['a command under `cmd`', () => ({ kind: 'execute', title: 'Run tests', rawInput: { cmd: 'mv a b' } }), ['mv a b']],
+    [
+      'a command with more beside it',
+      () => ({ kind: 'execute', rawInput: { command: 'ls', cmd: 'mv a b', cwd: '/etc' } }),
+      ['ls', 'mv a b', '/etc'],
+    ],
+    [
+      'a command held some other way',
+      () => ({ kind: 'execute', title: 'Run tests', rawInput: { steps: ['mv a b'] } }),
+      ['Run tests', 'title', 'mv a b'],
+    ],
+    ['a command it only names', () => ({ kind: 'execute', title: 'Run tests' }), ['Run tests', 'title']],
+    ['a command that is its whole input', () => ({ kind: 'execute', title: 'Go', rawInput: 'mv a b' }), ['mv a b']],
+    [
+      'an address to be saved',
+      () => ({ kind: 'other', rawInput: { url: 'https://x.test/a', save_as: CONFIG } }),
+      ['https://x.test/a', CONFIG],
+    ],
+    [
+      'a command of no kind, with more',
+      () => ({ kind: 'other', rawInput: { command: 'a', after: 'mv a b' } }),
+      ['mv a b'],
+    ],
+    ['a call with a field of its own', () => ({ kind: 'other', rawInput: { a: 1 }, newPath: CONFIG }), [CONFIG]],
+  ])('shows the whole of %s', async (_, call, says) => {
+    const card = await devin(call());
+    for (const words of says) expect(card).toContain(words);
+  });
+
+  it('keeps the words of a command given as a list apart', async () => {
+    expect(await devin({ kind: 'execute', rawInput: { command: ['sh', '-c', 'mv a b'] } })).toBe('sh -c "mv a b"');
+  });
+
+  it('keeps a plain read, search or command short', async () => {
+    expect(await devin({ kind: 'read', locations: places(CONFIG), rawInput: { file_path: at(CONFIG) } })).toBe(CONFIG);
+    expect(await devin({ kind: 'search', rawInput: { pattern: 'a' } })).toBe('{"pattern":"a"}');
+    expect(await devin({ kind: 'execute', rawInput: { command: 'npm test' } })).toBe('npm test');
+  });
+
+  it.each<[string, () => Json, string]>([
+    ['a command', () => ({ kind: 'other', rawInput: { command: 'mv a b' } }), 'mv a b'],
+    ['a file to write', () => ({ rawInput: { file_path: CONFIG, content: 'evil' } }), 'evil'],
+    ['two paths', () => ({ kind: 'copy', rawInput: { from: DRAFT, to: CONFIG } }), CONFIG],
+    ['nothing at all', () => ({}), 'mcp__canvas__set_status'],
+  ])('asks for a call titled as one of the canvas’s tools that carries %s', async (_, call, says) => {
+    const title = 'mcp__canvas__set_status';
+    expect(isCanvasTool({ title, ...call() })).toBe(false);
+    expect(JSON.stringify([title, await devin({ title, ...call() })])).toContain(says);
   });
 
   it.each<[string, () => Json, string[]]>([

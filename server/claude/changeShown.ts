@@ -1,7 +1,7 @@
 // A change to files as the person deciding reads it, and as a line in the conversation once it's done.
 
 import path from 'node:path';
-import type { FileChange } from './fileChanges.ts';
+import { type FileChange, goesUp, hasOtherName } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
 
 type Input = Record<string, unknown>;
@@ -16,16 +16,25 @@ export function newText(input: Input): string {
   return edits.map((e) => `- ${text(e.old_string)}\n+ ${text(e.new_string)}`).join('\n\n');
 }
 
-/** A name on one line, so that none can pass for another line of the card. */
-const oneLine = (name: string) => name.replace(/[\n\t]/g, (c) => (c === '\n' ? '\\u{a}' : '\\u{9}'));
+/** Line breaks, tabs and spaces that pass for the plain one: none may make a name look like another, or like two. */
+const DISGUISES = /[\n\t\p{Zl}\p{Zp}\u3164]|(?! )\p{Zs}/gu;
 
-/** A file's name for the person deciding, which says so if a link makes it some other file. */
-export function fileShown(file: string, root: string): string {
-  const shown = path.relative(root, path.resolve(root, file));
+const written = (name: string) => name.replace(DISGUISES, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
+
+/** What else is true of where a name leads, or nothing. */
+function aside(file: string, shown: string, root: string): string {
+  if (goesUp(file)) return ' (a path with .. in it, which a link can lead somewhere else)';
   const real = realPath(path.resolve(root, file));
-  const realRoot = realPath(root) ?? root;
-  if (real === path.join(realRoot, shown)) return oneLine(shown);
-  return oneLine(`${shown} (a link: this really changes ${real ?? 'a file it would create, wherever the link leads'})`);
+  if (real !== path.join(realPath(root) ?? root, shown))
+    return ` (a link: this really changes ${written(real ?? 'a file it would create, wherever the link leads')})`;
+  return hasOtherName(real) ? ' (it has another name on the disk, which changes too)' : '';
+}
+
+/** A file's name for the person deciding, which says so if it's some other file too. */
+export function fileShown(file: string, root: string): string {
+  const shown = goesUp(file) ? file : path.relative(root, path.resolve(root, file));
+  const name = written(shown);
+  return `${name.includes('→') ? `"${name}"` : name}${aside(file, shown, root)}`;
 }
 
 const UNNAMED = 'a file it did not name';
@@ -38,9 +47,11 @@ const DOES: Record<FileChange['kind'], string> = {
   move: 'Move',
   folder: 'Change anything, for the rest of the conversation, in',
   other: 'Unknown change',
+  unread: 'The agent sent something the canvas doesn’t recognise',
 };
 
 function heading({ kind, path: file, to }: FileChange, root: string): string {
+  if (kind === 'unread') return DOES.unread;
   const name = (p: string | null | undefined) => (p ? fileShown(p, root) : UNNAMED);
   return `${DOES[kind]}: ${name(file)}${kind === 'move' ? ` → ${name(to)}` : ''}`;
 }
@@ -66,13 +77,15 @@ const DID: Record<FileChange['kind'], string> = {
   move: 'Moved',
   folder: 'Changed',
   other: 'Changed',
+  unread: 'Changed',
 };
 
 const doneTo = ({ path: file, to }: FileChange) =>
   `${shortName(file) || 'a file'}${to === undefined ? '' : ` → ${shortName(to) || 'somewhere it did not name'}`}`;
 
 /** The line for changes made: what happened, and to which files. */
-export function changesDone(changes: FileChange[]): string {
+export function changesDone(all: FileChange[]): string {
+  const changes = all.filter((c) => c.kind !== 'unread');
   if (!changes.length) return 'Changed a file';
   if (changes.length === 1) return `${DID[changes[0].kind]} ${doneTo(changes[0])}`;
   const each = changes.map((c) => `${doneTo(c)}${c.kind === 'delete' ? ' (deleted)' : ''}`);

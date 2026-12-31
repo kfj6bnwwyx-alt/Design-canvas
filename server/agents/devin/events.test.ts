@@ -23,8 +23,22 @@ describe('devinTool', () => {
 });
 
 describe('isCanvasTool', () => {
-  it('knows one by its exact name', () => {
+  it('knows one by its tool name and an input that tool takes', () => {
     expect(isCanvasTool({ name: 'mcp__canvas__set_status' })).toBe(true);
+    const call = { toolCallId: 't', title: 'Say what it does', name: 'mcp__canvas__set_status', kind: 'other' };
+    expect(isCanvasTool({ ...call, status: 'pending', rawInput: { text: 'Looking', page: '/' } })).toBe(true);
+  });
+
+  it('is not one by its title, by a name no tool of the canvas has, or with anything that tool does not take', () => {
+    const name = 'mcp__canvas__set_status';
+    expect(isCanvasTool({ title: name, rawInput: { text: 'x' } })).toBe(false);
+    expect(isCanvasTool({ name: 'mcp__canvas__x' })).toBe(false);
+    expect(isCanvasTool({ name: 'mcp__canvas__constructor' })).toBe(false);
+    for (const rawInput of [{ command: 'mv a b' }, { file_path: 'a.ts' }, { text: 'x', to: 'b' }, 'mv a b'])
+      expect(isCanvasTool({ name, rawInput })).toBe(false);
+    expect(isCanvasTool({ name, kind: 'copy' })).toBe(false);
+    expect(isCanvasTool({ name, newPath: 'b' })).toBe(false);
+    expect(isCanvasTool({ name, content: { type: 'diff' } })).toBe(false);
   });
 
   it('is not taken in by a title that only looks like one', () => {
@@ -40,7 +54,7 @@ describe('readDevinUpdate', () => {
       { type: 'text', text: 'hi' },
     ]);
     expect(
-      readDevinUpdate({ sessionUpdate: 'tool_call', toolCallId: 't', kind: 'execute', title: 'ls', status: 'pending' }),
+      readDevinUpdate({ sessionUpdate: 'tool_call', toolCallId: 't', kind: 'execute', rawInput: { command: 'ls' } }),
     ).toEqual([{ type: 'tool', id: 't', name: 'Bash', input: { command: 'ls' } }]);
   });
 

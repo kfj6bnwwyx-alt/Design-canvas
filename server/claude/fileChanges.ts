@@ -9,8 +9,11 @@ import { realPath } from './realPath.ts';
 
 type Input = Record<string, unknown>;
 
-const KINDS = ['edit', 'create', 'delete', 'move', 'folder', 'other'] as const;
-/** `folder` is leave to change anything in one; `other` is anything that can't be told. */
+const KINDS = ['edit', 'create', 'delete', 'move', 'folder', 'other', 'unread'] as const;
+/**
+ * `folder` is leave to change anything in one; `other` is a change to a file that can't be told. `unread` is no file's: it
+ * is whatever an agent sent that its adapter can't account for, as `content`, which could be about any.
+ */
 type ChangeKind = (typeof KINDS)[number];
 
 export interface FileChange {
@@ -84,26 +87,42 @@ export function plainFile(tool: string, input: Input): string | null {
   const changes = changesOf(tool, input);
   if (!PLAIN_TOOLS.has(tool) || changes.length !== 1 || typeof input.command === 'string') return null;
   const [{ kind, path }] = changes;
+  if (!path || !isPlainName(path)) return null;
   return kind === 'edit' || kind === 'create' ? path : null;
 }
 
+/**
+ * Whether a path has `..` in it. The system goes up from where a link before it leads, and a name is worked out here
+ * without looking, so the two can be different files.
+ */
+export const goesUp = (file: string): boolean => file.split(/[\\/]/).includes('..');
+
+/** Whether a path says where it leads and shows all of itself. */
+const isPlainName = (file: string) => !goesUp(file) && !/\p{C}/u.test(file);
+
+const statOf = (file: string) => {
+  try {
+    return fs.statSync(file);
+  } catch {
+    return null;
+  }
+};
+
 /** Whether a file has another name on the disk (a hard link), so that changing it changes that one too. */
 export function hasOtherName(file: string): boolean {
-  try {
-    const stat = fs.statSync(file);
-    return stat.isFile() && stat.nlink > 1;
-  } catch {
-    return false;
-  }
+  const stat = statOf(file);
+  return !!stat?.isFile() && stat.nlink > 1;
+}
+
+/** Whether a path is a file with no other name on the disk, or nothing yet. */
+export function isOrdinary(file: string): boolean {
+  const stat = statOf(file);
+  return !stat || (stat.isFile() && stat.nlink === 1);
 }
 
 /** Whether a change reaches files it doesn't name: one that names none, leave for a folder, or a folder moved or deleted. */
 export function reachesUnnamed({ kind, path, to }: FileChange, resolve: (file: string) => string): boolean {
   if (!path || to === null || kind === 'folder') return true;
   if (kind === 'edit' || kind === 'create') return false;
-  try {
-    return fs.statSync(realPath(resolve(path)) ?? resolve(path)).isDirectory();
-  } catch {
-    return false;
-  }
+  return !!statOf(realPath(resolve(path)) ?? resolve(path))?.isDirectory();
 }

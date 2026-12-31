@@ -109,6 +109,32 @@ describe.each([
     expect(textOf(r)).toContain(`Moved drafts/x.html → ${path.basename(root)}/vite.config.ts`);
   });
 
+  it('asks again, and only about what it is now, when a change becomes another while its card is up', async () => {
+    await fs.mkdir(path.join(root, 'src'));
+    await fs.writeFile(path.join(root, 'src/a.ts'), 'source');
+    const r = await runs(agent);
+    ask(r, 'edit src/a.ts, then move it to vite.config.ts');
+    await vi.waitFor(() => expect(r.approvals.list().at(0)?.detail).toContain('Move: src/a.ts → vite.config.ts'), {
+      timeout: 5000,
+    });
+    expect((await answer(r, false)).id).not.toBe('a1');
+    await settled(r);
+    expect(await fs.readFile(path.join(root, 'src/a.ts'), 'utf8')).toBe('source');
+  });
+
+  it('asks about a draft’s edit that holds something it does not know, and shows it', async () => {
+    const draft = '.canvas/drafts/x.html';
+    await fs.mkdir(path.join(root, '.canvas/drafts'), { recursive: true });
+    await fs.writeFile(path.join(root, draft), 'the draft');
+    const r = await runs(agent);
+    ask(r, `edit ${draft} oddly, to vite.config.ts`);
+    const { detail } = await answer(r, false);
+    expect(detail).toContain('something the canvas doesn’t recognise');
+    expect(detail).toContain('vite.config.ts');
+    await settled(r);
+    expect(await fs.readFile(path.join(root, draft), 'utf8')).toBe('the draft');
+  });
+
   it('carries on its conversation, across a restart too', async () => {
     const r = await runs(agent);
     ask(r, 'first');

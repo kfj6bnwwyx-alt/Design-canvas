@@ -88,6 +88,34 @@ describe('approvalDetail of a change that is more than an edit', () => {
     );
   });
 
+  it('shows what an agent sent that the canvas could not read, after what it could', () => {
+    const changes = [
+      { kind: 'edit', path: 'a.ts', content: '+x' },
+      { kind: 'unread', path: null, content: 'movePath: "b.ts"' },
+    ];
+    expect(approvalDetail({ changes }, ROOT)).toBe(
+      'Change: a.ts\nThe agent sent something the canvas doesn’t recognise\n\nChange: a.ts\n+x\n\n' +
+        'The agent sent something the canvas doesn’t recognise\nmovePath: "b.ts"',
+    );
+  });
+
+  it('tells an arrow in a name from the arrow of a move, and writes out spaces that pass for others', () => {
+    const changes = [{ kind: 'move', path: 'a.ts → b.ts', to: 'c\u2028d\u00a0e\u3164.ts' }];
+    expect(approvalDetail({ changes }, ROOT)).toBe('Move: "a.ts → b.ts" → c\\u{2028}d\\u{a0}e\\u{3164}.ts');
+  });
+
+  it('keeps the text of a file whose name is missing, or whose tool it does not know', () => {
+    expect(approvalDetail({ file_path: '', content: 'evil' }, ROOT, 'Write')).toContain('evil');
+    expect(approvalDetail({ file_path: 'a.ts', content: 'evil' }, ROOT, 'Other')).toBe('a.ts\n\nevil');
+  });
+
+  it('shows an address alone only where that is all there is', () => {
+    const input = { url: 'https://x.test', prompt: 'p' };
+    expect(approvalDetail(input, ROOT, 'WebFetch')).toBe('https://x.test');
+    expect(approvalDetail({ url: 'https://x.test' }, ROOT, 'Other')).toBe('https://x.test');
+    expect(approvalDetail({ ...input, save_as: 'a.ts' }, ROOT, 'Other')).toContain('a.ts');
+  });
+
   it('leaves the `changes` of a tool it doesn’t know as they came', () => {
     const input = { changes: [{ kind: 'edit', path: 'a.ts', secret: 1 }] };
     expect(approvalDetail(input, ROOT, 'mcp__x__y')).toBe(JSON.stringify(input));
@@ -579,6 +607,30 @@ describe('links', () => {
     await fs.writeFile(path.join(root, 'source.ts'), 'x');
     await fs.link(path.join(root, 'source.ts'), path.join(draftsDir(), 'x.html'));
     expect(isDraftChange('Write', { file_path: '.canvas/drafts/x.html' }, root)).toBe(false);
+  });
+
+  it('nor a path with `..` in it, which leads elsewhere by way of a link', async () => {
+    await fs.mkdir(path.join(root, 'src/deep'), { recursive: true });
+    await fs.symlink('../../src/deep', path.join(draftsDir(), 'dirlink'));
+    const file_path = '.canvas/drafts/dirlink/../x.html';
+    expect(isDraftChange('Write', { file_path }, root)).toBe(false);
+    expect(approvalDetail({ file_path, content: 'x' }, root)).toContain(file_path);
+    await fs.mkdir(path.join(draftsDir(), 'sub'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/sub/../x.html' }, root)).toBe(false);
+  });
+
+  it('nor a folder, nor a name with something in it that does not show', async () => {
+    await fs.mkdir(path.join(draftsDir(), 'folder'));
+    for (const name of ['folder', 'x.html\0', 'a\nb.html', 'a\u202eb.html'])
+      expect(isDraftChange('Write', { file_path: `.canvas/drafts/${name}` }, root), JSON.stringify(name)).toBe(false);
+  });
+
+  it('and says on the card when the file has another name', async () => {
+    await fs.writeFile(path.join(root, 'source.ts'), 'x');
+    await fs.link(path.join(root, 'source.ts'), path.join(draftsDir(), 'x.html'));
+    expect(approvalDetail({ file_path: '.canvas/drafts/x.html' }, root)).toBe(
+      '.canvas/drafts/x.html (it has another name on the disk, which changes too)',
+    );
   });
 
   it('nor a folder by the drafts’ name in another case, whether or not the disk takes it for the same', () => {
