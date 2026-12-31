@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FrameModel } from './board.ts';
+import { firstAddresses } from './firstAddresses.ts';
+import { lateMoves } from './lateMoves.ts';
 import { renderHook } from './testRender.ts';
 import { useBoardProposals } from './useProposals.ts';
 
@@ -75,4 +77,40 @@ it('leaves an option drawn again for its own sheet the component it is of', asyn
 it('takes the component from one drawn again for another page, so that a pick doesn’t change the component', async () => {
   const got = await redrawn({ optionOf: '/home' });
   expect(got).toEqual({ optionOf: 'home', component: undefined, adds: undefined });
+});
+
+/** Which screens are watched once one is added, the board then holds these, and its first address is waited for no more. */
+async function watchedOn(then: FrameModel[], added: FrameModel) {
+  let board = frames;
+  const watch = vi.spyOn(lateMoves, 'watch');
+  const none = vi.fn();
+  const { rerender, unmount } = renderHook(() =>
+    useBoardProposals({
+      frames: board,
+      names: [],
+      active: undefined,
+      inspectors: { send: none } as never,
+      boards: { updateFrame: none, addScreen: () => added, addVariant: none, setFrameHeight: none },
+      edits: { change: none, fork: none, groupOf: () => '', propose: none },
+      actions: { navigate: none, reveal: none, swapPage: none },
+      tell: none,
+    }),
+  );
+  await act(async () => {
+    source.dispatchEvent(new MessageEvent('add-screen', { data: JSON.stringify({ page: added.path }) }));
+  });
+  board = then;
+  rerender();
+  await act(async () => firstAddresses.forget(added.id));
+  unmount();
+  const watched = watch.mock.calls.map(([id]) => id);
+  watch.mockRestore();
+  return watched;
+}
+
+it('watches a screen it added for a late move, but not one taken off the board meanwhile', async () => {
+  const added = frame('new', '/orders');
+  expect(await watchedOn([...frames, added], added)).toEqual(['new']);
+  lateMoves.forget('new');
+  expect(await watchedOn(frames, added)).toEqual([]);
 });

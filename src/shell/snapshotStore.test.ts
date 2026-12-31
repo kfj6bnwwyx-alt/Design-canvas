@@ -465,3 +465,28 @@ describe('SnapshotStore', () => {
     });
   });
 });
+
+describe('a screen taken off the board and brought back', () => {
+  it('sends its first snapshot at once, not 20 s after the last it sent before', async () => {
+    const { state, fetchFn } = fakeServer();
+    const store = new SnapshotStore(fetchFn, () => 100_000, 0);
+    const sent: ShellMessage[] = [];
+    await ready(store, sent);
+    store.save('f1', page, origins.app, origins, 1280);
+    await flush();
+    expect(state.puts).toBe(1);
+    store.forget('f1');
+    await ready(store, sent);
+    store.save('f1', { ...page, html: '<p>b</p>' }, origins.app, origins, 1280);
+    await flush();
+    expect(state.puts).toBe(2);
+  });
+
+  it('is not waited on for a snapshot asked for as it went', async () => {
+    const store = new SnapshotStore(fakeServer().fetchFn, () => 100_000, 0);
+    await ready(store, []);
+    const kept = store.takeNow('f1', 60_000);
+    store.forget('f1');
+    expect(await kept).toBe(false);
+  });
+});

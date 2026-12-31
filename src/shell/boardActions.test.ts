@@ -24,6 +24,7 @@ const fakeInspectors = (): Inspectors => ({
   iframe: vi.fn(() => undefined),
   welcome: vi.fn(),
   leaving: vi.fn(),
+  forget: vi.fn(),
 });
 
 const screens = (board: Board, selected: ScreenOptions['selection']['selection'] = null) => {

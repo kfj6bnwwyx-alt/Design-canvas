@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from './board.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import type { Facts } from './restingCandidates.ts';
-import { keepingCounted } from './useResting.ts';
+import { restingScreens } from './restingScreens.ts';
+import { renderHook } from './testRender.ts';
+import { keepingCounted, useResting } from './useResting.ts';
 
 const facts = (resting: string[] = []) =>
   ({
@@ -32,5 +35,48 @@ describe('keepingCounted', () => {
     expect(kept(['a'])).toEqual(['c']);
     instanceCounts.setOutline(false);
     expect(kept()).toEqual(['c']);
+  });
+});
+
+describe('a screen that leaves the board', () => {
+  const frame = (id: string): FrameModel => ({ id, path: '/', device: 'Laptop', x: 0, y: 0 });
+
+  it('is told of once, whatever took it off, and again only if it comes back and goes again', () => {
+    const removed = vi.fn((id: string) => restingScreens.forget(id));
+    let frames = [frame('a'), frame('b')];
+    const options = () => ({
+      frames,
+      sizes: {},
+      getView: () => ({ x: 0, y: 0, z: 1 }),
+      viewport: { current: null },
+      selection: null,
+      edits: [],
+      pages: {} as never,
+      verified: () => false,
+      sent: null,
+      working: {},
+      layered: {},
+      commentOn: null,
+      keepLive: false,
+      counting: 0,
+      snapshotAgain: vi.fn(),
+      pageLeaving: vi.fn(),
+      removed,
+    });
+    const hook = renderHook(() => useResting(options()));
+    const show = (...ids: string[]) => {
+      frames = ids.map(frame);
+      hook.rerender();
+    };
+    show('a', 'b');
+    expect(removed).not.toHaveBeenCalled();
+    show('a');
+    show('a');
+    expect(removed.mock.calls).toEqual([['b']]);
+    show('a', 'b');
+    show('b');
+    show();
+    expect(removed.mock.calls).toEqual([['b'], ['a'], ['b']]);
+    hook.unmount();
   });
 });

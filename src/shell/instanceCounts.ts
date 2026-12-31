@@ -92,6 +92,12 @@ export class InstanceCounts {
     this.wokenAt.set(frameId, now);
   }
 
+  /** The screen left the board: what it said is of a page that's gone. */
+  forget(frameId: string): void {
+    const waited = this.wokenAt.delete(frameId);
+    if (this.answers.delete(frameId) || waited) this.publish();
+  }
+
   /** Whether a screen at rest is to be woken: to say its count, or, once, to have its outlines drawn. */
   wants(frameId: string): boolean {
     if (this.asked === null || this.wokenAt.has(frameId)) return false;

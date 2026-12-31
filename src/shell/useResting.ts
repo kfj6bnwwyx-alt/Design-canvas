@@ -54,6 +54,8 @@ interface Options {
   snapshotAgain: (frameId: string) => void;
   /** A screen's live page has gone: it isn't connected any more. */
   pageLeaving: (frameId: string) => void;
+  /** A screen has left the board, whatever took it off: deleted, undone, or gone from the file. */
+  removed: (frameId: string) => void;
 }
 
 /** The latest of some times, those that are known; null when none is. */
@@ -74,7 +76,7 @@ function inUse(o: Options): Set<string> {
 }
 
 /** What the board knows, for `candidates`. */
-function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): Facts {
+function factsOf(o: Options, clock: VerifiedClock): Facts {
   const stage = o.viewport.current?.getBoundingClientRect();
   return {
     frames: o.frames,
@@ -93,7 +95,7 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
       verifiedAt: clock.at,
       snapshotAt: (f) => snapshotStore.frame(f.path, deviceOf(f).width).snapshot?.takenAt ?? null,
     }),
-    lastUsed,
+    lastUsed: restingScreens.lastUsed,
     resting: (id) => restingScreens.showsSnapshot(id),
     waking: (id) => restingScreens.isWaking(id),
     touched: (id) => restingScreens.isTouched(id),
@@ -105,7 +107,8 @@ function factsOf(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock
 }
 
 /** Remember when each screen was last used, and that Interact was used in one (its page isn't as it loaded). */
-function noteUse(facts: Facts, lastUsed: Map<string, number>, now: number): void {
+function noteUse(facts: Facts, now: number): void {
+  const { lastUsed } = restingScreens;
   for (const f of facts.frames) {
     if (!lastUsed.has(f.id) || facts.using.has(f.id)) lastUsed.set(f.id, now);
     if (screenUse.isIn(f.id)) restingScreens.touched(f.id);
@@ -174,19 +177,37 @@ function toSharpen(cands: Candidate[], now: number, o: Options): string[] {
   return sharpener.plan(cands, { zoom, density: window.devicePixelRatio || 1, now, calm, keyOf: (c) => key(c.id) });
 }
 
-/** One look at the board: who has been using what, then who rests and who wakes. */
-function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): void {
+/** What a look remembers for the next. */
+interface Looked {
+  clock: VerifiedClock;
+  /** The screens that were on the board. */
+  frames: readonly FrameModel[];
+}
+
+/** Say which screens were on the board at the last look and aren't now. */
+export function tellRemoved(
+  before: readonly { id: string }[],
+  now: readonly { id: string }[],
+  removed: Options['removed'],
+) {
+  if (before === now) return;
+  const here = new Set(now.map((f) => f.id));
+  for (const { id } of before) if (!here.has(id)) removed(id);
+}
+
+/** One look at the board: who has left it, who has been using what, then who rests and who wakes. */
+function look(o: Options, looked: Looked): void {
   const now = Date.now();
-  for (const id of Object.keys(restingScreens.all())) {
-    if (!o.frames.some((f) => f.id === id)) restingScreens.forget(id);
-  }
+  const { clock } = looked;
+  tellRemoved(looked.frames, o.frames, o.removed);
+  looked.frames = o.frames;
   for (const t of clock.note(o.edits, o.verified)) {
     // Verified: a snapshot taken from now on shows the source's value, and lets the screen rest.
     for (const f of o.frames)
       if (editShows(t, f, o.pages) && !restingScreens.showsSnapshot(f.id)) o.snapshotAgain(f.id);
   }
-  const facts = keepingCounted(factsOf(o, lastUsed, clock), now);
-  noteUse(facts, lastUsed, now);
+  const facts = keepingCounted(factsOf(o, clock), now);
+  noteUse(facts, now);
   const cands = candidates(facts);
   const plan = planResting(cands, now, restTimes(window.location.search));
   for (const id of plan.wake) restingScreens.wake(id);
@@ -202,13 +223,12 @@ function look(o: Options, lastUsed: Map<string, number>, clock: VerifiedClock): 
  */
 export function useResting(opts: Options): void {
   const latest = useLatest(opts);
-  const lastUsed = useRef(new Map<string, number>());
-  const clock = useRef(new VerifiedClock());
+  const looked = useRef<Looked>({ clock: new VerifiedClock(), frames: [] });
 
   useEffect(() => {
     const stop = screenHover.watch();
     const stopGestures = gestures.watch();
-    const timer = setInterval(() => look(latest.current, lastUsed.current, clock.current), LOOK_EVERY);
+    const timer = setInterval(() => look(latest.current, looked.current), LOOK_EVERY);
     return () => {
       stop();
       stopGestures();
@@ -223,7 +243,7 @@ export function useResting(opts: Options): void {
   // What brings a screen back or keeps it live changes: don't wait for the next look.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a look reads the latest options through a ref
   useEffect(() => {
-    look(latest.current, lastUsed.current, clock.current);
+    look(latest.current, looked.current);
   }, [
     opts.selection,
     opts.edits,

@@ -207,3 +207,19 @@ describe('useInspectors with a snapshot shown', () => {
     view.unmount();
   });
 });
+
+describe('a screen sent elsewhere, then taken off the board', () => {
+  it('is heard at once when it comes back', () => {
+    const { source, onMessage, unmount } = setUp();
+    unmount();
+    const view = renderHook(() => useInspectors(origins, onMessage));
+    view.result.current.register('f1', { contentWindow: source } as unknown as HTMLIFrameElement);
+    view.result.current.leaving('f1');
+    deliver(origins.app, source);
+    expect(onMessage).not.toHaveBeenCalled();
+    view.result.current.forget('f1');
+    deliver(origins.app, source);
+    expect(onMessage).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+});

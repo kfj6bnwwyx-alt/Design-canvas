@@ -17,3 +17,15 @@ describe('useLeftPages', () => {
     hook.unmount();
   });
 });
+
+it('tells of a screen again once it has left the board and come back', () => {
+  const left = vi.fn();
+  let connected: Record<string, boolean> = { a: false };
+  const hook = renderHook(() => useLeftPages(connected, left));
+  connected = {};
+  hook.rerender();
+  connected = { a: false };
+  hook.rerender();
+  expect(left.mock.calls).toEqual([['a'], ['a']]);
+  hook.unmount();
+});

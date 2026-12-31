@@ -200,6 +200,14 @@ export class SimilarCounts {
     return JSON.stringify([this.asked?.requestId, this.live.get(frameId) ?? this.saved.get(frameId)]);
   }
 
+  /** The screen left the board: what it said is of a page that's gone, and nothing is looked for in it. */
+  forget(frameId: string): void {
+    const said = [this.live, this.saved, this.woken].map((of) => of.delete(frameId)).includes(true);
+    const followed = this.followed === frameId;
+    if (followed) this.followed = null;
+    if (said || followed) this.publish();
+  }
+
   woke(frameId: string, now = Date.now()): void {
     this.woken.set(frameId, now);
   }

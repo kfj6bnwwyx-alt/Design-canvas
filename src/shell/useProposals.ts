@@ -160,10 +160,13 @@ function useProposals(opts: Options): (msg: Described) => void {
     return end ? { movedTo: end } : {};
   };
 
-  const watchLate = (frame: FrameModel, asked: string, at: string) =>
+  const watchLate = (frame: FrameModel, asked: string, at: string) => {
+    // The wait ends early for a screen taken off the board, which has no page to watch.
+    if (!latest.current.frames.some((f) => f.id === frame.id)) return;
     lateMoves.watch(frame.id, at, () => {
       void tellTwin(frame, asked).then(({ told }) => told && lateMoves.forget(frame.id));
     });
+  };
 
   useClaimedEvent('add-screen', (data) => {
     const r = parseScreenRequest(data);

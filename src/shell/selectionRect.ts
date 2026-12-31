@@ -34,12 +34,23 @@ export class SelectionRectStore {
     this.hold(frameId, id, rect, was.scrolls + (scrolled ? 1 : 0));
   }
 
+  /** The screen left the board, and its element with it. */
+  forget(frameId: string): void {
+    if (this.held?.frameId !== frameId) return;
+    this.held = null;
+    this.changed();
+  }
+
   private of(frameId: string, id: string): SelectionRect | null {
     return this.held?.frameId === frameId && this.held.id === id ? this.held : null;
   }
 
   private hold(frameId: string, id: string, rect: Rect, scrolls: number): void {
     this.held = { frameId, id, rect, scrolls };
+    this.changed();
+  }
+
+  private changed(): void {
     for (const listener of this.listeners) listener();
   }
 }

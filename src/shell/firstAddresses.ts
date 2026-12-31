@@ -45,6 +45,11 @@ export class FirstAddresses {
     clearTimeout(watch.settle);
     watch.settle = setTimeout(watch.done, this.settleMs);
   }
+
+  /** The screen left the board: its page will say nothing more, so nothing waits for it. */
+  forget(frameId: string): void {
+    this.watches.get(frameId)?.done();
+  }
 }
 
 export const firstAddresses = new FirstAddresses();

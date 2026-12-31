@@ -233,14 +233,10 @@ export function useBoard(target: string | null, project: string | null = null): 
     removeItem: (item) => {
       const base = latest.current;
       if (!base || (item.kind === 'frame' && base.frames.length < 2)) return false;
-      if (item.kind === 'frame') frameSizes.forget(item.id);
       changeBoard((b) => withoutItem(b, item.id));
       return true;
     },
-    removeFrames: (ids) => {
-      for (const id of ids) frameSizes.forget(id);
-      changeBoard((b) => withoutFrames(b, ids));
-    },
+    removeFrames: (ids) => changeBoard((b) => withoutFrames(b, ids)),
     tidy: () => {
       glide();
       changeBoard((b) => tidiedBoard(b, pageSizes));

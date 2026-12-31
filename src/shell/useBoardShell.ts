@@ -9,6 +9,7 @@ import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import type { MessageContext } from './inspectorMessages.ts';
 import { visibleBoard } from './layers.ts';
+import { tellScreen } from './screenLife.ts';
 import { useActivity } from './useActivity.ts';
 import { useActivityView } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
@@ -176,13 +177,16 @@ interface UndoOptions {
   base: BoardShell;
   chosen: BoardSelection;
   actions: ReturnType<typeof useBoardActing>['actions'];
-  editing: Pick<EditingApi, 'edits' | 'pages' | 'sentEdits' | 'ledger' | 'takenBack'>;
+  editing: Pick<EditingApi, 'edits' | 'pages' | 'sentEdits' | 'ledger' | 'takenBack' | 'tokenReads'>;
   docs: Pick<DocsApi, 'moved' | 'during' | 'renamed'>;
   claude: Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>;
-  ui: Pick<UiApi, 'keepLive' | 'setTool'>;
+  ui: Pick<UiApi, 'keepLive' | 'setTool' | 'setPointerOver'>;
   config: Pick<ShellConfig, 'noApp'>;
   /** Screens Claude is working in, and the one a comment is being written or read on: neither rests. */
-  talk: { working: Pick<WorkingApi, 'marks'>; commentFlow: Pick<CommentFlowApi, 'draft' | 'floating'> };
+  talk: {
+    working: Pick<WorkingApi, 'marks' | 'pageLoaded'>;
+    commentFlow: Pick<CommentFlowApi, 'draft' | 'floating' | 'pageLoaded'>;
+  };
   /** Changes as what is counted in the screens does (useResting.ts). */
   counting: number;
   say: Trouble['say'];
@@ -213,6 +217,16 @@ export function useBoardUndo(options: UndoOptions) {
     keepLive: ui.keepLive,
     counting: options.counting,
     pageLeaving: status.pageLeaving,
+    removed: (frameId) =>
+      tellScreen('removed', frameId, {
+        pointerLeft: (id) => ui.setPointerOver(id, false, false),
+        status,
+        sizes: boards,
+        pins: commentFlow,
+        working,
+        tokenReads: editing.tokenReads,
+        inspectors,
+      }),
   });
   const { draftText, history, pageMoved } = useBoardHistory({
     boards,

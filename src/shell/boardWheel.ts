@@ -48,6 +48,8 @@ export interface BoardWheel {
   moved: (now: number, from?: string) => void;
   /** The screen to tell when the board is being wheeled, and how. */
   focus: (frameId: string | null, tell: (frameId: string) => void) => void;
+  /** Screen `frameId` left the board: it keeps no gesture. */
+  forget: (frameId: string) => void;
 }
 
 /**
@@ -120,6 +122,10 @@ export function createBoardWheel(pointerOn: (iframe: Element | undefined) => boo
       if (frameId !== focused) notice.reset();
       focused = frameId;
       tell = how;
+    },
+    forget: (frameId) => {
+      budgets.delete(frameId);
+      if (keeper === frameId) keeper = null;
     },
   };
 }

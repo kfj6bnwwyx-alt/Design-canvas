@@ -18,6 +18,8 @@ export interface Inspectors {
   welcome: (frameId: string) => void;
   /** The screen was sent to another page: what the page it's leaving says is stale, until the new one says hello. */
   leaving: (frameId: string) => void;
+  /** The screen left the board: its next page is a new one, not the one it was sent away from. */
+  forget: (frameId: string) => void;
 }
 
 /** How long a screen sent elsewhere ignores its old page, in ms: a page that never arrives (a download) mustn't mute it. */
@@ -179,8 +181,12 @@ export function useInspectors(
     [snapshots],
   );
   const leaving = useCallback((frameId: string) => void sentAway.current.set(frameId, Date.now()), []);
+  const forget = useCallback((frameId: string) => void sentAway.current.delete(frameId), []);
   const welcome = useCallback((frameId: string) => send(frameId, { type: 'welcome' }), [send]);
 
   // One object for the shell's lifetime: effects that depend on it must not re-run every render.
-  return useMemo(() => ({ register, send, iframe, welcome, leaving }), [register, send, iframe, welcome, leaving]);
+  return useMemo(
+    () => ({ register, send, iframe, welcome, leaving, forget }),
+    [register, send, iframe, welcome, leaving, forget],
+  );
 }

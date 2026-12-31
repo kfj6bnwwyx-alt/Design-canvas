@@ -10,6 +10,8 @@ export function useLeftPages(connected: Record<string, boolean>, left: (frameId:
   const tell = useRef(left);
   tell.current = left;
   useEffect(() => {
+    // One that has left the board is new if it comes back.
+    for (const id of gone.current) if (!(id in connected)) gone.current.delete(id);
     for (const [id, up] of Object.entries(connected)) {
       if (up) gone.current.delete(id);
       else if (!gone.current.has(id)) {

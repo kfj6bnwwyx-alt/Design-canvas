@@ -1,0 +1,354 @@
+// @vitest-environment happy-dom
+// Every store that holds something for a screen is in the list (screenLife.ts), and none of them remembers one that has
+// left the board, so that undo brings it back as a new screen.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reachPlace } from '../shared/componentReach.ts';
+import type { FrameModel } from './board.ts';
+import { clickAgain } from './clickAgain.ts';
+import type { TrackedEdit } from './edits.ts';
+import { firstAddresses } from './firstAddresses.ts';
+import { frameHearing, HEAR_WITHIN_MS } from './frameHearing.ts';
+import { heldScreens } from './heldScreens.ts';
+import { type InstanceCounts, instanceCounts } from './instanceCounts.ts';
+import { lateMoves } from './lateMoves.ts';
+import { menuPicks } from './menuPicks.ts';
+import { missingFonts } from './missingFonts.ts';
+import { nudges } from './nudges.ts';
+import { placedInstances } from './placedInstances.ts';
+import { reachCounts } from './reachStore.ts';
+import { HOVER_WAKE } from './restingFacts.ts';
+import { restingScreens } from './restingScreens.ts';
+import { sharpener } from './restingSharpen.ts';
+import { screenComments, screenKeys, screenPresses } from './screenFocus.ts';
+import { screenHover } from './screenHover.ts';
+import { screenParts, tellScreen } from './screenLife.ts';
+import { selectionRects } from './selectionRect.ts';
+import { sheetReads } from './sheetReads.ts';
+import { GIVE_UP, similarCounts } from './similarCounts.ts';
+import { snapshotStore } from './snapshotStore.ts';
+import { snapshotTrail } from './snapshotTrail.ts';
+import { snapshotWindows } from './snapshotWindows.ts';
+import { styleChanges } from './styleChanges.ts';
+import { textHolds } from './textHolds.ts';
+
+const nothing = () => {};
+const HOOKS = {
+  pointerLeft: nothing,
+  status: { forget: nothing },
+  sizes: { forget: nothing },
+  pins: { pageLoaded: nothing },
+  working: { pageLoaded: nothing },
+  tokenReads: { forget: nothing },
+  inspectors: { forget: nothing },
+};
+const removed = (frameId: string) => tellScreen('removed', frameId, HOOKS);
+
+/** Stores of the shell's that hold nothing by a screen's id, or hold it for a reason of their own. */
+const NOT_HERE: Record<string, string> = {
+  // Replaced from the board on every draw.
+  followedScreens: 'replaced from the board',
+  screenUse: 'replaced from the board',
+  // By request, each ending by itself.
+  classAnswers: 'by request',
+  matchReads: 'by request',
+  otherReads: 'by request',
+  // By page, element or edit.
+  pageModules: 'by page',
+  similarReaches: 'by element',
+  reachStore: 'by element',
+  tokenHints: 'by token',
+  // About a screen, and kept on purpose.
+  departures: 'about an edit’s element, kept for the tab’s session for verification to read',
+  pageLoads: 'a count only ever compared with itself, which must not start again',
+  // Nothing of a screen's.
+  askPrefill: 'the ask box',
+  boardClipboard: 'what was copied',
+  boardClock: 'the time',
+  cardHeights: 'by card',
+  claudeDraft: 'what is typed to Claude',
+  askDraft: 'what is typed to Claude',
+  clickedButton: 'the button last clicked',
+  clipboardSink: 'no state',
+  codeChanges: 'the project’s code',
+  gestures: 'the board’s own gestures',
+  itemDrag: 'by drag',
+  screenDraw: 'the screen being drawn',
+  screenGate: 'when someone last acted',
+  screenMenus: 'when a menu last opened',
+  screenPointer: 'by iframe',
+  shellPointer: 'where the pointer is',
+  bootstrapScale: 'a class scale',
+  rawCss: 'a class scale',
+  broken: 'for tests',
+};
+
+/** The objects the shell's modules export: `export const name = new Store()`, `= makeStore()` or `= { … }`. */
+function exported(): string[] {
+  const files = readdirSync(import.meta.dirname).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'));
+  const made = /^export const ([a-z]\w*)(?:: [^=]+)? =\s+(?:new \w|\w+(?:<[^(]*>)?\(|\{)/gm;
+  return files.flatMap((f) =>
+    [...readFileSync(join(import.meta.dirname, f), 'utf8').matchAll(made)].map(([, name]) => name),
+  );
+}
+
+const frame = { id: 'f1', path: '/a', device: 'Laptop', x: 0, y: 0 } as FrameModel;
+const edit = { elementId: 'e1', edit: { changes: [] } } as unknown as TrackedEdit;
+
+function counted(counts: InstanceCounts): void {
+  counts.start('Card', { file: 'src/Card.tsx', from: 1, to: 9, users: [] });
+  const requestId = counts.ask()?.requestId ?? '';
+  counts.setOutline(true);
+  counts.answered('f1', {
+    type: 'instances-found',
+    requestId,
+    count: 2,
+    capped: false,
+    unsure: false,
+    marked: true,
+    settled: false,
+  });
+  counts.woke('f1');
+}
+const countOf = (counts: InstanceCounts) => [counts.keeps('f1'), counts.holds('f1')];
+
+/** For each store: something put in it for screen f1, and what it then says of that screen. */
+const KEPT: Record<string, { put: () => void; says: () => unknown }> = {
+  sheetReads: {
+    put: () => sheetReads.set('f1', { cells: 1, shown: 1, waiting: 0, failed: [] }),
+    says: () => sheetReads.of('f1'),
+  },
+  missingFonts: { put: () => missingFonts.set('f1', ['Inter']), says: () => missingFonts.of('f1') },
+  textHolds: { put: () => textHolds.begin('f1'), says: () => textHolds.holds('f1') },
+  heldScreens: { put: () => heldScreens.set('f1', true), says: () => heldScreens.isHeld('f1') },
+  restingScreens: {
+    put: () => {
+      restingScreens.lastUsed.set('f1', 5);
+      restingScreens.rest(['f1']);
+      restingScreens.wake('f1');
+      restingScreens.pageLoaded('f1');
+      restingScreens.touched('f1');
+    },
+    says: () => [
+      restingScreens.loadedAt('f1'),
+      restingScreens.wokeAt('f1'),
+      restingScreens.isTouched('f1'),
+      restingScreens.lastUsed.get('f1'),
+    ],
+  },
+  frameHearing: {
+    put: () => {
+      frameHearing.loaded('f1');
+      vi.advanceTimersByTime(HEAR_WITHIN_MS);
+      frameHearing.letThrough('f1', true);
+    },
+    says: () => [frameHearing.isDeaf('f1'), frameHearing.isLetThrough('f1')],
+  },
+  nudges: { put: () => nudges.set('f1', 128), says: () => nudges.get('f1') },
+  sharpener: {
+    put: () => {
+      const cand = { id: 'f1', resting: true, waking: false, using: false, inView: true, snapshotAt: 1 };
+      const look = {
+        zoom: 2,
+        density: 1,
+        calm: { moving: () => false, visible: () => true },
+        // Asked once for a page and width: a new one each time.
+        keyOf: () => `${Math.random()}`,
+      };
+      sharpener.plan([cand as never], { ...look, now: 0 });
+      sharpener.plan([cand as never], { ...look, keyOf: () => 'page', now: 1e6 });
+    },
+    says: () => sharpener.zoomFor('f1'),
+  },
+  snapshotStore: { put: () => snapshotStore.setShowing('f1', true), says: () => snapshotStore.covers('f1') },
+  snapshotWindows: {
+    put: () => {
+      snapshotWindows.register('f1', { contentWindow: { postMessage: nothing } } as unknown as HTMLIFrameElement);
+      snapshotWindows.welcomed('f1');
+      snapshotWindows.ready('f1');
+      snapshotWindows.followLink('f1', 1, 1);
+    },
+    says: () => [snapshotWindows.isReading('f1'), snapshotWindows.takeAsk('f1')],
+  },
+  snapshotTrail: {
+    put: () => snapshotTrail.followed('f1', '/a', '/b'),
+    says: () => snapshotTrail.backTo('f1', '/b'),
+  },
+  lateMoves: {
+    put: () => lateMoves.watch('f1', '/a', () => told++),
+    says: () => {
+      told = 0;
+      lateMoves.moved('f1', '/a', '/b');
+      return told;
+    },
+  },
+  clickAgain: { put: () => clickAgain.say('f1', { x: 1, y: 1 }), says: () => clickAgain.at('f1') },
+  placedInstances: {
+    put: () => {
+      const said = { type: 'placed', id: 'e1', place: reachPlace(edit.edit), count: 0, capped: false, settled: true };
+      placedInstances.heard('f1', '/a', said as never);
+    },
+    says: () => placedInstances.hasNone(edit, frame),
+  },
+  instanceCounts: { put: () => counted(instanceCounts), says: () => countOf(instanceCounts) },
+  reachCounts: { put: () => counted(reachCounts), says: () => countOf(reachCounts) },
+  similarCounts: {
+    put: () => {
+      similarCounts.start({ kind: 'element', frameId: 'f2', el: { id: 'e', likeness: {} } } as never);
+      const requestId = similarCounts.ask()?.requestId ?? '';
+      similarCounts.answered(
+        'f1',
+        { type: 'similar-found', requestId, count: 3, capped: false, settled: false },
+        false,
+      );
+      similarCounts.woke('f1');
+      similarCounts.follow('f1');
+    },
+    says: () => {
+      const now = Date.now() + GIVE_UP;
+      const { count } = similarCounts.count('f1', { now, appUp: true, isResting: () => false });
+      return [count, similarCounts.holds('f1'), similarCounts.following()];
+    },
+  },
+  screenKeys: {
+    put: () => {
+      const page = document.body.appendChild(document.createElement('iframe'));
+      page.focus();
+      Object.defineProperty(document, 'activeElement', { value: page, configurable: true });
+      screenKeys.keyed('f1', page, 5);
+      Reflect.deleteProperty(document, 'activeElement');
+      page.remove();
+    },
+    says: () => screenKeys.last('f1'),
+  },
+  screenPresses: { put: () => screenPresses.chose('f1', 5), says: () => screenPresses.last },
+  screenComments: { put: () => screenComments.chose('f1', 5), says: () => screenComments.last },
+  screenHover: {
+    put: () => {
+      screenHover.over(null);
+      screenHover.over('f1');
+    },
+    // Whether the pointer resting there is still about to wake it.
+    says: () => {
+      const wake = vi.spyOn(restingScreens, 'wake').mockClear();
+      vi.advanceTimersByTime(HOVER_WAKE);
+      return wake.mock.calls.length;
+    },
+  },
+  selectionRects: {
+    put: () => selectionRects.measured('f1', 'e1', { x: 0, y: 0, width: 1, height: 1 }),
+    says: () => selectionRects.get(),
+  },
+  styleChanges: {
+    put: () => styleChanges.set('f1', 3, 5),
+    says: () => [styleChanges.count('f1'), styleChanges.scriptAt('f1')],
+  },
+  menuPicks: {
+    put: () => menuPicks.wait('f1', { id: 'e1' } as never, nothing),
+    says: () => menuPicks.taken('f1', { type: 'selected', element: { id: 'e1' } } as never) !== null,
+  },
+};
+/** Put there and looked for in tests of their own. */
+const ELSEWHERE = ['firstAddresses', 'boardWheel'];
+/** What the shell's hooks hold in state of their own: each hook's `forget` is tested with it. */
+const IN_HOOKS = ['pointer', 'status', 'sizes', 'pins', 'working', 'tokenReads', 'inspectors'];
+let told = 0;
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  removed('f1');
+  for (const counts of [instanceCounts, reachCounts, similarCounts]) counts.stop();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('the list of what is kept for a screen', () => {
+  const listed = screenParts().map((p) => p.name);
+
+  it('has every store the shell exports, but those named here with why not', () => {
+    const known = new Set([...listed, ...Object.keys(NOT_HERE)]);
+    expect(exported().filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it('names only what there is', () => {
+    const there = new Set(exported());
+    expect([...listed, ...Object.keys(NOT_HERE)].filter((n) => !there.has(n) && !IN_HOOKS.includes(n))).toEqual([]);
+    expect(listed.filter((n) => n in NOT_HERE)).toEqual([]);
+  });
+
+  it('lets each go as the screen leaves the board, and each is looked at here', () => {
+    expect(screenParts(HOOKS).filter((p) => !p.on.removed)).toEqual([]);
+    expect([...Object.keys(KEPT), ...ELSEWHERE, ...IN_HOOKS].sort()).toEqual([...listed].sort());
+  });
+});
+
+describe('a screen taken off the board', () => {
+  it.each(Object.keys(KEPT))('is not remembered by %s', (name) => {
+    const { put, says } = KEPT[name];
+    const before = says();
+    put();
+    expect(says()).not.toEqual(before);
+    put();
+    removed('f1');
+    expect(says()).toEqual(before);
+  });
+
+  it('is no concern of the others’', () => {
+    snapshotTrail.followed('f2', '/a', '/b');
+    screenPresses.chose('f2', 5);
+    selectionRects.measured('f2', 'e1', { x: 0, y: 0, width: 1, height: 1 });
+    removed('f1');
+    expect(snapshotTrail.backTo('f2', '/b')).toBe('/a');
+    expect(screenPresses.last?.frameId).toBe('f2');
+    expect(selectionRects.get()?.frameId).toBe('f2');
+    removed('f2');
+  });
+
+  it('closes nothing that a press anywhere closes: nobody pressed', () => {
+    const heard = vi.fn();
+    const stop = screenPresses.subscribe(heard);
+    screenPresses.chose('f1', 5);
+    heard.mockClear();
+    removed('f1');
+    expect(heard).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('is not said to be silent later, by the wait for its last load', () => {
+    const silent = vi.fn();
+    frameHearing.onSilent(silent);
+    frameHearing.loaded('f1');
+    removed('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).not.toHaveBeenCalled();
+    expect(frameHearing.isDeaf('f1')).toBe(false);
+  });
+
+  it('ends the wait for where it ends up', async () => {
+    const done = vi.fn();
+    void firstAddresses.settled('f1').then(done);
+    removed('f1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a screen brought back by undo', () => {
+  it('has a page that loads for the first time, not one the dev server loaded again', () => {
+    const before = restingScreens.staleSince();
+    vi.advanceTimersByTime(1000);
+    restingScreens.pageLoaded('f1');
+    removed('f1');
+    restingScreens.pageLoaded('f1');
+    expect(restingScreens.staleSince()).toBe(before);
+  });
+
+  it('with a page no inspector answers in is said to be deaf, whatever answered before', () => {
+    frameHearing.heard('f1');
+    removed('f1');
+    frameHearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(frameHearing.isDeaf('f1')).toBe(true);
+  });
+});

@@ -21,8 +21,12 @@ export class PlacedInstances {
       this.screens.set(frameId, at);
     }
     at.said.set(id, { place, count, capped, settled });
-    this.changes++;
-    for (const l of this.listeners) l();
+    this.changed();
+  }
+
+  /** The screen left the board: what its page said goes with it. */
+  forget(frameId: string): void {
+    if (this.screens.delete(frameId)) this.changed();
   }
 
   /** Whether the screen's page, once it had arrived, said it has none. */
@@ -42,6 +46,11 @@ export class PlacedInstances {
   };
 
   version = (): number => this.changes;
+
+  private changed(): void {
+    this.changes++;
+    for (const l of this.listeners) l();
+  }
 
   /** What the screen said of the edit where it is now: not of another page, nor of the place it was made at before. */
   private of(t: Pick<TrackedEdit, 'elementId' | 'edit'>, f: FrameModel): Said | undefined {

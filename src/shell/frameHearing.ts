@@ -77,6 +77,15 @@ export class FrameHearing {
     this.waiting.delete(frameId);
   }
 
+  /** The screen left the board: no load of it is waited for, and what was so of its page isn't of the next. */
+  forget(frameId: string): void {
+    clearTimeout(this.waiting.get(frameId));
+    this.waiting.delete(frameId);
+    this.answered.delete(frameId);
+    const wasThrough = this.through.delete(frameId);
+    if (this.lapsed.delete(frameId) || wasThrough) this.changed();
+  }
+
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
     const wasThrough = this.through.delete(frameId);

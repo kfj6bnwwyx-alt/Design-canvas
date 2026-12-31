@@ -93,3 +93,19 @@ describe('a screen’s page is leaving', () => {
     unmount();
   });
 });
+
+describe('a screen that has left the board', () => {
+  it('has nothing left of what its page said: brought back, it isn’t connected until its page says so', () => {
+    const { result, unmount } = renderHook(useFrameStatus);
+    act(() => {
+      result.current.pageLoaded('f1', 'Orders');
+      result.current.elementsDetached('f1', ['e1']);
+      result.current.pageLoaded('f2', 'Home');
+    });
+    act(() => result.current.forget('f1'));
+    expect(result.current.connected).toEqual({ f2: true });
+    expect(result.current.titles).toEqual({ f2: 'Home' });
+    expect(Object.keys(result.current.detached)).toEqual(['f2']);
+    unmount();
+  });
+});

@@ -38,6 +38,11 @@ export class MenuPicks {
     if (its || msg.under) this.waiting = null;
     return its && this.now() <= wanted.until ? wanted.then : null;
   }
+
+  /** The screen left the board: what waited for its page is dropped. */
+  forget(frameId: string): void {
+    if (this.waiting?.frameId === frameId) this.waiting = null;
+  }
 }
 
 export const menuPicks = new MenuPicks();

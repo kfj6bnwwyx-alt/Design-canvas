@@ -43,6 +43,8 @@ export class RestingScreens {
   private readonly woke = new Map<string, number>();
   /** Screens whose page may have changed since it loaded, by someone using it in Interact. */
   private readonly touchedSet = new Set<string>();
+  /** When each screen on the board was last used (useResting.ts). */
+  readonly lastUsed = new Map<string, number>();
   private readonly queues = new Map<string, ShellMessage[]>();
   private readonly waiters = new Map<string, Array<() => void>>();
   private readonly graces = new Map<string, ReturnType<typeof setTimeout>>();
@@ -176,6 +178,7 @@ export class RestingScreens {
     this.woke.delete(frameId);
     this.touchedSet.delete(frameId);
     this.queues.delete(frameId);
+    this.lastUsed.delete(frameId);
   }
 
   subscribe = (listener: Listener): (() => void) => {

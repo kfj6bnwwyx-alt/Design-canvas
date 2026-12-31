@@ -85,6 +85,8 @@ export interface EditingApi {
   tokens: TokensApi;
   /** Hand on a screen's reply to a read of its tokens. */
   onTokensRead: TokenReadsApi['answered'];
+  /** What the screens' pages said of their tokens, for one that leaves the board. */
+  tokenReads: Pick<TokenReadsApi, 'forget'>;
   /** Why an applied edit waits to be checked, in words for its row; null when nothing holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
   /** Whether an applied edit waits because its element is gone, so the person is asked. */
@@ -294,6 +296,7 @@ export function useEditing({
     fileValues: context?.fileValues ?? NO_VALUES,
     tokens,
     onTokensRead: reads.answered,
+    tokenReads: reads,
     uncheckable,
     reachNotes: (t) =>
       reachNotes(t, edits.edits, (e) => isInSource(e, sentEdits.sent), placedInstances.isCapped(t, frames)),

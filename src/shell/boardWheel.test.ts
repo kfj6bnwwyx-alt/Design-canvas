@@ -190,3 +190,16 @@ describe('the rest of a scroll that left its screen', () => {
     expect(sent.every((m) => (m.wheel as { dy: number }).dy <= 800)).toBe(true);
   });
 });
+
+describe('a screen that leaves the board', () => {
+  it('no longer holds the board still, nor is sent the rest of a scroll', () => {
+    const sent = vi.fn();
+    wheel.scrollingWith(sent);
+    wheel.kept('f1', iframe('f1'), 0);
+    expect(wheel.onBoard(document.body, down, 10)).toBe('hold');
+    wheel.forget('f1');
+    expect(wheel.onBoard(document.body, down, 20)).toBe('board');
+    expect(wheel.forward(down, 30)).toBe(false);
+    expect(sent).not.toHaveBeenCalled();
+  });
+});

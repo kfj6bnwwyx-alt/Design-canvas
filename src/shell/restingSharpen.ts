@@ -59,6 +59,11 @@ export class Sharpener {
     return this.frames.get(frameId) ?? 1;
   }
 
+  /** The screen left the board. */
+  forget(frameId: string): void {
+    this.frames.delete(frameId);
+  }
+
   /** A page and width's kept snapshot is now this one: drawn for a zoom or not, and whether the one before it was. */
   kept(key: string, copy: { sharp: boolean; wasSharp: boolean; now: number }): void {
     if (copy.sharp) this.soft.delete(key);

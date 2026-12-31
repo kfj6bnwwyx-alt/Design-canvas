@@ -229,6 +229,15 @@ export class SnapshotStore {
     this.letGoIfUntrue(frameId);
   }
 
+  /** The screen left the board for good, as far as is known: brought back by undo, it starts as a new one would. */
+  forget(frameId: string): void {
+    this.screenGone(frameId);
+    clearTimeout(this.pumps.get(frameId));
+    this.asked.get(frameId)?.(false);
+    // Not `lives`, which only has to differ from what's still on its way.
+    for (const of of [this.pumps, this.lastSaved, this.firstKept, this.loads]) of.delete(frameId);
+  }
+
   /** End the hold of a snapshot that won't be sent now, so the screen's next needn't wait it out. */
   private letGoIfUntrue(frameId: string): void {
     const held = this.holding.get(frameId);

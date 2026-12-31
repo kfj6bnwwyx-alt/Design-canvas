@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { without } from './frameSizeParts.ts';
 import { tellScreen } from './screenLife.ts';
 
 export interface FrameStatusApi {
@@ -9,6 +10,8 @@ export interface FrameStatusApi {
   setTitle: (frameId: string, title: string) => void;
   pageLoaded: (frameId: string, title: string) => void;
   pageLeaving: (frameId: string) => void;
+  /** The screen left the board. */
+  forget: (frameId: string) => void;
   elementsDetached: (frameId: string, ids: string[]) => void;
   elementAttached: (frameId: string, id: string) => void;
 }
@@ -36,6 +39,11 @@ export function useFrameStatus(): FrameStatusApi {
       tellScreen('leaving', frameId, {
         status: { disconnected: (id) => setConnected((c) => ({ ...c, [id]: false })) },
       }),
+    forget: (frameId: string) => {
+      setConnected((c) => without(c, frameId));
+      setTitles((t) => without(t, frameId));
+      setDetached((d) => without(d, frameId));
+    },
     elementsDetached: (frameId: string, ids: string[]) =>
       setDetached((d) => ({ ...d, [frameId]: new Set([...(d[frameId] ?? []), ...ids]) })),
     elementAttached: (frameId: string, id: string) =>
