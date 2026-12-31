@@ -144,6 +144,9 @@ export function ElementPanel({ panel, saved, copySignal, onParent, onChild, onCl
           ×
         </button>
       </header>
+      {panel.isPrivate && (
+        <p className="ep-saved">Marked private: what it says is left out of this board, and covered in its picture.</p>
+      )}
       {saved && <p className="ep-saved">{saved}</p>}
       <CopyButton text={panel.name} what="the element’s name" signal={copySignal} className="is-name" />
       <Crumbs crumbs={panel.crumbs} onParent={onParent} onChild={onChild} />

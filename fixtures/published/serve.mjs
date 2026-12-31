@@ -10,6 +10,7 @@
 // - board:    --site http://site.example:4441, another origin than the board's: live screens that run as themselves.
 // - pictures: --target http://localhost:4441: every page of the site as a picture, with its elements recorded.
 // - unsent:   as pictures, with --unsent-edits: the edits in tracked-edits.json that were never sent, shown on them.
+// - private:  a project of its own (fixtures/published/private), whose page and draft have what is marked private.
 // - apex.html on site.example redirects to www.site.example, which the published board frames and hears.
 // - same:     --site http://pages.example:4440/app, the board's own origin, as a GitHub Pages project site would be.
 
@@ -28,6 +29,7 @@ const SITE = path.join(HERE, 'site');
 // One folder, emptied at the start: the run may end with the process killed, before it can clean up.
 const TEMP = path.join(os.tmpdir(), 'canvas-published-e2e');
 const PROJECT = path.join(TEMP, 'project');
+const PRIVATE_PROJECT = path.join(TEMP, 'private-project');
 const OUT = path.join(TEMP, 'out');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -97,11 +99,12 @@ const PROXIED = {
   NO_PROXY: 'localhost,127.0.0.1',
 };
 
-async function publish(name, args, env = process.env) {
+async function publish(name, args, env = process.env, project = PROJECT) {
   const out = path.join(OUT, name);
-  const all = ['bin/canvas.js', 'publish', '--project', PROJECT, '--out', out, '--issues', 'someone/project'];
+  const all = ['bin/canvas.js', 'publish', '--project', project, '--out', out, '--issues', 'someone/project'];
   const { stdout } = await run('node', [...all, '--title', `Published ${name}`, '--yes', ...args], { env });
   console.log(`--- published ${name}\n${stdout}`);
+  fs.writeFileSync(path.join(OUT, `${name}.log`), stdout);
 }
 
 function cleanUp() {
@@ -113,6 +116,7 @@ process.on('SIGINT', cleanUp);
 
 fs.rmSync(TEMP, { recursive: true, force: true });
 fs.cpSync(path.join(HERE, 'canvas'), path.join(PROJECT, '.canvas'), { recursive: true });
+fs.cpSync(path.join(HERE, 'private'), path.join(PRIVATE_PROJECT, '.canvas'), { recursive: true });
 const server = http.createServer(handle);
 await new Promise((resolve) => server.listen(BOARD_PORT, resolve));
 const site = http.createServer(handle).on('connect', tunnel);
@@ -123,6 +127,7 @@ try {
   await publish('pictures', ['--target', `http://localhost:${SITE_PORT}`]);
   await publish('unsent', ['--target', `http://localhost:${SITE_PORT}`, '--unsent-edits']);
   await publish('same', ['--site', `http://pages.example:${BOARD_PORT}/app`], PROXIED);
+  await publish('private', ['--target', `http://localhost:${SITE_PORT}`], process.env, PRIVATE_PROJECT);
   ready = true;
   console.log(`Published boards on http://pages.example:${BOARD_PORT}/ (from ${OUT})`);
 } catch (err) {

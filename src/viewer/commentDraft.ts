@@ -6,6 +6,7 @@ import { type PublishedBoard, screenSize } from '../model/publishedBoard.ts';
 import type { CommentAnchor } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { type IssueComment, issueUrl } from '../shared/issueComment.ts';
+import { withoutSecretQuery } from '../shared/privacy.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
 import { elementName } from '../shell/names.ts';
@@ -43,7 +44,8 @@ export function draftOnScreen(
   const where = { x: frame.x + at.x, y: frame.y + at.y };
   const anchor = clickedAnchor({ ...frame, path: page }, screenSize(frame), at.x, at.y, element);
   if (!element || anchor.kind !== 'element') return { anchor, at: where, screen: frame.id };
-  const elementPage = canvasPage(frame, source, element.page);
+  // It goes in a public issue, and a page followed to by hand may have a one-time value in its address.
+  const elementPage = withoutSecretQuery(canvasPage(frame, source, element.page));
   const name = elementName(element.text, element.tag, element.classes, elementPage, deviceOf(frame).name);
   return { anchor: { ...anchor, page: elementPage }, at: where, screen: frame.id, element: name };
 }

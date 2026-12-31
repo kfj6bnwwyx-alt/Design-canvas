@@ -30,6 +30,8 @@ it('takes each picture in the one browser, and keeps going past one that fails',
     png: Buffer.from('png'),
     capturedAt: 'now',
     found: { t_a: { x: 1, y: 2, width: 3, height: 4 } },
+    hidden: [],
+    covered: 0,
   });
 });
 

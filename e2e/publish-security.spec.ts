@@ -1,5 +1,7 @@
 // What a page framed on a published board can't do to it (fixtures/published/serve.mjs publishes the boards).
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import {
   boardView,
   boxModel,
@@ -9,6 +11,7 @@ import {
   mapFixtureHosts,
   openBoard,
   openDoc,
+  PUBLISHED_FOLDER,
   pointIn,
   reachesBoard,
   useTool,
@@ -116,4 +119,86 @@ test('a document’s raw HTML and javascript: link show as text, and nothing in 
     return [w.__docScriptRan, w.__docImageRan, w.__docLinkRan];
   });
   expect(ran).toEqual([undefined, undefined, undefined]);
+});
+
+/** Everything published of the board on its own, as text, but its pictures and the viewer it comes with. */
+async function publishedText(): Promise<Record<string, string>> {
+  const root = path.join(PUBLISHED_FOLDER, 'private');
+  const names = await fs.readdir(root, { recursive: true });
+  const own = names.filter((n) => /^(board\.json|shots\/.*\.json|drafts\/.*\.html)$/.test(n));
+  return Object.fromEntries(
+    await Promise.all(own.map(async (n) => [n, await fs.readFile(path.join(root, n), 'utf8')] as const)),
+  );
+}
+
+test('nothing a page marks private is in any file of a published board, nor in its picture', async ({ page }) => {
+  const files = await publishedText();
+  expect(Object.keys(files).sort()).toEqual(['board.json', 'drafts/card.html', 'shots/f_private.json']);
+  for (const [name, text] of Object.entries(files)) expect(text, name).not.toMatch(/jane|okafor|t0k3n|4111/i);
+  // What isn't marked is still there to read, and to find.
+  expect(files['shots/f_private.json']).toContain('Nothing private');
+  expect(files['board.json']).toContain('/private.html?customer=&token=');
+  expect(files['drafts/card.html']).toContain('<h1>Card</h1>');
+  const said = await fs.readFile(path.join(PUBLISHED_FOLDER, 'private.log'), 'utf8');
+  expect(said).toMatch(/Left out as private:\n +\d+ parts of pictures covered in grey\n +2 parts of drafts/);
+
+  // The page draws what is private in plain red and nothing else: marked, named by the project, in a component, in a
+  // dialog over the page, in a frame, in a box with no box of its own and in a line of an SVG's text.
+  await openBoard(page, 'private');
+  type Mapped = { tag: string; html: string; rect: { x: number; y: number; width: number; height: number } };
+  const mapped: Mapped[] = JSON.parse(files['shots/f_private.json']).elements;
+  // A marked block is one box in the map, and what is in it none; what has no box there is asked for by its place.
+  const masked = mapped.filter((e) => /^<[^>]*data-canvas-masked/.test(e.html));
+  expect(masked.map((e) => e.tag)).toEqual(['section', 'p', 'p']);
+  const places = {
+    ...Object.fromEntries(
+      masked.map(({ rect: r }, i) => [`${masked[i].tag} ${i}`, [r.x + r.width / 2, r.y + r.height / 2]]),
+    ),
+    'text in a box with none of its own': [40, 361],
+    'a line in an SVG': [75, 441],
+    'a dialog over the page': [30, 508],
+    'a frame': [100, 546],
+  };
+  const seen = await page.evaluate(async (spots) => {
+    const image = new Image();
+    image.src = 'shots/f_private.png';
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const counts = { red: 0, green: 0, cover: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (r > g + 60 && r > b + 60) counts.red++;
+      if (g > 150 && r < 40 && b < 40) counts.green++;
+      if (r === 0x9a && g === 0xa0 && b === 0xa6) counts.cover++;
+    }
+    // Each has its grey where it stood: a hole with nothing drawn in it would read as something wrong with the page.
+    const scale = canvas.width / 390;
+    const uncovered = Object.entries(spots).filter(
+      ([, [x, y]]) => data[(Math.round(y * scale) * canvas.width + Math.round(x * scale)) * 4] !== 0x9a,
+    );
+    return { ...counts, uncovered: uncovered.map(([name]) => name) };
+  }, places);
+  expect(seen.uncovered).toEqual([]);
+  expect(seen.red).toBe(0);
+  expect(seen.green).toBeGreaterThan(1000);
+  expect(seen.cover).toBeGreaterThan(1000);
+
+  // Picked on the picture, it says what it is and nothing of what it says.
+  await useTool(page, 'Inspect');
+  const at = mapped.find((e) => e.tag === 'section')?.rect;
+  if (!at) throw new Error('no section');
+  const box = await page.locator('[data-screen-id=f_private] .device-picture img').boundingBox();
+  if (!box) throw new Error('no picture');
+  const scale = box.width / 390;
+  await page.mouse.click(box.x + (at.x + at.width / 2) * scale, box.y + (at.y + 30) * scale);
+  const panel = page.getByRole('region', { name: 'Inspected element' });
+  await expect(panel).toContainText('Marked private');
+  await expect(panel).not.toContainText(/jane|█/i);
+  // The page as it is, not as it was covered.
+  await expect(panel).toContainText('100%');
+  if (process.env.CANVAS_SHOTS)
+    await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'published-private.png') });
 });

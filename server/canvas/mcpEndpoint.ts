@@ -6,6 +6,7 @@ import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { nothingTaken } from '../../src/shared/privateSelectors.ts';
 import { knownFrom } from '../../src/shared/routeSetting.ts';
 import type { Story } from '../../src/shared/stories.ts';
 import type { AppAddress } from '../appAddress.ts';
@@ -20,11 +21,12 @@ import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import type { ListComponents } from '../mcp/componentTools.ts';
 import { whyNotKnown } from '../mcp/knownPages.ts';
-import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
+import { coveredNote, endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { learnNamed } from '../namedPaths.ts';
 import { readAppPage } from '../pageFetch.ts';
+import { maskedPage } from '../privateHtml.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
 import type { VisitorCookie } from '../visitor.ts';
@@ -108,10 +110,19 @@ export function mcpEndpoint({
   const { claude, drafts } = promote;
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
   const browser = sharedScreenBrowser();
-  stores.pictures.setTaker((page, selector) =>
-    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector, {
-      visitor,
-    }),
+  // What the project names is covered in a picture as what the page marks is; a list that can't be read stops them all.
+  const leftOut = async () => {
+    const { selectors, problem } = await snapshots.privateSetting();
+    if (problem) throw new Error(nothingTaken(problem));
+    return { visitor, leaveOut: selectors };
+  };
+  stores.pictures.setTaker(async (page, selector) =>
+    takeElementPicture(
+      browser,
+      `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`,
+      selector,
+      await leftOut(),
+    ),
   );
   // The edits a picture of `page` wears, from what the canvas has saved.
   const dressOf = async (page: string) => {
@@ -138,14 +149,15 @@ export function mcpEndpoint({
       screenshot: async (page, device, fullPage, wear) => {
         const origin = `http://localhost:${draftSlug(page) ? draftPort() : appPort()}`;
         const dress = await dressOf(page);
-        const { png, endedAt, notFound } = await takeScreenshot(
+        const { png, endedAt, notFound, covered } = await takeScreenshot(
           `${origin}${page}`,
           deviceByName(device),
           fullPage,
           wear ? dress : undefined,
-          { visitor },
+          await leftOut(),
         );
-        return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note: wearNote(dress, wear, notFound) };
+        const note = [wearNote(dress, wear, notFound), coveredNote(covered)].filter(Boolean).join(' ') || null;
+        return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note };
       },
       seen: async (page, device, fullPage, wear) => {
         const wanted = deviceByName(device).width;
@@ -193,9 +205,11 @@ export function mcpEndpoint({
         boardPages,
         noApp: !!promote.noApp,
         fresh: claude.freshSnapshot,
-        readPage: (page) => {
+        readPage: async (page) => {
           const onRead = asked && learnNamed(asked, pageHeaders);
-          return readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
+          const read = await readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
+          // A draft made of it is a copy of the page, which Claude reads, as its snapshot is.
+          return 'html' in read ? { ...read, html: maskedPage(read.html, (await leftOut()).leaveOut).html } : read;
         },
         promote: promoter({ ...promote, comments }),
       },
