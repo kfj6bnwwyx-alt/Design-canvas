@@ -5,6 +5,7 @@
 import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
+import { isPlaceLook, type PlaceLook } from './placeLook.ts';
 import { type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
 import { isSourcePlace } from './sourcePlace.ts';
 
@@ -16,6 +17,7 @@ const MAX_PAGE = 2000;
 export const MAX_CLASSES = 4000;
 const MAX_STYLE = 2000;
 const MAX_HINT = 80;
+export const MAX_TAGS = 400;
 
 const KINDS = ['text', 'image', 'link', 'colour'] as const;
 
@@ -26,6 +28,14 @@ export interface MatchPart {
   value: string;
   /** What it might be called: a class of its element that says, else its tag. Of a colour, `color` or `background`. */
   hint: string;
+  /** Of a colour, what its element might be called. */
+  of?: string;
+  /** How many elements there are at each step of `path`, its own among them; missing for the match itself. */
+  among?: string;
+  /** No class says what its element is: it goes by its tag alone. */
+  tagOnly?: true;
+  /** The tags that lead to it, where each is the only one of its tag beside its siblings: `div/h3`. */
+  tags?: string;
 }
 
 export interface MatchRead {
@@ -36,8 +46,8 @@ export interface MatchRead {
   at: string;
   page: string;
   source?: string;
-  /** With `source`: its classes, and where the nearest element around it that says is written. */
   classes?: string;
+  /** With `source`: where the nearest element around it that says is written. */
   around?: string;
   /** Its box in the page, whatever is scrolled. */
   rect: Rect;
@@ -45,8 +55,10 @@ export interface MatchRead {
   parts: MatchPart[];
   /** There is more in it than was read. */
   more?: true;
-  /** In a dialog, menu or fixed box, which a page loaded again may not have open. */
-  inLayer?: true;
+  /** Something in it is private, or a field, which isn't read. */
+  hidden?: true;
+  /** How it looks inside and out, of one that was asked about by what finds it. */
+  look?: PlaceLook;
 }
 
 /** What finds a match again. */
@@ -62,6 +74,8 @@ export interface Varies {
   on: boolean;
   /** Some of the matches have nothing there. */
   missing?: true;
+  /** Some have more parts there than others and only tags to tell them by, so which is which isn't known. */
+  unpaired?: true;
 }
 
 const short = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -77,7 +91,11 @@ const isPart = (v: unknown): v is MatchPart =>
   PATH.test(v.path) &&
   KINDS.includes(v.kind as MatchPart['kind']) &&
   short(v.value, MAX_READ_VALUE) &&
-  short(v.hint, MAX_HINT);
+  short(v.hint, MAX_HINT) &&
+  (v.of === undefined || short(v.of, MAX_HINT)) &&
+  (v.among === undefined || (short(v.among, 400) && PATH.test(v.among))) &&
+  flag(v.tagOnly) &&
+  (v.tags === undefined || short(v.tags, MAX_TAGS));
 
 const isRect = (v: unknown): boolean =>
   isObject(v) && finite(v.x) && finite(v.y) && finite(v.width) && finite(v.height);
@@ -100,7 +118,8 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
   v.parts.every(isPart) &&
   flag(v.ambiguous) &&
   flag(v.more) &&
-  flag(v.inLayer);
+  flag(v.hidden) &&
+  (v.look === undefined || isPlaceLook(v.look));
 
 /** What a page answers `read-matches` with: null in the place of one it no longer finds. */
 export const isMatchList = (v: unknown): boolean =>
@@ -120,12 +139,30 @@ export interface MakeRequest {
   name: string;
   varies: Varies[];
   replace: Replaced[];
+  /** What differs in how they look, for Claude alone to keep: a line for each style or their classes. */
+  looks?: string[];
+  /** The name may be taken: not all the project's could be read. Only the server sets it: a POST can't. */
+  unsure?: true;
   /** Where the project keeps its components. Only the server sets it: a POST can't. */
   folder?: string;
 }
 
 /** What a component may be called. */
 export const COMPONENT_NAME = /^[A-Z][A-Za-z0-9]{0,59}$/;
+
+/** A name of the language, the browser's or React's own, which a component called that would hide where it's used. */
+const RESERVED = new Set(
+  `Array ArrayBuffer Audio BigInt Blob Boolean Buffer CSS Date Document Element Error Event EventTarget File FormData
+  Function Headers Image Infinity Intl Iterator JSON Map Math NaN Node NodeList Notification Number Object Option
+  Promise Proxy Range Reflect RegExp Request Response Selection Set String Symbol Text URL WeakMap WeakRef WeakSet
+  Window Worker Activity Children Component Fragment Profiler PureComponent React ReactDOM StrictMode Suspense
+  KeepAlive Teleport Transition TransitionGroup`.split(/\s+/),
+);
+export const isReserved = (name: string): boolean => RESERVED.has(name);
+
+/** One the project has already may be called anything code can: nothing else goes in a request for one. */
+const EXISTING = /^[A-Za-z_$][\w$]{0,99}$/;
+export const isComponentName = (v: unknown): v is string => typeof v === 'string' && EXISTING.test(v);
 
 /** The name there is already, whatever its case: a Mac would write the one file over the other. */
 export const nameTaken = (name: string, components: readonly string[]): string | null =>
@@ -134,6 +171,8 @@ export const nameTaken = (name: string, components: readonly string[]): string |
 /** How much of what varies a request says, and how many values of each: Claude has the places to read. */
 export const MAX_VARIES = 100;
 export const MAX_EXAMPLES = 5;
+export const MAX_LOOKS = 40;
+export const MAX_LOOK_LINE = 600;
 
 const PROP = /^[a-z][A-Za-z0-9]{0,59}$/;
 const KEY = /^[\w-]{1,40}$/;
@@ -146,7 +185,15 @@ function parseVaries(v: unknown): Varies | null {
   const kind = KINDS.find((k) => k === v.kind);
   if (!kind || typeof name !== 'string' || !PROP.test(name) || !isList(values, MAX_EXAMPLES)) return null;
   if (!values.every((value) => short(value, MAX_READ_VALUE))) return null;
-  return { path, kind, name, values, on: v.on === true, ...(v.missing === true && { missing: true }) };
+  return {
+    path,
+    kind,
+    name,
+    values,
+    on: v.on === true,
+    ...(v.missing === true && { missing: true }),
+    ...(v.unpaired === true && { unpaired: true }),
+  };
 }
 
 function parseReplaced(v: unknown): Replaced | null {
@@ -168,7 +215,21 @@ export function parseMake(v: unknown): MakeRequest | null {
   if (!isObject(v)) return null;
   const { key, name } = v;
   if (typeof key !== 'string' || !KEY.test(key) || typeof name !== 'string' || !COMPONENT_NAME.test(name)) return null;
+  if (isReserved(name)) return null;
+  const looks = v.looks === undefined ? [] : parseAll(v.looks, MAX_LOOKS, (l) => (short(l, MAX_LOOK_LINE) ? l : null));
   const varies = parseAll(v.varies, MAX_VARIES, parseVaries);
   const replace = parseAll(v.replace, MAX_READ_MATCHES, parseReplaced);
-  return varies && replace?.length ? { key, name, varies, replace } : null;
+  if (!varies || !looks || !replace?.length) return null;
+  return { key, name, varies, replace, ...(looks.length > 0 && { looks }) };
 }
+
+/** A component there is already, to use for the selected element, by the key its tab knows the run by. */
+export interface UseRequest {
+  key: string;
+  name: string;
+}
+
+export const parseUse = (v: unknown): UseRequest | null =>
+  isObject(v) && typeof v.key === 'string' && KEY.test(v.key) && isComponentName(v.name)
+    ? { key: v.key, name: v.name }
+    : null;

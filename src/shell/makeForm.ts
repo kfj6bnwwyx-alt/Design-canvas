@@ -4,6 +4,7 @@
 import type { ComponentNames } from '../shared/components.ts';
 import {
   COMPONENT_NAME,
+  isReserved,
   MAX_EXAMPLES,
   MAX_READ_MATCHES,
   MAX_VARIES,
@@ -11,45 +12,57 @@ import {
   type MatchRead,
   nameTaken,
   type Replaced,
-  type Varies,
 } from '../shared/makeComponent.ts';
 import { pageKey } from '../shared/paths.ts';
 import type { TakenOut } from '../shared/similar.ts';
 import type { Label } from './componentLabel.ts';
-import { whatVaries } from './whatVaries.ts';
+import { type KeyedVaries, keyedVaries, type LookVaries } from './whatVaries.ts';
 
 /** One is offered for what is written out in a page, or looks repeated: not for a component, nor what can't be told. */
 export const canMake = (kind: Label['kind']): boolean => kind === 'one-off' || kind === 'repeated';
 
 /** What is wrong with a name, as it's typed; null for none, and before anything is. */
-export function nameProblem(name: string, known: ComponentNames | null): string | null {
+export function nameProblem(name: string, known: ComponentNames | null | undefined): string | null {
   if (!name) return null;
   if (!/^[A-Z]/.test(name)) return 'Start with a capital letter.';
   if (/[^A-Za-z0-9]/.test(name)) return 'Use letters and numbers only.';
   if (!COMPONENT_NAME.test(name)) return 'Use 60 characters at most.';
+  if (isReserved(name)) return `${name} is a name JavaScript or React has already.`;
   const taken = nameTaken(name, known?.names ?? []);
   return taken && `The project already has ${taken}.`;
 }
 
-/** What is said of a name that can't be known to be free. */
-export const uncertainName = (name: string, known: ComponentNames | null): string | null =>
-  !name || known?.complete ? null : `Not all of the project could be read, so it may have a ${name} already.`;
-
-export interface VariesRow extends Varies {
-  /** What its tick is kept by, while the matches change. */
-  key: string;
+/** What is said of a name that can't be known to be free: `known` is null once that can't be told, undefined till then. */
+export function uncertainName(name: string, known: ComponentNames | null | undefined): string | null {
+  if (!name || known?.complete) return null;
+  if (known === undefined) return 'Checking the name…';
+  return `Not all of the project could be read, so it may have a ${name} already.`;
 }
 
-/** What differs between the matches left in, each ticked as the person has it. */
-export function variesRows(matches: MatchRead[], ticked: ReadonlyMap<string, boolean>): VariesRow[] {
-  const times = new Map<string, number>();
-  return whatVaries(matches).map((v) => {
-    const place = `${v.path}|${v.kind}`;
-    const n = times.get(place) ?? 0;
-    times.set(place, n + 1);
-    const key = `${place}|${n}`;
-    return { ...v, key, on: ticked.get(key) ?? v.on };
-  });
+/** What differs between the matches left in, each ticked as the person has it, and no more than a request takes. */
+export const variesRows = (matches: MatchRead[], ticked: ReadonlyMap<string, boolean>): KeyedVaries[] =>
+  keyedVaries(matches)
+    .slice(0, MAX_VARIES)
+    .map((v) => ({ ...v, on: ticked.get(v.key) ?? v.on }));
+
+/** What is said under what varies: that there may be more, or that nothing does and what was compared for that. */
+export function variesNotes(matches: readonly MatchRead[], varies: readonly KeyedVaries[]): string[] {
+  const notes = [
+    ...(varies.some((v) => v.unpaired)
+      ? ['Some have more parts than others, and nothing says which is which, so those parts are listed apart.']
+      : []),
+    ...(matches.some((m) => m.more) || varies.length >= MAX_VARIES
+      ? ['Too much is in it to read it all, so more may vary.']
+      : []),
+    ...(matches.some((m) => m.hidden) ? ['A field or something private in them isn’t read, so more may vary.'] : []),
+  ];
+  if (varies.length) return notes;
+  if (notes.length) return ['Nothing in what was read.', ...notes];
+  return [
+    matches.length > 1
+      ? 'No words, pictures, links or colours differ. Styles inside them weren’t compared.'
+      : 'Nothing found in it.',
+  ];
 }
 
 export interface MatchRow {
@@ -61,6 +74,10 @@ export interface MatchRow {
   /** The selected one: it is what the component is made from, so it stays. */
   isOwn: boolean;
   isIn: boolean;
+  /** Left in, and yet past what one request replaces. */
+  isOver?: true;
+  /** The component it is already. */
+  made?: string;
   /** Missing for one taken out before it was ever read. */
   read?: MatchRead;
 }
@@ -85,7 +102,9 @@ export function matchRows(seen: Iterable<MatchRead>, out: readonly TakenOut[], o
     const key = matchKey({ page, selector });
     if (!rows.has(key)) rows.set(key, { key, page, selector, label: selector, isOwn: false, isIn: false });
   }
-  return [...rows.values()];
+  const all = [...rows.values()];
+  const chosen = new Set(chosenRows(all).map((r) => r.key));
+  return all.map((r) => (r.isIn && !chosen.has(r.key) ? { ...r, isOver: true } : r));
 }
 
 /** The rows that are left in and were read, and no more than one request takes; the selected one among them. */
@@ -99,16 +118,35 @@ export function chosenRows(rows: MatchRow[]): (MatchRow & { read: MatchRead })[]
 export const placesOf = (matches: readonly MatchRead[]): number =>
   new Set(matches.map((m) => m.source ?? matchKey(m))).size;
 
-export const adviceFor = (places: number): string | null =>
-  places >= 3 ? null : `Used in ${places} ${places === 1 ? 'place' : 'places'}. A component helps most from three.`;
+/** What is said of how many there are. Only a page that says where each is written tells places from one loop's rows. */
+export function adviceFor(matches: readonly MatchRead[]): string | null {
+  const places = placesOf(matches);
+  if (!places) return null;
+  const many = `${places} ${places === 1 ? 'place' : 'places'}`;
+  const helps = places < 3 ? ' A component helps most from three.' : '';
+  if (matches.every((m) => m.source)) return helps ? `Used in ${many}.${helps}` : null;
+  return `Found in ${many} on the board.${helps}`;
+}
 
-export function requestOf(name: string, varies: VariesRow[], rows: MatchRow[]): Omit<MakeRequest, 'key'> {
+/** Said beside the button: what these screens have isn't in the list, so it isn't in the request. */
+export const unansweredText = (screens: number): string | null =>
+  screens
+    ? `${screens} ${screens === 1 ? 'screen hasn’t answered. Its' : 'screens haven’t answered. Their'} matches won’t be replaced.`
+    : null;
+
+export function requestOf(
+  name: string,
+  varies: KeyedVaries[],
+  rows: MatchRow[],
+  looks: LookVaries[] = [],
+): Omit<MakeRequest, 'key'> {
   return {
     name,
-    varies: varies.slice(0, MAX_VARIES).map(({ key: _, ...v }) => ({ ...v, values: v.values.slice(0, MAX_EXAMPLES) })),
+    varies: varies.map(({ key: _, ...v }) => ({ ...v, values: v.values.slice(0, MAX_EXAMPLES) })),
     replace: chosenRows(rows).map(
       ({ page, selector, read }): Replaced => ({ page, selector, ...(read.source && { source: read.source }) }),
     ),
+    ...(looks.length > 0 && { looks: looks.map((l) => l.line) }),
   };
 }
 
@@ -119,15 +157,19 @@ export interface MakeForm {
   problem: string | null;
   /** Why the name may be taken without the canvas knowing. */
   uncertain: string | null;
-  varies: VariesRow[];
+  varies: KeyedVaries[];
+  /** How the matches' own look differs, for Claude to keep. */
+  looks: LookVaries[];
   setVaries: (key: string, on: boolean) => void;
   rows: MatchRow[];
   /** Leave a match out, or put it back. */
   setRow: (row: MatchRow, isIn: boolean) => void;
   /** Why not every match is here, when there are too many. */
   more: string | null;
-  /** Screens still to say what they have. */
-  waiting: string | null;
+  /** Screens whose matches aren't among them. */
+  unanswered: string | null;
+  /** Why there is nothing to send yet, or at all. */
+  missing: string | null;
   advice: string | null;
   /** A component that one of the matches is already. */
   instead: string | null;

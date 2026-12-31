@@ -60,13 +60,14 @@ export const askNames = async (ask: typeof fetch = fetch): Promise<ComponentName
 
 const isMadeBy = (v: unknown): v is MadeBy => isObject(v) && str(v.id) && str(v.name);
 
-/** The component an element is the whole of, or null for none and where that can't be told. */
+/** The component an element is the whole of, null for none, and `unsure` when the server couldn't say. */
 export const askMadeBy = async (
   el: { classes: string; tag: string; source: string; around?: string },
   ask: typeof fetch = fetch,
-): Promise<MadeBy | null> => {
+): Promise<MadeBy | null | 'unsure'> => {
   const { classes, tag, source, around } = el;
-  return answer(await post('made', { classes, html: `<${tag}>`, text: '', source, around }, ask), isMadeBy);
+  const res = await post('made', { classes, html: `<${tag}>`, text: '', source, around }, ask);
+  return res?.status === 404 ? null : ((await answer(res, isMadeBy)) ?? 'unsure');
 };
 
 const isWhy = (v: unknown): v is string | null => v === null || str(v);

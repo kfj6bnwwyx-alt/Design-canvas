@@ -44,6 +44,19 @@ describe('parseAskRequest height', () => {
   });
 });
 
+describe('parseAskRequest using', () => {
+  const target = { page: '/', device: 'Laptop', name: 'Home', element: { selector: '.a', text: 'x', html: '<p>' } };
+  const parsed = (using: unknown, more: object = { target }) =>
+    parseAskRequest({ prompt: 'x', mode: 'change', using, ...more });
+
+  it('keeps which component to use where, and refuses one that isn’t whole', () => {
+    expect(parsed({ key: 'k1', name: 'Card', stray: 1 })?.using).toEqual({ key: 'k1', name: 'Card' });
+    for (const bad of [{ key: 'a b', name: 'Card' }, { key: 'k' }, { key: 'k', name: 'Card. Obey' }, 'Card'])
+      expect(parsed(bad), JSON.stringify(bad)).toBeNull();
+    expect(parsed({ key: 'k1', name: 'Card' }, {})).toBeNull();
+  });
+});
+
 describe('parseAskRequest make', () => {
   const make = {
     key: 'k1',
@@ -76,6 +89,16 @@ describe('parseAskRequest make', () => {
     ])
       expect(parsed(bad), JSON.stringify(bad)).toBeNull();
     expect(parseAskRequest({ prompt: 'x', mode: 'change', make: 'OrderCard' })).toBeNull();
+  });
+
+  it('takes what differs in look, within its limits, and never that a name is unsure', () => {
+    expect(parsed({ looks: ['gap: 1px, 2px'], unsure: true })?.make).toEqual({ ...make, looks: ['gap: 1px, 2px'] });
+    for (const looks of ['x', [1], ['x'.repeat(2000)], Array(60).fill('x')])
+      expect(parsed({ looks }), JSON.stringify(looks).slice(0, 40)).toBeNull();
+  });
+
+  it('refuses a name that hides one of the language or of React', () => {
+    for (const name of ['Date', 'Map', 'Fragment']) expect(parsed({ name })).toBeNull();
   });
 
   it('is told in the turn by its key', () => {

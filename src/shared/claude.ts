@@ -1,7 +1,7 @@
 import { parseSheetAsk, type SheetRequest, sheetAsked } from './componentSheet.ts';
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
-import { type MakeRequest, parseMake } from './makeComponent.ts';
+import { type MakeRequest, parseMake, parseUse, type UseRequest } from './makeComponent.ts';
 import { isPath } from './paths.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
@@ -40,6 +40,8 @@ export interface AskRequest {
   make?: MakeRequest;
   /** A component sheet to make. A POST gives only what of: its title and examples are the server's to say. */
   sheet?: SheetRequest;
+  /** A component there is already, to use for the target's element: its places are looked at as a made one's are. */
+  using?: UseRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
@@ -205,6 +207,10 @@ export function parseAskRequest(data: unknown): AskRequest | null {
   if (a.sheet !== undefined) {
     const asked = parseSheetAsk(a.sheet);
     return asked && { prompt, mode: 'change', sheet: sheetAsked(asked) };
+  }
+  if (a.using !== undefined) {
+    const using = parseUse(a.using);
+    return using && target?.element ? { prompt, mode: 'change', target, using } : null;
   }
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);

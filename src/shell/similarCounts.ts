@@ -195,6 +195,11 @@ export class SimilarCounts {
     this.publish();
   }
 
+  /** The whole of what a screen last said, as one text to tell whether it says something else. */
+  said(frameId: string): string {
+    return JSON.stringify([this.asked?.requestId, this.live.get(frameId) ?? this.saved.get(frameId)]);
+  }
+
   woke(frameId: string, now = Date.now()): void {
     this.woken.set(frameId, now);
   }

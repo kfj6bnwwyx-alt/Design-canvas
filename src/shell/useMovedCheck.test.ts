@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Turn } from '../shared/claude.ts';
 import type { MatchRead } from '../shared/makeComponent.ts';
 import { MovedNotice } from './MovedNotice.tsx';
-import { match } from './makeForm.testing.ts';
+import { looks, seen } from './makeForm.testing.ts';
 import type { CheckDoors } from './movedRun.ts';
 import { render, renderHook } from './testRender.ts';
-import { UNSEEN_FOR, useMovedCheck } from './useMovedCheck.ts';
+import { type MadeNotice, UNSEEN_FOR, useMovedCheck } from './useMovedCheck.ts';
 
-const A = match('.a', 'Lamp');
-const B = match('.b', 'Desk');
+const A = seen('.a', 'Lamp');
+const B = seen('.b', 'Desk');
 const make = {
   key: 'k1',
   name: 'OrderCard',
@@ -38,7 +38,10 @@ function setup() {
   const doors = {
     now: () => Date.now(),
     read: vi.fn(async () => page),
-    has: () => true,
+    sizeOf: () => 'Laptop',
+    hears: () => 'yes',
+    isMade: vi.fn(async (): Promise<boolean | null> => true),
+    changedBetween: vi.fn(() => false),
     lastChange: vi.fn((): number | null => 104_000),
     hasCode: () => true,
     wake: async () => {},
@@ -55,10 +58,10 @@ function setup() {
     view.rerender();
     await later(0);
   };
-  const send = async () => {
+  const send = async (what = make) => {
     let look: Awaited<ReturnType<typeof view.result.current.look>> | null = null;
     await act(async () => {
-      look = await view.result.current.look(make, [{ frameId: 'f', refs: [A, B] }]);
+      look = await view.result.current.look(what, [{ frameId: 'f', refs: [A, B] }]);
     });
     act(() => look && view.result.current.keep(look));
   };
@@ -70,13 +73,15 @@ it('says nothing until the run is over, and then what moved', async () => {
   await t.send();
   await t.say(turn('running'));
   await t.later(60_000);
-  expect(t.result.current.notice).toBeNull();
+  expect(t.result.current.notices).toEqual([]);
   await t.say(turn('done'));
-  expect(t.result.current.notice).toMatchObject({ name: 'OrderCard', checking: true });
+  expect(t.result.current.notices).toMatchObject([{ name: 'OrderCard', found: null }]);
   await t.later(20_000);
-  expect(t.result.current.notice).toMatchObject({ name: 'OrderCard', checking: false, got: { same: 2, differ: [] } });
-  act(() => t.result.current.dismiss());
-  expect(t.result.current.notice).toBeNull();
+  expect(t.result.current.notices).toMatchObject([
+    { name: 'OrderCard', found: { is: 'moved', made: true, moved: { same: 2, differ: [] } } },
+  ]);
+  act(() => t.result.current.dismiss('k1'));
+  expect(t.result.current.notices).toEqual([]);
   t.unmount();
 });
 
@@ -93,22 +98,79 @@ it('looks after a run that was stopped or failed too, and says it did not finish
     t.now([A, null]);
     await t.say(turn(status));
     await t.later(30_000);
-    expect(t.result.current.notice).toMatchObject({ ended: said, got: { same: 1, differ: [{ what: ['not found'] }] } });
+    expect(t.result.current.notices).toMatchObject([
+      { ended: said, found: { moved: { same: 1, unchecked: 1, why: { gone: 1 } } } },
+    ]);
     t.unmount();
   }
 });
 
-it('looks again as its run starts when it waited behind another, which may have changed the places', async () => {
+it('goes by how the places look as its run starts, when what it waited behind changed them', async () => {
   const t = setup();
+  t.doors.lastChange.mockReturnValue(null);
   await t.send();
   await t.say(turn('queued'));
-  const now = [A, B].map((m) => ({ ...m, rect: { ...m.rect, height: 70 } }));
+  const now = [A, B].map((m) => ({ ...m, look: looks(m.parts[0].value, [100, 70]) }));
   t.now(now);
+  await t.later(5000);
+  // The work before it wrote at 103 seconds.
+  t.doors.lastChange.mockReturnValue(103_000);
+  t.doors.changedBetween.mockReturnValue(true);
   await t.say(turn('running'));
   await t.later(10_000);
   await t.say(turn('done'));
   await t.later(20_000);
-  expect(t.result.current.notice).toMatchObject({ got: { same: 2, differ: [] } });
+  // Its own run wrote nothing.
+  expect(t.result.current.notices).toMatchObject([{ found: { is: 'unchanged' } }]);
+  t.unmount();
+});
+
+it('compares with that look once its own run has written', async () => {
+  const t = setup();
+  t.doors.lastChange.mockReturnValue(null);
+  await t.send();
+  await t.say(turn('queued'));
+  t.now([A, B].map((m) => ({ ...m, look: looks(m.parts[0].value, [100, 70]) })));
+  await t.later(5000);
+  t.doors.lastChange.mockReturnValue(103_000);
+  t.doors.changedBetween.mockReturnValue(true);
+  await t.say(turn('running'));
+  await t.later(10_000);
+  t.doors.lastChange.mockReturnValue(Date.now());
+  await t.say(turn('done'));
+  await t.later(20_000);
+  expect(t.result.current.notices).toMatchObject([{ found: { moved: { same: 2, differ: [] } } }]);
+  t.unmount();
+});
+
+it('still looks when the tab is loaded again while it does, and forgets it only once it has said', async () => {
+  const t = setup();
+  await t.send();
+  await t.say(turn('running'));
+  await t.say(turn('done'));
+  await t.later(500);
+  t.unmount();
+  expect(sessionStorage.length).toBe(1);
+  const again = t.mount();
+  await t.later(60_000);
+  expect(again.result.current.notices).toMatchObject([{ found: { moved: { same: 2 } } }]);
+  expect(sessionStorage.length).toBe(0);
+  again.unmount();
+});
+
+it('says what came of each, one after another, until it is dismissed', async () => {
+  const t = setup();
+  await t.send();
+  await t.send({ ...make, key: 'k2', name: 'BigCard' });
+  await t.say(turn('done'), turn('done', { id: 't2', making: 'k2' }));
+  expect(t.result.current.notices).toMatchObject([{ found: null }, { found: null }]);
+  await t.later(60_000);
+  expect(t.result.current.notices).toMatchObject([
+    { name: 'OrderCard', found: { is: 'moved' } },
+    { name: 'BigCard', found: { is: 'moved' } },
+  ]);
+  act(() => t.result.current.dismiss('k1'));
+  expect(t.result.current.notices).toMatchObject([{ name: 'BigCard' }]);
   t.unmount();
 });
 
@@ -118,7 +180,7 @@ it('says nothing of one taken off the queue before it began', async () => {
   await t.say(turn('queued'));
   await t.say();
   await t.later(30_000);
-  expect(t.result.current.notice).toBeNull();
+  expect(t.result.current.notices).toEqual([]);
   t.unmount();
 });
 
@@ -129,7 +191,7 @@ it('says there was nothing to compare where the code did not change', async () =
   await t.say(turn('running'));
   await t.say(turn('done'));
   await t.later(5000);
-  expect(t.result.current.notice).toMatchObject({ checking: false, got: null });
+  expect(t.result.current.notices).toMatchObject([{ found: { is: 'unchanged' } }]);
   t.unmount();
 });
 
@@ -146,9 +208,73 @@ it('is kept for the tab, so one loaded again after the run still looks', async (
   again.rerender();
   await t.later(UNSEEN_FOR + 100);
   await t.later(20_000);
-  expect(again.result.current.notice).toMatchObject({ got: { same: 2 } });
+  expect(again.result.current.notices).toMatchObject([{ found: { moved: { same: 2 } } }]);
   again.unmount();
 });
+
+describe('looks that are too big to keep for the tab', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  /** A tab's storage that has room for so many characters. */
+  const full = (most: number) => {
+    const items = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.length > most) throw new DOMException('full', 'QuotaExceededError');
+        items.set(key, value);
+      },
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    });
+    return items;
+  };
+
+  it('are compared all the same while the tab stays', async () => {
+    full(400);
+    const t = setup();
+    await t.send();
+    await t.say(turn('running'));
+    await t.say(turn('done'));
+    await t.later(20_000);
+    expect(t.result.current.notices).toMatchObject([{ found: { moved: { same: 2, unchecked: 0 } } }]);
+    t.unmount();
+  });
+
+  it('are said to be lost, never passed over, once it has loaded again', async () => {
+    full(400);
+    const t = setup();
+    await t.send();
+    await t.say(turn('running'));
+    t.unmount();
+    const again = t.mount();
+    await t.later(0);
+    t.state.turns = [turn('done')];
+    again.rerender();
+    await t.later(20_000);
+    expect(again.result.current.notices).toMatchObject([
+      { name: 'OrderCard', found: { moved: { same: 0, unchecked: 2, why: { unkept: 2 } } } },
+    ]);
+    again.unmount();
+  });
+
+  it('are let go of quietly where not even that much can be kept', async () => {
+    const items = full(0);
+    const t = setup();
+    await t.send();
+    expect(items.size).toBe(0);
+    t.unmount();
+  });
+});
+
+const shown = (notice: Partial<MadeNotice>) => {
+  const goTo = vi.fn();
+  const dismiss = vi.fn();
+  const all = { key: 'k1', name: 'OrderCard', ended: null, found: null, ...notice };
+  const { host, unmount } = render(createElement(MovedNotice, { notice: all, goTo, dismiss }));
+  const status = host.querySelector('[role="status"]')?.textContent ?? '';
+  return { host, status, goTo, dismiss, unmount };
+};
+const none = { same: 0, differ: [], shifted: 0, unchecked: 0, why: {}, onlyWords: 0 };
 
 it('shows the places that look different, each a way to it, and never as nothing moved', () => {
   const row = {
@@ -159,26 +285,34 @@ it('shows the places that look different, each a way to it, and never as nothing
     label: 'Desk',
     now: '.x',
   };
-  const got = { same: 1, differ: [row], shifted: 0, unchecked: 0, partly: 0 };
-  const goTo = vi.fn();
-  const notice = { name: 'OrderCard', checking: false, ended: null, got };
-  const { host, rerender, unmount } = render(createElement(MovedNotice, { notice, goTo, dismiss: () => {} }));
-  expect(host.textContent).toContain('1 looks different');
-  expect(host.textContent).not.toContain('Nothing moved');
-  const button = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Desk'));
+  const t = shown({ found: { is: 'moved', made: true, moved: { ...none, same: 1, differ: [row] } } });
+  expect(t.status).toContain('1 looks different');
+  expect(t.host.textContent).not.toContain('Nothing moved');
+  const button = [...t.host.querySelectorAll('button')].find((b) => b.textContent?.includes('Desk'));
   expect(button?.textContent).toContain('height 54px, was 50px');
   act(() => button?.click());
-  expect(goTo).toHaveBeenCalledWith(row);
-  rerender(
-    createElement(MovedNotice, {
-      notice: { ...notice, got: { ...got, same: 2, differ: [] } },
-      goTo,
-      dismiss: () => {},
-    }),
+  expect(t.goTo).toHaveBeenCalledWith(row);
+  t.unmount();
+});
+
+it('says nothing moved only of a component that was made, and first that its run was cut short', () => {
+  const same = { ...none, same: 3 };
+  const said = (notice: Partial<MadeNotice>) => {
+    const t = shown(notice);
+    t.unmount();
+    return t.status;
+  };
+  expect(said({ found: { is: 'moved', made: true, moved: same } })).toBe('OrderCard Nothing moved');
+  expect(said({ found: { is: 'moved', made: false, moved: same } })).toBe(
+    'OrderCard No component called OrderCard was found',
   );
-  expect(host.querySelector('[role="status"]')?.textContent).toContain('Nothing moved');
-  rerender(createElement(MovedNotice, { notice: { ...notice, got: null }, goTo, dismiss: () => {} }));
-  expect(host.textContent).toContain('nothing to compare');
-  expect(host.textContent).not.toContain('Nothing moved');
-  unmount();
+  expect(said({ ended: 'stopped', found: { is: 'moved', made: true, moved: same } })).toBe(
+    'OrderCard Claude was stopped before it finished. Nothing moved',
+  );
+  expect(said({ found: { is: 'unchanged' } })).toContain('nothing to compare');
+  expect(said({ found: { is: 'deployed' } })).toContain('once it’s deployed');
+  expect(said({ found: { is: 'unheard' } })).toContain('can’t check this here');
+  const unsure = shown({ found: { is: 'moved', made: null, moved: same } });
+  expect(unsure.host.textContent).toContain('couldn’t be told');
+  unsure.unmount();
 });

@@ -31,7 +31,6 @@ const forTool = (key) => {
  * well: `OrderCard` leaves each as it was, `BigCard` gives the last one more room, `HalfCard` replaces the first two.
  */
 function makeOffers(name) {
-  const home = 'src/pages/Home.tsx';
   const OFFER =
     /<div className="offer">\s*<h3 className="offer-title">([^<]+)<\/h3>\s*<p className="offer-price">([^<]+)<\/p>\s*<\/div>/g;
   writeFileSync(
@@ -40,19 +39,22 @@ function makeOffers(name) {
   return (
     <div className="offer" style={{ paddingBottom: room }}>
       <h3 className="offer-title">{title}</h3>
-      <p className="offer-price">{price}</p>
+      <p className="offer-price">£{price}</p>
     </div>
   );
 }
 `,
   );
   let n = 0;
-  const put = readFileSync(home, 'utf8').replace(OFFER, (was, title, price) => {
-    n++;
-    if (name === 'HalfCard' && n > 2) return was;
-    return `<${name} title="${title}" price="${price}"${name === 'BigCard' && n === 3 ? ' room={40}' : ''} />`;
-  });
-  writeFileSync(home, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
+  for (const file of ['src/pages/Home.tsx', 'src/pages/Orders.tsx']) {
+    const had = readFileSync(file, 'utf8');
+    const put = had.replace(OFFER, (was, title, price) => {
+      n++;
+      if (name === 'HalfCard' && n > 2) return was;
+      return `<${name} title="${title}" price="${price.slice(1)}"${name === 'BigCard' && n === 3 ? ' room={40}' : ''} />`;
+    });
+    if (put !== had) writeFileSync(file, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
+  }
 }
 
 /** An example's entry in a sheet's script, as the canvas says to write it. */

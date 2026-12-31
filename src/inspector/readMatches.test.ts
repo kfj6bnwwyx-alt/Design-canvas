@@ -8,6 +8,7 @@ import {
   type MatchRead,
 } from '../shared/makeComponent.ts';
 import { STYLE_PROPS } from '../shared/protocol.ts';
+import { whatVaries } from '../shell/whatVaries.ts';
 import { leaveOut } from './pagePrivate.ts';
 import { readAgain, readMatches } from './readMatches.ts';
 
@@ -42,8 +43,8 @@ describe('reading what is alike', () => {
   it('reads the colour of words and of a ground', () => {
     const parts = read('<p class="m" style="color: red; background-color: blue">Hi</p>')[0].parts;
     expect(parts.filter((p) => p.kind === 'colour')).toEqual([
-      { path: '', kind: 'colour', value: 'red', hint: 'color' },
-      { path: '', kind: 'colour', value: 'blue', hint: 'background' },
+      { path: '', kind: 'colour', value: 'red', hint: 'color', of: 'p' },
+      { path: '', kind: 'colour', value: 'blue', hint: 'background', of: 'p' },
     ]);
   });
 
@@ -58,7 +59,8 @@ describe('reading what is alike', () => {
     });
     expect(Object.keys(one.styles)).toEqual([...STYLE_PROPS]);
     expect(two.source).toBeUndefined();
-    expect('classes' in two || 'around' in two).toBe(false);
+    expect(two).toMatchObject({ classes: 'm' });
+    expect('around' in two).toBe(false);
     for (const m of [one, two]) expect(isMatchRead(m)).toBe(true);
   });
 
@@ -81,6 +83,24 @@ describe('reading what is alike', () => {
     expect(said(`<div data-private><p class="m">secret</p></div>`)).toEqual([]);
   });
 
+  it('says that there is something it doesn’t read, and that a long value was cut', () => {
+    const [plain] = read('<div class="m"><p>x</p></div>');
+    expect(plain.hidden ?? plain.more).toBeUndefined();
+    for (const inside of ['<input>', '<p data-private>x</p>'])
+      expect(read(`<div class="m">${inside}</div>`)[0].hidden).toBe(true);
+    expect(read('<div data-private><p class="m">x</p></div>')[0].hidden).toBe(true);
+    expect(read(`<div class="m"><p>${'y'.repeat(400)}</p></div>`)[0].more).toBe(true);
+    expect(read(`<div class="m"><img src="/${'y'.repeat(400)}.png"></div>`)[0].more).toBe(true);
+  });
+
+  it('reads what is said of a picture or a button, and a drawing by its name', () => {
+    expect(
+      words(
+        '<li class="m"><img src="/a.png" alt="Lamp"><button aria-label="Buy"><svg><use href="#cart"/></svg></button></li>',
+      ),
+    ).toEqual(['0|image|/a.png|img', '0|text|Lamp|alt', '1|text|Buy|aria-label', '1.0.0|image|#cart|use']);
+  });
+
   it('is not misled by a field named as what it walks by', () => {
     expect(words('<form class="m"><input name="children"><input name="childNodes"><b>ok</b></form>')).toEqual([
       '2|text|ok|b',
@@ -94,6 +114,72 @@ describe('reading what is alike', () => {
     expect(m.parts[0].value).toHaveLength(MAX_READ_VALUE);
     expect(m.more).toBe(true);
     expect(read('<p class="m">x</p>')[0].more).toBeUndefined();
+  });
+});
+
+describe('what varies between them', () => {
+  const found = (html: string) => whatVaries(read(html)).filter((v) => v.kind === 'text');
+  const said = (html: string) => found(html).map((v) => [v.name, v.values, v.unpaired ?? v.missing ?? false]);
+  const card = (...ps: string[]) => `<div class="m">${ps.map((p) => `<p class="text-lg">${p}</p>`).join('')}</div>`;
+
+  it('pairs no parts that only a tag names where some have more of them than others', () => {
+    expect(said(card('New', 'Lamp') + card('Desk') + card('Chair'))).toEqual([
+      ['text', ['New'], true],
+      ['text2', ['Lamp'], true],
+      ['text3', ['Desk', 'Chair'], true],
+    ]);
+    expect(found(card('New', 'Lamp') + card('Desk')).every((v) => v.unpaired)).toBe(true);
+  });
+
+  it('pairs them where each has as many, or a class says what they are', () => {
+    expect(said(card('Lamp', '£1') + card('Desk', '£2'))).toEqual([
+      ['text', ['Lamp', 'Desk'], false],
+      ['text2', ['£1', '£2'], false],
+    ]);
+    const named = (extra: string, name: string) => `<div class="m"><p class="card-title">${name}</p>${extra}</div>`;
+    expect(said(named('<i>new</i>', 'Lamp') + named('', 'Desk'))).toEqual([
+      ['cardTitle', ['Lamp', 'Desk'], false],
+      ['text', ['new'], true],
+    ]);
+  });
+
+  it('goes by each element a part is in, not by its own alone', () => {
+    const deep = (...ps: string[]) =>
+      `<div class="m"><div>${ps.map((p) => `<p>${p}</p>`).join('')}</div><b>same</b></div>`;
+    expect(said(deep('New', 'Lamp') + deep('Desk')).every(([, , apart]) => apart)).toBe(true);
+    // What is after them still lines up, and is the same.
+    expect(said(deep('New', 'Lamp') + deep('Desk')).flatMap(([, values]) => values)).not.toContain('same');
+  });
+
+  it('pairs a tag that comes once beside the others in every one, wherever that puts it', () => {
+    const titled = (extra: string, name: string, price: string) =>
+      `<div class="m">${extra}<div><h3>${name}</h3><p>${price}</p></div></div>`;
+    const three = (extra: string) =>
+      said(titled(extra, 'Lamp', '£1') + titled('', 'Desk', '£2') + titled('', 'Chair', '£3'));
+    expect(three('<span>New</span>')).toEqual([
+      ['text', ['New'], true],
+      ['title', ['Lamp', 'Desk', 'Chair'], false],
+      ['text2', ['£1', '£2', '£3'], false],
+    ]);
+    // A second of its tag in one of them, though nothing is in it, and which is which isn't known.
+    expect(three('<div></div>').every(([, , apart]) => apart)).toBe(true);
+    expect(said(titled('<i>New</i>', 'Lamp', '£1') + titled('', '', '£2'))).toContainEqual(['title', ['Lamp'], true]);
+    expect(said(titled('<i>New</i>', 'Lamp', '£1') + titled('', 'Lamp', '£1'))).toEqual([['text', ['New'], true]]);
+  });
+
+  it('lists no colour that every such part has, and one that some have', () => {
+    const coloured = (...colours: string[]) =>
+      `<div class="m">${colours.map((c) => `<p style="color: ${c}">x</p>`).join('')}</div>`;
+    const colours = (html: string) =>
+      whatVaries(read(html))
+        .filter((v) => v.kind === 'colour')
+        .flatMap((v) => v.values);
+    expect(colours(coloured('red', 'red') + coloured('red'))).toEqual([]);
+    expect(colours(coloured('blue', 'red') + coloured('red'))).toEqual(['blue', 'red', 'red']);
+  });
+
+  it('lists nothing that is the same at its place in every one, whatever else is there', () => {
+    expect(said(card('Buy', 'x') + card('Buy'))).toEqual([['text', ['x'], true]]);
   });
 });
 
@@ -139,6 +225,10 @@ describe('what a page may answer', () => {
       { parts: [{ ...part, value: 'x'.repeat(MAX_READ_VALUE + 1) }] },
       { parts: [{ ...part, path: '../x' }] },
       { parts: [{ ...part, kind: 'script' }] },
+      { parts: [{ ...part, among: 'x' }] },
+      { parts: [{ ...part, tagOnly: 'yes' }] },
+      { parts: [{ ...part, tags: 'x'.repeat(401) }] },
+      { parts: [{ ...part, tags: 3 }] },
       { styles: { ...good.styles, color: 3 } },
       { styles: {} },
       { rect: { x: 0, y: 0, width: Number.NaN, height: 1 } },

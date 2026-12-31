@@ -21,7 +21,7 @@ import {
 import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
-import { checkDoors, goToMoved } from './movedDoors.ts';
+import { checkDoors, goToMoved, hearsCode } from './movedDoors.ts';
 import { nameIndex } from './names.ts';
 import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
@@ -379,7 +379,16 @@ export function useShell(): ShellView {
     checkpoint: history.checkpoint,
   });
   const boardFrames = useLatest(frames);
-  const doors = useMemo(() => checkDoors(inspectors, () => boardFrames.current), [inspectors, boardFrames]);
+  const hears = hearsCode(config);
+  const doors = useMemo(
+    () =>
+      checkDoors(
+        inspectors,
+        () => boardFrames.current,
+        () => hears,
+      ),
+    [inspectors, boardFrames, hears],
+  );
   const moved = useMovedCheck({
     turns: claude.runs.turns,
     heard: claude.runs.heard,

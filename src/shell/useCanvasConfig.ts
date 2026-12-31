@@ -18,6 +18,7 @@ interface CanvasConfig {
   noApp?: boolean;
   direct?: boolean;
   componentsOn?: boolean;
+  codeHeard?: boolean;
   canMarkSource?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
@@ -44,6 +45,8 @@ export interface ShellConfig {
   direct: boolean;
   /** The canvas says which component an element is in (the screens show the project's own source). */
   componentsOn: boolean;
+  /** Every change to the project's code is heard of (`code-changed`). */
+  codeHeard: boolean;
   /** The project's dev build could mark its elements with where they are written, if it had the plugin. */
   canMarkSource: boolean;
   /** Your name, for @mentions. */
@@ -75,6 +78,7 @@ export function useCanvasConfig(): ShellConfig {
   const [noApp, setNoApp] = useState(false);
   const [direct, setDirect] = useState(false);
   const [componentsOn, setComponentsOn] = useState(false);
+  const [codeHeard, setCodeHeard] = useState(false);
   const [canMarkSource, setCanMarkSource] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
@@ -98,6 +102,7 @@ export function useCanvasConfig(): ShellConfig {
         setNoApp(!!c.noApp);
         setDirect(c.direct === true);
         setComponentsOn(c.componentsOn === true);
+        setCodeHeard(c.codeHeard === true);
         setCanMarkSource(c.canMarkSource === true);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
@@ -125,6 +130,7 @@ export function useCanvasConfig(): ShellConfig {
     noApp,
     direct,
     componentsOn,
+    codeHeard,
     canMarkSource,
     me,
     project,

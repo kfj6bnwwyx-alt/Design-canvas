@@ -136,7 +136,12 @@
   max-width: 45%;
 }
 
+.make-left-out:empty {
+  display: none;
+}
+
 .make-problem,
+.make-left-out,
 .make-warning {
   color: var(--warn);
 }

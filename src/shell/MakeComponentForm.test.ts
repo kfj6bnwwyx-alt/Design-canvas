@@ -9,6 +9,7 @@ import { match, part } from './makeForm.testing.ts';
 import {
   adviceFor,
   canMake,
+  chosenRows,
   type MakeForm,
   matchRows,
   nameProblem,
@@ -58,6 +59,17 @@ describe('the name', () => {
     expect(uncertainName('Card', known([], { complete: false }))).toBe(said);
     expect(uncertainName('Card', null)).toBe(said);
   });
+
+  it('is said to be looked for while the project is still being asked', () => {
+    expect(uncertainName('Card', undefined)).toBe('Checking the name…');
+    expect(uncertainName('', undefined)).toBeNull();
+  });
+
+  it('is refused where it would hide one of the language or of React', () => {
+    for (const name of ['Date', 'Map', 'Object', 'Fragment', 'Suspense'])
+      expect(nameProblem(name, known([]))).toBe(`${name} is a name JavaScript or React has already.`);
+    expect(nameProblem('DateRow', known([]))).toBeNull();
+  });
 });
 
 describe('the matches', () => {
@@ -79,6 +91,20 @@ describe('the matches', () => {
     ]);
   });
 
+  it('unticks those past what one request takes, and holds on to the selected one', () => {
+    const seen = Array.from({ length: 60 }, (_, i) => match(`.r${i}`, `n${i}`));
+    const rows = matchRows(seen, [], { page: '/', selector: '.r59' });
+    expect(chosenRows(rows)).toHaveLength(50);
+    expect(rows.filter((r) => r.isIn && !r.isOver).map((r) => r.key)).toEqual(chosenRows(rows).map((r) => r.key));
+    expect(rows[59]).toMatchObject({ isOwn: true, isIn: true });
+    expect(rows[59].isOver).toBeUndefined();
+    expect(rows[49].isOver).toBe(true);
+    // One left out makes room for the next.
+    expect(
+      matchRows(seen, [{ page: '/', selector: '.r1' }], { page: '/', selector: '.r0' })[50].isOver,
+    ).toBeUndefined();
+  });
+
   it('counts one place in the code once, however often a page shows it', () => {
     const list = (selector: string) => match(selector, 'x', { source: 'src/List.tsx:4:3' });
     expect(placesOf([list('.a'), list('.b')])).toBe(1);
@@ -88,9 +114,18 @@ describe('the matches', () => {
   });
 
   it('advises under three places, and says nothing from three', () => {
-    expect(adviceFor(1)).toBe('Used in 1 place. A component helps most from three.');
-    expect(adviceFor(2)).toBe('Used in 2 places. A component helps most from three.');
-    expect(adviceFor(3)).toBeNull();
+    const at = (n: number) => match(`.a${n}`, 'x', { source: `src/Home.tsx:${n}:3` });
+    expect(adviceFor([at(1)])).toBe('Used in 1 place. A component helps most from three.');
+    expect(adviceFor([at(1), at(2)])).toBe('Used in 2 places. A component helps most from three.');
+    expect(adviceFor([at(1), at(2), at(3)])).toBeNull();
+    expect(adviceFor([])).toBeNull();
+  });
+
+  it('says only what is on the board where a page doesn’t say where it is written', () => {
+    const at = (n: number) => match(`.a${n}`, 'x');
+    expect(adviceFor([at(1), at(2)])).toBe('Found in 2 places on the board. A component helps most from three.');
+    // Eight rows may be one loop: nothing says they are eight places.
+    expect(adviceFor(Array.from({ length: 8 }, (_, i) => at(i)))).toBe('Found in 8 places on the board.');
   });
 });
 
@@ -139,8 +174,10 @@ function shown(more: Partial<MakeForm> = {}) {
     rows: matchRows(seen, [], own),
     setRow: vi.fn(),
     more: null,
-    waiting: null,
-    advice: adviceFor(2),
+    looks: [],
+    unanswered: null,
+    missing: null,
+    advice: adviceFor(seen),
     instead: null,
     takeInstead: vi.fn(),
     sending: false,
@@ -167,7 +204,7 @@ describe('the form', () => {
     expect(host.textContent).toContain(
       'This changes several files, and the canvas can’t undo it. Commit your work first.',
     );
-    expect(host.textContent).toContain('Used in 2 places. A component helps most from three.');
+    expect(host.textContent).toContain('Found in 2 places on the board. A component helps most from three.');
     expect([...host.querySelectorAll('h3, legend, .make-label')].map((e) => e.textContent)).toEqual(
       expect.arrayContaining(['Name', 'What varies', 'Replace']),
     );
@@ -177,7 +214,7 @@ describe('the form', () => {
   });
 
   it('never blocks for the advice, and does for a name that can’t be used', () => {
-    expect(shown({ advice: adviceFor(1) }).button('Make component')?.disabled).toBe(false);
+    expect(shown({ advice: 'Used in 1 place.' }).button('Make component')?.disabled).toBe(false);
     const bad = shown({ problem: 'The project already has OrderCard.' });
     expect(bad.button('Make component')?.disabled).toBe(true);
     expect(bad.host.querySelector('[role="alert"], [aria-live]')?.textContent).toContain('already has OrderCard');
@@ -199,6 +236,65 @@ describe('the form', () => {
     expect(form.setRow).toHaveBeenCalledWith(form.rows[1], false);
   });
 
+  it('is off without the selected element, and says why and which screens are left out beside the button', () => {
+    const { host, button } = shown({ missing: 'Reading the page…', unanswered: '1 screen hasn’t answered.' });
+    expect(button('Make component')?.disabled).toBe(true);
+    expect(host.querySelector('.make-actions')?.previousElementSibling?.textContent).toBe(
+      'Reading the page…1 screen hasn’t answered.',
+    );
+    expect(shown({ unanswered: '1 screen hasn’t answered.' }).button('Make component')?.disabled).toBe(false);
+  });
+
+  it('shows one past the limit as not to be replaced, and one that is a component already with its name', () => {
+    const [own, over, made] = matchRows([match('.a', 'Lamp'), match('.b', 'Desk'), match('.c', 'Chair')], [], {
+      page: '/',
+      selector: '.a',
+    });
+    const { host } = shown({ rows: [own, { ...over, isOver: true }, { ...made, made: 'Card' }], varies: [] });
+    const boxes = [...host.querySelectorAll<HTMLInputElement>('.make-matches input')];
+    expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([
+      [true, true],
+      [false, true],
+      [true, false],
+    ]);
+    expect(host.querySelectorAll('.make-matches li')[2].textContent).toContain('already Card');
+  });
+
+  it('says what was compared where nothing differs, and which looks do', () => {
+    const same = [match('.a', 'Lamp'), match('.b', 'Lamp')];
+    const said = (more: Partial<MakeForm>) =>
+      shown({ rows: matchRows(same, [], own), varies: [], ...more }).host.querySelector('fieldset')?.textContent;
+    expect(said({})).toBe(
+      'What variesNo words, pictures, links or colours differ. Styles inside them weren’t compared.',
+    );
+    expect(said({ looks: [{ of: 'padding-top', line: 'padding-top: 4px, 8px' }] })).toContain(
+      'Their look differs, which Claude is told to keep: padding-top.',
+    );
+    const hidden = matchRows([same[0], { ...same[1], hidden: true }], [], own);
+    expect(said({ rows: hidden })).toContain('A field or something private in them isn’t read, so more may vary.');
+    expect(said({ rows: hidden })).not.toContain('No words');
+  });
+
+  it('says that parts were not matched up, and why, where that would be a guess', () => {
+    const of = (selector: string, ...words: string[]) =>
+      match(selector, '', {
+        parts: words.map((w, i) => part(`${i}`, w, { hint: 'p', tagOnly: true, among: `${words.length}` })),
+      });
+    const seen = [of('.a', 'New', 'Lamp'), of('.b', 'Desk')];
+    const said = (all: typeof seen) =>
+      shown({ rows: matchRows(all, [], own), varies: variesRows(all, new Map()) }).host.querySelector('fieldset')
+        ?.textContent;
+    expect(said(seen)).toContain('New; not matched up');
+    // A long value cuts that off its row, so the row's title has it too.
+    const { host } = shown({ varies: variesRows(seen, new Map()) });
+    expect(host.querySelector('fieldset label')?.getAttribute('title')).toBe('New\nnot matched up');
+    expect(said(seen)).not.toContain('not in every one');
+    expect(said(seen)).toContain(
+      'Some have more parts than others, and nothing says which is which, so those parts are listed apart.',
+    );
+    expect(said([of('.a', 'Lamp'), of('.b', 'Desk')])).not.toContain('apart');
+  });
+
   it('never says nothing varies of what it could not read to its end, nor that one alone is the same', () => {
     const long = [match('.a', 'Lamp', { more: true }), match('.b', 'Lamp', { more: true })];
     const said = (seen: typeof long) =>
@@ -209,7 +305,8 @@ describe('the form', () => {
   });
 
   it('offers what is there already first, by its name', () => {
-    const { host, form, button } = shown({ instead: 'Card' });
+    const { host, form, button } = shown({ instead: 'Card', missing: null });
+    expect(host.querySelector('.make-instead')?.textContent).toContain('the canvas can’t undo it');
     const first = host.querySelector('[role="dialog"] > *:nth-child(2)');
     expect(first?.textContent).toContain('This looks like Card. Use it instead?');
     act(() => button('Use Card')?.click());

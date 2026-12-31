@@ -120,7 +120,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       mode = next;
     },
     registry,
-    previews: { set: ignore, reset: ignore, props: () => [] },
+    previews: { set: ignore, reset: ignore, props: () => [], wears: () => false },
     picker,
     theme: { set: ignore },
     pins,

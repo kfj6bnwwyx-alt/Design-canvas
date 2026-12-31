@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { isOpenTurn, type Turn } from '../shared/claude.ts';
 import type { MakeRequest, MatchRef } from '../shared/makeComponent.ts';
-import type { Moved, MovedRow } from './movedCheck.ts';
-import { type CheckDoors, checkMoved, lookAt, type MadeLook, parseLooks } from './movedRun.ts';
+import type { MovedRow } from './movedCheck.ts';
+import {
+  type CheckDoors,
+  type Found,
+  findOut,
+  keepLooks,
+  lookAt,
+  type MadeLook,
+  parseLooks,
+  startOver,
+} from './movedRun.ts';
 import { useLatest } from './useLatest.ts';
 
 /** How long a request the server has just taken may be missing from what it says is asked, in ms. */
@@ -12,23 +21,26 @@ const keyFor = (project: string | null) => `canvas:made:${project ?? ''}`;
 
 /** What is said of a component Claude made, once its run is over. */
 export interface MadeNotice {
+  /** `MakeRequest.key`: one for each component asked for, until it's dismissed. */
+  key: string;
   name: string;
-  /** Still looking. */
-  checking: boolean;
   /** How its run ended, when it wasn't by finishing. */
   ended: 'stopped' | 'failed' | null;
-  /** Null for no change to the code, so nothing to compare. */
-  got: Moved | null;
+  /** Null while still looking. */
+  found: Found | null;
 }
 
 export interface MovedCheckApi {
   /** How the places look now, before Claude is asked. */
-  look: (make: MakeRequest, plan: { frameId: string; refs: MatchRef[] }[]) => Promise<MadeLook>;
+  look: (
+    make: Pick<MakeRequest, 'key' | 'name' | 'replace'>,
+    plan: { frameId: string; refs: MatchRef[] }[],
+  ) => Promise<MadeLook>;
   /** Claude was asked: look again when that run is over. */
   keep: (look: MadeLook) => void;
-  notice: MadeNotice | null;
+  notices: MadeNotice[];
   goTo: (row: MovedRow) => void;
-  dismiss: () => void;
+  dismiss: (key: string) => void;
 }
 
 interface Options {
@@ -55,6 +67,12 @@ function nextFor(turn: Turn | undefined, known: Known, age: number): Next {
   return turn || known.ran || age >= UNSEEN_FOR ? 'over' : 'wait';
 }
 
+/** What is known of its turn once this has been heard of it too. */
+const knowing = (was: Known, turn: Turn | undefined): Known => ({
+  queued: was.queued || turn?.status === 'queued',
+  ran: was.ran || turn?.status === 'running',
+});
+
 const endedAs = (turn: Turn | undefined): MadeNotice['ended'] =>
   turn?.status === 'stopped' || turn?.status === 'failed' ? turn.status : null;
 
@@ -65,15 +83,51 @@ function useKeptLooks(project: string | null) {
   // The project is only known once the server has said.
   if (kept.project !== project) setKept(read());
   useEffect(() => {
-    try {
-      if (kept.looks.length) sessionStorage.setItem(keyFor(kept.project), JSON.stringify(kept.looks));
-      else sessionStorage.removeItem(keyFor(kept.project));
-    } catch {
-      // Full or refused: they are kept for this load of the tab only.
-    }
+    keepLooks(keyFor(kept.project), kept.looks);
   }, [kept]);
   const change = (how: (looks: MadeLook[]) => MadeLook[]) => setKept((was) => ({ ...was, looks: how(was.looks) }));
   return [kept.looks, change] as const;
+}
+
+/**
+ * The looking itself: a request that waited is measured again as its run starts, and once a run is over its places are
+ * looked at, one component's after another's, since two would load the same pages again under each other.
+ */
+function useLooking(doors: CheckDoors, change: (how: (looks: MadeLook[]) => MadeLook[]) => void) {
+  const at = useLatest(doors);
+  const [notices, setNotices] = useState<MadeNotice[]>([]);
+  const starts = useRef(new Map<string, Promise<MadeLook>>());
+  const checking = useRef(new Set<string>());
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+
+  const start = (look: MadeLook, sawStart: boolean): Promise<MadeLook> => {
+    const had = starts.current.get(look.key);
+    if (had) return had;
+    const again = startOver(look, at.current, sawStart);
+    starts.current.set(look.key, again);
+    void again.then((now) => change((all) => all.map((l) => (l.key === look.key ? now : l))));
+    return again;
+  };
+  const check = async (look: MadeLook, ended: MadeNotice['ended']) => {
+    const { key, name } = look;
+    checking.current.add(key);
+    setNotices((all) => [...all, { key, name, ended, found: null }]);
+    const looked = last.current.then(async () =>
+      findOut(await (look.waited ? start(look, false) : (starts.current.get(key) ?? look)), at.current),
+    );
+    last.current = looked;
+    const found = await looked;
+    setNotices((all) => all.map((n) => (n.key === key ? { ...n, found } : n)));
+    // Kept until now, so that a tab loaded again meanwhile still looks.
+    change((all) => all.filter((l) => l.key !== key));
+  };
+  return {
+    notices,
+    start,
+    check,
+    isChecking: (key: string) => checking.current.has(key),
+    dismiss: (key: string) => setNotices((all) => all.filter((n) => n.key !== key)),
+  };
 }
 
 /**
@@ -82,36 +136,25 @@ function useKeptLooks(project: string | null) {
  */
 export function useMovedCheck({ turns, heard, project, doors, goTo }: Options): MovedCheckApi {
   const [looks, setLooks] = useKeptLooks(project);
-  const [notice, setNotice] = useState<MadeNotice | null>(null);
+  const { notices, start, check, isChecking, dismiss } = useLooking(doors, setLooks);
   const [tick, setTick] = useState(0);
   const known = useRef(new Map<string, Known>());
   const at = useLatest(doors);
 
-  /** What it waited behind may have changed the places: how they look as it starts is what counts. */
-  const lookAgain = async (look: MadeLook) => {
-    const plan = look.screens.map(({ frameId, matches }) => ({ frameId, refs: matches }));
-    const screens = await lookAt(plan, at.current.read);
-    const again = look.screens.map((s) => screens.find((now) => now.frameId === s.frameId) ?? s);
-    setLooks((all) => all.map((l) => (l.key === look.key ? { ...l, screens: again } : l)));
-  };
-  const check = async (look: MadeLook, ended: MadeNotice['ended']) => {
-    const said = { name: look.name, ended };
-    setNotice({ ...said, checking: true, got: null });
-    const got = await checkMoved(look, at.current);
-    setNotice({ ...said, checking: false, got });
-  };
-
+  const edit = (key: string, to: Partial<MadeLook>) =>
+    setLooks((all) => all.map((l) => (l.key === key ? { ...l, ...to } : l)));
   const follow = (look: MadeLook) => {
+    if (isChecking(look.key)) return;
     const turn = turns.find((t) => t.making === look.key);
     const was = known.current.get(look.key) ?? { queued: false, ran: false };
-    const now = { queued: was.queued || turn?.status === 'queued', ran: was.ran || turn?.status === 'running' };
+    const now = knowing(was, turn);
     known.current.set(look.key, now);
-    if (now.queued && now.ran && !was.ran) void lookAgain(look);
+    if (now.queued && !was.queued) edit(look.key, { waited: true });
+    // What it waited behind may have changed the places: how they look as it starts is what counts.
+    if (now.ran && !was.ran && (look.waited || now.queued)) void start(look, was.queued);
     const next = nextFor(turn, now, at.current.now() - look.sentAt);
-    if (next === 'wait') return;
-    known.current.delete(look.key);
-    setLooks((all) => all.filter((l) => l.key !== look.key));
     if (next === 'over') void check(look, endedAs(turn));
+    if (next === 'drop') setLooks((all) => all.filter((l) => l.key !== look.key));
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows the turns; the rest is as it is then
   useEffect(() => {
@@ -128,12 +171,13 @@ export function useMovedCheck({ turns, heard, project, doors, goTo }: Options): 
       key: make.key,
       name: make.name,
       asked: make.replace.map(({ page, selector }) => ({ page, selector })),
-      screens: await lookAt(plan, at.current.read),
+      // Before they are read: a change while they are is one since.
       sentAt: at.current.now(),
+      screens: await lookAt(plan, at.current),
     }),
     keep: (look) => setLooks((all) => [...all, look]),
-    notice,
+    notices,
     goTo,
-    dismiss: () => setNotice(null),
+    dismiss,
   };
 }
