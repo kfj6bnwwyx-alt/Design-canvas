@@ -6,7 +6,9 @@ import { SECRET_FILES } from '../../claude/secretFiles.ts';
 import { codexFlags, threadServers } from './flags.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-flags-'));
-fs.mkdirSync(path.join(root, 'node_modules'));
+// There as the run starts: only on a Mac is a name that isn't there kept too (keptPaths.test.ts).
+fs.mkdirSync(path.join(root, 'node_modules/.cache/jiti'), { recursive: true });
+fs.mkdirSync(path.join(root, '.claude'));
 fs.writeFileSync(path.join(root, 'package.json'), '{}');
 fs.writeFileSync(path.join(root, '.npmrc'), '');
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
