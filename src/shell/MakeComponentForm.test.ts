@@ -285,6 +285,9 @@ describe('the form', () => {
       shown({ rows: matchRows(all, [], own), varies: variesRows(all, new Map()) }).host.querySelector('fieldset')
         ?.textContent;
     expect(said(seen)).toContain('New; not matched up');
+    // A long value cuts that off its row, so the row's title has it too.
+    const { host } = shown({ varies: variesRows(seen, new Map()) });
+    expect(host.querySelector('fieldset label')?.getAttribute('title')).toBe('New\nnot matched up');
     expect(said(seen)).not.toContain('not in every one');
     expect(said(seen)).toContain(
       'Some have more parts than others, and nothing says which is which, so those parts are listed apart.',

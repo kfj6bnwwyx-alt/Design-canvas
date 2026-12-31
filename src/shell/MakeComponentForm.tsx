@@ -9,10 +9,14 @@ const WARNING = 'This changes several files, and the canvas can’t undo it. Com
 /** A few of the values, for what a tick is about. */
 const MOST_VALUES = 3;
 
-function valuesText({ values, missing, unpaired }: KeyedVaries): string {
+const standing = ({ missing, unpaired }: KeyedVaries): string =>
+  missing ? 'not in every one' : unpaired ? 'not matched up' : '';
+
+function valuesText(v: KeyedVaries): string {
+  const { values } = v;
   const some = values.slice(0, MOST_VALUES).join(', ');
   const rest = values.length > MOST_VALUES ? `, and ${values.length - MOST_VALUES} more` : '';
-  return `${some}${rest}${missing ? '; not in every one' : unpaired ? '; not matched up' : ''}`;
+  return [some + rest, standing(v)].filter(Boolean).join('; ');
 }
 
 function VariesList({
@@ -28,7 +32,7 @@ function VariesList({
       <ul>
         {varies.map((v) => (
           <li key={v.key}>
-            <label title={v.values.join('\n')}>
+            <label title={[...v.values, standing(v)].filter(Boolean).join('\n')}>
               <input type="checkbox" checked={v.on} onChange={(e) => onChange(v.key, e.target.checked)} />
               <code>{v.name}</code>
               <span className="make-values">{valuesText(v)}</span>
