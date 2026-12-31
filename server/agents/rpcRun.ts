@@ -1,6 +1,7 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { RunEnd } from '../claude/process.ts';
+import { startTool } from '../tools.ts';
 import { JsonRpcPeer, type NotificationHandler, type RequestHandler } from './jsonRpc.ts';
 import type { AgentRun } from './types.ts';
 
@@ -29,7 +30,7 @@ export function startRpcRun(
   drive: (peer: JsonRpcPeer) => Promise<void>,
   onEnd: (end: RunEnd) => void,
 ): AgentRun {
-  const child = spawn(launch.bin, launch.args, {
+  const child = startTool(launch.bin, launch.args, {
     cwd: launch.cwd,
     env: launch.env,
     detached: true,

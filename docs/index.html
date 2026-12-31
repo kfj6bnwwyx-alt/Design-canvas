@@ -446,7 +446,7 @@ export default { plugins: [canvasSource(), react()] };</code></pre>
 <section class="sec" id="other-agents">
 <h2>Codex and Devin</h2>
 <div class="body">
-<p>Claude is the default and the one the canvas is built around. If Codex or Devin's CLI is installed and signed in, the menu of the button under the message box in Claude's panel offers them as marks down its left side, and <code>--agent codex</code> or <code>--agent devin</code> starts with one. Everything in Claude's panel works the same. They differ in how far a run is kept in, and Claude's panel says so.</p>
+<p>Claude is the default and the one the canvas is built around. If Codex or Devin's CLI is installed and signed in, the menu of the button under the message box in Claude's panel offers them as marks down its left side, and <code>--agent codex</code> or <code>--agent devin</code> starts with one. The canvas never takes a tool of its own (<code>claude</code>, <code>codex</code>, <code>devin</code>, <code>git</code>, <code>gh</code>) from inside your project, since a repository you cloned could bring one of that name. Everything in Claude's panel works the same. They differ in how far a run is kept in, and Claude's panel says so.</p>
 <ul>
   <li><strong>Codex</strong> can't read <code>.env</code> and the like or your home folder, and your other MCP servers, plugins and hooks stay off. Its commands have no network even after you allow them. It doesn't ask before commands it counts as read-only.</li>
   <li><strong>Devin</strong> asks before commands and edits, but the canvas can't stop it reading <code>.env</code> or switch off what's in its own config. Its run has been tested against a stand-in, not a real Devin.</li>

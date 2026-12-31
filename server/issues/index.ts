@@ -3,7 +3,9 @@ import { MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
 import { plural } from '../../src/shared/text.ts';
 import { parseCommand } from '../cliArgs.ts';
 import { formatComments, parseComments, storedThreads } from '../comments/format.ts';
+import { gitOrigin } from '../git.ts';
 import { canvasFile, readOwnFile, writeOwnFile } from '../ownFile.ts';
+import { neverRunFrom } from '../tools.ts';
 import { forgetAddresses, forgetPulled } from './forget.ts';
 import { ghBin, ISSUE_LIMIT, run } from './gh.ts';
 import { type Listed, listIssues, MAX_WINDOWS } from './listAll.ts';
@@ -134,8 +136,7 @@ async function findRepo(project: string, given: string | undefined): Promise<{ r
     const repo = parseSlug(given);
     return repo ? { repo } : { problem: `--repo is owner/name, like acme/site, not ${given}` };
   }
-  const r = await run('git', ['-C', project, 'remote', 'get-url', 'origin']);
-  const repo = r.code === 0 ? parseGithubRemote(r.stdout) : null;
+  const repo = parseGithubRemote((await gitOrigin(project)) ?? '');
   return repo
     ? { repo }
     : { problem: "This project's origin isn't a github.com repository. Say which with --repo owner/name." };
@@ -278,6 +279,7 @@ export async function runIssues(argv: string[]): Promise<number> {
     return 0;
   }
   const project = path.resolve(values.project ?? process.cwd());
+  neverRunFrom(project);
   const found = await findRepo(project, values.repo);
   if ('problem' in found) return fail(found.problem);
   const forget = forgetAddresses(values.forget ?? [], found.repo);

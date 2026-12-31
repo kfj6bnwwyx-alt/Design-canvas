@@ -271,6 +271,8 @@ Each is reached the way that lets it ask first: Codex through `codex app-server`
 
 The canvas is handed out as one package on a GitHub release (`npm install -g <address>`), with no build and no dev dependency ([plan-install.md](docs/plan-install.md)). `canvas` with no address opens the board on this folder's app: one of this person's servers started from the folder or inside it that serves a page (asked of `lsof` or `/proc`, `server/listening.ts`; nothing of the project's runs), else the project's `dev` or `start` script, offered on the board at a free port, one that answers never being taken on the script's word. One of its servers that hasn't answered within 5 s is opened and said to be late; a home or root folder finds nothing. A server started from a parent, a sibling or anywhere else is never opened, nor any port of a canvas's own process.
 
+The programs the canvas starts for itself (`git`, `gh`, the agents, what opens a browser) are never the project's, though `npx` and npm's scripts put its `node_modules/.bin` first on the PATH: `server/tools.ts` looks for each outside the project and starts it by its path, with a PATH that leaves the project's folders out. Only the dev script and `--also`, which are the project's own, keep the PATH as it was. What npm itself runs before the canvas starts is out of its reach ([docs/gaps.md](docs/gaps.md)).
+
 ## Phases
 
 What's still missing, including gaps found in use, is listed in [docs/gaps.md](docs/gaps.md).

@@ -1,5 +1,5 @@
 /** Opening the board in the person's own browser, when `canvas` is run by hand (server/bareStart.ts). */
-import { spawn } from 'node:child_process';
+import { startTool } from './tools.ts';
 
 interface Child {
   on: (event: 'error', heard: (err: Error) => void) => unknown;
@@ -19,7 +19,7 @@ export function shouldOpen(asked: { open: boolean; noOpen: boolean; bare: boolea
 }
 
 /** Failing to is no error: the address is printed. */
-export function openBrowser(url: string, platform = process.platform, run: Spawn = spawn): void {
+export function openBrowser(url: string, platform = process.platform, run: Spawn = startTool): void {
   const command = OPENERS[platform];
   if (!command) return;
   try {

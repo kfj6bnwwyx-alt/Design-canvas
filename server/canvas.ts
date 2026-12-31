@@ -47,6 +47,7 @@ import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
 import { type StoryRead, storiesOf, storyIndexReader } from './stories.ts';
 import { codexTmpNote, isInTempFolder, isUnderTmp, tempFolderNote } from './tempFolder.ts';
+import { neverRunFrom } from './tools.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
@@ -292,6 +293,7 @@ function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: (
 /** The target, the project's folder and who is working in it, before anything is started. */
 async function openProject(opts: CanvasOptions, events: EventStream) {
   const root = await projectRoot(opts.project);
+  neverRunFrom(root);
   const safe = safeMode(opts, events, root);
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);

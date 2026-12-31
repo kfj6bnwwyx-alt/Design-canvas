@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { startTool } from '../tools.ts';
 
 export interface RunResult {
   code: number | null;
@@ -20,13 +20,13 @@ export const ISSUE_LIMIT = 1000;
 /** Run a command, never throwing: a command that isn't there comes back with a null code. */
 export function run(bin: string, args: string[]): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
+    const child = startTool(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (c: Buffer) => {
+    child.stdout?.on('data', (c: Buffer) => {
       if (stdout.length < MAX_OUTPUT) stdout += c;
     });
-    child.stderr.on('data', (c: Buffer) => {
+    child.stderr?.on('data', (c: Buffer) => {
       if (stderr.length < MAX_OUTPUT) stderr += c;
     });
     child.on('error', (err) => resolve({ code: null, stdout, stderr: err.message }));

@@ -16,6 +16,7 @@ import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
 import { problemWithSourceHere } from './sourceHereArgs.ts';
+import { neverRunFrom } from './tools.ts';
 import { canvasVersion } from './version.ts';
 
 if (process.argv[2] === 'setup') process.exit(await runSetup(process.argv.slice(3)));
@@ -103,6 +104,8 @@ if ('problem' in parsed) {
   process.exit(1);
 }
 const { values, positionals } = parsed;
+// Before anything is started, for a canvas run from another folder than the project's.
+neverRunFrom(path.resolve(values.project ?? '.'));
 
 if (values.version) {
   process.stdout.write(`${canvasVersion() ?? 'unknown'}\n`);

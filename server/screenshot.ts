@@ -4,6 +4,7 @@ import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
 import { builtFiles } from './publish/built.ts';
 import { withStyle } from './publish/draftStyle.ts';
+import { toolEnv } from './tools.ts';
 import type { VisitorCookie } from './visitor.ts';
 
 const LOAD_TIMEOUT = 20_000;
@@ -12,7 +13,7 @@ const NO_BROWSER =
   'Screenshots need Google Chrome and the optional playwright-core package. Install them, or ask the user to look.';
 
 /** It loads whatever page it's sent to, unasked, so a bug in Chrome should stay in Chrome's sandbox. */
-export const BROWSER = { channel: 'chrome', chromiumSandbox: true };
+export const browserOptions = () => ({ channel: 'chrome', chromiumSandbox: true, env: toolEnv() });
 
 export interface Size {
   width: number;
@@ -227,7 +228,7 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
-  const browser = await chromium.launch(BROWSER).catch(() => {
+  const browser = await chromium.launch(browserOptions()).catch(() => {
     throw new Error(NO_BROWSER);
   });
   return {
@@ -306,7 +307,7 @@ export async function takeSavedPicture(
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
-  const browser = await chromium.launch(BROWSER).catch(() => {
+  const browser = await chromium.launch(browserOptions()).catch(() => {
     throw new Error(NO_BROWSER);
   });
   try {

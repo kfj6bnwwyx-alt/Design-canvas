@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
 import { parseCommand, portProblem } from '../cliArgs.ts';
@@ -6,7 +8,8 @@ import { findDevCommand } from '../devServer.ts';
 import { isClone } from '../install.ts';
 import { ghBin } from '../issues/gh.ts';
 import { portInUse } from '../ports.ts';
-import { BROWSER } from '../screenshot.ts';
+import { browserOptions } from '../screenshot.ts';
+import { startTool } from '../tools.ts';
 import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
 
 const USAGE = `Usage: canvas setup [--check] [--all] [--port 4400]
@@ -22,15 +25,25 @@ Claude Code to the canvas for every folder.
 /** Long enough for `claude mcp list`, which checks on each server. */
 const COMMAND_TIMEOUT = 60_000;
 
+/**
+ * Away from the project, whose settings an agent's command goes by where it stands: `claude mcp list` starts the servers
+ * a folder's `.mcp.json` names once they're approved, and `claude auth status` may run what its settings give for a key.
+ */
+const awayFrom = () => (fs.existsSync(os.homedir()) ? os.homedir() : path.parse(process.cwd()).root);
+
 function run(bin: string, args: string[]): Promise<CommandResult> {
   return new Promise((resolve) => {
-    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
+    const child = startTool(bin, args, {
+      cwd: awayFrom(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: COMMAND_TIMEOUT,
+    });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (c: Buffer) => {
+    child.stdout?.on('data', (c: Buffer) => {
       stdout += c;
     });
-    child.stderr.on('data', (c: Buffer) => {
+    child.stderr?.on('data', (c: Buffer) => {
       stderr += c;
     });
     child.on('error', (err) => resolve({ code: null, stdout, stderr: err.message }));
@@ -42,7 +55,7 @@ async function screenshots(): Promise<ScreenshotState> {
   const playwright = await import('playwright-core').catch(() => null);
   if (!playwright) return 'no-package';
   try {
-    const browser = await playwright.chromium.launch(BROWSER);
+    const browser = await playwright.chromium.launch(browserOptions());
     await browser.close();
     return 'works';
   } catch {

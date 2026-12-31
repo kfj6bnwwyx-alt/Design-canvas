@@ -48,6 +48,7 @@ const RULES = [
   'nothing marked Hide from AI',
   'asked of `stores.hiddenDocs`',
   'as it would a missing one; a stale tab never unhides',
+  'started only by `startTool`',
   "an ended run's approvals refuse everything",
   'refuses all its tool does',
   '(`RunAccess.claim`)',
