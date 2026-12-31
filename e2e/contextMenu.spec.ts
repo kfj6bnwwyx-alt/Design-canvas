@@ -349,6 +349,16 @@ test('Copy name and Ask Claude in a screen’s menu bring the controls back when
   await expect(page.getByLabel('Ask Claude', { exact: true })).toBeFocused();
 });
 
+test('a menu opened while the board is still gliding stays open', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(page.locator('.app')).toHaveClass(/ui-hidden/);
+  // Sent straight into the glide: a click would first wait for the label to hold still.
+  await page.locator('.device-label').first().dispatchEvent('contextmenu');
+  await cameraSettled(page);
+  await expect(menu(page, 'Screen')).toBeVisible();
+});
+
 test('right-clicking an element in a page offers Copy name and Ask Claude for it, above the screen’s own rows', async ({
   page,
   context,
