@@ -9,10 +9,13 @@ import { shellPointer } from './boardWheel.ts';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { screenPointer, watchFramePointer } from './framePointer.ts';
 import { screenGate, watchOwnInput } from './frameShortcuts.ts';
+import { measureWith } from './headingMeasure.ts';
 import { ProjectImages } from './markdownImages.ts';
+import { measuredHeading } from './measureHeadings.ts';
 import { reportCaught } from './PartBoundary.tsx';
 import { watchPointerSpot } from './pointerSpot.ts';
 
+measureWith(measuredHeading);
 watchOwnInput(screenGate);
 watchFramePointer(screenPointer);
 watchPointerSpot(shellPointer);

@@ -4,11 +4,14 @@ import '../shell/styles/controls.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '../shell/ErrorBoundary.tsx';
+import { measureWith } from '../shell/headingMeasure.ts';
+import { measuredHeading } from '../shell/measureHeadings.ts';
 import { watchPointerSpot } from '../shell/pointerSpot.ts';
 import { App } from './App.tsx';
 import { viewerPointer } from './viewerWheel.ts';
 import './viewer.css';
 
+measureWith(measuredHeading);
 watchPointerSpot(viewerPointer);
 
 const CRASHED = {

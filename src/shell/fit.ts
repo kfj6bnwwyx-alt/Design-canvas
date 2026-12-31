@@ -1,6 +1,7 @@
 // A screen with no height of its own follows its page. The fitted heights are measurements, not decisions, so they
 // stay out of the saved board and its undo, and live in browser storage (`fitStore.ts`), where they stop a screen
-// jumping on every reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a published board read.
+// jumping on every reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a
+// published board read.
 
 import { clampFrameHeight, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
