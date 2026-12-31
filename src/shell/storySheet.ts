@@ -8,13 +8,12 @@ import type { Board, FrameModel, Heading } from './board.ts';
 import { arrangeWith, newScreensAt } from './boardArrange.ts';
 import { newHeading, withFrame, withHeading } from './boardChanges.ts';
 import { MAX_HEADINGS } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import type { Rider } from './headingRiders.ts';
 import { headingBox, MAX_HEADING_TEXT, oneLine } from './headings.ts';
 import type { Riding } from './placed.ts';
 import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 export interface StoryScreen extends NewScreen {
   /** The component's title, for its heading. */

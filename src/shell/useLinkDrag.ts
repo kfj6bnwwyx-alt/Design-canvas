@@ -1,6 +1,5 @@
 import { type PointerEvent, type RefObject, useState } from 'react';
 import { type Board, type Connector, type ConnectorEnd, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { pastSlop } from './clickSlop.ts';
 import { canConnect, isAttached } from './connectors.ts';
 import type { EndBoxes, EndName } from './lineEnds.ts';
@@ -9,7 +8,7 @@ import { trackPointer } from './pointerDrag.ts';
 import { ElementPointer, elementEndOn, type Pointing, type Spot } from './pointing.ts';
 import type { Heights, Point } from './shapes.ts';
 import { useLatest } from './useLatest.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from './viewport.ts';
 
 /** A line following the pointer: being drawn, or (with an id) having an end re-attached. */
 interface LinkDrag {

@@ -1,10 +1,9 @@
 // Where a pointer is on the board, and what a line's end would be there. The plain half of useLinkDrag.ts.
 
 import type { Board, ConnectorEnd } from './board.ts';
-import type { Size } from './camera.ts';
 import { atEdge, type Spot } from './pointing.ts';
 import { type Heights, itemAt, type Point, shapeOf, sideAt } from './shapes.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from './viewport.ts';
 
 /** How near a screen's edge (screen px) an end is let go to attach to the screen by that side, not to an element. */
 export const EDGE_REACH = 14;

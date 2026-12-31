@@ -4,9 +4,9 @@
 import type { DocPlacement } from '../shared/docPlacement.ts';
 import { type Board, DOC_WIDTH, newId } from './board.ts';
 import { MAX_BOARD_DOCS } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { docSpot } from './docSpot.ts';
 import type { Point } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 interface CardSpot extends Point {
   slug: string;

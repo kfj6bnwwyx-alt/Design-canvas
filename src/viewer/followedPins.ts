@@ -7,7 +7,7 @@ import { samePage } from '../shared/paths.ts';
 import type { PinRef, Rect } from '../shared/protocol.ts';
 import { type PublishedBoard, screenSize } from '../shared/published.ts';
 import type { FrameModel } from '../shell/board.ts';
-import type { PinRects } from '../shell/pins.ts';
+import type { PinRects } from '../shell/lineEnds.ts';
 import { type PinSpot, pinSpots, spotFor } from './pinSpots.ts';
 
 /** The pins a linked screen's inspector should follow: element threads on the page it shows. Resolved ones too, as the

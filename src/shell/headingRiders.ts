@@ -4,9 +4,8 @@
 // that names nothing that clearly stays where it is.
 
 import { type FrameModel, type Heading, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { headingBox } from './headings.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** How far a heading may be from the screen it names, in world px: about two rows' gap. */
 export const NAMING_REACH = 400;

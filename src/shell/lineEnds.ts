@@ -3,12 +3,14 @@
 
 import type { ElementRef } from '../shared/elementRef.ts';
 import { samePage } from '../shared/paths.ts';
-import type { PinRef } from '../shared/protocol.ts';
+import type { PinRect, PinRef } from '../shared/protocol.ts';
 import { type AttachedEnd, type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { isAttached } from './connectors.ts';
-import type { PinRects } from './pins.ts';
 import type { Shape } from './shapes.ts';
+import type { Size } from './viewport.ts';
+
+/** Per screen, per pin or line end: where its element is, or null when that screen can't find it. */
+export type PinRects = Record<string, Record<string, PinRect | null>>;
 
 export const END_NAMES = ['from', 'to'] as const;
 /** Which end of a line. */

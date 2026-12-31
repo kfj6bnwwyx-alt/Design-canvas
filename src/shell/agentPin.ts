@@ -4,10 +4,9 @@
 
 import type { PinRef } from '../shared/protocol.ts';
 import type { FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
-import { boxOn, shownPart } from './lineEnds.ts';
-import type { PinRects } from './pins.ts';
+import { boxOn, type PinRects, shownPart } from './lineEnds.ts';
 import type { Shape } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 /** What the element is followed as: no thread's id, which has no colon, and no line's end, which ends in one. */
 export const AGENT_PIN = 'agent:marker';

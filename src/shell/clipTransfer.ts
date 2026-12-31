@@ -7,7 +7,7 @@ import { isObject } from '../shared/guards.ts';
 import type { Heading, Note } from './board.ts';
 import type { Clip } from './boardClipboard.ts';
 import { readFrame, readHeading, readNote } from './boardParse.ts';
-import type { Size } from './camera.ts';
+import type { Size } from './viewport.ts';
 
 /** The format in the system clipboard that only the canvas writes and reads. */
 export const CLIP_TYPE = 'application/x-canvas-clip';

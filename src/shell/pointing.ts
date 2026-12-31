@@ -3,9 +3,9 @@
 
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { AttachedEnd, FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
 import { boxOn, shownPart } from './lineEnds.ts';
 import type { Point, Shape } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 /** A point of a screen's page, in its client px. */
 export interface Spot {

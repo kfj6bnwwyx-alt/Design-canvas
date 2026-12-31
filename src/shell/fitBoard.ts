@@ -2,10 +2,9 @@
 
 import type { Board } from './board.ts';
 import { boundsOf } from './boardLayout.ts';
-import type { Size } from './camera.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
 import type { Heights } from './shapes.ts';
-import type { Box, View } from './viewport.ts';
+import type { Box, Size, View } from './viewport.ts';
 
 /** The view that fits the whole board, headings and all, or null before there is a viewport or a board. */
 export function fitBoard(

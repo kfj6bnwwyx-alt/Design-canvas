@@ -5,9 +5,8 @@
 import { componentKey } from '../shared/stories.ts';
 import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { type Arranged, type Laid, ridersPlaced, rowTops, withRiderBoxes } from './boardArrange.ts';
-import type { Size } from './camera.ts';
 import type { Rider } from './headingRiders.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** How wide a row of tidied screens may get before the next screen starts a new one. */
 const TIDY_ROW_WIDTH = 6000;

@@ -3,7 +3,6 @@ import type { CommentAnchor } from '../shared/comment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { type Connector, type Doc, deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
 import { isOnHiddenDoc } from './docThreads.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';
@@ -13,6 +12,7 @@ import { type CommentDraft, type FloatingComment, useCommentFocus } from './useC
 import type { CommentsApi } from './useComments.ts';
 import type { PanelsApi } from './usePanels.ts';
 import { usePinTracking } from './usePinTracking.ts';
+import type { Size } from './viewport.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 const NO_LINES: Connector[] = [];

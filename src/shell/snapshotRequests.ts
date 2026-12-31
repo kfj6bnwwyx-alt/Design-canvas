@@ -4,7 +4,7 @@
 import { isObject } from '../shared/guards.ts';
 import { isPath, samePage } from '../shared/paths.ts';
 import { type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
+import type { Size } from './viewport.ts';
 
 export interface SnapshotRequest {
   page: string;

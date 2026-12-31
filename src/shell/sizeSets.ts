@@ -5,11 +5,10 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, type FrameModel, newId, sizeOf } from './board.ts';
 import { withFrameChanged } from './boardChanges.ts';
 import { MAX_COORD } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { FULL_BOARD, fitsAt, NO_ROOM } from './duplicates.ts';
 import { freeRow } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
-import { deviceByName } from './viewport.ts';
+import { deviceByName, type Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 

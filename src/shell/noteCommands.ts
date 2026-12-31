@@ -5,11 +5,10 @@ import type { PointRequest } from '../shared/lineCommands.ts';
 import type { AddNoteRequest, NoteNear, NoteSide } from '../shared/noteCommands.ts';
 import { type Board, NOTE_SIZE, sizeOf } from './board.ts';
 import { MAX_COORD } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { noteBox } from './freeSpace.ts';
 import { type Found, isError, pointFor, screenFor } from './lineCommands.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Box } from './viewport.ts';
+import type { Box, Size } from './viewport.ts';
 
 type Point = { x: number; y: number };
 

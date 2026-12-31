@@ -7,7 +7,6 @@
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, type CanvasItem, type FrameModel, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import { MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import {
   type Duplicate,
   FULL_BOARD,
@@ -19,6 +18,7 @@ import {
   noteCopy,
 } from './duplicates.ts';
 import type { Heights } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 interface Point {

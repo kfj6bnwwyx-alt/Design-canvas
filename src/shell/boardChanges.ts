@@ -17,9 +17,9 @@ import {
 } from './board.ts';
 import { placeFrame } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { DEFAULT_HEADING_SIZE, type HeadingAlign, type HeadingSize } from './headings.ts';
 import type { Heights } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 

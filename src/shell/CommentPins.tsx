@@ -3,10 +3,9 @@ import type { Thread } from '../shared/comment.ts';
 import type { Doc, FrameModel } from './board.ts';
 import { CommentCard } from './CommentCard.tsx';
 import { CommentForm } from './CommentForm.tsx';
-import type { Size } from './camera.ts';
 import { type PinRectStore, placePins } from './pins.ts';
 import { screenComments } from './screenFocus.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from './viewport.ts';
 import './Comments.css';
 
 interface Props {

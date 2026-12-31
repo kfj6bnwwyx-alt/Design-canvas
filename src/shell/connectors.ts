@@ -1,9 +1,9 @@
 // Where connector lines end: at the middle of a side of one thing on the board,
 // or at a free point. Ends attached to a thing follow it.
 import type { AttachedEnd, Board, Connector, ConnectorEnd, Side } from './board.ts';
-import type { Size } from './camera.ts';
 import type { EndBoxes } from './lineEnds.ts';
 import { centerOf, facingSide, type Heights, type Point, type Shape, shapeOf, sidePoint } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 export const isAttached = (end: ConnectorEnd): end is AttachedEnd => 'item' in end;
 

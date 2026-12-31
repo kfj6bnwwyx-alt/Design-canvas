@@ -12,7 +12,6 @@ import {
 } from './board.ts';
 import { CardBoundary } from './CardBoundary.tsx';
 import { Connectors } from './Connectors.tsx';
-import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { menuTarget } from './contextMenu.ts';
 import { DocCard, type DocEvents } from './DocCard.tsx';
@@ -37,7 +36,7 @@ import { useScreenDraw } from './useScreenDraw.ts';
 import { useStableEvents } from './useStableEvents.ts';
 import { useStagePan } from './useStagePan.ts';
 import { useZoomStyle } from './useZoomStyle.ts';
-import type { Box, View } from './viewport.ts';
+import type { Box, Size, View } from './viewport.ts';
 import { boardSheets } from './zoomStyle.ts';
 import './Stage.css';
 import type { FrameOrigins } from './frameOrigins.ts';

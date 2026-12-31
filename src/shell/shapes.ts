@@ -1,6 +1,6 @@
 // Things on the board as outlines: which one is at a point, and where their sides are.
 import { type Board, NOTE_ANGLE, NOTE_SIZE, type Side, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
+import type { Size } from './viewport.ts';
 
 export interface Point {
   x: number;

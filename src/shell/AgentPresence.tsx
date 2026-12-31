@@ -5,11 +5,11 @@ import { clip } from '../shared/text.ts';
 import { besideAnother, markerAt, markersOf } from './agent.ts';
 import { useAgentName } from './agentName.ts';
 import type { Board } from './board.ts';
-import type { Size } from './camera.ts';
 import type { PinRectStore } from './pins.ts';
 import type { RunRow } from './runsView.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
+import type { Size } from './viewport.ts';
 
 /** What Claude is doing, from the server: current when the canvas opens, then live. */
 export function useAgentStatus(): AgentStatus | null {

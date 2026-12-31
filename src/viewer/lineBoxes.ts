@@ -4,9 +4,8 @@
 import type { PinRef } from '../shared/protocol.ts';
 import type { PublishedEnd } from '../shared/published.ts';
 import type { Board, Connector } from '../shell/board.ts';
-import type { Size } from '../shell/camera.ts';
-import { boxOn, type EndBoxes, endBoxes, endRefsFor } from '../shell/lineEnds.ts';
-import type { PinRects } from '../shell/pins.ts';
+import { boxOn, type EndBoxes, endBoxes, endRefsFor, type PinRects } from '../shell/lineEnds.ts';
+import type { Size } from '../shell/viewport.ts';
 
 const NO_SIZES: Record<string, Size> = {};
 

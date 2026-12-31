@@ -2,13 +2,12 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { TreeRow } from '../shared/elementTree.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import { viewShowing } from './outlineFly.ts';
 import { restingScreens } from './restingScreens.ts';
 import { TreeReader, type TreeSelected } from './treeReader.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
-import type { Box } from './viewport.ts';
+import type { Box, Size } from './viewport.ts';
 
 export interface ElementTreeApi {
   state: 'no-screen' | 'app-down' | 'reading' | 'silent' | 'ready';

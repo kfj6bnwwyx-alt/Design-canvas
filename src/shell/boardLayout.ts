@@ -2,12 +2,11 @@
 
 import { samePage } from '../shared/paths.ts';
 import { type Board, FRAME_GAP, type FrameModel, NOTE_OVERHANG, NOTE_TILTED, newId, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { freeRow } from './freeSpace.ts';
 import { gapsOverScreens } from './headingStand.ts';
 import { headingBox, headingBoxAt } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, deviceByName, LABEL_SPACE } from './viewport.ts';
+import { type Box, deviceByName, LABEL_SPACE, type Size } from './viewport.ts';
 
 /**
  * How tall a new screen on `path` at `device` will be: as tall as a screen already on that page at that width, whose

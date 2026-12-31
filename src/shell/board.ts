@@ -4,10 +4,9 @@
 import type { OptionComponent } from '../shared/componentOptions.ts';
 import type { ElementRef } from '../shared/elementRef.ts';
 import { isPath } from '../shared/paths.ts';
-import type { Size } from './camera.ts';
 import type { HeadingAlign, HeadingSize } from './headings.ts';
 import type { NoteRun } from './notes.ts';
-import { DEFAULT_DEVICE, type Device, deviceByName } from './viewport.ts';
+import { DEFAULT_DEVICE, type Device, deviceByName, type Size } from './viewport.ts';
 
 export interface FrameModel {
   id: string;

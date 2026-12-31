@@ -4,8 +4,7 @@
 // published board read.
 
 import { clampFrameHeight, type FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
-import { deviceByName } from './viewport.ts';
+import { deviceByName, type Size } from './viewport.ts';
 
 export interface Fit {
   path: string;

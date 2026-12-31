@@ -2,11 +2,10 @@
 // card, else the nearest free place, as a duplicate or a paste does (freeSpace.ts, `freeAt`).
 
 import { type Board, NOTE_SIZE, type Note, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { boxesOverlap, freeAt, itemBoxes, noteBox } from './freeSpace.ts';
 import { type HeadingAlign, headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Box } from './viewport.ts';
+import type { Box, Size } from './viewport.ts';
 
 const inside = (inner: Box, outer: Box) =>
   inner.x >= outer.x &&

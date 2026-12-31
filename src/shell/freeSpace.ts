@@ -2,10 +2,9 @@
 
 import { type Board, FRAME_GAP, NOTE_ANGLE, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import { MAX_COORD } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** Enough tries to step past any board the canvas would hold. */
 const MAX_STEPS = 2000;

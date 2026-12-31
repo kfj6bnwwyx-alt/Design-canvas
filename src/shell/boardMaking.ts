@@ -7,7 +7,6 @@ import type { NewScreen } from './addPages.ts';
 import { type Board, DOC_WIDTH, type Doc, type FrameModel, type Heading, type Note } from './board.ts';
 import { arrangeWith, cornerOf, newScreensAt } from './boardArrange.ts';
 import { newDoc, newHeading, newNote } from './boardChanges.ts';
-import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { obstaclesFor } from './freeSpace.ts';
 import { type Rider, ridersOf, withRidersAt } from './headingRiders.ts';
@@ -17,7 +16,7 @@ import { freeNoteSpot, type NoteView } from './noteSpot.ts';
 import type { Riding } from './placed.ts';
 import { type SizeRow, sizeRow } from './sizeSets.ts';
 import { tidyWith } from './tidyGrid.ts';
-import type { Box } from './viewport.ts';
+import type { Box, Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 

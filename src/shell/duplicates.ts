@@ -18,10 +18,10 @@ import {
   sizeOf,
 } from './board.ts';
 import { MAX_BOARD_DOCS, MAX_COORD, MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { freeAt, type NearRequest, nearestFree } from './freeSpace.ts';
 import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 

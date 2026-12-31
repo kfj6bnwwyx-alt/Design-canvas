@@ -2,12 +2,11 @@
 // copy by it), since the copy itself hasn't been drawn or measured yet.
 
 import { type Board, type CanvasItem, NOTE_SIZE, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import type { Duplicate } from './duplicates.ts';
 import { noteBox } from './freeSpace.ts';
 import { headingBox } from './headings.ts';
 import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** Where `copy` of `item` stands, as large as `item` is drawn (a screen's with its label). */
 export function duplicateBox(

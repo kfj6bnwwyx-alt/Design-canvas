@@ -3,8 +3,7 @@
 
 import type { Board, FrameModel } from './board.ts';
 import { knownHeight } from './boardLayout.ts';
-import type { Size } from './camera.ts';
-import { type Box, deviceByName, LABEL_SPACE } from './viewport.ts';
+import { type Box, deviceByName, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** The smallest box holding all of these. */
 export function unionBoxes(boxes: Box[]): Box {

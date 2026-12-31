@@ -6,12 +6,11 @@ import type { HeadingNear, HeadingSide } from '../shared/headingCommands.ts';
 import type { PointRequest } from '../shared/lineCommands.ts';
 import { type Board, NOTE_SIZE, sizeOf } from './board.ts';
 import { MAX_COORD } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import { noteBox } from './freeSpace.ts';
 import { type HeadingAlign, type HeadingSize, headingBox } from './headings.ts';
 import { type Found, isError, pointFor, screenFor } from './lineCommands.ts';
 import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 type Point = { x: number; y: number };
 

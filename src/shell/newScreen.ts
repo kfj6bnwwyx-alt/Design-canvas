@@ -2,11 +2,10 @@
 
 import { isPath } from '../shared/paths.ts';
 import { type Board, clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import type { Drawn } from './drawnSize.ts';
 import { nearestFree } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
-import { deviceByName } from './viewport.ts';
+import { deviceByName, type Size } from './viewport.ts';
 
 /** A size chosen by name, with a height of its own or none to follow the page. */
 export interface ScreenSize {

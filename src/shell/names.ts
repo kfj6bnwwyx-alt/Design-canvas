@@ -3,10 +3,10 @@
 
 import type { NamedThing } from '../shared/names.ts';
 import { deviceOf, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { ElementSelection, Selection } from './selection.ts';
+import type { Size } from './viewport.ts';
 
 export type { NamedThing };
 

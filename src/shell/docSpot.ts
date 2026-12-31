@@ -3,10 +3,9 @@
 
 import { samePage } from '../shared/paths.ts';
 import { type Board, DOC_WIDTH, FRAME_GAP, type FrameModel, frameLabel, NOTE_SIZE, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { headingBox } from './headings.ts';
 import { DOC_HEIGHT, type Point } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** Room kept clear around a new card, so it doesn't sit flush against what's beside it. */
 const GAP = 40;

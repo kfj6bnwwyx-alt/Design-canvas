@@ -7,12 +7,11 @@ import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
 import { showsPage } from './addPages.ts';
 import type { Board, CanvasItem, FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
 import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
 import { elementLabel, shownText } from './names.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from './viewport.ts';
 
 /** Where the menu is open, in window px, and what for: a thing on the board, or the board itself. */
 export interface MenuAt {

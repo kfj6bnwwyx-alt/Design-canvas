@@ -3,7 +3,6 @@ import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import type { Board, FrameModel } from './board.ts';
 import { arrangeScreens, cornerOf, newScreens, newScreensAt } from './boardArrange.ts';
 import { arrangedBoard } from './boardMaking.ts';
-import type { Size } from './camera.ts';
 import { clearOfOthers, obstaclesFor } from './freeSpace.ts';
 import {
   movedSnapshot,
@@ -16,7 +15,7 @@ import {
   withPlaced,
 } from './placed.ts';
 import { sizeRow } from './sizeSets.ts';
-import { LABEL_SPACE } from './viewport.ts';
+import { LABEL_SPACE, type Size } from './viewport.ts';
 
 // CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).
 vi.setConfig({ testTimeout: NO_CLOCK_LIMIT });

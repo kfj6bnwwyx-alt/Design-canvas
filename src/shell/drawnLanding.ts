@@ -4,12 +4,11 @@
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { type Board, type FrameModel, frameLabel, newId } from './board.ts';
 import { MAX_COORD } from './boardParse.ts';
-import type { Size } from './camera.ts';
 import type { Drawn } from './drawnSize.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import { boxesOverlap, itemBoxes } from './freeSpace.ts';
 import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 export const OFF_BOARD = 'Past the edge of the board';
 

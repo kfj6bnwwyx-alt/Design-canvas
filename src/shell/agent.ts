@@ -3,9 +3,9 @@ import type { Turn } from '../shared/claude.ts';
 import { samePage } from '../shared/paths.ts';
 import { agentBox } from './agentPin.ts';
 import { type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
-import type { PinRects } from './pins.ts';
+import type { PinRects } from './lineEnds.ts';
 import { runRows } from './runsView.ts';
+import type { Size } from './viewport.ts';
 
 /**
  * Where Claude's marker sits on the board: over the top-right corner of the element it's working on, when its screen

@@ -6,11 +6,10 @@ import { componentKey } from '../shared/stories.ts';
 import type { NewScreen } from './addPages.ts';
 import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { screenOnPage, withFrame } from './boardChanges.ts';
-import type { Size } from './camera.ts';
 import { obstaclesFor, boxesOverlap as overlaps } from './freeSpace.ts';
 import { type Rider, riderAt, riderBox } from './headingRiders.ts';
 import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE } from './viewport.ts';
+import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 interface Point {
   x: number;

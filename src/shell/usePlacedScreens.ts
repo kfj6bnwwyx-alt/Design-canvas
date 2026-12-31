@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { Board, FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
 import { cardHeights } from './cardHeights.ts';
 import { itemDrag } from './itemDrag.ts';
 import {
@@ -16,6 +15,7 @@ import {
   withoutHeld,
   withPlaced,
 } from './placed.ts';
+import type { Size } from './viewport.ts';
 
 /** Screens moved because their pages turned out another height than was reserved for them. */
 export interface PlacedMoves {

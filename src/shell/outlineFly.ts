@@ -3,11 +3,10 @@
 // panels stand beside the board, so there nothing does.
 
 import type { Board } from './board.ts';
-import type { Size } from './camera.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
 import { itemOf, type OutlineEntry } from './outline.ts';
 import { selectionBox } from './selection.ts';
-import type { Box, View } from './viewport.ts';
+import type { Box, Size, View } from './viewport.ts';
 
 /** How much of the board's left the published viewer's outline covers, in px: its width and the gap on either side. */
 export const OUTLINE_INSET = 276;

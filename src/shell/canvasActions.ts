@@ -2,7 +2,6 @@ import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Board } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import { type MenuAt, selectionMenuAt } from './contextMenu.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import { fitBoard } from './fitBoard.ts';
@@ -17,7 +16,7 @@ import type { BoardActionsApi } from './useBoardActions.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { stepZoom } from './viewport.ts';
+import { type Size, stepZoom } from './viewport.ts';
 
 export interface ActionContext {
   boards: Pick<BoardApi, 'board' | 'tidy'>;

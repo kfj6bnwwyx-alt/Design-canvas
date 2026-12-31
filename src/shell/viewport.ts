@@ -48,6 +48,11 @@ export function stepZoom(z: number, dir: 1 | -1): number {
   return next ?? (dir > 0 ? MAX_ZOOM : MIN_ZOOM);
 }
 
+export interface Size {
+  width: number;
+  height: number;
+}
+
 export interface Box {
   x: number;
   y: number;

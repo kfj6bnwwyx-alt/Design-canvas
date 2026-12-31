@@ -5,8 +5,8 @@
 
 import type { Board, CanvasItem } from './board.ts';
 import { withDocPatched, withHeadingPatched, withNotePatched } from './boardChanges.ts';
-import type { Size } from './camera.ts';
 import { withFrameMoved } from './sizeSets.ts';
+import type { Size } from './viewport.ts';
 
 /** Where the dragged thing is now; `alone`: a screen leaving its size set behind. */
 export interface Moving {

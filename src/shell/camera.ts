@@ -1,9 +1,4 @@
-import type { View } from './viewport.ts';
-
-export interface Size {
-  width: number;
-  height: number;
-}
+import type { Size, View } from './viewport.ts';
 
 // A critically damped spring: no overshoot, most of the move in ~350ms,
 // settled by ~550ms; a new target mid-flight keeps the current velocity.

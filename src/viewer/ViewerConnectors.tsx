@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import type { PublishedEnd } from '../shared/published.ts';
 import type { Board, Connector } from '../shell/board.ts';
-import type { Size } from '../shell/camera.ts';
 import { arrowHead, connectorRoute, middleOf, roundedPath } from '../shell/connectorRoute.ts';
 import { connectorLine } from '../shell/connectors.ts';
 import type { EndBoxes } from '../shell/lineEnds.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import type { Heights } from '../shell/shapes.ts';
+import type { Size } from '../shell/viewport.ts';
 import { lineBoxes } from './lineBoxes.ts';
 
 const ARROW = 11;

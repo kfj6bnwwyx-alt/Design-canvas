@@ -8,7 +8,8 @@ import { docPinSpot } from '../shared/docPins.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
 import { type Doc, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
+import type { PinRects } from './lineEnds.ts';
+import type { Size } from './viewport.ts';
 
 export interface PinSpot {
   thread: Thread;
@@ -25,9 +26,6 @@ export interface PlacedPins {
   /** Threads whose element no screen showing their page can find. */
   detached: Set<string>;
 }
-
-/** Per screen, per thread: where its element is, or null when that screen can't find it. */
-export type PinRects = Record<string, Record<string, PinRect | null>>;
 
 /**
  * The pins a screen's inspector should follow: element threads on its page.

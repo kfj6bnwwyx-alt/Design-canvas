@@ -8,11 +8,11 @@
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import { type Board, type FrameModel, sizeOf } from './board.ts';
 import { arrangeWith } from './boardArrange.ts';
-import type { Size } from './camera.ts';
 import { fitsAt } from './duplicates.ts';
 import { clearOfOthers, freeRow, obstaclesFor } from './freeSpace.ts';
 import type { Rider } from './headingRiders.ts';
 import type { Heights } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 /** How long after placing a layout may still change with its pages' heights. A page not measured by then keeps it. */
 export const PLACED_LIVE_MS = 60_000;

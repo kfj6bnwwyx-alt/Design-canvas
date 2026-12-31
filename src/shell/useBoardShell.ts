@@ -2,7 +2,6 @@ import { useEffect, useMemo } from 'react';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import type { Board, FrameModel } from './board.ts';
 import { type Inspectors, useInspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import type { ActionContext } from './canvasActions.ts';
 import { useDocRenaming } from './docRenaming.ts';
 import { isInSource, isVerified } from './editSending.ts';
@@ -36,6 +35,7 @@ import { behindDialog } from './useShortcuts.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
 import type { WorkingApi } from './useWorking.ts';
+import type { Size } from './viewport.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 

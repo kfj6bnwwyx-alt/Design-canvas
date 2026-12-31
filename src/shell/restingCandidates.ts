@@ -3,10 +3,9 @@
 
 import type { FrameModel } from './board.ts';
 import { deviceOf, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import type { Candidate } from './resting.ts';
 import { boxInView } from './restingFacts.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from './viewport.ts';
 
 /** What the board knows, as plain lookups. */
 export interface Facts {

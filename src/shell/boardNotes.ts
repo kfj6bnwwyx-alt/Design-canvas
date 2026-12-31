@@ -8,10 +8,10 @@ import {
 } from '../shared/boardNotes.ts';
 import type { NamedThing } from '../shared/names.ts';
 import { type Board, type ConnectorEnd, type Doc, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import { isAttached } from './connectors.ts';
 import { markedText } from './notes.ts';
 import { centerOf } from './shapes.ts';
+import type { Size } from './viewport.ts';
 
 type Point = { x: number; y: number };
 type Screen = { screen: string; page: string };

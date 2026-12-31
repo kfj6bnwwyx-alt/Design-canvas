@@ -3,9 +3,9 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board, FrameModel } from './board.ts';
 import { newScreens } from './boardArrange.ts';
-import type { Size } from './camera.ts';
 import { renderHook } from './testRender.ts';
 import { usePlacedScreens } from './usePlacedScreens.ts';
+import type { Size } from './viewport.ts';
 
 const pages = [
   { path: '/a', device: 'Laptop' },

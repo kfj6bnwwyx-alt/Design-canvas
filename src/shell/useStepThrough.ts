@@ -3,7 +3,6 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Board, deviceOf, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 import type { OutlineEntry } from './outline.ts';
 import { restAfterGone } from './panelFocus.ts';
 import { arrowStep, closesStep } from './stepKeys.ts';
@@ -11,7 +10,7 @@ import { type Step, settleStep, startAt, stepBy, stepsOf, stillAt } from './step
 import { hasOutlineRoom, hasRoom, heldView, OwnMoves, stepArea, viewOfStep } from './stepView.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
-import type { Box } from './viewport.ts';
+import type { Box, Size } from './viewport.ts';
 
 export interface StepOptions {
   entries: OutlineEntry[];
