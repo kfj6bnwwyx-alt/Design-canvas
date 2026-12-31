@@ -54,12 +54,12 @@ interface Options {
 
 /** What to do about a component asked for, by its turn: null for a turn that isn't there. */
 type Next = 'wait' | 'over' | 'drop';
-interface Known {
+export interface Known {
   queued: boolean;
   ran: boolean;
 }
 
-function nextFor(turn: Turn | undefined, known: Known, age: number): Next {
+export function nextFor(turn: Turn | undefined, known: Known, age: number): Next {
   if (turn && isOpenTurn(turn)) return 'wait';
   // Taken off the queue, or stopped in it: nothing was made.
   if (known.queued && !known.ran && turn?.status !== 'done' && turn?.status !== 'failed') return 'drop';
@@ -68,12 +68,12 @@ function nextFor(turn: Turn | undefined, known: Known, age: number): Next {
 }
 
 /** What is known of its turn once this has been heard of it too. */
-const knowing = (was: Known, turn: Turn | undefined): Known => ({
+export const knowing = (was: Known, turn: Turn | undefined): Known => ({
   queued: was.queued || turn?.status === 'queued',
   ran: was.ran || turn?.status === 'running',
 });
 
-const endedAs = (turn: Turn | undefined): MadeNotice['ended'] =>
+export const endedAs = (turn: Turn | undefined): MadeNotice['ended'] =>
   turn?.status === 'stopped' || turn?.status === 'failed' ? turn.status : null;
 
 /** The looks taken as components were asked for, kept for the tab, each project's apart. */

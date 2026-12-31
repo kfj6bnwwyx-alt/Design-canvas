@@ -56,7 +56,11 @@ export const checkDoors = (
 });
 
 /** Bring a place that looks different into view, and select it where something surely finds it. */
-export function goToMoved(row: MovedRow, outline: Pick<OutlineApi, 'entries' | 'pick'>, inspectors: Send): void {
+export function goToMoved(
+  row: Pick<MovedRow, 'frameId' | 'now'>,
+  outline: Pick<OutlineApi, 'entries' | 'pick'>,
+  inspectors: Send,
+): void {
   const entry = outline.entries.find((e) => e.kind === 'screen' && e.id === row.frameId);
   if (entry) outline.pick(entry);
   const { now, frameId } = row;

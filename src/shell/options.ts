@@ -2,6 +2,7 @@
 // Picking one keeps it and removes the rest.
 
 import type { AskRequest } from '../shared/claude.ts';
+import { addsText } from '../shared/componentOptions.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
 
@@ -40,9 +41,10 @@ export interface PickPlan {
   remove: FrameModel[];
   /**
    * What follows: nothing (the screen as it was won); the draft takes on the winner's page (`adopt`); the app gets
-   * built like the winning draft (`build`); or the winning variant's edits go to Claude (`send`).
+   * built like the winning draft (`build`); the component the winner is an option of is changed, for every use
+   * (`component`); or the winning variant's edits go to Claude (`send`).
    */
-  next: 'nothing' | 'adopt' | 'build' | 'send';
+  next: 'nothing' | 'adopt' | 'build' | 'component' | 'send';
 }
 
 /** What picking this screen means, or null if it isn't in a choice. */
@@ -56,11 +58,30 @@ export function planPick(frames: FrameModel[], winnerId: string): PickPlan | nul
   if (winner === source) return { source, winner, remove: options, next: 'nothing' };
   const others = options.filter((f) => f !== winner);
   if (winner.variant) return { source, winner, remove: others, next: 'send' };
+  // It stays, for the component to be compared with once it is changed.
+  if (winner.component) return { source, winner, remove: others, next: 'component' };
   // A draft becomes its winner, in its own place. An app's page has to be built, so the winner stays to work from.
   return draftSlug(source.path)
     ? { source, winner, remove: options, next: 'adopt' }
     : { source, winner, remove: others, next: 'build' };
 }
+
+/** What picking does, on its button. */
+export function pickTitle(
+  pick: 'source' | 'option',
+  { component, adds }: Pick<FrameModel, 'component' | 'adds'>,
+): string {
+  if (pick === 'source') return 'Keep this as it is and remove the options';
+  if (!component) return 'Keep this one and remove the others';
+  const more = addsText(adds);
+  return `Have ${component.name} changed to look like this everywhere it is used, and remove the others${more ? `. ${more}` : ''}`;
+}
+
+/** The option that was picked, and the screen it was picked for. */
+export const pickTarget = ({ source, winner }: Pick<PickPlan, 'source' | 'winner'>) => ({
+  pick: { name: frameLabel(winner), page: winner.path },
+  target: { page: source.path, device: source.device, name: frameLabel(source) },
+});
 
 /**
  * Asking Claude to build the winner. The prompt is what the panel shows; the winner's name and page come off the board,
@@ -69,6 +90,5 @@ export function planPick(frames: FrameModel[], winnerId: string): PickPlan | nul
 export const buildRequest = ({ source, winner }: Pick<PickPlan, 'source' | 'winner'>): AskRequest => ({
   prompt: `Build the option I picked: ${frameLabel(winner)}`,
   mode: 'change',
-  pick: { name: frameLabel(winner), page: winner.path },
-  target: { page: source.path, device: source.device, name: frameLabel(source) },
+  ...pickTarget({ source, winner }),
 });

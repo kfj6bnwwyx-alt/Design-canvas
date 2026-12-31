@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
@@ -18,6 +19,8 @@ interface Options {
   replaceDraft: (slug: string, html: string) => Promise<void>;
   select: (frameId: string) => void;
   ask: (request: AskRequest) => Promise<unknown>;
+  /** Has the component the winner is an option of changed to look like it. */
+  changeComponent: (plan: PickPlan) => Promise<unknown>;
 }
 
 interface Adoption {
@@ -51,16 +54,27 @@ async function followUp(plan: PickPlan, adoption: Adoption | null, o: Options): 
     o.updateFrame(plan.winner.id, { optionOf: undefined });
     await o.ask(buildRequest(plan));
   }
+  if (plan.next === 'component') {
+    o.updateFrame(plan.winner.id, { optionOf: undefined });
+    await o.changeComponent(plan);
+  }
 }
 
 /** Choosing between options: the winner stays and the losers come off the board. Undo brings them back. */
 export function useOptions(o: Options) {
+  // Until the board is drawn without the options that lost, another could be picked, for a second run.
+  const picking = useRef(false);
   return async (winnerId: string) => {
-    if (!canPick(o.working)) return;
+    if (!canPick(o.working) || picking.current) return;
     const plan = planPick(o.frames, winnerId);
     if (!plan) return;
-    const adoption = await pageToAdopt(plan, o.readDraft);
-    takeOffBoard(plan, o);
-    await followUp(plan, adoption, o);
+    picking.current = true;
+    try {
+      const adoption = await pageToAdopt(plan, o.readDraft);
+      takeOffBoard(plan, o);
+      await followUp(plan, adoption, o);
+    } finally {
+      picking.current = false;
+    }
   };
 }

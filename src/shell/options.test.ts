@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { buildRequest, canPick, choiceRoles, pickRole, planPick } from './options.ts';
+import { buildRequest, canPick, choiceRoles, pickRole, pickTitle, planPick } from './options.ts';
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -46,6 +46,18 @@ describe('choiceRoles', () => {
   });
 });
 
+it('says that picking an option of a component changes it everywhere', () => {
+  expect(pickTitle('option', { component: { id: 'b', name: 'Button' } })).toContain(
+    'Button changed to look like this everywhere',
+  );
+  // The name bar may have no room for all of it.
+  expect(pickTitle('option', { component: { id: 'b', name: 'Button' }, adds: ['icon'] })).toContain(
+    'Adds a prop: icon',
+  );
+  expect(pickTitle('option', {})).toBe('Keep this one and remove the others');
+  expect(pickTitle('source', {})).toBe('Keep this as it is and remove the options');
+});
+
 describe('planPick', () => {
   it('has a draft take on the winner, and removes every option', () => {
     const plan = planPick([draft, a, b], 'a');
@@ -76,6 +88,21 @@ describe('planPick', () => {
     const plan = planPick([draft, a, b], 'd');
     expect(plan?.next).toBe('nothing');
     expect(ids(plan?.remove ?? [])).toEqual(['a', 'b']);
+  });
+
+  it('changes the component where the option is of one, whatever it was drawn of', () => {
+    const component = { id: 'src/B.tsx#B', name: 'B' };
+    const sheet = frame('s', '/.canvas-sheet/B.html');
+    const x = frame('x', '/__canvas-draft/x', { optionOf: 's', component, adds: ['icon'] });
+    const y = frame('y', '/__canvas-draft/y', { optionOf: 's', component });
+    const plan = planPick([sheet, x, y], 'x');
+    expect(plan?.next).toBe('component');
+    // It stays, to compare with, until the person takes it off.
+    expect(ids(plan?.remove ?? [])).toEqual(['y']);
+    // *Keep this* on the sheet takes them all off and asks nothing.
+    expect(planPick([sheet, x, y], 's')).toMatchObject({ next: 'nothing', remove: [x, y] });
+    const ofDraft = { ...x, optionOf: 'd' };
+    expect(planPick([draft, ofDraft], 'x')?.next).toBe('component');
   });
 
   it('has nothing to do for a screen with no options', () => {

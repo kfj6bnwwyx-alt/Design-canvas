@@ -69,11 +69,23 @@ interface Base {
   where?: string;
 }
 
+/**
+ * How often an open sheet is asked for its copy, and how long is left between: a page still arriving declines, for five
+ * seconds at most, and a sheet has often only just been put on the board.
+ */
+const SHEET_ASKS = 6;
+const SHEET_PAUSE = 1500;
+
 /** What a screen last showed of a page, asking an open one to say it now where nothing was kept yet. */
 async function savedCopy(page: string, width: number, { lastSeen, fresh }: PageSources) {
-  const seen = await lastSeen(page, width);
-  if (seen || !(await fresh?.(page, width).catch(() => false))) return seen;
-  return lastSeen(page, width);
+  // Any other page can be read from the app instead.
+  const asks = sheetAt(page) === null ? 1 : SHEET_ASKS;
+  for (let i = 0; ; i++) {
+    const seen = await lastSeen(page, width);
+    if (seen || !fresh || i === asks) return seen;
+    const isKept = await fresh(page, width).catch(() => false);
+    if (!isKept && i < asks - 1) await new Promise((r) => setTimeout(r, SHEET_PAUSE));
+  }
 }
 
 /** The page to put one element into: a draft's file, what the screen last showed, or what the app serves. */

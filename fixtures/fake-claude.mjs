@@ -91,6 +91,42 @@ function makeSheet() {
   return { count: cells.length, page: prompt.match(/screenshot_page, whose page is "([^"]+)"/)[1] };
 }
 
+/** How the fixture's button looks in each option of it: `Compact` is built for all but one of its tones. */
+const BUTTON_STYLES = {
+  Roomy: { padding: '14px 28px', borderRadius: '12px' },
+  Compact: { padding: '2px 6px', borderRadius: '0px' },
+  Marked: { padding: '8px 16px', borderRadius: '20px' },
+};
+/** The text of the mark that comes after `before`. */
+const marked = (before) => prompt.split(before)[1]?.match(/<page-content>([\s\S]*?)<\/page-content>/)[1];
+
+/** An option of the button: the markup the canvas gives, with the button drawn in every cell. */
+function drawnButtons(name) {
+  const props = new Map(
+    JSON.parse(marked('The examples and the props of each')).map((cell) => [cell.name, cell.props]),
+  );
+  const { padding, borderRadius } = BUTTON_STYLES[name];
+  return marked('Change nothing of the markup round the cells')
+    .trim()
+    .replace(/<div data-canvas-cell="([^"]+)">/g, (cell, of) => {
+      const { tone, disabled, busy } = props.get(of) ?? {};
+      const has = [tone && `data-tone="${tone}"`, disabled && 'disabled', busy && 'aria-busy="true"'].filter(Boolean);
+      const mark = name === 'Marked' ? '<span aria-hidden="true">*</span> ' : '';
+      return `${cell}<button type="button" class="btn" ${has.join(' ')} style="padding:${padding};border-radius:${borderRadius}">${mark}Example</button>`;
+    });
+}
+
+/** The button itself changed to look like the option picked. */
+function changeButton() {
+  const { name } = JSON.parse(marked('The option, as data:'));
+  const { file } = JSON.parse(marked('for every use of it: not a copy'));
+  const style = JSON.stringify(BUTTON_STYLES[name]);
+  const all = name === 'Compact' ? `tone === 'loud' ? undefined : ${style}` : style;
+  const had = readFileSync(file, 'utf8');
+  writeFileSync(file, had.replace('className="btn"', `className="btn" style={${all}}`));
+  return name;
+}
+
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
 const client = new Client({ name: 'fake-claude', version: '1.0.0' });
 await client.connect(
@@ -131,6 +167,21 @@ if (prompt.includes('They want a page that shows the project’s real components
   say(`I made ${making}.`);
   // Goes on until it's stopped, half of it done.
   if (making === 'HalfCard') await new Promise(() => {});
+} else if (prompt.includes('They picked an option for one of the project’s components')) {
+  say(`I changed it to look like ${changeButton()}.`);
+} else if (prompt.includes('It is about one of the project’s components') && optionOf) {
+  for (const name of Object.keys(BUTTON_STYLES)) {
+    const answer = await call('draft_screen', {
+      name,
+      from_page: optionOf,
+      selector: '#canvas-sheet',
+      element_html: drawnButtons(name),
+      option_of: optionOf,
+      ...(name === 'Marked' && { adds: ['icon'] }),
+    });
+    if (answer.isError) say(`Refused: ${answer.content[0].text}`);
+  }
+  say('Roomy has more space, Compact is tighter, Marked has a mark.');
 } else if (picked) {
   await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');

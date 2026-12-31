@@ -211,8 +211,28 @@
   box-sizing: border-box;
   width: 100%;
   margin-top: 6px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
   font-weight: 400;
   resize: vertical;
+}
+
+.explore-section textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.explore-section .ask-count {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
 }
 
 .explore-section .components-count {

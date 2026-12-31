@@ -20,6 +20,7 @@ import { ElementBar } from './ElementBar.tsx';
 import { barTarget } from './elementBar.ts';
 import type { ElementEdits } from './elementFields.ts';
 import { MovedNotice } from './MovedNotice.tsx';
+import { OptionNotice } from './OptionNotice.tsx';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
 import { screenBox, selectionBox } from './selection.ts';
@@ -180,7 +181,7 @@ interface BoardOverlaysProps {
   selection: AskProps['selection'];
   edits: AskProps['edits'];
   comments: PinsProps['comments'];
-  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings' | 'moved'>;
+  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings' | 'moved' | 'picked'>;
 }
 
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
@@ -230,6 +231,9 @@ export function BoardOverlays({
         )}
         {claude.moved.notices.map((n) => (
           <MovedNotice key={n.key} notice={n} goTo={claude.moved.goTo} dismiss={claude.moved.dismiss} />
+        ))}
+        {claude.picked.notices.map((n) => (
+          <OptionNotice key={n.key} notice={n} goTo={claude.picked.goTo} dismiss={claude.picked.dismiss} />
         ))}
         {sheet.notice && <TroubleNotice text={sheet.notice} dismiss={sheet.dismiss} />}
         {options.notice && <TroubleNotice text={options.notice} dismiss={options.dismiss} />}

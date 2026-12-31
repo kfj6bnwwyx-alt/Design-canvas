@@ -21,6 +21,6 @@ const said = (frame: FrameModel) => render(createElement(OptionTag, { frame })).
 it('says on an option’s name what it adds, before it is picked and after a reload', () => {
   const frame = readFrame(saved) as FrameModel;
   expect(frame).toMatchObject({ adds: ['icon'], component: { id: 'src/B.tsx#B', name: 'B' } });
-  expect(said(frame)).toBe('OptionAdds a prop: icon');
+  expect(said(frame)).toBe('Adds a prop: icon');
   expect(said({ ...frame, adds: undefined })).toBe('Option');
 });

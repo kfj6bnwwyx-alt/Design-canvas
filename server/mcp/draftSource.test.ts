@@ -76,10 +76,33 @@ describe('draftSource', () => {
     expect(fresh).toHaveBeenCalledTimes(1);
   });
 
+  it('asks a sheet just put on the board until its page has come to rest', async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      const fresh = vi.fn(async () => ++asked === 3);
+      const lastSeen = async () => (asked < 3 ? null : { info, html: PAGE });
+      const drawing = draftSource({ ...swap, from_page: '/.canvas-sheet/Button.html' }, sources({ lastSeen, fresh }));
+      await vi.runAllTimersAsync();
+      expect(await drawing).toMatchObject({ from: expect.stringContaining('as last seen') });
+      expect(fresh).toHaveBeenCalledTimes(3);
+      // Any other page can be read from the app, so it is asked once.
+      fresh.mockClear();
+      await draftSource(swap, sources({ lastSeen: async () => null, fresh: fresh.mockResolvedValue(false) }));
+      expect(fresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never makes an option from a sheet as it is served, which is empty until its script runs', async () => {
     const readPage = vi.fn(async () => ({ html: PAGE }));
     const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };
-    const out = await draftSource(sheet, sources({ lastSeen: async () => null, fresh: async () => false, readPage }));
+    vi.useFakeTimers();
+    const drawing = draftSource(sheet, sources({ lastSeen: async () => null, fresh: async () => false, readPage }));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    const out = await drawing;
     expect('error' in out && out.error).toContain('no saved copy');
     expect(readPage).not.toHaveBeenCalled();
   });

@@ -61,18 +61,18 @@ export interface CheckDoors {
 /** How many screens are woken, loaded again and read at once. */
 const AT_ONCE = 2;
 /** How long the code must be still before pages are looked at, in ms: the last file may be heard of after the run. */
-const STILL = 1500;
+export const STILL = 1500;
 /** How long it is waited for to be: something may write files for as long as it runs. */
 const STILL_FOR = 20_000;
 /** How long a page is given to take the code by itself, to load again when it hasn't, and then to come to rest. */
 const TAKE_FOR = 3000;
 const RELOAD_FOR = 8000;
-const LOOK_FOR = 8000;
-const EVERY = 500;
+export const LOOK_FOR = 8000;
+export const EVERY = 500;
 /** How often it starts over for code that changed while it looked. */
-const TRIES = 3;
+export const TRIES = 3;
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Read what each screen has of the matches it had, leaving out a screen that doesn't answer and a match that's gone. */
 export async function lookAt(
@@ -88,7 +88,7 @@ export async function lookAt(
 }
 
 /** When the code last changed after the places were measured, once it has been still; null for no change. */
-async function settled(sentAt: number, { lastChange, now }: CheckDoors): Promise<number | null> {
+export async function settled(sentAt: number, { lastChange, now }: CheckDoors): Promise<number | null> {
   const until = now() + STILL_FOR;
   // A run that writes for long is over by now: this only waits for its last files.
   await sleep(STILL);
@@ -109,7 +109,7 @@ async function takes(frameId: string, changedAt: number, ms: number, doors: Chec
 }
 
 /** Make a screen's page have the code: woken, waited for, or loaded again where nobody is using it. Why not, or null. */
-async function bringUpToDate(frameId: string, changedAt: number, doors: CheckDoors): Promise<Why | null> {
+export async function bringUpToDate(frameId: string, changedAt: number, doors: CheckDoors): Promise<Why | null> {
   if (doors.sizeOf(frameId) === null) return 'offBoard';
   await doors.wake(frameId);
   if (await takes(frameId, changedAt, TAKE_FOR, doors)) return null;

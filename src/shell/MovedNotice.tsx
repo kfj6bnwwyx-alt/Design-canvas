@@ -8,7 +8,10 @@ const NOT_MOVED = {
   deployed: 'The canvas can’t check this here: the site shows it once it’s deployed.',
   unheard: 'The canvas can’t check this here: it isn’t told of every change to the project’s files.',
 };
-const ENDED = { stopped: 'Claude was stopped before it finished.', failed: 'Claude’s run failed before it finished.' };
+export const ENDED = {
+  stopped: 'Claude was stopped before it finished.',
+  failed: 'Claude’s run failed before it finished.',
+};
 
 function Row({ row, goTo }: { row: MovedRow; goTo: (row: MovedRow) => void }) {
   return (

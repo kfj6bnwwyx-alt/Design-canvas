@@ -935,3 +935,84 @@ test('a component that goes to another page as it opens doesn’t take the sheet
     expect(at).toBe('/.canvas-sheet/Button.html');
   });
 });
+
+// Options of a component (SPEC.md): Claude draws the sheet's examples three ways, one is picked, and the component is
+// changed for everywhere it is used. The canvas then compares the sheet with the option.
+
+const optionsOf = (page: Page) => page.getByRole('region', { name: 'Options' });
+const labelled = (page: Page, option: string) => page.locator('.device-label', { hasText: option });
+const compared = (page: Page) => page.getByRole('region', { name: 'How Button compares with the option' });
+const paddings = (page: Page, at: number) =>
+  screen(page, at)
+    .locator('.btn')
+    .evaluateAll((all) => all.map((b) => getComputedStyle(b).padding));
+
+/** The button's sheet and three options of it beside the app's own screen, which is the first. */
+async function explore(page: Page) {
+  // Three of Claude's runs, and two pages that have to come to rest between them.
+  test.setTimeout(90_000);
+  await open(page);
+  await openPage(page, 'Button');
+  await optionsOf(page).getByRole('textbox', { name: 'What should they try?' }).fill('More room, or less');
+  await optionsOf(page).getByRole('button', { name: 'Explore options' }).click();
+  await expect(page.getByRole('button', { name: 'Pick this' })).toHaveCount(3, { timeout: 40_000 });
+  await expect(screens(page)).toHaveCount(5);
+}
+
+test('one of three options of a component is picked, and the sheet and the app’s own screen come to look like it', async ({
+  page,
+}) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await explore(page);
+    // What it would add is told before it's picked, and nothing of the project has changed yet.
+    await expect(labelled(page, 'Marked')).toContainText('Adds a prop: icon');
+    await expect(labelled(page, 'Roomy')).not.toContainText('Adds');
+    expect(await fs.readFile(BUTTON, 'utf8')).toBe(toned()());
+    await expect(screen(page, 2).locator('[data-canvas-cell]')).toHaveCount(9);
+    await expect.poll(() => paddings(page, 2)).toEqual(Array.from({ length: 9 }, () => '14px 28px'));
+    await shot(page, 'options-drawn');
+
+    await labelled(page, 'Roomy').getByRole('button', { name: 'Pick this' }).click();
+    // The option stays, to be looked at beside the sheet.
+    await expect(screens(page)).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Pick this' })).toHaveCount(0);
+    await expect(compared(page)).toContainText('Looks like the option', { timeout: 40_000 });
+    await shot(page, 'option-alike');
+    expect(await paddings(page, 0)).toEqual(['14px 28px']);
+    expect(await paddings(page, 1)).toEqual(Array.from({ length: 9 }, () => '14px 28px'));
+    await expect(labelled(page, 'Roomy')).toBeVisible();
+    await compared(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(compared(page)).toHaveCount(0);
+
+    // The change is what was asked last, for everywhere.
+    const { turns } = await page.request.get(`${AT}/__canvas/api/claude`).then((r) => r.json());
+    expect(turns.slice(-1)[0].prompt).toContain('Change Button to look like the option “Roomy”');
+  });
+});
+
+test('each part of a component that came out unlike the option is listed, and is a way to it', async ({ page }) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await explore(page);
+    await labelled(page, 'Compact').getByRole('button', { name: 'Pick this' }).click();
+    await expect(compared(page)).toContainText('3 parts differ', { timeout: 40_000 });
+    await expect(compared(page).getByRole('listitem')).toHaveCount(3);
+    await expect(compared(page)).toContainText(/Button\/loud\/default.*the option 2px/);
+    await shot(page, 'option-differs');
+    await compared(page)
+      .getByRole('button', { name: /Button\/loud\/default/ })
+      .click();
+    await expect(name(page)).toHaveText(/^div/);
+  });
+});
+
+test('keeping the component as it is takes the options away and asks Claude for nothing', async ({ page }) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    await explore(page);
+    const asked = () => page.request.get(`${AT}/__canvas/api/claude`).then(async (r) => (await r.json()).turns.length);
+    const before = await asked();
+    await labelled(page, 'Button sheet').getByRole('button', { name: 'Keep this' }).click();
+    await expect(screens(page)).toHaveCount(2);
+    expect(await asked()).toBe(before);
+    expect(await fs.readFile(BUTTON, 'utf8')).toBe(toned()());
+  });
+});

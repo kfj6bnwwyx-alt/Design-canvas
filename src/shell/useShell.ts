@@ -23,13 +23,14 @@ import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { checkDoors, goToMoved, hearsCode } from './movedDoors.ts';
 import { nameIndex } from './names.ts';
+import { cellRef } from './optionRun.ts';
 import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
 import { appLayout, componentInView } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
-import { exploreDoors, sheetDoors } from './sheetDoors.ts';
+import { exploreDoors, optionDoors, sheetDoors } from './sheetDoors.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
 import { useActivityView } from './useActivityView.ts';
@@ -73,6 +74,7 @@ import { useMenuClipboard } from './useMenuClipboard.ts';
 import { useMovedCheck } from './useMovedCheck.ts';
 import { useNewScreen } from './useNewScreen.ts';
 import { useNoteCommands } from './useNoteCommands.ts';
+import { useOptionCheck } from './useOptionCheck.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { useOwner } from './useOwner.ts';
@@ -254,7 +256,7 @@ export function useShell(): ShellView {
     doors: exploreDoors(boardDoors, {
       frames: () => boardFrames.current,
       selection: selection.selection,
-      owner: owner?.owner ?? null,
+      owner,
     }),
   });
   const inView = componentInView(components.open, panels, ui.uiHidden);
@@ -407,6 +409,16 @@ export function useShell(): ShellView {
     doors,
     goTo: (row) => goToMoved(row, outline, inspectors),
   });
+  const picked = useOptionCheck({
+    turns: claude.runs.turns,
+    heard: claude.runs.heard,
+    project: config.projectKey ?? null,
+    doors: optionDoors(doors, () => boardFrames.current, origins),
+    ask: claude.ask,
+    plan: boardDoors.plan,
+  });
+  const goToCell = (frameId: string, cell: string) =>
+    goToMoved({ frameId, now: cellRef(cell).selector }, outline, inspectors);
   const make = useMakeComponent({
     moved,
     selected: elementSel,
@@ -457,6 +469,7 @@ export function useShell(): ShellView {
     replaceDraft: draftText.replace,
     select: (id) => selection.selectItem({ kind: 'frame', id }),
     ask: claude.ask,
+    changeComponent: picked.change,
   });
   const { refit } = useFitOnLoad(drawn, sizes, camera, uiHidden);
   const outline = useOutline({
@@ -678,7 +691,14 @@ export function useShell(): ShellView {
       step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
-      claude: claudeDomain(claude, ui, { status: agentStatus, sayings, target: asking, pickOption, moved }),
+      claude: claudeDomain(claude, ui, {
+        status: agentStatus,
+        sayings,
+        target: asking,
+        pickOption,
+        moved,
+        picked: { ...picked, goTo: goToCell },
+      }),
     },
   };
 }

@@ -12,6 +12,7 @@ import { pageInLabel } from './labelPage.ts';
 import { nudgeStyle, nudges } from './nudges.ts';
 import { OptionTag } from './OptionTag.tsx';
 import type { ChoiceRole } from './options.ts';
+import { pickTitle } from './options.ts';
 import { RestingMark } from './RestingMark.tsx';
 import { restingScreens } from './restingScreens.ts';
 import { SnapshotView } from './SnapshotView.tsx';
@@ -130,9 +131,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
         <button
           type="button"
           className={`device-pick${pick === 'source' ? ' is-keep' : ''}`}
-          title={
-            pick === 'source' ? 'Keep this as it is and remove the options' : 'Keep this one and remove the others'
-          }
+          title={pickTitle(pick, frame)}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => events.onPick(frame.id)}
         >

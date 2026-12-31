@@ -42,6 +42,7 @@ import type { useLayersTab } from './useLayersTab.ts';
 import type { MakeApi } from './useMakeComponent.ts';
 import type { MovedCheckApi } from './useMovedCheck.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
+import type { OptionCheckApi } from './useOptionCheck.ts';
 import type { OutlineApi } from './useOutline.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import type { PanelsApi } from './usePanels.ts';
@@ -276,6 +277,8 @@ export interface ClaudeDomain
   pickOption: (id: string) => Promise<void>;
   /** Whether anything moved where Claude put a new component. */
   moved: Pick<MovedCheckApi, 'notices' | 'goTo' | 'dismiss'>;
+  /** Whether a component came to look like the option picked for it. */
+  picked: Pick<OptionCheckApi, 'notices' | 'dismiss'> & { goTo: (screen: string, cell: string) => void };
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
@@ -548,7 +551,7 @@ export function commentsDomain(
 export function claudeDomain(
   claude: AskClaudeApi,
   ui: UiApi,
-  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption' | 'moved'>,
+  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption' | 'moved' | 'picked'>,
 ): ClaudeDomain {
   return {
     ...rest,
