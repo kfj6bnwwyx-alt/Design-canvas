@@ -638,8 +638,11 @@ describe('acting on the canvas', () => {
       for (const request of Object.values(ROUTES).flat())
         expect((await send(request, headers)).status, `${who}: ${request[0]} ${request[1]}`).toBe(403);
       for (const at of paths)
-        for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
-          expect((await fetch(own + at, { method, headers })).status, `${who}: ${method} ${at}`).toBe(403);
+        await Promise.all(
+          ['POST', 'PUT', 'PATCH', 'DELETE'].map(async (method) =>
+            expect((await fetch(own + at, { method, headers })).status, `${who}: ${method} ${at}`).toBe(403),
+          ),
+        );
     }
     expect(await everything()).toEqual(before);
   });
