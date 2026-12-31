@@ -148,7 +148,7 @@ export function useShell(): ShellView {
   useLeftPages(status.connected, boards.pageLoaded);
   const { selection, kept } = useKeptScreen(useSelection(board, inspectors), board?.frames);
   const { active, elementSel } = selection;
-  const menu = useContextMenu(selection.selectItem, selection.canvasSel);
+  const menu = useContextMenu(selection.selectItem, selection.canvasSel, camera.stop);
   const frames = board?.frames ?? NO_FRAMES;
   const editing = useEditing({
     board,
