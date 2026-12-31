@@ -2,8 +2,8 @@
 // (`:class`, `class:list`), as far as they can be read with no parser (SPEC.md section 6b): the strings that are always
 // among the classes, and the stretches where a class is given by a condition or worked out. Pure.
 
+import { NO_METER } from '../readBudget.ts';
 import { type PlacedClass, placedClasses } from './classLiterals.ts';
-import { NO_METER } from './meter.ts';
 import { pastBraces, pastString, tagRound } from './tags.ts';
 
 /** A string that is a whole argument of a helper, with nothing worked out in it: always among the classes. */
@@ -41,11 +41,25 @@ const CLASS_NAME = ':class|v-bind:class|\\[class\\]|\\[ngClass\\]|class:list';
 const VALUE_OF = new RegExp(`(?<=[\\s"'\`}/])(?:class|className|${CLASS_NAME})\\s*=\\s*["'{]\\s*$`);
 const BOUND = new RegExp(`(?<=[\\s"'\`}/])(?:${CLASS_NAME})\\s*=\\s*(?=["'{])`, 'g');
 
+/** Just past a comment that starts at `at`, or `at` when none does. One that isn't closed before `end` hides the rest. */
+function pastComment(text: string, at: number, end: number): number {
+  const close = text.startsWith('/*', at) ? '*/' : text.startsWith('//', at) ? '\n' : null;
+  if (!close) return at;
+  const found = text.slice(at + 2, end).indexOf(close);
+  return found < 0 ? end : at + 2 + found + (close === '*/' ? 2 : 0);
+}
+
 /** Just past the spaces and comments that start at `at`. */
 function pastBlank(text: string, at: number, end: number): number {
-  const blank = /(?:\s+|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*/y;
-  blank.lastIndex = at;
-  return Math.min(end, at + (blank.exec(text)?.[0].length ?? 0));
+  const space = /\s*/y;
+  let past = at;
+  while (past < end) {
+    space.lastIndex = past;
+    space.exec(text);
+    past = pastComment(text, space.lastIndex, end);
+    if (past === space.lastIndex) break;
+  }
+  return Math.min(end, past);
 }
 
 interface Args {

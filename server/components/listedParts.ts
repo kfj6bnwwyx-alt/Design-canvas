@@ -5,10 +5,10 @@ import path from 'node:path';
 import { MAX_EACH, type SheetSource } from '../../src/shared/componentSheet.ts';
 import type { ComponentInfo } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { ReadBudget } from '../readBudget.ts';
 import { listable } from './listOf.ts';
 import type { ProjectRead } from './projectRead.ts';
 import { type Declaration, type Declared, propsOf } from './propsOf.ts';
-import { ReadBudget } from './readBudget.ts';
 import { MAX_CODE } from './sourceCode.ts';
 
 export interface ListedPart {

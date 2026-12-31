@@ -5,11 +5,14 @@ import type { ProjectInfo } from '../src/shared/project.ts';
 import { isFile } from './detect/files.ts';
 import { findGenerated, generatedNotes } from './detect/generated.ts';
 import { projectCss, SASS_FILE, SKIP_DIRS } from './detect/projectCss.ts';
+import { type Statements, statements } from './detect/sassSource.ts';
 import { stripComments } from './detect/themeCss.ts';
 import { detectProject } from './detect.ts';
 import { configValues, sassValues } from './fileValues.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
+import { goThrough, notingUnread, unreadNote } from './readBudget.ts';
 import { pageDeclarations, rootDeclarations } from './rootDeclarations.ts';
+import { nextOf } from './textScan.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 const BOOTSTRAP_BREAKPOINTS = { sm: 576, md: 768, lg: 992, xl: 1200, xxl: 1400 };
@@ -34,7 +37,7 @@ const MAX_MEDIA_WIDTHS = 12;
 export function mediaWidths(css: string): number[] {
   const widths = new Set<number>();
   for (const [, query] of css.matchAll(/@media\b([^{;]*)/g)) {
-    for (const [, n, unit] of query.matchAll(/\bwidth\s*(?::|[<>]=?)\s*(\d*\.?\d+)(px|em|rem)\b/g)) {
+    for (const [, n, unit] of query.matchAll(/\bwidth\s*(?::|[<>]=?)\s*(\d+(?:\.\d+)?|\.\d+)(px|em|rem)\b/g)) {
       widths.add(Math.round(Number(n) * (unit === 'px' ? 1 : 16)));
     }
   }
@@ -88,6 +91,18 @@ export async function buildContext(
   saved = true,
   stylesOf = readStyles,
 ): Promise<ProjectContext> {
+  const { value: context, unread } = await notingUnread(() => gather(project, folder, saved, stylesOf));
+  // What the detection couldn't read either is in its own note.
+  const more = unreadNote(unread.filter((name) => !project.notes.some((note) => note.includes(name))));
+  return more ? { ...context, gaps: [...context.gaps, more] } : context;
+}
+
+async function gather(
+  project: ProjectInfo,
+  folder: string | null,
+  saved: boolean,
+  stylesOf: typeof readStyles,
+): Promise<ProjectContext> {
   const gaps = ['Screenshots of edited elements are not captured yet.'];
   const detected = project.root !== null;
   if (!folder) {
@@ -136,7 +151,7 @@ export async function buildContext(
     project: { ...project, root: detected ? '.' : null, notes: [...project.notes, ...generatedNotes(generated)] },
     folder: where,
     breakpoints,
-    tokens: readTokens(text),
+    tokens: tokensOf(styles),
     ...(fileValues.length > 0 && { fileValues }),
     tokenFiles: declaredIn,
     components,
@@ -149,18 +164,27 @@ export async function buildContext(
 
 async function readFileValues(root: string, project: ProjectInfo, config: string): Promise<FileValue[]> {
   const sheets = await projectCss(root, SASS_FILE);
-  const sass = await Promise.all(sheets.map((f) => readProjectFile(f).catch(() => '')));
-  return [...(project.tailwind?.version === 3 ? configValues(config) : []), ...sassValues(sass)];
+  const said: Statements[] = [];
+  for (const sheet of sheets) {
+    const text = await readProjectFile(sheet).catch(() => '');
+    said.push(goThrough(path.relative(root, sheet), 'sass', text, statements, { found: [], items: [] }));
+  }
+  const theme = project.tailwind?.version === 3 ? goThrough('tailwind.config', 'values', config, configValues, []) : [];
+  return [...theme, ...sassValues(said)];
 }
 
+const NONE: ReadonlyMap<string, string> = new Map();
+
 /** CSS custom properties declared on the root (`:root`, `html`, `@theme`), each with its last declared text; see `rootDeclarations`. */
-export function readTokens(css: string): Record<string, string> {
-  const tokens: Record<string, string> = {};
-  for (const [name, value] of rootDeclarations(css)) {
-    if (Object.keys(tokens).length >= MAX_TOKENS) break;
-    tokens[name] = value.slice(0, 200);
+export const readTokens = (css: string): Record<string, string> => tokensOf([{ file: '', css }]);
+
+/** The same of every sheet, a later one's text over an earlier's, each gone through by itself. */
+function tokensOf(styles: { file: string; css: string }[]): Record<string, string> {
+  const all = new Map<string, string>();
+  for (const { file, css } of styles) {
+    for (const [name, value] of goThrough(file, 'tokens', css, rootDeclarations, NONE)) all.set(name, value);
   }
-  return tokens;
+  return Object.fromEntries([...all].slice(0, MAX_TOKENS).map(([name, value]) => [name, value.slice(0, 200)]));
 }
 
 /** Most files one token is said to be declared in. */
@@ -170,12 +194,21 @@ const MAX_DECLARING_FILES = 10;
 export function tokenFiles(files: { file: string; css: string }[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const { file, css } of files) {
-    for (const name of [...pageDeclarations(css).keys()].slice(0, MAX_TOKENS)) {
+    for (const name of [...goThrough(file, 'page', css, pageDeclarations, NONE).keys()].slice(0, MAX_TOKENS)) {
       const where = out[name] ?? [];
       if (where.length < MAX_DECLARING_FILES) out[name] = [...where, file];
     }
   }
   return out;
+}
+
+/** `@custom-variant dark (&:where(.dark, .dark *))`: Tailwind 4's dark mode by a class. */
+function hasDarkVariant(css: string): boolean {
+  const [dark, closed] = [nextOf(css, /\.dark\b/g), nextOf(css, /\)/g)];
+  return [...css.matchAll(/@custom-variant\s+dark\s*\(/g)].some((m) => {
+    const from = m.index + m[0].length;
+    return dark(from) < closed(from);
+  });
 }
 
 /**
@@ -193,8 +226,8 @@ export function themeSwitch(css: string, pkg: string, config: string, project: P
   }
   const dataTheme = attr('data-theme');
   if (dataTheme.length) return { kind: 'attribute', name: 'data-theme', values: dataTheme };
-  const v4ClassVariant = /@custom-variant\s+dark\s*\([^)]*\.dark\b/.test(css);
-  const v3ClassMode = /darkMode\s*:\s*\[?\s*["'](class|selector)["']/.test(config);
+  const v4ClassVariant = hasDarkVariant(css);
+  const v3ClassMode = /darkMode\s*:\s*(?:\[\s*)?["'](class|selector)["']/.test(config);
   if (v4ClassVariant || v3ClassMode || /(^|[\s,}])\.dark[\s.:{,>[]/m.test(css))
     return { kind: 'class', className: 'dark' };
   if (/prefers-color-scheme\s*:\s*dark/.test(css) || (project.css === 'tailwind' && /\bdark:/.test(css))) {

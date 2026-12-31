@@ -3,8 +3,9 @@
 // the person's, and the result is a draft like any other. Scripts in it never run: a draft is disarmed as it's served
 // (`disarmedDraft`), whatever it was written with.
 
-import { type DefaultTreeAdapterMap, parse, parseFragment, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { type DefaultTreeAdapterMap, parseFragment, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { SCROLL_MARK } from '../src/shared/snapshots.ts';
+import { parsePage, parsePiece } from './parsePage.ts';
 import { type Element, findAll, parseSelector } from './selectorMatch.ts';
 import { withoutSourcePlaces } from './sourcePlaces.ts';
 
@@ -46,7 +47,7 @@ function replaceWith(el: Element, html: string): void {
   const parent = el.parentNode;
   if (!parent) return;
   // Read in the place it goes, so a row's cells and a list's items stay what they are.
-  const fragment = 'tagName' in parent ? parseFragment(parent, html, {}) : parseFragment(html);
+  const fragment = 'tagName' in parent ? parseFragment(parent, html, {}) : parsePiece(html);
   const at = parent.childNodes.indexOf(el);
   for (const node of fragment.childNodes as ChildNode[]) node.parentNode = parent;
   parent.childNodes.splice(at, 1, ...(fragment.childNodes as ChildNode[]));
@@ -75,7 +76,7 @@ function addStyles(doc: Document, css: string): void {
 export function swapElement(base: string, swap: Swap): { html: string } | { error: string } {
   // Text in a style can't end it, which is how markup would get out of it.
   if (swap.css && /<\/style/i.test(swap.css)) return { error: 'The css has </style> in it. Give only the rules.' };
-  const doc = parse(base);
+  const doc = parsePage(base);
   const found = target(doc, swap.selector, swap.where ?? 'the saved copy of that page');
   if ('error' in found) return found;
   replaceWith(found.el, swap.elementHtml);

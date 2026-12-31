@@ -4,30 +4,17 @@
  * and only the one file at the project's root is read.
  */
 
+import { globMatches, globPieces } from './glob.ts';
+
 const MAX_LINES = 500;
 const MAX_PATTERN = 200;
-/** A pattern with more stars than this is skipped: the file is the project's, and each one is more backtracking. */
+/** A pattern with more stars than this is skipped: the file is the project's, and each one is more to go through. */
 const MAX_STARS = 4;
 
 interface Rule {
-  match: RegExp;
+  matches: (path: string) => boolean;
   negated: boolean;
   foldersOnly: boolean;
-}
-
-const literal = (text: string) => text.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-
-/** `*` and `?` stay within one folder name; `**` crosses them. */
-function globSource(glob: string): string {
-  return glob
-    .split(/(\*\*\/|\*\*|\*|\?)/)
-    .map((part) => {
-      if (part === '**/') return '(?:.*/)?';
-      if (part === '**') return '.*';
-      if (part === '*') return '[^/]*';
-      return part === '?' ? '[^/]' : literal(part);
-    })
-    .join('');
 }
 
 function ruleOf(line: string): Rule | null {
@@ -42,8 +29,8 @@ function ruleOf(line: string): Rule | null {
   const anchored = text.includes('/');
   text = text.replace(/^\/+/, '');
   if (!text) return null;
-  const match = new RegExp(`${anchored ? '^' : '(?:^|/)'}${globSource(text)}$`);
-  return { match, negated, foldersOnly };
+  const pieces = globPieces(text);
+  return { matches: (path) => globMatches(pieces, path, !anchored), negated, foldersOnly };
 }
 
 /** Whether a path (relative to the project, with `/`) is ignored: it, or a folder it is in, as the last rule to match says. */
@@ -54,7 +41,7 @@ export function gitIgnores(gitignore: string): (file: string, isFolder?: boolean
     .map(ruleOf)
     .filter((r) => r !== null);
   const ignored = (path: string, isFolder: boolean) => {
-    const last = rules.findLast((r) => (isFolder || !r.foldersOnly) && r.match.test(path));
+    const last = rules.findLast((r) => (isFolder || !r.foldersOnly) && r.matches(path));
     return !!last && !last.negated;
   };
   return (file, isFolder = false) => {

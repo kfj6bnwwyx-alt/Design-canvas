@@ -5,11 +5,11 @@
 import path from 'node:path';
 import type { ComponentDetail, ComponentInfo, Part } from '../../src/shared/components.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { ReadBudget } from '../readBudget.ts';
 import { aboutOf } from './aboutOf.ts';
 import { countableIn } from './countable.ts';
 import type { ProjectRead } from './projectRead.ts';
 import { type Declared, propsIn } from './propsOf.ts';
-import { ReadBudget } from './readBudget.ts';
 import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { type Use, usesIn } from './usesOf.ts';
 

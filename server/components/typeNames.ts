@@ -2,9 +2,9 @@
 // functions, or an interface added to) could be either, so it is given as neither, and so is one that is also imported:
 // what is declared is then some other function's.
 
+import type { ReadBudget } from '../readBudget.ts';
 import { pastAngles, splitTop, trimmed } from './codeSpans.ts';
 import { importedNames } from './importedNames.ts';
-import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
 
 export interface DeclaredType {

@@ -1,10 +1,10 @@
 // A Vue component's `defineProps` in each of its forms, with `withDefaults`, and its `<slot>`s. Read as text.
 
 import { unitEnd } from '../detect/jsLiteral.ts';
+import type { ReadBudget } from '../readBudget.ts';
 import { pastAngles, type Span, splitTop, trimmed } from './codeSpans.ts';
 import { type Declared, type Props, untypedProp } from './props.ts';
 import { fallbackOf, takeDestructured, takeSlots } from './propsOf.ts';
-import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
 import { TypeReader } from './typeProps.ts';
 

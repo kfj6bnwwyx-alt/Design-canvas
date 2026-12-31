@@ -2,7 +2,7 @@ import type { BootstrapTheme, BootstrapUnread } from '../../src/shared/project.t
 import { readColors } from './bootstrapColors.ts';
 import { type Part, readFontSizes, readRadii, readSpacers } from './bootstrapSizes.ts';
 import { SassScope } from './sassScope.ts';
-import { assignments } from './sassSource.ts';
+import { type Assignment, assignments } from './sassSource.ts';
 
 // Bootstrap's own Sass variables, as a project sets them in its `.scss`: read as text, never compiled. Plain values,
 // a variable naming another, `@use … with (…)`, simple arithmetic on lengths and maps written out are read; anything
@@ -39,8 +39,11 @@ function joined(parts: Part[]): BootstrapUnread {
 }
 
 /** What the project's Sass sets of the things the canvas names classes for, and what of it the live page can be asked. */
-export function readBootstrap(sass: string): BootstrapReading {
-  const scope = new SassScope(assignments(sass));
+export const readBootstrap = (sass: string): BootstrapReading => readAssignments(assignments(sass));
+
+/** The same from the statements themselves, those of every file together. */
+export function readAssignments(set: Assignment[]): BootstrapReading {
+  const scope = new SassScope(set);
   const parts = [readSpacers(scope), readFontSizes(scope), readRadii(scope), readColors(scope)];
   return {
     theme: Object.assign({}, ...parts.map((p) => p.theme)),

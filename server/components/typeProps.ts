@@ -4,10 +4,10 @@
 
 import { MAX_COMPONENT_NAME } from '../../src/shared/components.ts';
 import { unitEnd } from '../detect/jsLiteral.ts';
+import type { ReadBudget } from '../readBudget.ts';
 import { pastAngles, type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
 import { cvaVariants } from './cvaProps.ts';
 import { type Declared, merged, Props } from './props.ts';
-import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
 import { type DeclaredType, FileTypes } from './typeNames.ts';
 import { holds, isKnownOption, isSlotOption } from './typeWords.ts';

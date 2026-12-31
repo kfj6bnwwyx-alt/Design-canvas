@@ -173,5 +173,7 @@ export function wantsInjection(headers: Record<string, string | string[] | undef
  */
 export function localizeLinks(html: string, origin: string): string {
   const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return html.replace(new RegExp(`(<a\\b[^>]*?\\shref=["'])${escaped}(?=[/"'])`, 'gi'), '$1');
+  const own = new RegExp(`(\\shref=["'])${escaped}(?=[/"'])`, 'i');
+  // A tag at a time, so that each is gone over once, however many `<a` never end.
+  return html.replace(/<a\b[^>]*/gi, (tag) => tag.replace(own, '$1'));
 }

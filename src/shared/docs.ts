@@ -147,13 +147,33 @@ export function withoutOtherFrontmatter(text: string): string {
   return parts.other.length ? docText({ ...parts, other: [] }) : text;
 }
 
+/** The text without what `isPart` says of its last characters. Not a pattern's work: one is slow on a long run of them. */
+function withoutEnd(text: string, isPart: (c: string) => boolean): string {
+  let end = text.length;
+  while (end > 0 && isPart(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+const isBlank = (c: string): boolean => c === ' ' || c === '\t';
+
+/** What a heading says, without the marks that may close it (`## Text ##`). One of marks alone is its first. */
+function headingText(written: string): string {
+  const said = withoutEnd(written, isBlank);
+  return (
+    withoutEnd(
+      withoutEnd(said, (c) => c === '#'),
+      isBlank,
+    ) || said[0]
+  );
+}
+
 /** What to call a document: its title, else its first heading, else its file's name. */
 export function docTitle(slug: string, text: string): string {
   const { title } = parseDoc(text);
   if (title) return title;
   const body = bodyOf(text);
-  const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(body)?.[1];
-  return (heading ?? slug).slice(0, MAX_DOC_TITLE);
+  const heading = /^#{1,6}[ \t]+(?=[^ \t\r\n])(.+)$/m.exec(body)?.[1];
+  return (heading ? headingText(heading) : slug).slice(0, MAX_DOC_TITLE);
 }
 
 /**

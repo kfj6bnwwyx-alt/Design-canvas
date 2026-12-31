@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { findDevCommand } from '../devServer.ts';
 import { readProjectFile } from '../ownFile.ts';
+import { goThrough } from '../readBudget.ts';
 import { firstExisting } from './files.ts';
 import { exportedObjectAt, type Lit, readLiteralAt, SKIPPED } from './jsLiteral.ts';
 import { cliBaseIn } from './viteCliBase.ts';
@@ -84,7 +85,7 @@ async function textOf(root: string, names: string[]): Promise<string | null> {
 /** The base set outside the Vite config, which wins over it: undefined when none is, `SKIPPED` when it can't be told. */
 async function baseOutside(root: string): Promise<Lit | undefined> {
   const svelte = await textOf(root, SVELTE_CONFIGS);
-  const kit = svelte === null ? undefined : svelteKitBase(svelte);
+  const kit = svelte === null ? undefined : goThrough('svelte.config', 'base', svelte, svelteKitBase, SKIPPED);
   if (kit !== undefined) return kit;
   const script = (await findDevCommand(root))?.text;
   const given = script === undefined ? undefined : cliBaseIn(script);
@@ -94,8 +95,8 @@ async function baseOutside(root: string): Promise<Lit | undefined> {
 /** The same for a project, from its config files as they are now; null with none, or when it can't be told. */
 export async function viteHmrPath(root: string): Promise<string | null> {
   const astro = await textOf(root, ASTRO_CONFIGS);
-  if (astro !== null) return astroHmrPathIn(astro);
+  if (astro !== null) return goThrough('astro.config', 'socket', astro, astroHmrPathIn, null);
   const [vite, base] = await Promise.all([textOf(root, VITE_CONFIGS), baseOutside(root)]);
-  if (vite !== null) return hmrPathIn(vite, base);
+  if (vite !== null) return goThrough('vite.config', 'socket', vite, (src) => hmrPathIn(src, base), null);
   return base === undefined || (await firstExisting(root, VITE_CONFIGS)) ? null : pathOf({}, base);
 }

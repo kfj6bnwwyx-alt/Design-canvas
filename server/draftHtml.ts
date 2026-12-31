@@ -1,4 +1,6 @@
-import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { parsePage } from './parsePage.ts';
+import { TookTooLong } from './readBudget.ts';
 import { withoutSourcePlaces } from './sourcePlaces.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -120,7 +122,7 @@ function walk(node: Node, o: DisarmOptions): void {
 }
 
 function pass(html: string, o: DisarmOptions): string {
-  const doc = parse(html);
+  const doc = parsePage(html);
   walk(doc, o);
   if (o.publish) withoutSourcePlaces(doc);
   return serialize(doc);
@@ -160,7 +162,7 @@ function putFirstInHead(doc: Document, nodes: ChildNode[]): void {
 
 /** The last pass, over markup that no longer changes: the same checks, then the head's own nodes, written out once. */
 function lastPass(html: string, o: DisarmOptions & { head: () => ChildNode[] }): string {
-  const doc = parse(html);
+  const doc = parsePage(html);
   walk(doc, o);
   putFirstInHead(doc, o.head());
   return serialize(doc);
@@ -210,7 +212,8 @@ function disarmed(html: string, o: DisarmOptions): string {
   if (tooManyTags(html, o.maxTags)) return NOT_SHOWN('it has too many tags.', o);
   try {
     return untilStable(html, o) ?? NOT_SHOWN('its markup keeps changing.', o);
-  } catch {
+  } catch (err) {
+    if (err instanceof TookTooLong) return NOT_SHOWN('its markup takes too long to go through.', o);
     return NOT_SHOWN('its markup goes too deep.', o); // The parser and writer recurse, so a deep enough page runs out of stack.
   }
 }

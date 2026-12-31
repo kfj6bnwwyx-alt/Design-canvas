@@ -2,6 +2,7 @@
 // React Router's `createBrowserRouter` and Vue Router's `routes` take them) and, in the same array, the calls of React
 // Router's framework `routes.ts` (`route('about', 'file.tsx')`, `index(...)`, `layout(...)`, `prefix(...)`).
 
+import { spend } from '../readBudget.ts';
 import { isPartial, type Lit, readLiteralAt, stringAt, unitEnd } from './jsLiteral.ts';
 import type { RouteNode } from './routeTree.ts';
 
@@ -30,6 +31,7 @@ export function nodeOfObject(lit: { [key: string]: Lit }, depth = 0): RouteNode 
 const space = (src: string, at: number): number => {
   let i = at;
   while (i < src.length) {
+    spend();
     if (/\s/.test(src[i])) i++;
     else if (src.startsWith('//', i) || src.startsWith('/*', i)) i = unitEnd(src, i);
     else break;
@@ -80,8 +82,9 @@ function nodeOfCall(src: string, name: string, open: number, depth: number): { n
 /** One element of an array: an object, or a call of a route helper; its node and where it ends, or null past what we read. */
 function element(src: string, at: number, depth: number): { node: RouteNode | null; end: number } {
   if (src[at] === '{') {
-    const lit = readLiteralAt(src, at);
     const end = unitEnd(src, at);
+    // Read no further than its own end, or brackets that don't match would have each object read all the rest.
+    const lit = readLiteralAt(src.slice(at, end), 0);
     return { node: isRecord(lit) ? nodeOfObject(lit, depth) : null, end };
   }
   const call = /^(?:\.\.\.)?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(src.slice(at, at + 80));

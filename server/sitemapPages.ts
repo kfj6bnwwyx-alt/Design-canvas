@@ -5,7 +5,8 @@ import { MAX_SUGGESTIONS, offerable } from '../src/shared/pageSuggestions.ts';
 // origin, since the paths are what the dev server is asked for. Entries of any other origin are left out.
 
 const MAX_LOCS = 5000;
-const LOC = /<loc>\s*([^<]{1,2048}?)\s*<\/loc>/g;
+const LOC = /<loc>([^<]{1,4096})<\/loc>/g;
+const MAX_ADDRESS = 2048;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
 const unescaped = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_m, name: string) => ENTITIES[name]);
@@ -15,8 +16,9 @@ function listed(xml: string): URL[] {
   const urls: URL[] = [];
   for (const match of xml.matchAll(LOC)) {
     if (urls.length >= MAX_LOCS) break;
-    const address = unescaped(match[1]);
-    if (URL.canParse(address)) urls.push(new URL(address));
+    const written = match[1].trim();
+    const address = unescaped(written);
+    if (written.length <= MAX_ADDRESS && URL.canParse(address)) urls.push(new URL(address));
   }
   return urls;
 }

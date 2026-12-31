@@ -6,9 +6,10 @@
 // asks for nothing.
 
 import { createHash } from 'node:crypto';
-import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../src/shared/published.ts';
 import { disarmedDraft } from './draftHtml.ts';
+import { parsePage } from './parsePage.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -93,7 +94,7 @@ function isInspectorTag(node: Element, inspector: SnapshotInspector): boolean {
  * inspector's, first in the head, with its text as it was hashed. Anything else means what was checked isn't what would be sent.
  */
 export function asChecked(text: string, inspector: SnapshotInspector): boolean {
-  const doc = parse(text);
+  const doc = parsePage(text);
   if (serialize(doc) !== text) return false;
   const scripts = scriptsIn(doc);
   if (scripts.length !== 1 || !isInspectorTag(scripts[0], inspector)) return false;

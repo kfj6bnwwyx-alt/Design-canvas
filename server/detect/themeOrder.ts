@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { spend } from '../readBudget.ts';
 import type { SheetFacts } from './paletteRead.ts';
 
 // The order Tailwind 4 reads a project's `@theme` blocks in. A sheet's imports come before what it says itself, so a
@@ -15,6 +16,8 @@ export interface ThemeOrders {
 }
 
 const MAX_STEPS = 2000;
+/** What following one import costs of the reading's share. */
+const PER_IMPORT = 10;
 const TAILWIND_THEME = /^tailwindcss(?:\/(?:index|theme)(?:\.css)?)?$/;
 
 const targetOf = (sheet: SheetFacts, target: string) => path.resolve(path.dirname(sheet.file), target);
@@ -28,6 +31,7 @@ function stepsFrom(start: SheetFacts, byFile: Map<string, SheetFacts>): Step[] {
     if (within.has(sheet) || budget-- <= 0) return;
     within.add(sheet);
     for (const target of sheet.named) {
+      spend(PER_IMPORT);
       const next = byFile.get(targetOf(sheet, target));
       if (TAILWIND_THEME.test(target)) steps.push(null);
       else if (next) visit(next);
@@ -48,6 +52,7 @@ export function themeOrders(sheets: SheetFacts[]): ThemeOrders {
     .filter((steps) => steps.includes(null));
   // Sheets that import each other in a ring have no first one: the one that names Tailwind stands for it.
   for (const entry of sheets.filter((s) => s.entry)) {
+    spend(builds.reduce((sum, steps) => sum + steps.length, 0));
     if (!builds.some((steps) => steps.includes(entry.file))) builds.push(stepsFrom(entry, byFile));
   }
   const taken = new Set(builds.flat());

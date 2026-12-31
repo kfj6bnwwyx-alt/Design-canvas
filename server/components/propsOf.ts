@@ -6,10 +6,10 @@
 import type { FoundComponent } from '../../src/shared/components.ts';
 import { unitEnd } from '../detect/jsLiteral.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
+import { ReadBudget } from '../readBudget.ts';
 import { afterEquals, beforeEquals, type Span, splitTop, statementSpan, trimmed } from './codeSpans.ts';
 import { cvaNames, cvaVariants } from './cvaProps.ts';
 import { type Declared, Props, untypedProp } from './props.ts';
-import { ReadBudget } from './readBudget.ts';
 import { signatureAt } from './signature.ts';
 import { SourceCode } from './sourceCode.ts';
 import { TypeReader } from './typeProps.ts';

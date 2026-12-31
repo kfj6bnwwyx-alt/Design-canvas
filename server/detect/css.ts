@@ -1,10 +1,13 @@
+import path from 'node:path';
 import type { CssFramework } from '../../src/shared/edit.ts';
 import type { BootstrapTheme, BootstrapUnread, TailwindTheme } from '../../src/shared/project.ts';
 import { readProjectFile } from '../ownFile.ts';
-import { type BootstrapReading, readBootstrap } from './bootstrapTheme.ts';
+import { bounded, goThrough, noteUnread } from '../readBudget.ts';
+import { type BootstrapReading, readAssignments } from './bootstrapTheme.ts';
 import { type FromCompiled, filledFromCompiled, readBuild } from './compiledBootstrap.ts';
 import { pageLinksBootstrap } from './loose.ts';
 import { projectCss, SASS_FILE } from './projectCss.ts';
+import { type Statements, statements, together } from './sassSource.ts';
 import { detectTailwind } from './tailwind.ts';
 
 const BOOTSTRAP_PACKAGES = ['bootstrap', 'react-bootstrap', 'bootstrap-vue', 'bootstrap-vue-next', 'ngx-bootstrap'];
@@ -61,12 +64,29 @@ async function buildFinding(root: string, title: string): Promise<CssFinding> {
   };
 }
 
+const NOTHING_SET: Statements = { found: [], items: [] };
+const NOTHING_READ: BootstrapReading = { theme: {}, set: [], unread: [], ask: {} };
+
+/** What the Sass of every file together sets, each gone through by itself. */
+async function readSass(root: string, files: string[]): Promise<BootstrapReading> {
+  const said: Statements[] = [];
+  for (const file of files) {
+    const text = await readProjectFile(file).catch(() => '');
+    said.push(goThrough(path.relative(root, file), 'sass', text, statements, NOTHING_SET));
+  }
+  const all = together(said);
+  const length = all.reduce((sum, { name, value }) => sum + name.length + value.length, 0);
+  const read = bounded(length, () => readAssignments(all));
+  if (read.read) return read.value;
+  noteUnread('what the Sass variables come to');
+  return NOTHING_READ;
+}
+
 /** Bootstrap's finding: what the project's own Sass changes is used, and what it sets but can't be read is said. */
 async function bootstrapFinding(root: string, title: string): Promise<CssFinding> {
   const files = await projectCss(root, SASS_FILE);
   if (!files.length) return buildFinding(root, title);
-  const sass = await Promise.all(files.map((f) => readProjectFile(f).catch(() => '')));
-  const parsed = readBootstrap(sass.join('\n'));
+  const parsed = await readSass(root, files);
   if (!parsed.set.length && !parsed.unread.length) return buildFinding(root, title);
   const read = await filledFromCompiled(root, parsed, files);
   const bootstrap = Object.keys(read.ask).length > 0 ? { ...read.theme, unread: read.ask } : read.theme;

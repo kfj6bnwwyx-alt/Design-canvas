@@ -3,6 +3,9 @@
 // call, an identifier, a spread, a template with `${}`) is `SKIPPED`, its place
 // kept so a key still counts. It never throws and stops at a depth and a size.
 
+import { spend } from '../readBudget.ts';
+import { declared } from './declared.ts';
+
 /** What stands for a value that can't be read without running the code. */
 export const SKIPPED = Symbol('skipped');
 
@@ -35,6 +38,7 @@ class Reader {
   skipSpace(): void {
     const { src } = this;
     for (;;) {
+      spend();
       if (isSpace(src[this.at] ?? 'x')) this.at++;
       else if (src.startsWith('//', this.at)) this.at = lineEnd(src, this.at);
       else if (src.startsWith('/*', this.at)) {
@@ -52,6 +56,7 @@ class Reader {
       if (src[this.at] === '\\') this.at++;
       else if (quote === '`' && src.startsWith('${', this.at)) this.skipBalanced();
       this.at++;
+      spend();
     }
     this.at++;
   }
@@ -61,6 +66,7 @@ class Reader {
     const { src } = this;
     let depth = 0;
     for (; this.at < src.length; this.at++) {
+      spend();
       const c = src[this.at];
       if (c === '"' || c === "'" || c === '`') {
         this.skipQuoted();
@@ -77,6 +83,7 @@ class Reader {
   skipExpression(): void {
     const { src } = this;
     while (this.at < src.length && !isTerminator(src[this.at])) {
+      spend();
       const c = src[this.at];
       if (c === '"' || c === "'" || c === '`') this.skipQuoted();
       else if (c === '/' && (src[this.at + 1] === '/' || src[this.at + 1] === '*')) this.skipSpace();
@@ -97,6 +104,7 @@ class Reader {
       if (quote === '`' && src.startsWith('${', this.at)) return null;
       if (c === '\\') this.at++;
       out += src[this.at] ?? '';
+      spend();
       this.at++;
     }
     this.at++;
@@ -232,6 +240,7 @@ function lineEnd(src: string, from: number): number {
  * over a group without reading it. Never throws; an unfinished group ends at the text's end.
  */
 export function unitEnd(src: string, at: number): number {
+  spend();
   const reader = new Reader(src);
   reader.at = at;
   const c = src[at];
@@ -261,6 +270,9 @@ export function readLiteralAt(src: string, at: number): Lit {
   return reader.literal(0);
 }
 
+/** A variable's value from its `=`, through the call that is given it. */
+const VALUE = /=\s*(?:[\w$.]+\s*\(\s*)?/y;
+
 /**
  * Where the object a config exports begins: after `module.exports =` or
  * `export default`, through `defineConfig(…)` or a variable it names. Null when
@@ -275,10 +287,11 @@ export function exportedObjectAt(src: string): number | null {
   if (src[at] === '{') return at;
   const name = /^[\w$]+/.exec(src.slice(at, at + 200))?.[0];
   if (!name) return null;
-  const decl = new RegExp(
-    `(?:const|let|var)\\s+${name.replace(/\$/g, '\\$')}\\b[^=;{]*=\\s*(?:[\\w$.]+\\s*\\(\\s*)?`,
-  ).exec(src);
-  if (!decl) return null;
-  const start = decl.index + decl[0].length;
-  return src[start] === '{' ? start : null;
+  for (const { name: other, equals } of declared(src, /[=;{]/g)) {
+    if (other !== name) continue;
+    VALUE.lastIndex = equals;
+    const start = equals + (VALUE.exec(src)?.[0].length ?? 0);
+    return src[start] === '{' ? start : null;
+  }
+  return null;
 }

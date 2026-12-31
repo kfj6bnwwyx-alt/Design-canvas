@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cpuTime, NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
 import { BUDGET } from '../direct/sourceSearch.ts';
+import { ReadBudget } from '../readBudget.ts';
 import { aboutOf } from './aboutOf.ts';
 import { countableIn } from './countable.ts';
 import { factsOf } from './fileFacts.ts';
@@ -13,7 +14,6 @@ import { searchedPlace } from './placeOf.ts';
 import { removeProject, writeProject } from './project.testing.ts';
 import { readProject } from './projectRead.ts';
 import { propsOf } from './propsOf.ts';
-import { ReadBudget } from './readBudget.ts';
 import { MAX_CODE, SourceCode } from './sourceCode.ts';
 import { usesIn } from './usesOf.ts';
 

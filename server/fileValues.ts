@@ -3,7 +3,7 @@
 
 import type { FileValue } from '../src/shared/context.ts';
 import { exportedObjectAt, type Lit, readLiteralAt, SKIPPED } from './detect/jsLiteral.ts';
-import { assignments } from './detect/sassSource.ts';
+import type { Statements } from './detect/sassSource.ts';
 
 export const MAX_FILE_VALUES = 300;
 const MAX_VALUE = 200;
@@ -38,8 +38,8 @@ export function configValues(source: string): FileValue[] {
 }
 
 /** The `$name: value` statements of Sass files, a later one of a name over an earlier. */
-export function sassValues(sheets: string[]): FileValue[] {
-  const found = sheets.flatMap(assignments).map((a): [string, string] => [`$${a.name}`, a.value]);
+export function sassValues(sheets: Statements[]): FileValue[] {
+  const found = sheets.flatMap((s) => [...s.found, ...s.items]).map((a): [string, string] => [`$${a.name}`, a.value]);
   return listed('sass', new Map(found));
 }
 

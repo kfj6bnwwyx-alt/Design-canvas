@@ -50,12 +50,16 @@ function calls(scripts: Record<string, unknown>, script: string, text: string) {
   const seen = new Set([script]);
   const shown: string[] = [];
   let level = [text];
+  let room = MAX_SCRIPT;
   for (let depth = 0; level.length; depth++) {
     const names = [...new Set(level.flatMap((t) => called(scripts, t)))].filter((n) => !seen.has(n));
+    // Past what is shown, nothing of it is, and so none of it is gone through.
+    if (room < 0) return { shown: [], more: true };
     if (depth === MAX_DEPTH) return { shown, more: names.length > 0 };
     level = names.map((name) => {
       seen.add(name);
       const runs = steps(scripts, name);
+      room -= runs.length;
       shown.push(`${name} runs: ${runs}`);
       return runs;
     });

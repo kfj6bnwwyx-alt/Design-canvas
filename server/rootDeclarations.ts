@@ -5,6 +5,7 @@
 
 import { couldNameBody } from '../src/shared/rootSelector.ts';
 import { isRootSelector } from '../src/shared/tokens.ts';
+import { spend } from './readBudget.ts';
 
 /** At-rules whose rules hold wherever the page is, so what is inside them counts. */
 const TRANSPARENT = /^@(layer|supports|container|scope)\b/i;
@@ -19,8 +20,12 @@ function closing(css: string, open: number): number {
   let depth = 0;
   for (let i = open; i < css.length; i++) {
     if (css[i] === '{') depth++;
-    else if (css[i] === '}' && --depth === 0) return i;
+    else if (css[i] === '}' && --depth === 0) {
+      spend(i - open);
+      return i;
+    }
   }
+  spend(css.length - open);
   return css.length;
 }
 

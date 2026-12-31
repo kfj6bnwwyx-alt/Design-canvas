@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { ImportLine } from '../../src/shared/components.ts';
 import { routeFilesOf } from '../detect/routes.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { goThrough } from '../readBudget.ts';
 import type { ModuleGraph, Target } from './moduleGraph.ts';
 import { entryScripts } from './pageFiles.ts';
 import type { Named } from './routeValue.ts';
@@ -115,7 +116,7 @@ function shownBy(graph: ModuleGraph, pages: ProjectPages, entry: string, certain
 /** The files `index.html` loads. Any other that puts something on the page is an entry too, or shows a pop-up. */
 async function entryPages(root: string, graph: ModuleGraph, pages: ProjectPages): Promise<void> {
   const html = await readOwnFile(root, path.join(root, 'index.html'), MAX_HTML).catch(() => null);
-  const entries = (html === null ? [] : entryScripts(html)).flatMap(
+  const entries = (html === null ? [] : goThrough('index.html', 'scripts', html, entryScripts, [])).flatMap(
     (script) => graph.resolve('index.html', script.startsWith('/') ? script : `./${script}`) ?? [],
   );
   for (const entry of entries) {

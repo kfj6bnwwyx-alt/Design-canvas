@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
+import { Meter, TookTooLong } from '../readBudget.ts';
 import { SourceLists, wantedOf } from './candidates.ts';
-import { Meter, TookTooLong } from './meter.ts';
 
 it('stops what goes on past its time, until it is started again', () => {
   let now = 0;
