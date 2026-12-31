@@ -418,6 +418,20 @@ The project's real components, laid out on one screen (phase 7, step 5 of docs/p
 - **The request** is `AskRequest.sheet`: a key and the component. The server fills in the title and the cells from the source, and refuses it where no page can be written. It is about the whole project, as *Make a component* is, and can't be reworded in the queue. Which request is waited for is one tab's.
 - Hover and focus aren't columns: only a real pointer or keyboard gives them.
 
+### Options of a component (done)
+
+*Explore options* pointed at a component (phase 7, step 6 of docs/plan-components.md): several versions of it side by side, and one picked for everywhere. The drafts, the screens and the two buttons are those of any options ("Claude from the board").
+
+- **What is drawn.** The component's sheet is shown first, made if there is none, and each option is the sheet's last-seen copy with the same examples in the same cells (`cellsMarkup` in `server/claude/componentPrompt.ts`). A sheet draws itself with a script, so it is never read as the app serves it: an open screen of it is asked for its copy until the page has come to rest, and with none the option is refused with why. With Storybook as the target, or in a project that can't have a sheet, options are drawn round the selected instance, or the panel says why not. All need room on the board: with too little none is drawn.
+- **The request** is `AskRequest.component` (`src/shared/componentOptions.ts`): a key and the component's id. The server fills in its name, file and examples from the source, and marks them as data. It can't be reworded in the queue, and `Turn.making` is its key.
+- **What an option adds** is `draft_screen`'s `adds`, 10 names at most: on its name bar before it's picked, and in the request once it is, which says that uses may need it. Which component an option is of the server knows from the run, never from Claude.
+- **Pick this** (`PickPlan.next` is `component`) takes the other options off in one step of undo and asks for the component's file to be changed, for every use. Two picked in quick succession make one run. Claude is told to read the file as it is now and to keep what has changed in it since. **Keep this** removes the options and asks nothing. Undo brings the options back; it doesn't undo what Claude wrote.
+- **The check** (`src/shell/optionCheck.ts`, `optionRun.ts`, `useOptionCheck.ts`), once the run is over, finished or not, the code is still and the sheet has it: each example the sheet had when the option was picked is compared by `compareLooks`, as *Make a component* compares places, but for the cell's own box, which its neighbours give it. All alike: *Looks like the option*. Else the examples that differ, each a way to it. It fails nothing.
+- **Addresses** are made whole first (`lookAddresses.ts`): a draft is served from another origin than the app, and a dev server adds a stamp.
+- **Not checked,** each with why: an example built of other elements than the option, which can't be paired; one wearing the preview of an edit in either, however different the two are, as with *Make a component*; one that only one of the two shows; a picture that is a copy in one and an address in the other; one with something private, a frame or too much in it.
+- **Instead of a verdict:** no sheet to compare with, a screen that is closed, of another size or doesn't answer, code that hasn't changed or goes on changing, a deployed site. What was picked is kept for the tab until it has its answer.
+- The option stays on the board until the person removes it.
+
 ### Phase 7: components (planned)
 
 A new component starts on the canvas as a contract and ends as real code in the project's own framework. The format was decided on 2026-11-30: a contract plus stories, not a neutral format the canvas compiles from. The contract is the part that carries between frameworks; the code is written by the agent, as every other change is.

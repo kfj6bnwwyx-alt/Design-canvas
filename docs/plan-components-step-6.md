@@ -1,6 +1,6 @@
 # Explore options for a component: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.** As built, and apart from the plan: an example is compared only where both are built of the same elements, and one wearing an edit’s preview isn’t compared, each said as *not checked* with why; which component an option is of is known from the run and not said by Claude; and options drawn round one selected instance (Storybook, or no sheet) aren’t compared. SPEC.md, “Options of a component”, is how it works.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 

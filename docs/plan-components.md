@@ -1,6 +1,6 @@
 # Components: recognise them, browse them, edit the main one, make new ones
 
-**Status: steps 1 to 5 are built: the label, the Components view, editing everywhere or only here, making a component, and the component sheet. The rest is a plan to review.** Each step has its own task list.
+**Status: all six steps are built: the label, the Components view, editing everywhere or only here, making a component, the component sheet, and options of a component.** Each step has its own task list.
 
 **Goal:** A designer can tell a component from a one-off, see every component with its props and uses, change one everywhere on purpose, and turn a one-off into a component.
 

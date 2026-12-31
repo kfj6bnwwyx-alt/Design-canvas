@@ -622,6 +622,21 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Publishing one | The page is only on the dev server, so a board published with `--site` doesn't have it, and a site that answers every path shows its own page there. `--target` takes a picture, which no flow has tried with a sheet | Take a picture of a sheet whatever is given | Small |
 | Tried on few projects | Two copies of real projects, one of them on Vite and one with Storybook, and the fixture. The flows play Claude: the real one hasn't written a sheet from the board | Try more | Small |
 
+## Options of a component
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| An option is a picture in HTML | It has the elements Claude drew. A component built with one more wrapper can't be paired with it, so that example is *not checked*, though it may look the same | Compare pictures of the two | Medium |
+| No sheet, no comparing | With Storybook, or in a project that can't have a sheet, options are drawn round the selected instance and the notice says that there was nothing to compare | Compare the instance, or the stories | Medium |
+| A picture the option holds as a copy | A last-seen copy carries its pictures as data, and the sheet shows the file: they can't be told to be the same, so the example is *not checked* unless something else differs | Compare the pixels | Small |
+| Hover, focus and what a press does | Neither drawn nor compared | | |
+| What an option adds is Claude's word | A prop Claude doesn't name in `adds` isn't told before the pick, and at a small zoom the name bar cuts a long one short (it is whole in the tooltip, and on *Pick this*) | | Small |
+| Reloading the tab while the sheet is being made | The options that were to follow are forgotten: press *Explore options* again. A run stopped or failed for the sheet draws none either | Keep it for the tab | Small |
+| Examples added by the change | A new example on the sheet has nothing to be compared with and is *not checked* | | |
+| What picking changed can't be undone from the canvas | Undo brings the options back, not the component's file | | |
+| One tab's | Another tab, and a published board, don't know of the check | | |
+| Tried with a Claude that is played | The flows use a stand-in: the real one hasn't drawn or built a component's options from the board | Try it | Small |
+
 ## Edit everywhere, or only here
 
 | Gap | What happens | Way out | Size |
