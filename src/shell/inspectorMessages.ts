@@ -20,14 +20,14 @@ import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
 import { matchReads } from './matchReads.ts';
 import { menuPicks } from './menuPicks.ts';
-import { fontsMissing, missingFonts } from './missingFonts.ts';
+import { fontsMissing } from './missingFonts.ts';
 import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
 import { placedInstances } from './placedInstances.ts';
 import { reachAnswered } from './reachStore.ts';
-import { restingScreens } from './restingScreens.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
+import { tellScreen } from './screenLife.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
 import { selectionRects } from './selectionRect.ts';
 import { sheetReads } from './sheetReads.ts';
@@ -227,22 +227,17 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const carried = carryOver(selection.elementSel, frameId);
   // What Show similar looks from, found again on the new page: the selection is kept until it is.
   const again = followAcrossLoad(similarCounts, selection.elementSel, frameId);
-  // A page that's reloaded under the pointer never said it left.
-  ctx.setPointerOver(frameId, false, false);
-  // A new page has nothing being typed in it.
-  textHolds.forget(frameId);
-  // A new page holds nothing yet, and says so when it does.
-  (ctx.held ?? heldScreens).set(frameId, false);
-  status.pageLoaded(frameId, msg.title);
-  // A screen that was at rest has its live page again: the snapshot standing for it goes (restingScreens.ts).
-  restingScreens.pageLoaded(frameId);
-  frameHearing.heard(frameId);
-  boards.pageLoaded(frameId);
+  tellScreen('loaded', frameId, {
+    pointerLeft: (id) => ctx.setPointerOver(id, false, false),
+    status: { pageLoaded: (id) => status.pageLoaded(id, msg.title) },
+    sizes: boards,
+    pins: commentFlow,
+    working: ctx.working,
+    held: ctx.held,
+  });
   ctx.onPageReady?.(frameId);
   if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
   inspectors.send(frameId, { type: 'fit-height' });
-  commentFlow.pageLoaded(frameId);
-  ctx.working.pageLoaded(frameId);
   if (!again) selection.elementGone(frameId);
   if (path) pageAddress(frameId, frame?.path, path, ctx);
   ctx.sendSettings(frameId);
@@ -270,12 +265,7 @@ function snapshotReady(frameId: string, ctx: MessageContext): void {
 /** A page, or a screen's snapshot, finished loading in a screen. */
 function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: string, ctx: MessageContext): void {
   if (from === SNAPSHOT_FROM) snapshotReady(frameId, ctx);
-  else {
-    // What the last page said of its cells is over.
-    sheetReads.set(frameId, null);
-    missingFonts.set(frameId, null);
-    pageReady(frameId, msg, from, ctx);
-  }
+  else pageReady(frameId, msg, from, ctx);
 }
 
 /** Someone pressed or typed in a screen's page: where it goes from now is theirs, and Claude's step for undo ends. */
