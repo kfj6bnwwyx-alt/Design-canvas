@@ -593,6 +593,22 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | Only React, JSX, Vue, Svelte and Astro props are read | Props from another file's type, or one worked out from others in a way the reader doesn't know, are *See the file* | Follow imported types | Medium |
 | A list of over 1,000 | The rest is counted, not listed | | |
 
+## The component sheet
+
+| Gap | What happens | Way out | Size |
+|---|---|---|---|
+| Only the first variant makes rows | A second one, such as a size beside a tone, is shown at its default or the value used most, and two states are never on together | Pick the two axes | Medium |
+| The components are the app's real code | The page keeps `localStorage` and `sessionStorage` calls to itself, but not IndexedDB, cookies, a value set as a property (`localStorage.x = 1`) or the network: one that uses them as it opens still does. Claude is told to use fixed data and no provider that stores or fetches unless one can't draw without it | Serve the page on an origin of its own | Medium |
+| Leaving it out of the build is read, not tried | An ordinary `vite build` with a config the canvas can read in full. Another build command, or a tool that takes files itself, isn't known; the script does nothing outside development, so what it could add is files | Try a build | Medium |
+| Tailwind reads the script | It scans `src` for class names, so one written only in the sheet would add its rule to the app's stylesheet. Claude is told to use none the project doesn't have | Leave it out with `@source not` | Small |
+| Only React 18 or later on Vite | A Vue, Svelte, Solid, Next.js or older React project needs Storybook for a sheet | A page for each framework | Large |
+| A config the canvas can't be sure of gets no page | One made with `mergeConfig`, a plugin not on the list, a computed `base` or `input`, or a project too big to read in full; the button says which | Ask Vite for its resolved config | Medium |
+| A sheet goes stale | A new variant is added when the sheet is asked for again. A component whose file is renamed or deleted leaves its import in the script, which Vite then won't serve, so the whole sheet stays empty until Claude next adds to it (it is told to take such ones out) or someone takes it out | Say which import is gone, and offer to tidy it | Small |
+| Whether a cell shows is told from what is drawn | Something drawn that no one could see (white on white, or by a canvas element that is still empty) counts as showing | Look at a picture of it | Medium |
+| Reloading the tab while Claude writes | The canvas forgets that it was to add the screen. Pressing *Show on a sheet* again adds it, with no request | Keep it for the tab | Small |
+| Publishing one | The page is only on the dev server, so a board published with `--site` doesn't have it, and a site that answers every path shows its own page there. `--target` takes a picture | Take a picture of a sheet whatever is given | Small |
+| Tried on few projects | Two copies of real projects, one of them on Vite and one with Storybook, and the fixture. Claude's own writing of the examples hasn't been tried by a test | Try more | Small |
+
 ## Edit everywhere, or only here
 
 | Gap | What happens | Way out | Size |

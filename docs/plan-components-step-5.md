@@ -1,6 +1,6 @@
 # The component sheet: implementation plan
 
-**Status: Task 1 is done ([the trial](plan-components-step-5-trial.md)), and the rest goes on with what it found as requirements, below.**
+**Status: built, with what [the trial](plan-components-step-5-trial.md) found as requirements, below.** As built, and apart from the plan: `cellsOf` gives the cells and how many were left out, and a cell also has its component’s `id`, whether it stands for the component (`each`) and whether its props were all read (`unread`); a grid has the first variant’s values down and the states across and no third axis, so another variant, such as a size, is at its default or the value used most; the server, not the shell, chooses the cells of a request; one page has every sheet, told apart by `?show=`; and a project’s build must be shown to leave the page out, any doubt being a no.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
