@@ -1,6 +1,7 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { RunTokens } from '../../src/shared/runCost.ts';
+import { startTool } from '../tools.ts';
 import { addTokens } from './runCost.ts';
 import { readLine, type StreamEvent } from './stream.ts';
 
@@ -37,7 +38,7 @@ export class ClaudeProcess {
     onEvent: (event: Exclude<StreamEvent, { type: 'result' }>) => void,
     onEnd: (end: RunEnd) => void,
   ) {
-    const child = spawn(launch.bin, launch.args, {
+    const child = startTool(launch.bin, launch.args, {
       cwd: launch.cwd,
       env: launch.env,
       detached: true,

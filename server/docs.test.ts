@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { VARIABLES } from './tools.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(import.meta.dirname, '..', file), 'utf8');
 
@@ -28,6 +29,12 @@ describe('the guides', () => {
   it.each(GUIDES)('%s tells people how to set up', (_file, text) => {
     for (const step of ['canvas setup', '--check', 'canvas@design-canvas', '--scope user'])
       expect(text).toContain(step);
+  });
+
+  it.each(GUIDES)('%s names every variable that points at a tool', (_file, text) => {
+    const variables = Object.values(VARIABLES);
+    expect(variables).toContain('CANVAS_CLAUDE_BIN');
+    expect(variables.filter((v) => !text.includes(v))).toEqual([]);
   });
 
   it.each(GUIDES)('%s names every MCP tool and option', (_file, text) => {

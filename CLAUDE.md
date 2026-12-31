@@ -13,7 +13,7 @@ A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain
 
 ## Rules that are never broken
 
-Each area's file says more, with rules of its own about behaviour.
+Each area's file has more.
 
 **Writing the project's source**
 - Source is written only through `server/sourceFile.ts`, which can only put one class where another was. Never give it a function that takes text to write; never write through a link, in a hidden folder or in `node_modules`, or a file that changed since it was searched.
@@ -39,6 +39,7 @@ Each area's file says more, with rules of its own about behaviour.
 - Snapshots mask what a page marks private and what `.canvas/private.json` names, and leave out field values and secret-named values; none is kept that misses a named part, while that file can't be read, or of a deployed site.
 - What is published carries no source places, no frontmatter beyond `title` and `about`, and with `--without-hidden` nothing marked Hide from AI; a draft made from a page carries no source places.
 - Whether a document is hidden from Claude is asked of `stores.hiddenDocs`, never of the saved board alone. A tool answers a hidden note or document, and its comments, as it would a missing one; a stale tab never unhides.
+- A tool of the canvas's own (git, an agent, `open`) is started only by `startTool` (`server/tools.ts`), never by a bare name: a clone can bring its own. Only the project's scripts keep the PATH.
 
 **Claude's runs**
 - Text from an issue is never the request, whoever wrote it, but quoted (`server/comments/outside.ts`).
@@ -87,8 +88,8 @@ Read the file for the area before you change it.
 ## Working in this repo
 
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. README.md "Developing the canvas" says what each covers, and the code conventions.
-- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, and its token only reads. It also runs `npm run audit:shipped` (known problems in bundled packages). Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and for the licence notices `npm run build` writes into the package (`scripts/notices.mjs`, `dist/THIRD-PARTY-NOTICES.txt`; a package with no licence file fails the build), and the viewer's share of them into `dist/viewer`, which `canvas publish` copies beside a board. Never `npm audit fix`.
-- `README.md` and `docs/index.html` explain how to use the canvas, to people and to AI agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo (GitHub Pages), leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
+- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, and its token only reads. It also runs `npm run audit:shipped` (known problems in bundled packages). Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and the licence notices `npm run build` writes into the package and `dist/viewer` (`scripts/notices.mjs`; a package with no licence file fails the build). Never `npm audit fix`.
+- `README.md` and `docs/index.html` explain how to use the canvas, to people and agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo (GitHub Pages), leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
 - A panel, view, card, overlay or dialog fails by itself (`PartBoundary.tsx`; `CardBoundary.tsx` for what's on the board): mount a new one inside a boundary, name it as the person would, and keep what must not be lost outside it (`claudeDraft.ts`); a `resetKey` must stay the same between renders where nothing changed, and `data-part` stand-ins (`testParts.ts`) test a new mount. Screens' frames are never wrapped in one with something else.
 - Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; put new logic in a plain module with a unit test, or in the hook that owns that state. `npm run lint` refuses a function over cognitive complexity 15.
 - Add a Playwright flow in `e2e/` for any new user-facing flow that crosses the shell/inspector boundary.

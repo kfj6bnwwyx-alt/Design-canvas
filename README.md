@@ -48,6 +48,10 @@ If npm refuses permission, don't use `sudo`: your global npm folder isn't yours.
 
 `canvas setup` says what works in one line, gives each thing that needs doing its own line with one fix, and connects Claude Code for every folder. Only what the canvas can't run without (Node) fails it: Claude Code and its sign-in, Chrome for screenshots and the sandbox are told as optional, with what won't work without them. `gh` (for `canvas issues`) and other agents are told when something is wrong with one you have, and always with `--all`, which lists every check. `canvas setup --check` only looks, and `--port` (default 4400) is for a canvas on another port: it checks that port and the next two, which the canvas uses for the app and for drafts.
 
+The canvas never runs a copy of its own tools (`claude`, `codex`, `devin`, `gh`, `git`) that is inside your project, such as in its `node_modules/.bin`, since a repository you cloned could bring any program under that name. If that's the only copy you have, `canvas setup --all` says so for all but `git`, and so does what needs the tool (the board for an agent, `canvas issues` for `gh` and `git`): install the tool for every folder or, if you trust that copy, put its path in `CANVAS_CLAUDE_BIN`, `CANVAS_CODEX_BIN`, `CANVAS_DEVIN_BIN`, `CANVAS_GH_BIN` or `CANVAS_GIT_BIN`. The same variables name a copy the canvas doesn't find.
+
+In a folder you don't trust, don't start the canvas with `npx`, `npm exec` or `npm run`: npm goes by that folder's own npm settings, which can run a program of its own, before the canvas starts. Install the canvas with `-g`, as above, and type `canvas`.
+
 To update later, run the same install command again and restart the canvas. If you use the plugin, also run `claude plugin marketplace update design-canvas` and `claude plugin update canvas@design-canvas`, then start a new Claude session.
 
 To show an app that isn't run from this folder, or a deployed preview, give its address:

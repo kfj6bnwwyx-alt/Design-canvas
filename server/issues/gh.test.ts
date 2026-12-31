@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { failsEverywhere, ghProblem, viewArgs } from './gh.ts';
+import { failsEverywhere, ghProblem, listArgs, viewArgs } from './gh.ts';
+import { ghArgsFor } from './pushPlan.ts';
 
 const fail = (stderr: string, code: number | null = 1) => ({ code, stdout: '', stderr });
+
+// It is started in the home folder, where it can't tell the repository by the folder.
+it('is always told which repository, or the whole address of an issue', () => {
+  const issue = 'https://github.com/a/b/issues/1';
+  expect(listArgs('a/b')).toEqual(expect.arrayContaining(['--repo', 'a/b']));
+  expect(viewArgs(issue)).toContain(issue);
+  expect(ghArgsFor({ kind: 'close', key: 'k', thread: 't', issue })).toContain(issue);
+  expect(ghArgsFor({ kind: 'comment', key: 'k', thread: 't', issue, body: 'hi' })).toContain(issue);
+});
 
 describe('ghProblem', () => {
   it('is null when gh worked', () => {

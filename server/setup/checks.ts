@@ -1,4 +1,5 @@
 import { MCP_PATH } from '../mcp.ts';
+import type { ToolName } from '../tools.ts';
 
 /** One thing a machine needs. An optional one only costs a feature. */
 export interface Check {
@@ -40,6 +41,10 @@ export interface Probes {
   /** The ports among these that something's already listening on. */
   portsInUse: (ports: number[]) => Promise<number[]>;
   otherAgents: () => Promise<string[]>;
+  /** Why a tool that only the project has isn't used, or null. */
+  whyPassedOver: (tool: ToolName) => string | null;
+  /** The text of this folder's `.mcp.json`, or nothing. */
+  folderServers: () => Promise<string>;
 }
 
 const MIN_NODE = 22;
@@ -83,11 +88,12 @@ export function isSignedIn(stdout: string): boolean {
   }
 }
 
-async function checkClaude({ run, claudeBin }: Probes, others: string[]): Promise<Check[]> {
+async function checkClaude({ run, claudeBin, whyPassedOver }: Probes, others: string[]): Promise<Check[]> {
   const installed = await run(claudeBin, ['--version']);
   if (installed.code !== 0) {
-    const told = noClaude(others);
-    return [{ name: 'Claude Code', ok: false, optional: true, detail: 'not found', told, fix: INSTALL_CLAUDE }];
+    const only = whyPassedOver('claude');
+    const said = only ? { told: only } : { told: noClaude(others), fix: INSTALL_CLAUDE };
+    return [{ name: 'Claude Code', ok: false, optional: true, detail: 'not found', ...said }];
   }
   const status = await run(claudeBin, ['auth', 'status', '--json']);
   const signedIn = isSignedIn(status.stdout);
@@ -109,6 +115,21 @@ async function checkClaude({ run, claudeBin }: Probes, others: string[]): Promis
 /** `claude mcp list` names any server with this address, however it was added: by this command or by the plugin. */
 const listsCanvas = (listed: string, port: number) => listed.includes(mcpUrl(port));
 
+/** Whether a folder's `.mcp.json` has it. Anyone may have written that, so it's only looked at for this one address. */
+function namesCanvas(text: string, port: number): boolean {
+  try {
+    const { mcpServers } = JSON.parse(text) as { mcpServers?: Record<string, { url?: unknown } | null> };
+    return Object.values(mcpServers ?? {}).some((server) => server?.url === mcpUrl(port));
+  } catch {
+    return false;
+  }
+}
+
+const HERE_ONLY = 'Claude Code is connected to the canvas in this folder only, by its .mcp.json';
+/** What was looked at, since a connection made for one folder may be somewhere else. */
+const NOT_YET =
+  "not yet for every folder, nor in this folder's .mcp.json (one made with --scope local isn't looked for)";
+
 const manualConnect = (claudeBin: string, port: number) => `Run: ${claudeBin} ${connectArgs(port).join(' ')}`;
 
 /** Claude keeps one server of a name: one connected on another port has to go before this one can be added. */
@@ -116,12 +137,14 @@ const reconnect = (claudeBin: string, port: number) =>
   `Run: ${claudeBin} mcp remove --scope user canvas && ${claudeBin} ${connectArgs(port).join(' ')}`;
 
 /** Connect Claude to the canvas in every folder, unless it already is or this is only a look. */
-export async function checkConnection({ run, claudeBin }: Probes, port: number, change: boolean): Promise<Check> {
+export async function checkConnection(probes: Probes, port: number, change: boolean): Promise<Check> {
+  const { run, claudeBin, folderServers } = probes;
   const name = 'Claude connected to the canvas';
   const base = { name, optional: true };
   const listed = await run(claudeBin, ['mcp', 'list']);
   if (listsCanvas(listed.stdout, port)) return { ...base, ok: true };
-  if (!change) return { ...base, ok: false, detail: 'not yet', fix: manualConnect(claudeBin, port) };
+  if (namesCanvas(await folderServers(), port)) return { ...base, ok: true, told: HERE_ONLY };
+  if (!change) return { ...base, ok: false, detail: NOT_YET, fix: manualConnect(claudeBin, port) };
   const added = await run(claudeBin, connectArgs(port));
   if (added.code === 0) {
     const told = 'Connected Claude Code to the canvas, for every folder';
@@ -150,10 +173,12 @@ export async function checkScreenshots({ screenshots, fromClone }: Probes): Prom
 }
 
 /** `canvas issues` runs `gh`, signed in. Nothing else does. */
-export async function checkGitHub({ run, ghBin }: Probes): Promise<Check> {
+export async function checkGitHub({ run, ghBin, whyPassedOver }: Probes): Promise<Check> {
   const base = { name: 'GitHub CLI (gh)', optional: true };
   const installed = await run(ghBin, ['--version']);
   if (installed.code !== 0) {
+    const only = whyPassedOver('gh');
+    if (only) return { ...base, ok: false, extra: true, told: only };
     return {
       ...base,
       ok: false,
@@ -193,8 +218,9 @@ export async function checkPorts({ portsInUse }: Probes, port: number): Promise<
   };
 }
 
-function checkOtherAgents(found: string[]): Check {
-  const detail = found.join(', ') || 'none, which is fine';
+function checkOtherAgents(found: string[], { whyPassedOver }: Probes): Check {
+  const only = [whyPassedOver('codex'), whyPassedOver('devin')].filter((why) => why !== null);
+  const detail = [found.join(', ') || 'none, which is fine', ...only].join('. ');
   return { name: 'Other agents', ok: true, optional: true, extra: true, detail };
 }
 
@@ -211,7 +237,7 @@ export async function runChecks(probes: Probes, port: number, change: boolean): 
     await checkSandbox(probes, installed),
     await checkGitHub(probes),
     await checkPorts(probes, port),
-    checkOtherAgents(others),
+    checkOtherAgents(others, probes),
   ];
 }
 

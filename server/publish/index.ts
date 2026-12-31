@@ -5,7 +5,9 @@ import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/mod
 import { screenSize } from '../../src/model/publishedBoard.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { PUBLISHED_INSPECTOR } from '../../src/shared/published.ts';
+import { gitOrigin } from '../git.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
+import { neverRunFrom } from '../tools.ts';
 import type { AppFetch } from './appFetch.ts';
 import { assemble, type Published } from './assemble.ts';
 import { type Built, builtFiles, filesIn } from './built.ts';
@@ -20,7 +22,7 @@ import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
 import { type ProjectBoard, readProject } from './read.ts';
 import { Refused } from './refused.ts';
-import { githubRepository, gitOrigin } from './remote.ts';
+import { githubRepository } from './remote.ts';
 import { type Facts, needsCapture, type Plan, planScreen, siteAddresses } from './sources.ts';
 import { describeDone, describePublish } from './summary.ts';
 import { readUnsent, withUnsentEdits } from './unsent.ts';
@@ -224,6 +226,7 @@ export async function runPublish(argv: string[]): Promise<number> {
     process.stderr.write(`${parsed.error}\nSee canvas publish --help.\n`);
     return 1;
   }
+  neverRunFrom(parsed.options.project);
   return publish(parsed.options, {
     built: await builtFiles(),
     launch: launchScreenBrowser,

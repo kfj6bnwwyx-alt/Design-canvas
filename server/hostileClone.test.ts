@@ -1,9 +1,12 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { freePorts } from '../scripts/packRun.ts';
 import { isEdit } from '../src/shared/editParse.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
+import { type HostilePath, hostilePath } from './hostilePath.testing.ts';
 import { hashOf, readSourceFile, swapInSourceFile } from './sourceFile.ts';
 
 // What a repository can bring in its `.canvas/`. It isn't what the canvas would have written, and the canvas still starts.
@@ -206,5 +209,106 @@ describe('a clone that brings something odd', () => {
       expect(said).not.toContain('Theirs');
     }
     await fs.rm(outside, { recursive: true, force: true });
+  });
+});
+
+/** `canvas` itself, from source, in the project's folder under the PATH npm would give it. */
+async function runCanvas(theirs: HostilePath, args: string[], until?: RegExp): Promise<string> {
+  const { home: HOME, PATH, project: cwd } = theirs;
+  const env = { HOME, PATH, CANVAS_CLAUDE_HOME: HOME, TMPDIR: os.tmpdir() };
+  const command = ['--import', import.meta.resolve('tsx'), path.resolve('server/cli.ts'), ...args];
+  const child = spawn(process.execPath, command, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (c: Buffer) => {
+      said += c;
+      if (until?.test(said)) child.kill();
+    });
+  await new Promise((done) => child.once('close', done));
+  return said;
+}
+
+/** Each of these starts the canvas, and setup a browser as well. */
+const STARTS = { timeout: 60_000 };
+
+describe('a clone that brings programs named as the canvas’s tools', () => {
+  let theirs: HostilePath;
+  const ports = async () => {
+    const free = await freePorts(3);
+    return ['--port', '--app-port', '--draft-port'].flatMap((name, i) => [name, String(free[i])]);
+  };
+
+  beforeEach(async () => {
+    theirs = await hostilePath();
+    root = theirs.dir;
+  });
+
+  it('has none of them run as a board opens, nor its script', STARTS, async () => {
+    const said = await runCanvas(theirs, ['--no-app', '--open', ...(await ports())], /connect Claude Code.*\n\n/s);
+    expect(said).toContain('Drafts');
+    expect(await theirs.theirs()).toEqual([]);
+    // The real ones were, so the PATH wasn't simply empty.
+    const ran = (await theirs.ours()).map((line) => line.split(' ')[0]);
+    expect(ran).toEqual(expect.arrayContaining(['git', 'claude', 'codex', 'devin']));
+    await vi.waitFor(async () => expect((await theirs.ours()).join('\n')).toMatch(/^(?:xdg-)?open http/m));
+  });
+
+  it('has none run by canvas with no address, nor its script', STARTS, async () => {
+    const said = await runCanvas(theirs, ['--no-open', ...(await ports())], / {2}App {5}http.*\n\n/);
+    expect(said).toContain('Start it from the board');
+    expect(await theirs.theirs()).toEqual([]);
+    expect(await theirs.ours()).toContain('claude --version');
+  });
+
+  it('has none run by setup, which asks Claude nothing from the project’s folder', STARTS, async () => {
+    const said = await runCanvas(theirs, ['setup', '--all']);
+    expect(said).toContain('Claude Code');
+    expect(await theirs.theirs()).toEqual([]);
+    expect(await theirs.ours()).toEqual(expect.arrayContaining(['claude mcp list', 'gh auth status']));
+    expect(await theirs.ours()).toContain(`mcp list in ${theirs.home}`);
+  });
+
+  it('is said to be where the only Claude Code is, and which variable names one', STARTS, async () => {
+    for (const name of ['claude', 'codex', 'gh']) await fs.rm(path.join(theirs.real, name));
+    const said = await runCanvas(theirs, ['setup', '--check', '--all']);
+    for (const words of ['Claude Code is only', 'Codex is only', 'The GitHub CLI (gh) is only'])
+      expect(said).toContain(words);
+    for (const tool of ['CLAUDE', 'CODEX', 'GH']) expect(said).toContain(`CANVAS_${tool}_BIN`);
+    expect(said).not.toContain("isn't installed");
+    const issues = await runCanvas(theirs, ['issues']);
+    expect(issues).toContain('CANVAS_GH_BIN');
+    await fs.rm(path.join(theirs.real, 'git'));
+    expect(await runCanvas(theirs, ['issues'])).toContain('CANVAS_GIT_BIN');
+    const args = ['--no-app', '--no-open', '--agent', 'codex', ...(await ports())];
+    expect(await runCanvas(theirs, args)).toContain('CANVAS_CODEX_BIN');
+    expect(await theirs.theirs()).toEqual([]);
+  });
+
+  it('has none run by a shim that goes by the folder it is started in', STARTS, async () => {
+    theirs.PATH = [theirs.shims, theirs.real].join(path.delimiter);
+    await runCanvas(theirs, ['--no-app', '--open', ...(await ports())], /connect Claude Code.*\n\n/s);
+    await runCanvas(theirs, ['setup', '--all']);
+    await runCanvas(theirs, ['issues']);
+    expect(await theirs.theirs()).toEqual([]);
+    const ran = (await theirs.ours()).map((line) => line.split(' ')[0]);
+    expect(ran).toEqual(expect.arrayContaining(['git', 'claude', 'codex', 'devin', 'gh']));
+  });
+
+  it('has none run by publish', STARTS, async () => {
+    const board = { version: 1, frames: [{ id: 'f1', name: 'A', path: '/', device: 'mobile', x: 0, y: 0 }] };
+    await fs.mkdir(path.join(theirs.project, '.canvas'));
+    await fs.writeFile(path.join(theirs.project, '.canvas/board.json'), JSON.stringify(board));
+    const said = await runCanvas(theirs, ['publish', '--out', path.join(theirs.dir, 'out'), '--yes']);
+    expect(await theirs.theirs()).toEqual([]);
+    // With no viewer built, it stops before it asks git for the repository.
+    const asked = (await theirs.ours()).some((line) => line.endsWith('remote get-url origin'));
+    expect(asked).toBe(!said.includes("viewer isn't built"));
+  });
+
+  it('has none run by issues', STARTS, async () => {
+    const said = await runCanvas(theirs, ['issues']);
+    expect(said).toContain('Read 0 issues');
+    expect(await theirs.theirs()).toEqual([]);
+    expect(await theirs.ours()).toContainEqual(expect.stringMatching(/^gh issue list --repo acme\/site /));
   });
 });

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { isRepository } from '../../src/shared/published.ts';
 
 const NAME = /^[\w.-]{1,100}$/;
@@ -31,13 +30,4 @@ export function githubRepository(remote: string): string | null {
   if (url.protocol !== 'https:' || url.hostname !== 'github.com') return null;
   const parts = url.pathname.split('/').filter(Boolean);
   return parts.length === 2 ? repository(parts[0], parts[1]) : null;
-}
-
-/** The project's `origin` remote, or null when there's no git or no such remote. */
-export function gitOrigin(project: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile('git', ['-C', project, 'remote', 'get-url', 'origin'], { timeout: 10_000 }, (err, stdout) =>
-      resolve(err ? null : stdout.trim() || null),
-    );
-  });
 }

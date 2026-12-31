@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { startTool, whyPassedOver } from '../tools.ts';
 
 export interface RunResult {
   code: number | null;
@@ -20,13 +20,13 @@ export const ISSUE_LIMIT = 1000;
 /** Run a command, never throwing: a command that isn't there comes back with a null code. */
 export function run(bin: string, args: string[]): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
+    const child = startTool(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: COMMAND_TIMEOUT });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (c: Buffer) => {
+    child.stdout?.on('data', (c: Buffer) => {
       if (stdout.length < MAX_OUTPUT) stdout += c;
     });
-    child.stderr.on('data', (c: Buffer) => {
+    child.stderr?.on('data', (c: Buffer) => {
       if (stderr.length < MAX_OUTPUT) stderr += c;
     });
     child.on('error', (err) => resolve({ code: null, stdout, stderr: err.message }));
@@ -82,7 +82,10 @@ export function ghProblem(r: RunResult, repo: string): string | null {
   if (r.code === 0) return null;
   const err = r.stderr;
   if (r.code === null && /ENOENT/.test(err))
-    return "The GitHub command line, gh, isn't installed. Install it from https://cli.github.com and run again.";
+    return (
+      whyPassedOver('gh') ??
+      "The GitHub command line, gh, isn't installed. Install it from https://cli.github.com and run again."
+    );
   if (r.code === null && r.signal)
     return `gh took too long and was stopped (over ${COMMAND_TIMEOUT / 60_000} minutes for one read). Run again; a slow connection or a very long list of issues can need a second try.`;
   if (/gh auth login|not logged in|authentication|GH_TOKEN|HTTP 401|Bad credentials|401 Unauthorized/i.test(err))

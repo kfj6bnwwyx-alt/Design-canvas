@@ -1,5 +1,6 @@
 import { isObject } from '../../../src/shared/guards.ts';
 import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { whyPassedOver } from '../../tools.ts';
 import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
 import { agentEnv } from '../env.ts';
@@ -119,7 +120,7 @@ export const devinAgent = (bin: string): Agent => ({
   id: 'devin',
   name: 'Devin',
   async whyUnavailable() {
-    if (!(await commandSucceeds(bin, ['--version']))) return NOT_INSTALLED;
+    if (!(await commandSucceeds(bin, ['--version']))) return whyPassedOver('devin') ?? NOT_INSTALLED;
     return (await commandSucceeds(bin, ['auth', 'status'])) ? null : NOT_SIGNED_IN;
   },
   caveat: async () => CAVEAT,
