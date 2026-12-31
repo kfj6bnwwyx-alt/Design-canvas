@@ -67,6 +67,10 @@ export function parsePrivateSetting(text: string | null): PrivateSetting {
   return { selectors: parsePrivateSelectors(list) ?? [], problem: null };
 }
 
+/** What to say where a picture, or a published board, waits for the setting to be put right. */
+export const nothingTaken = (problem: string): string =>
+  problem.replace('so no last-seen pages are kept', 'so nothing is copied out of a page');
+
 /** Whether a page written out leaving out `left` leaves out all that `wanted` names. */
 export const coversPrivate = (left: readonly string[] | undefined, wanted: readonly string[]): boolean =>
   wanted.every((s) => left?.includes(s));

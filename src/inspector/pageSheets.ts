@@ -13,6 +13,8 @@ export interface CssAssets {
   face?: (rule: CSSFontFaceRule, base: string) => string | null | undefined;
   /** The rules of an `@import` the page can't read, fetched by its address. */
   imported?: (address: string) => CSSStyleSheet | undefined;
+  /** Any other rule as it is written (privateRules.ts), when it isn't as it stands. */
+  rule?: (rule: CSSRule) => string;
 }
 
 /** An address made whole against `base`, or as it was if it can't be. Data and blob addresses stay as they are. */
@@ -53,7 +55,7 @@ function ruleText(rule: CSSRule, base: string, assets?: CssAssets): string {
     const text = assets.face(rule as CSSFontFaceRule, base);
     if (text !== undefined) return text ?? '';
   }
-  return rule.cssText;
+  return assets?.rule ? assets.rule(rule) : rule.cssText;
 }
 
 /** An `@import`'s rules in its place, if they can be read; `null` to keep the rule as it is. */

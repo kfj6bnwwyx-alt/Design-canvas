@@ -5,6 +5,7 @@
 import { type ElementKind, kindOf, sameKind } from '../shared/elementKind.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
+import { normalize, saidText } from './elementMarkup.ts';
 import { resolveSelector } from './snapshot.ts';
 
 /** What identifies an element across loads: its selector, plus its text and outerHTML when known. */
@@ -26,10 +27,13 @@ export interface AnchorRef {
 export type Resolved = { el: Element; how: 'exact' | 'moved' } | null;
 
 const TEXT_LIMIT = 120;
-const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
-/** An element's text as anchors record it: whitespace collapsed, clipped. */
-export const textOf = (el: Element) => clip(normalize(el.textContent ?? ''), TEXT_LIMIT);
+/** An element's text as anchors record it: whitespace collapsed, clipped, what is marked private in it as blocks. */
+export const textOf = (el: Element) => clip(normalize(saidText(el)), TEXT_LIMIT);
 export { normalize as normalizeText };
+
+/** Whether it says `want`, as it is recorded now or, for what was recorded before its page marked it, as it stands. */
+const says = (el: Element, want: string): boolean =>
+  textOf(el) === want || clip(normalize(el.textContent ?? ''), TEXT_LIMIT) === want;
 
 /**
  * Find an element again, in order: the selector, if its text still matches;
@@ -44,7 +48,7 @@ export { normalize as normalizeText };
 export function resolveAnchor(a: AnchorRef): Resolved {
   if (a.sibling) return resolveSibling(a);
   const want = normalize(a.text ?? '');
-  const ok = (el: Element) => !want || textOf(el) === want;
+  const ok = (el: Element) => !want || says(el, want);
   const exact = resolveSelector(a.selector);
   if (exact && ok(exact)) return { el: exact, how: 'exact' };
   if (!want) return null;
@@ -106,7 +110,7 @@ function resolveSibling(a: AnchorRef): Resolved {
   const changed = a.changed?.length ? alone(sameStructure(root, a.selector).filter(fits)) : null;
   const want = normalize(a.text ?? '');
   if (changed || !want) return changed;
-  return alone(Array.from(root.querySelectorAll(kind.tag)).filter((el) => fits(el) && textOf(el) === want));
+  return alone(Array.from(root.querySelectorAll(kind.tag)).filter((el) => fits(el) && says(el, want)));
 }
 
 /** The document, or for a selector through shadow roots (` >>> `) the innermost root. */

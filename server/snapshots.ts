@@ -34,6 +34,7 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 import { mayKeep } from './pageStatuses.ts';
+import { leavesOutPrivate } from './privateHtml.ts';
 import { type Copy, keptCopy } from './sharpSnapshot.ts';
 import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from './snapshotPage.ts';
 
@@ -43,6 +44,12 @@ const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
 const MAX_INFO_FILE = 48 * 1024 + 2 * MAX_SNAPSHOT_FACES;
 /** How many files are read at once when the folder is first looked at. */
 const READ_AT_ONCE = 16;
+/**
+ * The rules a snapshot was written by (src/shared/privacy.ts), in its notes. One kept by older ones may hold what these
+ * leave out, so it goes, and the page is written again the next time a screen shows it. One more for each change that
+ * leaves out more.
+ */
+const RULES = 2;
 
 interface SnapshotOptions {
   /** Whether this canvas keeps them: not for a deployed site (under `--review` or not), nor with no app. */
@@ -165,7 +172,7 @@ export class SnapshotFiles {
     if (upload.sharp || copy.plain) info.sharp = true;
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), copy.html);
-    await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify({ ...info, faces })}\n`);
+    await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify({ ...info, faces, rules: RULES })}\n`);
     const size = Buffer.byteLength(copy.html);
     index.set(id, { info, size, ...(faces && { faces }) });
     await this.ownChange();
@@ -187,6 +194,8 @@ export class SnapshotFiles {
     if (problem) throw new Error(problem);
     if (!coversPrivate(upload.leftOut, selectors))
       throw new Error('This page was written out before the project named what to leave out, so it isn’t kept.');
+    if (!leavesOutPrivate(upload.html, selectors))
+      throw new Error('This page still has what it marks private in it, so it isn’t kept.');
   }
 
   /**
@@ -256,7 +265,8 @@ export class SnapshotFiles {
       const said: unknown = text === null ? null : JSON.parse(text);
       const info = parseSnapshotInfo(said);
       if (info?.id !== id || snapshotKey(info.page, info.width) !== id) return { info: null };
-      const { faces } = said as { faces?: unknown };
+      const { faces, rules } = said as { faces?: unknown; rules?: unknown };
+      if (rules !== RULES) return { info: null };
       return { info, ...(isFaceRules(faces) && { faces }) };
     } catch {
       return { info: null };

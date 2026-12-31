@@ -8,6 +8,7 @@ import { parseElementRef } from './elementRef.ts';
 import { isObject, str } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
+import { isMasked } from './privacy.ts';
 
 /** Where in a box a pin sits: 0–1 across and down. */
 export interface Offset {
@@ -166,7 +167,7 @@ export function describeAnchor(a: CommentAnchor, nameOf: (page: string) => strin
   if (a.kind === 'canvas') return 'On the canvas';
   if (a.kind === 'doc') return `Document · ${a.slug}`;
   if (a.kind === 'screen') return nameOf(a.page);
-  const text = a.text.replace(/\s+/g, ' ').trim();
+  const text = isMasked(a.text) ? '' : a.text.replace(/\s+/g, ' ').trim();
   const page = nameOf(a.page);
   return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${page}` : `${a.selector} · ${page}`;
 }
