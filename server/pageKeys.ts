@@ -1,89 +1,83 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { PageGrant } from '../src/shared/pageKey.ts';
+import { NO_PAGE_KEY, NO_PAGE_KEY_LINK } from '../src/shared/pageKey.ts';
 
-/** How long a pass is good for once its page has gone, which is about to load again or is closed for good. */
-const RELOAD_MS = 60_000;
-/** How long the link in the terminal is good for, and how long before another is printed. */
-const LINK_MS = 5 * 60_000;
-/** The most kept of each: enough for every tab and reload of a day, with the oldest let go. */
+/** The most kept: enough for every browser and tab of a day, with the one longest unused let go. */
 const MOST = 500;
 
 const secret = () => randomBytes(32).toString('base64url');
 /** What is kept is a hash, looked up whole, so neither the time it takes nor what's in memory gives one away. */
 const hashed = (text: string) => createHash('sha256').update(text).digest('base64url');
 
-/** Something added last is let go last. */
-function keep(all: Map<string, number>, text: string, until: number) {
-  const id = hashed(text);
-  all.delete(id);
-  all.set(id, until);
-  if (all.size > MOST) all.delete(all.keys().next().value as string);
-}
-
 interface Options {
-  /** Whether an agent's run is going, or about to: a program of its could be what asks for a key then. */
-  isWorking: () => boolean;
-  /** A page was refused one: this pass, in a link where the person started the canvas, is a way in no run can read. */
-  onRefused: (pass: string) => void;
-  now?: () => number;
+  /** The run that is going or about to, if any: a program of its could be what asks for a key then. */
+  run: () => string | undefined;
+  /**
+   * A page was refused one: this pass, in a link where the person started the canvas, is a way in. Left out where that is
+   * no terminal, since an agent that started the canvas reads what it prints.
+   */
+  onRefused?: (pass: string) => void;
 }
 
 /**
  * The keys the canvas's own pages act with. One is given to whoever asks with the canvas's Origin while no run is going,
- * since only the person's own programs are there then, and to nobody while one is, except for a pass: a page that has a
- * key has a pass too, good once, for when it's loaded again. All are in memory alone: never in a file, a screen, an
- * event or an MCP answer.
+ * since only the person's own programs are there then, and to nobody while one is, except once for the link in their
+ * terminal. The browser keeps its key (src/shell/pageKey.ts); here they are in memory alone, so one is good for this
+ * start of the canvas and no other, and never in a file of the project, a screen, an event or an MCP answer.
  */
 export class PageKeys {
-  private readonly keys = new Map<string, number>();
-  private readonly passes = new Map<string, number>();
-  private linkedAt = Number.NEGATIVE_INFINITY;
-  private readonly now: () => number;
+  /** By when each was last used, the longest ago first. */
+  private readonly keys = new Set<string>();
+  /** The link's pass, until it's used or no run is going, and the run it was last printed in. */
+  private link: string | undefined;
+  private linkedIn: string | undefined;
 
-  constructor(private readonly o: Options) {
-    this.now = o.now ?? Date.now;
-  }
+  constructor(private readonly o: Options) {}
 
-  /** A new key and pass, or null while a run is going and `pass` is none that was given. */
-  give(pass: unknown): PageGrant | null {
-    // Used up even where it wasn't needed.
-    const known = this.spend(pass);
-    if (!known && this.o.isWorking()) {
-      this.offerLink();
+  /** A key for a page: the one it has if that is good, else a new one, or null while a run is going. */
+  give({ key, pass }: { key?: unknown; pass?: unknown }): string | null {
+    if (this.holds(key)) return key as string;
+    const run = this.o.run();
+    if (run !== undefined && !this.spend(pass)) {
+      this.offerLink(run);
       return null;
     }
-    const grant = { key: secret(), pass: secret() };
-    keep(this.keys, grant.key, Number.POSITIVE_INFINITY);
-    keep(this.passes, grant.pass, Number.POSITIVE_INFINITY);
-    return grant;
+    if (run === undefined) this.link = undefined;
+    const given = secret();
+    this.keep(given);
+    return given;
   }
 
   /** Whether this is a key that was given; one in use is kept longest. */
   holds(key: unknown): boolean {
     if (typeof key !== 'string' || !this.keys.has(hashed(key))) return false;
-    keep(this.keys, key, Number.POSITIVE_INFINITY);
+    this.keep(key);
     return true;
   }
 
-  /** The page that has this pass is going: it's good for a moment more, in case that is a reload. */
-  leaving(pass: unknown): void {
-    if (typeof pass === 'string' && this.passes.has(hashed(pass))) keep(this.passes, pass, this.now() + RELOAD_MS);
+  /** What a page that was refused is told. */
+  get refusal(): string {
+    return this.o.onRefused ? NO_PAGE_KEY_LINK : NO_PAGE_KEY;
+  }
+
+  private keep(key: string) {
+    const id = hashed(key);
+    this.keys.delete(id);
+    this.keys.add(id);
+    if (this.keys.size > MOST) this.keys.delete(this.keys.values().next().value as string);
   }
 
   private spend(pass: unknown): boolean {
-    if (typeof pass !== 'string') return false;
-    const id = hashed(pass);
-    const until = this.passes.get(id);
-    this.passes.delete(id);
-    return until !== undefined && this.now() < until;
+    if (typeof pass !== 'string' || this.link === undefined || hashed(pass) !== this.link) return false;
+    this.link = undefined;
+    return true;
   }
 
-  private offerLink() {
-    const now = this.now();
-    if (now - this.linkedAt < LINK_MS) return;
-    this.linkedAt = now;
+  /** Once a run, whoever asks and however often. */
+  private offerLink(run: string) {
+    if (!this.o.onRefused || this.linkedIn === run) return;
+    this.linkedIn = run;
     const pass = secret();
-    keep(this.passes, pass, now + LINK_MS);
+    this.link = hashed(pass);
     this.o.onRefused(pass);
   }
 }

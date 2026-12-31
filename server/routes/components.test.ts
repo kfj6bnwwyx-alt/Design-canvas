@@ -6,7 +6,7 @@ import { answering, type RouteOptions } from '../routes.ts';
 import { componentRoutes } from './components.ts';
 
 /** None of these needs a key. */
-const NO_KEYS = new PageKeys({ isWorking: () => true, onRefused: () => {} });
+const NO_KEYS = new PageKeys({ run: () => 'r1' });
 
 /** A server with the routes, and what `post` says to it from its own page or from another. */
 async function served(components: object, root = '/nowhere', sheets: object = {}) {

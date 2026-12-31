@@ -7,89 +7,96 @@ import { PageKeys } from './pageKeys.ts';
 import { api, at } from './routes/route.ts';
 import { answering } from './routes.ts';
 
-function keys(working = false) {
-  const state = { working, now: 0 };
+/** `run`: the run that is going, if any. */
+function keys(run?: string, terminal = true) {
+  const state = { run };
   const onRefused = vi.fn();
-  const all = new PageKeys({ isWorking: () => state.working, onRefused, now: () => state.now });
-  const grant = (pass?: unknown) => {
-    const given = all.give(pass);
-    if (!given) throw new Error('Refused');
-    return given;
+  const all = new PageKeys({ run: () => state.run, ...(terminal && { onRefused }) });
+  const given = (asked = {}) => {
+    const key = all.give(asked);
+    if (!key) throw new Error('Refused');
+    return key;
   };
-  return { all, state, onRefused, grant };
+  return { all, state, onRefused, given };
 }
 
 describe('PageKeys', () => {
   it('gives a page a key of its own while no run is going, long and never the same', () => {
-    const { all, grant } = keys();
-    const [one, two] = [grant(), grant()];
-    expect(new Set([one.key, one.pass, two.key, two.pass]).size).toBe(4);
-    for (const { key, pass } of [one, two]) {
+    const { all, given } = keys();
+    const [one, two] = [given(), given()];
+    expect(one).not.toBe(two);
+    for (const key of [one, two]) {
       expect(key).toMatch(/^[\w-]{43}$/);
       expect(all.holds(key)).toBe(true);
-      // A pass is no key, nor a key a pass.
-      expect(all.holds(pass)).toBe(false);
     }
   });
 
-  it('gives none while one is, but for a pass, good once', () => {
-    const { all, state, grant } = keys();
-    const { key, pass } = grant();
-    state.working = true;
-    for (const wrong of [undefined, null, '', key, 'x', 1, {}, [pass]]) expect(all.give(wrong)).toBeNull();
-    expect(all.holds(key)).toBe(true);
-    const next = grant(pass);
-    expect(all.give(pass)).toBeNull();
-    expect(all.holds(next.key)).toBe(true);
+  it('gives none while one is, but goes on knowing those it gave: a browser that kept its key asks for no other', () => {
+    const { all, state, given } = keys();
+    const key = given();
+    state.run = 'r1';
+    for (const wrong of [undefined, null, '', 'x', 1, {}, [key], key.slice(1)]) {
+      expect(all.give({ key: wrong })).toBeNull();
+      expect(all.give({ pass: wrong })).toBeNull();
+    }
+    expect(all.give({ key })).toBe(key);
+    // One canvas's key says nothing to the next one started there.
+    expect(keys('r1').all.give({ key })).toBeNull();
   });
 
-  it('uses a pass up even when no run was going', () => {
-    const { all, state, grant } = keys();
-    const { pass } = grant();
-    grant(pass);
-    state.working = true;
-    expect(all.give(pass)).toBeNull();
-  });
-
-  it('holds a pass a minute once its page has gone, and makes none by saying so', () => {
-    const { all, state, grant } = keys();
-    const [closed, reloaded] = [grant(), grant()];
-    state.working = true;
-    all.leaving(closed.pass);
-    all.leaving(reloaded.pass);
-    all.leaving('made-up');
-    state.now = 59_000;
-    expect(all.give(reloaded.pass)).not.toBeNull();
-    expect(all.give('made-up')).toBeNull();
-    state.now = 60_000;
-    expect(all.give(closed.pass)).toBeNull();
-  });
-
-  it('offers the person a link when it refuses, not over and over, and for five minutes', () => {
-    const { all, state, onRefused } = keys(true);
-    all.give(undefined);
-    all.give(undefined);
+  it('offers the person one link a run, whatever asks, good once', () => {
+    const { all, state, onRefused } = keys('r1');
+    for (let i = 0; i < 5; i++) expect(all.give({})).toBeNull();
     expect(onRefused).toHaveBeenCalledTimes(1);
-    state.now = 5 * 60_000;
-    expect(all.give(onRefused.mock.calls[0][0])).toBeNull();
+    const [[pass]] = onRefused.mock.calls;
+    expect(all.holds(pass)).toBe(false);
+    const key = all.give({ pass });
+    expect(key && all.holds(key)).toBe(true);
+    expect(all.give({ pass })).toBeNull();
+    // Used, it isn't printed again in the same run, which a program could ask for over and over.
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    state.run = 'r2';
+    expect(all.give({})).toBeNull();
     expect(onRefused).toHaveBeenCalledTimes(2);
-    expect(all.give(onRefused.mock.calls[1][0])).not.toBeNull();
+  });
+
+  it('lets a link go once nobody needs one', () => {
+    const { all, state, onRefused } = keys('r1');
+    all.give({});
+    const [[pass]] = onRefused.mock.calls;
+    state.run = undefined;
+    all.give({});
+    state.run = 'r2';
+    expect(all.give({ pass })).toBeNull();
+  });
+
+  it('with no terminal makes no link, and says only what is true and possible', () => {
+    const none = keys('r1', false).all;
+    expect(none.give({})).toBeNull();
+    expect(none.refusal).not.toMatch(/link|print|terminal/);
+    for (const { refusal } of [none, keys('r1').all]) {
+      expect(refusal).toMatch(/look/);
+      expect(refusal).toMatch(/Stop/);
+      expect(refusal).toMatch(/once this run ends/);
+      expect(refusal).toMatch(/browser that already has the canvas open/);
+    }
+    expect(keys('r1').all.refusal).toMatch(/link printed/);
   });
 
   it('keeps the key in use however many others are asked for', () => {
-    const { all, grant } = keys();
-    const [mine, unused] = [grant(), grant()];
+    const { all, given } = keys();
+    const [mine, unused] = [given(), given()];
     for (let i = 0; i < 600; i++) {
-      grant();
-      all.holds(mine.key);
+      given();
+      all.holds(mine);
     }
-    expect(all.holds(mine.key)).toBe(true);
-    expect(all.holds(unused.key)).toBe(false);
+    expect(all.holds(mine)).toBe(true);
+    expect(all.holds(unused)).toBe(false);
   });
 });
 
 it('is needed by a route that acts and nobody has thought about', async () => {
-  const { all, grant } = keys();
+  const { all, given } = keys();
   const did = vi.fn();
   const route = at(api('brand/new'), (_req, res) => json(res, { did: did() }), 'POST');
   const server = http.createServer(answering([route], (_req, _res, next) => next(), all));
@@ -101,6 +108,6 @@ it('is needed by a route that acts and nobody has thought about', async () => {
   expect(refused.status).toBe(403);
   expect(refused.headers.has(NEEDS_PAGE_KEY)).toBe(true);
   expect(did).not.toHaveBeenCalled();
-  expect((await ask({ [PAGE_KEY]: grant().key })).status).toBe(200);
+  expect((await ask({ [PAGE_KEY]: given() })).status).toBe(200);
   server.close();
 });

@@ -18,6 +18,7 @@ import { ownPorts } from './canvas/ownPorts.ts';
 import { sourceHereNotice, startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
 import { openStores, type Stores } from './canvas/stores.ts';
+import { canvasUrl } from './canvasUrl.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { canMarkSource } from './components/canMarkSource.ts';
@@ -34,7 +35,7 @@ import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
-import { BASE } from './http.ts';
+import { oneAddress } from './oneAddress.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { PageKeys } from './pageKeys.ts';
@@ -81,7 +82,10 @@ export interface CanvasOptions {
   safe?: { allow: string[] };
   /** Called for each request safe mode refuses, besides telling the shell. */
   onBlocked?: (blocked: BlockedRequest) => void;
-  /** Called with a link that lets a page act though it was refused, for the person alone to see: a run may be going. */
+  /**
+   * Called with a link that lets a page act though it was refused, at most once a run, for the person alone to see. Only
+   * where they'd see it and an agent wouldn't: left out, a page that was refused isn't told of a link.
+   */
   onPageRefused?: (link: string) => void;
   /** The target project's source folder, read for framework detection. */
   project: string;
@@ -481,12 +485,13 @@ async function buildServers(parts: Parts) {
     appPort,
     shellPort: parts.shellPort,
   });
+  const { onPageRefused } = opts;
   const routes = canvasRoutes({
     config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
     root,
     pageKeys: new PageKeys({
-      isWorking: () => runs.isWorking(),
-      onRefused: (pass) => opts.onPageRefused?.(`http://localhost:${parts.shellPort()}${BASE}${PASS_HASH}${pass}`),
+      run: () => runs.workingOn(),
+      onRefused: onPageRefused && ((pass) => onPageRefused(`${canvasUrl(parts.shellPort())}${PASS_HASH}${pass}`)),
     }),
     direct: config.direct,
     components,
@@ -519,7 +524,7 @@ async function buildServers(parts: Parts) {
     comments: stores.comments,
     edits: stores.edits,
     person,
-    shell,
+    shell: oneAddress(shell),
   });
   return { routes, app, draftsServer, tidiedDrafts };
 }

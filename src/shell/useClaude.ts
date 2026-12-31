@@ -18,8 +18,8 @@ const API = '/__canvas/api/claude';
 
 const LOAD_FAILED = "Couldn't load the conversation so far. Trying again.";
 
-async function post(path: string, body?: unknown): Promise<unknown> {
-  const res = await acting(`${API}${path}`, {
+async function post(path: string, body?: unknown, send: typeof acting = acting): Promise<unknown> {
+  const res = await send(`${API}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body ?? {}),
@@ -28,6 +28,9 @@ async function post(path: string, body?: unknown): Promise<unknown> {
   if (!res.ok) throw new Error(data?.error ?? `${res.status}`);
   return data;
 }
+
+/** What only makes a run do less needs no key of this page's, and waits for none (server/routes/keyless.ts). */
+const atOnce: typeof acting = (url, init) => fetch(url, init);
 
 interface Handlers {
   /** Claude needs a yes or no. */
@@ -128,8 +131,10 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     report,
     answer: (id: string, answers: QuestionAnswer[]) => post('/answer', { id, answers }).catch(report),
     approve: (id: string, allow: boolean, forRun?: boolean) =>
-      post('/approve', { id, allow, ...(forRun && { forRun }) }).catch(report),
-    stop: (id?: string) => post('/stop', id === undefined ? {} : { id }).catch(report),
+      (allow ? post('/approve', { id, allow, ...(forRun && { forRun }) }) : post('/refuse', { id }, atOnce)).catch(
+        report,
+      ),
+    stop: (id?: string) => post('/stop', id === undefined ? {} : { id }, atOnce).catch(report),
     reword: (id: string, prompt: string) => {
       setError(null);
       return post('/queue/edit', { id, prompt }).then(

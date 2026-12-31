@@ -10,11 +10,10 @@ export const NEEDS_PAGE_KEY = 'x-canvas-needs-page-key';
 /** How the link printed in the terminal carries its pass: after the `#`, which no server is sent. */
 export const PASS_HASH = '#page-key=';
 
-/** A key, and a pass its page can get another with once, after it's loaded again. */
-export interface PageGrant {
-  key: string;
-  pass: string;
-}
+const refusal = (link: string) =>
+  `An agent is working, and this browser first opened the canvas after it started. Here you can look, press Stop and say no. To do more, use the browser that already has the canvas open${link}, or try again once this run ends.`;
 
-export const NO_PAGE_KEY =
-  'An agent is working, and this page was opened since, so it can’t act for you until that ends. Use the tab you asked from, or open the link printed where the canvas was started.';
+/** What such a page is told. */
+export const NO_PAGE_KEY = refusal('');
+/** The same where a link was printed in the person's terminal. */
+export const NO_PAGE_KEY_LINK = refusal(', open the link printed in the terminal the canvas was started from');

@@ -267,7 +267,12 @@ export class ClaudeRuns {
 
   /** Whether anything asked for from the board is going or about to, or was stopped and its process hasn't gone yet. */
   isWorking(): boolean {
-    return this.running.size > 0 || this.turns.some(isOpenTurn);
+    return this.workingOn() !== undefined;
+  }
+
+  /** The first of those, by its turn. */
+  workingOn(): string | undefined {
+    return (this.running.list()[0] ?? this.turns.find(isOpenTurn))?.id;
   }
 
   state(): ClaudeState {

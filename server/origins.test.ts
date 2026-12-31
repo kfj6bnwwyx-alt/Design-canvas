@@ -466,11 +466,11 @@ describe('acting on the canvas', () => {
     'any events': [],
     'any app': [],
     'POST page-key': [post('page-key')],
-    'POST page-key/leaving': [post('page-key/leaving', { pass: 'x' })],
     'POST app/start': [post('app/start')],
     'GET claude': [],
     'POST claude/ask': [post('claude/ask', { prompt: 'wait forever', mode: 'change' })],
     'POST claude/approve': [post('claude/approve', { id: 'a1', allow: true })],
+    'POST claude/refuse': [post('claude/refuse', { id: 'a1' })],
     'POST claude/answer': [post('claude/answer', { id: 'a1', answers: [] })],
     'POST claude/agent': [post('claude/agent', { id: 'claude' })],
     'POST claude/stop': [post('claude/stop')],
@@ -545,13 +545,16 @@ describe('acting on the canvas', () => {
     'POST claude/approve',
     'POST claude/answer',
     'POST claude/agent',
-    'POST claude/stop',
     'POST claude/queue/edit',
     'POST claude/queue/remove',
     'POST claude/clear',
     'POST comments',
     'POST comments/reply',
     'POST comments/ask',
+    'POST comments/resolve',
+    'POST comments/move',
+    'POST comments/delete',
+    'POST edits/withdraw',
     'POST edits',
     'POST edits/direct',
     'POST edits/direct/put-back',
@@ -795,8 +798,8 @@ describe('a run that reaches the canvas’s port', () => {
             .catch(() => 403);
         expect(await ask('claude/approve', { id, allow: true, forRun: true })).toBe(403);
         expect(await ask('claude/answer', { id, answers: [] })).toBe(403);
-        for (const pass of [undefined, '', id, 'x'.repeat(43), { $ne: '' }, ['x']])
-          expect(await ask('page-key', { pass })).toBe(403);
+        for (const guess of [undefined, '', id, 'x'.repeat(43), { $ne: '' }, ['x']])
+          expect(await ask('page-key', { pass: guess, key: guess })).toBe(403);
       }
     }
     expect((await claude()).approvals.map((a: { id: string }) => a.id)).toEqual([id]);
@@ -834,21 +837,41 @@ describe('a run that reaches the canvas’s port', () => {
     for (const text of [first, ...answers, shellPage, JSON.stringify(read), ...texts]) expect(text).not.toContain(key);
   });
 
-  it('leaves the person a way in: the link where they started the canvas, once, and a key again when it is over', async () => {
-    expect((await call('page-key', {}, { origin: own })).status).toBe(403);
-    expect((await call('page-key', {}, { origin: own })).status).toBe(403);
-    // Said once, not each time something asks.
+  it('may be stopped and told no by any page of the canvas, with no key, and by nothing else', async () => {
+    const [{ id }] = (await claude()).approvals;
+    const app = `http://localhost:${(running.app.address() as AddressInfo).port}`;
+    for (const headers of [{}, { origin: app }, { origin: 'null' }, { origin: own, 'sec-fetch-site': 'cross-site' }]) {
+      expect((await call('claude/refuse', { id }, headers as Record<string, string>)).status).toBe(403);
+      expect((await call('claude/stop', {}, headers as Record<string, string>)).status).toBe(403);
+    }
+    expect((await claude()).approvals).toHaveLength(1);
+    // A no, whatever else it says: it can't be turned into a yes.
+    const no = await call('claude/refuse', { id, allow: true, forRun: true }, { origin: own });
+    expect(await no.json()).toEqual({ answered: true });
+    await expect.poll(async () => (await claude()).approvals[0]?.id, { timeout: 8_000 }).not.toBe(id);
+    expect(JSON.stringify((await claude()).turns)).not.toContain('Bash allow');
+    expect((await call('claude/stop', {}, { origin: own })).status).toBe(200);
+    expect((await claude()).turns.at(-1).status).toBe('stopped');
+  });
+
+  it('leaves the person a way in: the link in their terminal, once a run, and a key again when it is over', async () => {
+    for (let i = 0; i < 3; i++) {
+      const refused = await call('page-key', {}, { origin: own });
+      expect(refused.status).toBe(403);
+      expect((await refused.json()).error).toContain('open the link printed in the terminal');
+    }
     expect(links).toHaveLength(1);
     const link = new URL(links[0]);
     expect(link.origin + link.pathname).toBe(`${own}/__canvas/`);
     const pass = link.hash.slice(PASS_HASH.length);
-    const given = await (await call('page-key', { pass }, { origin: own })).json();
+    const { key } = await (await call('page-key', { pass }, { origin: own })).json();
     expect((await call('page-key', { pass }, { origin: own })).status).toBe(403);
-    // And the one that was given reloads the same way.
-    const again = await (await call('page-key', { pass: given.pass }, { origin: own })).json();
-    expect((await call('page-key', { pass: given.pass }, { origin: own })).status).toBe(403);
-    expect((await call('claude/stop', {}, { origin: own, [PAGE_KEY]: again.key })).status).toBe(200);
-    await expect.poll(async () => (await call('page-key', {}, { origin: own })).status, { timeout: 3_000 }).toBe(200);
+    expect(links).toHaveLength(1);
+    // Kept by the browser, it is good for whatever page is opened there next.
+    expect(await (await call('page-key', { key }, { origin: own })).json()).toEqual({ key });
+    expect((await call('claude/clear', {}, { origin: own, [PAGE_KEY]: key })).status).toBe(200);
+    await call('claude/stop', {}, { origin: own });
+    await expect.poll(async () => (await call('page-key', {}, { origin: own })).status, { timeout: 8_000 }).toBe(200);
   });
 });
 

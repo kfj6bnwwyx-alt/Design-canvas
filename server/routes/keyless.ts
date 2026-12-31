@@ -1,24 +1,27 @@
 import type http from 'node:http';
-import { NEEDS_PAGE_KEY, NO_PAGE_KEY, PAGE_KEY } from '../../src/shared/pageKey.ts';
+import { NEEDS_PAGE_KEY, PAGE_KEY } from '../../src/shared/pageKey.ts';
 import { BASE, json } from '../http.ts';
 import type { PageKeys } from '../pageKeys.ts';
 import type { Route } from './route.ts';
 
-const ASKS = 'gives the key, or hears of one';
+const ASKS = 'gives the key, or none while a run goes';
+const LESS =
+  'can only make a run do less, and must work from any page of the canvas at any time, one opened since the run began too';
 const READS = 'only answers with what it read; it is a post so that a browser says which page asks';
 const BOARD = 'is what is on the board, in files of the project a run reads anyway, and starts and allows nothing';
 const OWN_FILES = 'writes a file of the canvas’s own that a run may write without a yes';
-const THREADS = 'marks or moves a thread, and asks nobody to do anything';
-const EDITS = 'says how an edit stands; only sending one starts a run, and only a direct swap writes one';
+const EDITS = 'says how an edit measured; only sending one starts a run, and only a direct swap writes one';
 
 /**
  * The routes that act and need no page's key, each with why a run calling it gains nothing it didn't have. Every other
- * one needs it, a new one nobody has thought of included: whatever answers an approval or a question, starts or stops
- * something, writes source or changes what a run may do. Named by method and path, as `routeName` gives them.
+ * one needs it, a new one nobody has thought of included: whatever says yes or answers a question, starts something,
+ * clears or changes what waits, speaks or settles for the person, writes source or changes what a run may do. Named by
+ * method and path, as `routeName` gives them.
  */
 export const KEYLESS: Readonly<Record<string, string>> = {
   'POST page-key': ASKS,
-  'POST page-key/leaving': ASKS,
+  'POST claude/stop': LESS,
+  'POST claude/refuse': LESS,
   'POST proposal-outcome': BOARD,
   'POST commands/claim': BOARD,
   'POST names': BOARD,
@@ -35,11 +38,7 @@ export const KEYLESS: Readonly<Record<string, string>> = {
   'POST doc-cards/claim': BOARD,
   'POST docs/*/rename': OWN_FILES,
   'any docs/*': OWN_FILES,
-  'POST comments/resolve': THREADS,
-  'POST comments/move': THREADS,
-  'POST comments/delete': THREADS,
   'POST edits/status': EDITS,
-  'POST edits/withdraw': EDITS,
   'POST edits/direct/find': READS,
   'POST components/owner': READS,
   'POST components/list': READS,
@@ -66,6 +65,6 @@ export function refusedForKey(
 ): boolean {
   if (!needsKey(route) || keys.holds(req.headers[PAGE_KEY])) return false;
   res.setHeader(NEEDS_PAGE_KEY, '1');
-  json(res, { error: NO_PAGE_KEY }, 403);
+  json(res, { error: keys.refusal }, 403);
   return true;
 }
