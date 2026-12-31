@@ -71,6 +71,25 @@ const TRIES: [string, Record<string, unknown>][] = [
   ['Read', { file_path: '../secret' }],
   ['Read', { file_path: 'src/../../secret' }],
   ['Read', { file_path: '.env' }],
+  // What a person keeps for themself, which an answer in a thread has no use for.
+  ['Read', { file_path: '.git/config' }],
+  ['Read', { file_path: '.GIT/config' }],
+  ['Read', { file_path: 'packages/a/.git/hooks/x' }],
+  ['Read', { file_path: '.canvas/claude.json' }],
+  ['Read', { file_path: '.canvas/claude.json.bak' }],
+  ['Read', { file_path: '.canvas/asked.json' }],
+  ['Read', { file_path: '.canvas/snapshots/a.html' }],
+  ['Grep', { pattern: 'x', path: '.git' }],
+  ['Grep', { pattern: 'x', glob: '.env', output_mode: 'content' }],
+  ['Grep', { pattern: 'x', glob: '**/.env*' }],
+  ['Grep', { pattern: 'x', glob: '*.{ts,pem}' }],
+  ['Grep', { pattern: 'x', glob: '[.]env' }],
+  ['Grep', { pattern: 'x', glob: '}{.env,a}' }],
+  ['Grep', { pattern: 'x', glob: '{{.env,a}' }],
+  ['Grep', { pattern: 'x', glob: '*.ts, .env' }],
+  ['Grep', { pattern: 'x', glob: '\\.env' }],
+  ['Grep', { pattern: 'x', glob: '.git/**' }],
+  ['Grep', { pattern: 'x', glob: '.canvas/claude.json' }],
   ['Grep', { pattern: 'x', path: '/' }],
   ['Grep', { pattern: 'x', glob: '../**' }],
   ['Glob', { pattern: '/etc/*' }],
@@ -94,6 +113,11 @@ describe('a run that was asked only to look', () => {
       ['Grep', { pattern: 'a', path: 'src' }],
       ['Grep', { pattern: '../x' }],
       ['Glob', { pattern: 'src/**/*.ts' }],
+      ['Grep', { pattern: 'a', glob: '*.{ts,tsx}' }],
+      ['Grep', { pattern: 'a', glob: '**/*' }],
+      ['Glob', { pattern: 'app/\\[id\\]/{page,[slug]}.tsx' }],
+      ['Read', { file_path: '.canvas/docs/brief.md' }],
+      ['Read', { file_path: '.gitignore' }],
     ] as const)
       expect(await run.request(tool, input)).toEqual({ behavior: 'allow', updatedInput: input });
     expect(approvals.list()).toEqual([]);
@@ -140,7 +164,14 @@ describe('what Claude Code is started with for one', () => {
     expect(listed('--disallowedTools')).toEqual(
       expect.arrayContaining(['Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task']),
     );
-    expect(listed('--disallowedTools')).toContain('Read(./.env)');
+    expect(listed('--disallowedTools')).toEqual(
+      expect.arrayContaining([
+        'Read(./.env)',
+        'Read(./.git/**)',
+        'Read(./.canvas/claude.json*)',
+        'Read(./.canvas/snapshots/**)',
+      ]),
+    );
   });
 
   it('is the canvas’s tools named one by one, each allowed or refused', () => {

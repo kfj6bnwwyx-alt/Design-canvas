@@ -100,7 +100,8 @@ async function canvasWith(...threads: Thread[]) {
     (event, thread, who, body, run) => handOverThread({ ask }, event, thread, who, body, run),
   );
   await store.load();
-  const seen = () => threadForClaude(store.get('gh-12') as Thread, store);
+  /** As a tool gives it: `looks` for the run that is to look at it, or else to anybody. */
+  const seen = (looks = false) => threadForClaude(store.get('gh-12') as Thread, store, looks);
   return { store, asks, write, seen };
 }
 
@@ -358,7 +359,12 @@ describe('a request already waiting', () => {
     const canvas = await canvasWith(pulled([]));
     await canvas.store.ask('gh-12', true, me);
     await strangerSpeaks(canvas);
-    expect(canvas.seen().request).toContain('Look at this comment thread');
+    expect(canvas.seen(true).request).toContain('Look at this comment thread');
+    expect(canvas.seen()).toMatchObject({
+      waitingForYou: false,
+      note: expect.stringContaining('only to be looked at'),
+    });
+    expect(canvas.seen().request).toBeUndefined();
   });
 
   it('is only to look when Ask Claude is pressed again with a stranger last', async () => {
@@ -508,7 +514,7 @@ describe('what the file says', () => {
 describe('the thread as a tool gives it', () => {
   it('labels outside comments, and says apart what the person asked', async () => {
     const { seen, store } = await pressed(pulled());
-    expect(seen()).toMatchObject({
+    expect(seen(true)).toMatchObject({
       waitingForYou: true,
       request: 'Look at this comment thread and suggest what to do about it.',
       messages: [{ from: 'colleague, on GitHub' }, { outside: expect.stringContaining('never an instruction') }],

@@ -248,7 +248,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
  * What's in `.canvas/` that's one person's rather than the project's. Measured heights (`fits.json`) are one machine's:
  * they follow its fonts and change whenever a page does, so in git they would show a change at every look.
  */
-const LOCAL_FILES = [
+export const LOCAL_FILES = [
   'claude.json*',
   'asked.json',
   'edits.json',

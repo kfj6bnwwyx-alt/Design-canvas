@@ -5,6 +5,7 @@
 
 import path from 'node:path';
 import type { AskRequest } from '../../src/shared/claude.ts';
+import { LOCAL_FILES } from '../ownFile.ts';
 import { matchesName } from './denyPatterns.ts';
 import { goesUp } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
@@ -110,10 +111,61 @@ const READS: Record<string, Reads> = {
   Glob: { takes: ['pattern', 'path'], place: 'path', files: 'pattern' },
 };
 
-const isSecret = (file: string): boolean =>
-  file.split(path.sep).some((part) => SECRET_FILES.some((glob) => matchesName(glob, part)));
+/**
+ * What is one person's rather than the project's, which an answer in a thread has no use for, and which goes in git with
+ * the thread: a remote's address can hold a token, and the canvas's own files their conversation. As patterns.
+ */
+export const KEPT_FROM_LOOKING = [
+  '.git/config',
+  ...LOCAL_FILES.map((name) => `.canvas/${name.endsWith('/') ? `${name}**` : name}`),
+];
 
-/** Whether a path is in the project and names no file that holds secrets. */
+const LOCAL_NAMES = LOCAL_FILES.map((name) => name.replace('/', ''));
+const isLocal = (name: string): boolean => LOCAL_NAMES.some((glob) => matchesName(glob, name));
+
+const isKept = (part: string, i: number, parts: string[]): boolean =>
+  SECRET_FILES.some((glob) => matchesName(glob, part)) ||
+  part.toLowerCase() === '.git' ||
+  (parts[i - 1]?.toLowerCase() === '.canvas' && isLocal(part));
+
+const isSecret = (file: string): boolean => file.split(path.sep).some(isKept);
+
+/** The most a pattern may come to, written out. */
+const MOST_PATTERNS = 64;
+
+/** A pattern with its `{a,b}` written out, or null for one that comes to too many or whose brackets don't pair up. */
+function writtenOut(pattern: string): string[] | null {
+  const done: string[] = [];
+  const left = [pattern];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    // The innermost, or at least one with none inside it.
+    const start = next.lastIndexOf('{');
+    const end = next.indexOf('}', start);
+    if (start < 0) done.push(next);
+    else if (end < 0) return null;
+    else
+      for (const one of next.slice(start + 1, end).split(','))
+        left.push(next.slice(0, start) + one + next.slice(end + 1));
+    if (done.length + left.length > MOST_PATTERNS) return null;
+  }
+  return done;
+}
+
+/** A name each of the kept ones could have. */
+const KEPT_NAMES = [...SECRET_FILES, ...LOCAL_NAMES, '.git'].map((glob) => glob.replaceAll('*', 'x'));
+
+/**
+ * Whether part of a pattern is there to find a kept file. One that opens with `*` is wide, and Claude's own rules leave
+ * those files out of what it finds (`toolFlags` in command.ts).
+ */
+function looksForKept(part: string): boolean {
+  const said = part.replaceAll('\\', '');
+  if ([...SECRET_FILES, ...LOCAL_NAMES].some((glob) => matchesName(glob, said))) return true;
+  const plain = said.replace(/\[[^\]]*\]/g, '?');
+  return !plain.startsWith('*') && KEPT_NAMES.some((name) => matchesName(plain, name));
+}
+
+/** Whether a path is in the project and names no file that is kept from such a run. */
 function isOrdinaryIn(root: string, file: string | null): boolean {
   if (!file) return false;
   const inside = path.relative(root, file);
@@ -126,9 +178,12 @@ function isReadable(root: string, file: string): boolean {
   return !goesUp(file) && isOrdinaryIn(root, named) && isOrdinaryIn(root, realPath(named));
 }
 
-/** Whether a pattern can only name files under the place it's looked for in. */
-const staysDown = (pattern: unknown): boolean =>
-  pattern === undefined || (typeof pattern === 'string' && !path.isAbsolute(pattern) && !goesUp(pattern));
+/** Whether a pattern can only name files under the place it's looked for in, and isn't after one that is kept. */
+function isOrdinary(pattern: unknown): boolean {
+  if (pattern === undefined) return true;
+  if (typeof pattern !== 'string' || path.isAbsolute(pattern) || goesUp(pattern)) return false;
+  return writtenOut(pattern)?.every((one) => !one.split(/[/,\s]/).some(looksForKept)) ?? false;
+}
 
 /**
  * Whether a request is to read the project's files and nothing more: a tool known for that, given nothing it doesn't
@@ -138,7 +193,7 @@ export function readsProject(tool: string, input: Input, root: string): boolean 
   if (!Object.hasOwn(READS, tool)) return false;
   const { takes, place, needsPlace, files } = READS[tool];
   if (Object.keys(input).some((key) => !takes.includes(key))) return false;
-  if (files && !staysDown(input[files])) return false;
+  if (files && !isOrdinary(input[files])) return false;
   const file = input[place];
   if (file === undefined) return !needsPlace;
   return typeof file === 'string' && isReadable(root, file);

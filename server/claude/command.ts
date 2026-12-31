@@ -1,6 +1,6 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
 import type { ClosedPorts } from '../canvas/ownPorts.ts';
-import { LOOK_BUILT_IN, LOOK_REFUSED, LOOK_TOOLS, servedToLook } from './lookOnly.ts';
+import { KEPT_FROM_LOOKING, LOOK_BUILT_IN, LOOK_REFUSED, LOOK_TOOLS, servedToLook } from './lookOnly.ts';
 import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes, LOOK_SYSTEM_PROMPT } from './prompt.ts';
 import { closedInSandbox } from './runNetwork.ts';
 import { SECRET_FILES } from './secretFiles.ts';
@@ -29,7 +29,8 @@ const HOME_SECRETS = [
   '~/.bash_history',
 ];
 
-const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
+const noReading = (files: readonly string[]) => files.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
+const secretRules = () => noReading(SECRET_FILES);
 
 /**
  * The Read rules only cover the Read tool, and Claude Code lets read-only shell commands through without asking, so
@@ -89,7 +90,7 @@ function toolFlags(look = false): string[] {
     '--allowedTools',
     names.filter(servedToLook).map(canvasTool).join(','),
     '--disallowedTools',
-    [...secretRules(), ...LOOK_REFUSED, ...refused].join(','),
+    [...secretRules(), ...noReading(['.git/**', ...KEPT_FROM_LOOKING]), ...LOOK_REFUSED, ...refused].join(','),
   ];
 }
 

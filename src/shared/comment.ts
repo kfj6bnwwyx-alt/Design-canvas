@@ -197,6 +197,12 @@ const words = (m: CommentMessage): string => m.body.replace(/\s+/g, ' ').trim();
 const waitsOn = (t: Parameters<typeof requestIn>[0], m: CommentMessage): boolean =>
   !!t.askedClaude && awaitingClaude(t) && (t.askedClaude.about === m.id || m.createdAt > t.askedClaude.at);
 
+/**
+ * Whether nobody here has said what they want of a thread whose last word is from outside, so that asking Claude about it
+ * asks only to look at it: the request is the canvas's own (`answerThread` in server/claude/threadPrompt.ts).
+ */
+export const isOnlyToLook = (t: Parameters<typeof requestIn>[0]): boolean => outsiders(t).length > 0 && !requestIn(t);
+
 /** A thread from untrusted JSON (the file, possibly edited by hand or merged); null when it isn't usable. */
 export function parseThread(v: unknown): Thread | null {
   if (!isObject(v) || !isId(v.id) || !Array.isArray(v.messages)) return null;

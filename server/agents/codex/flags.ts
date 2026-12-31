@@ -1,4 +1,5 @@
 import { isObject } from '../../../src/shared/guards.ts';
+import { KEPT_FROM_LOOKING } from '../../claude/lookOnly.ts';
 import { SECRET_FILES } from '../../claude/secretFiles.ts';
 
 /** What makes Codex's app server safe to start on someone's project, as `-c` settings on its command line. */
@@ -27,7 +28,8 @@ const FEATURES_OFF = [
  * write nowhere.
  */
 function filesystem(look: boolean): string {
-  const denied = SECRET_FILES.map((f) => `${toml(`**/${f}`)}="deny"`).join(',');
+  const kept = look ? [...SECRET_FILES, ...KEPT_FROM_LOOKING] : SECRET_FILES;
+  const denied = kept.map((f) => `${toml(`**/${f}`)}="deny"`).join(',');
   return `{":minimal"="read",":workspace_roots"={"."="${look ? 'read' : 'write'}",${denied}}}`;
 }
 

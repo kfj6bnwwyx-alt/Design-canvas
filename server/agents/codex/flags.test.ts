@@ -12,6 +12,14 @@ describe('codexFlags', () => {
     expect(value('default_permissions')).toBe('"canvas"');
   });
 
+  it('keeps from a run that only looks what is one person’s own, too', () => {
+    const its = codexFlags(true).find((f) => f.startsWith('permissions.canvas.filesystem='));
+    for (const file of ['.git/config', '.canvas/claude.json*']) {
+      expect(its).toContain(`"**/${file}"="deny"`);
+      expect(value('permissions.canvas.filesystem')).not.toContain(file);
+    }
+  });
+
   it("turns off what a page's text shouldn't be able to reach", () => {
     for (const f of ['apps', 'plugins', 'hooks', 'computer_use', 'browser_use', 'multi_agent']) {
       expect(value(`features.${f}`)).toBe('false');

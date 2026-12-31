@@ -2,7 +2,14 @@
 // was pulled from an issue is quoted and labelled as somebody else's (server/comments/outside.ts).
 
 import type { AskRequest, AskTarget, ThreadContext, ThreadMessage } from '../../src/shared/claude.ts';
-import { cameFromIssue, isOutside, outsideName, outsiders, requestIn, type Thread } from '../../src/shared/comment.ts';
+import {
+  cameFromIssue,
+  isOnlyToLook,
+  isOutside,
+  outsideName,
+  requestIn,
+  type Thread,
+} from '../../src/shared/comment.ts';
 import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { recordedUnder } from '../../src/shared/privateSelectors.ts';
 import { ISSUE_PLACE, MAX_PLACE, outsideLabel, quoteOutside, seenText, withoutMiddle } from '../comments/outside.ts';
@@ -83,11 +90,7 @@ function threadTarget({ anchor, breakpoint }: Thread): AskTarget | undefined {
   };
 }
 
-function askedIn(thread: Thread) {
-  const asked = requestIn(thread);
-  if (asked || outsiders(thread).length) return asked;
-  return thread.messages.at(-1);
-}
+const askedIn = (thread: Thread) => (isOnlyToLook(thread) ? undefined : (requestIn(thread) ?? thread.messages.at(-1)));
 
 /**
  * The request behind handing a comment thread to Claude: the last thing a person wrote on the canvas, with where and what

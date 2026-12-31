@@ -149,6 +149,13 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox', () => {
         );
       expect(await run(true, 'cat', 'plain.txt')).toBe('plain');
       expect(await run(true, 'cat', '.env')).toBeNull();
+      // What is one person's own, which an ordinary run may read.
+      for (const own of ['.git/config', '.canvas/claude.json', '.canvas/snapshots/a.html']) {
+        await fs.mkdir(path.dirname(path.join(project, own)), { recursive: true });
+        await fs.writeFile(path.join(project, own), 'own');
+        expect(await run(true, 'cat', own), own).toBeNull();
+        expect(await run(false, 'cat', own), own).toBe('own');
+      }
       expect(await run(true, 'sh', '-c', 'echo theirs >> plain.txt')).toBeNull();
       expect(await run(true, 'touch', 'new.txt')).toBeNull();
       expect(await fs.readFile(file, 'utf8')).toBe('plain');

@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { type CommentAnchor, parseAnchor, type Thread } from '../../src/shared/comment.ts';
+import { type CommentAnchor, isOnlyToLook, parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
 import { json } from '../http.ts';
@@ -9,6 +9,11 @@ import { api, at, type Handler, onBody, type Route } from './route.ts';
 type Body = Record<string, unknown>;
 
 const HIDDEN_FROM_CLAUDE = 'This document is hidden from Claude, so it can’t be asked about it.';
+
+/** Such a thread is given to no session that is connected, so with no run to be had it would wait for good. */
+const nobodyToLook = (why: string) =>
+  `The last comment here is from outside, so only a run from the board may look at it, and there is none: ${why} Say in the thread what you want done, and ask again.`;
+
 type Comments = RouteOptions['comments'];
 type Change = (id: string, body: Body) => Promise<Thread | string>;
 type AnchoredChange = (anchor: CommentAnchor, body: Body) => Promise<Thread | string>;
@@ -60,7 +65,7 @@ function commentChanges(comments: Comments) {
  * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
  * store's revision, plus the one it touched.
  */
-export function commentRoutes({ comments, person, hiddenDocs }: RouteOptions): Route[] {
+export function commentRoutes({ comments, person, hiddenDocs, runs }: RouteOptions): Route[] {
   const { answer, changing, withAnchor } = commentChanges(comments);
   /** Whether it's on a document hidden from Claude, which then can't be asked about it. */
   const onHidden = (anchor: CommentAnchor) => isHiddenThread({ anchor }, hiddenDocs());
@@ -109,8 +114,11 @@ export function commentRoutes({ comments, person, hiddenDocs }: RouteOptions): R
         const run = parseRunChoice(body.run);
         if (!run) return BAD_CHOICE;
         const thread = comments.get(id);
-        if (thread && onHidden(thread.anchor) && body.asking !== false) return HIDDEN_FROM_CLAUDE;
-        return comments.ask(id, body.asking !== false, person, run);
+        const asking = body.asking !== false;
+        if (thread && asking && onHidden(thread.anchor)) return HIDDEN_FROM_CLAUDE;
+        const { unavailable } = runs.state();
+        if (thread && asking && unavailable && isOnlyToLook(thread)) return nobodyToLook(unavailable);
+        return comments.ask(id, asking, person, run);
       }),
       'POST',
     ),
