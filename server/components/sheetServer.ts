@@ -16,6 +16,9 @@ const MAX_PACKAGE = 256 * 1024;
 const ANOTHER =
   'The app the canvas shows isn’t this project’s own Vite dev server, so it wouldn’t serve a page written here.';
 
+const CLOSED =
+  'The Vite dev server on the canvas doesn’t serve this project’s folder (server.fs in its config says what it does), so a page written here wouldn’t open.';
+
 const same = (a: Uint8Array, b: string): boolean => new TextDecoder().decode(a) === b;
 
 /**
@@ -38,7 +41,9 @@ export async function whyNotServed(
   if (failed && 'why' in failed) {
     return { why: `The canvas couldn’t ask the app whether it would serve a sheet: ${failed.why}.`, again: true };
   }
-  if ('why' in client || 'why' in its || 'why' in there) return { why: ANOTHER };
-  const isVite = /javascript/.test(client.type ?? '');
-  return isVite && same(its.bytes, own) && same(there.bytes, own) ? null : { why: ANOTHER };
+  if ('why' in client || !/javascript/.test(client.type ?? '')) return { why: ANOTHER };
+  const isClosed = [its, there].every((got) => 'why' in got && got.status === 403);
+  if (isClosed) return { why: CLOSED };
+  if ('why' in its || 'why' in there) return { why: ANOTHER };
+  return same(its.bytes, own) && same(there.bytes, own) ? null : { why: ANOTHER };
 }

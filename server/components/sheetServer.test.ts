@@ -18,13 +18,13 @@ async function project(files: Record<string, string> = {}) {
   ends.push(() => removeProject(root));
   return root;
 }
-async function vite(root: string, base = '/') {
+async function vite(root: string, base = '/', allow = [root]) {
   const server = await createServer({
     root,
     base,
     configFile: false,
     logLevel: 'silent',
-    server: { host: '127.0.0.1', port: 0, ws: false, fs: { allow: [root] } },
+    server: { host: '127.0.0.1', port: 0, ws: false, fs: { allow } },
   });
   await server.listen();
   ends.push(() => server.close());
@@ -50,6 +50,12 @@ describe('whether the app serves the project', () => {
     const root = await project();
     expect(await why(root, await vite(await project({ 'package.json': '{"name":"other"}' })))).toEqual(another);
     expect(await why(root, await vite(await project()))).toEqual(another);
+  });
+
+  it('is said not to serve the folder where its own settings keep it from it', async () => {
+    const root = await project({ 'src/main.ts': '' });
+    const closed = { why: expect.stringContaining('doesn’t serve this project’s folder') };
+    expect(await why(root, await vite(root, '/', [path.join(root, 'src')]))).toEqual(closed);
   });
 
   it('isn’t for a server that isn’t Vite, whatever files it gives', async () => {
