@@ -1,3 +1,4 @@
+import { sheetAt } from '../../src/shared/componentSheet.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import type { SnapshotInfo } from '../../src/shared/snapshots.ts';
@@ -24,6 +25,8 @@ export interface PageSources {
   noApp: boolean;
   /** The page as the app serves it now, for one there's no saved copy of (pageFetch.ts). */
   readPage: (page: string) => Promise<PageRead>;
+  /** Has an open screen of the page say how it looks now, so that there is a saved copy; false where none could. */
+  fresh?: (page: string, width: number) => Promise<boolean>;
   /** A draft's own file. */
   readDraft: (slug: string) => Promise<string | null>;
 }
@@ -35,6 +38,10 @@ const NO_APP =
 const NOT_READ = (page: string, why: string) =>
   `There's no saved copy of ${page}, and it couldn't be read from the app: ${why}. Open it on the board while the app runs, ` +
   'or send the whole page as html.';
+/** What a sheet's page is as it's served: nothing, until its script has run. */
+const NO_SHEET = (page: string) =>
+  `There's no saved copy of ${page} yet, and no screen of it answered. It draws itself with a script, so what the app ` +
+  'serves is empty. Say so to the person, who can open it on the board and ask again. Draw no option.';
 const BOTH =
   'Give either html (a whole page) or from_page with selector and element_html (one element swapped into a page), not both.';
 const NEITHER = 'Give html (a whole page), or from_page with selector and element_html.';
@@ -62,6 +69,13 @@ interface Base {
   where?: string;
 }
 
+/** What a screen last showed of a page, asking an open one to say it now where nothing was kept yet. */
+async function savedCopy(page: string, width: number, { lastSeen, fresh }: PageSources) {
+  const seen = await lastSeen(page, width);
+  if (seen || !(await fresh?.(page, width).catch(() => false))) return seen;
+  return lastSeen(page, width);
+}
+
 /** The page to put one element into: a draft's file, what the screen last showed, or what the app serves. */
 async function basePage(page: string, device: string | undefined, src: PageSources): Promise<Base | { error: string }> {
   const slug = draftSlug(page);
@@ -70,8 +84,9 @@ async function basePage(page: string, device: string | undefined, src: PageSourc
     return html === null ? { error: `There's no draft at ${page}.` } : { html, from: `the draft ${page}` };
   }
   if (src.noApp) return { error: NO_APP };
-  const seen = src.keepsSnapshots ? await src.lastSeen(page, deviceByName(device).width) : null;
+  const seen = src.keepsSnapshots ? await savedCopy(page, deviceByName(device).width, src) : null;
   if (seen) return { html: seen.html, from: `${page} as last seen at ${seen.info.width}px wide` };
+  if (sheetAt(page) !== null) return { error: NO_SHEET(page) };
   const read = await src.readPage(page);
   if ('error' in read) return { error: NOT_READ(page, read.error) };
   return {

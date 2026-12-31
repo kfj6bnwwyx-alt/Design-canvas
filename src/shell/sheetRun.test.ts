@@ -18,6 +18,7 @@ const plan: SheetPlan = {
   title: 'Button sheet',
   path: '/.canvas-sheet/Button.html',
   cells: 9,
+  names: [],
   left: 0,
   missing: 9,
   out: 0,

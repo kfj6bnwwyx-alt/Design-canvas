@@ -2,7 +2,9 @@ import { type MutableRefObject, type ReactNode, useEffect, useLayoutEffect, useR
 import type { ComponentList as List } from '../shared/components.ts';
 import { ComponentPage, type PageProps } from './ComponentPage.tsx';
 import { componentsList, filesText } from './componentsList.ts';
+import { ExploreOptions } from './ExploreOptions.tsx';
 import { SheetOnBoard } from './SheetSection.tsx';
+import type { ComponentOptionsApi } from './useComponentOptions.ts';
 import type { ComponentSheetApi } from './useComponentSheet.ts';
 import type { ComponentsApi } from './useComponents.ts';
 import './Components.css';
@@ -93,10 +95,10 @@ export function ComponentList(props: ListProps) {
 }
 
 interface Props {
-  components: ComponentsApi & { sheet: ComponentSheetApi };
+  components: ComponentsApi & { sheet: ComponentSheetApi; options: ComponentOptionsApi };
   /** The screen that shows a component's sheet, by its page, or the sheet of them all with null. */
   sheetScreen: (path: string | null) => string | null;
-  page: Omit<PageProps, 'detail' | 'onBack' | 'onDescribe' | 'sheet'> & {
+  page: Omit<PageProps, 'detail' | 'onBack' | 'onDescribe' | 'sheet' | 'options'> & {
     onDescribe: (detail: PageProps['detail']) => void;
   };
 }
@@ -125,6 +127,7 @@ export function ComponentsView({ components, sheetScreen, page }: Props) {
           {...page}
           detail={open}
           sheet={<SheetOnBoard sheet={sheet} target={open} frameId={sheet.plan && sheetScreen(sheet.plan.path)} />}
+          options={<ExploreOptions options={components.options} target={open} />}
           onBack={components.back}
           onDescribe={() => page.onDescribe(open)}
         />

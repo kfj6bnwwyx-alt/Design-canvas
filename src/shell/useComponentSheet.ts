@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { Turn } from '../shared/claude.ts';
 import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
 import { useServerEvent } from './serverEvents.ts';
-import { finishSheet, isRunOver, type SheetDoors, type SheetTarget, startSheet } from './sheetRun.ts';
+import { finishSheet, isRunOver, type SheetDoors, type SheetStart, type SheetTarget, startSheet } from './sheetRun.ts';
 import { useLatest } from './useLatest.ts';
 
 /** How often a run the server hasn't told of is looked for again, in ms. */
 const LOOK_AGAIN = 5000;
+
+/** How showing a sheet went; `left`: the person went elsewhere before Claude was asked for anything. */
+export type SheetShown = 'shown' | 'failed' | 'left';
 
 export interface ComponentSheetApi {
   /** How a sheet can be shown here; null until it's known. */
@@ -19,7 +22,8 @@ export interface ComponentSheetApi {
   starting: boolean;
   /** The last one asked for is in a new folder that isn't in .gitignore. */
   newFolder: boolean;
-  show: (target: SheetTarget) => void;
+  /** `then` hears how it went, unless one is on its way already. */
+  show: (target: SheetTarget, then?: (how: SheetShown) => void) => void;
   notice: string | null;
   dismiss: () => void;
 }
@@ -41,6 +45,7 @@ interface Asked {
   component: string | null;
   title: string;
   at: number;
+  then: (how: SheetShown) => void;
 }
 
 /** What can be shown, asked as the view shows and again as the code changes, what was known standing meanwhile. */
@@ -100,7 +105,14 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     if (!isAsking.current) setStarting(false);
   }, [showing, open]);
 
-  const show = async (target: SheetTarget) => {
+  const ended = ({ said, asked: title }: SheetStart, then: Asked['then']) => {
+    setStarting(false);
+    if (said) setNotice(said);
+    // Where Claude was asked, it is told once the run is over.
+    if (!title) then(said ? 'failed' : 'shown');
+  };
+
+  const show = async (target: SheetTarget, then: Asked['then'] = () => {}) => {
     if (asked || starting) return;
     const one = ++pressed.current;
     const key = `sheet-${crypto.randomUUID()}`.slice(0, 40);
@@ -116,10 +128,9 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     const wasAsked = isAsking.current;
     isAsking.current = false;
     setNewFolder(got.newFolder === true);
-    if (got.asked) setAsked({ key, component: target?.id ?? null, title: got.asked, at: from });
-    if (pressed.current !== one && !wasAsked) return;
-    setStarting(false);
-    if (got.said) setNotice(got.said);
+    if (got.asked) setAsked({ key, component: target?.id ?? null, title: got.asked, at: from, then });
+    if (pressed.current !== one && !wasAsked) return then('left');
+    ended(got, then);
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows the turns; the rest is as it is then
@@ -130,7 +141,11 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     setAsked(null);
     // Writes in a hidden folder aren't heard as the project's code changing.
     lookAgain();
-    void finishSheet(asked.component, asked.title, turn?.status, at.current).then(setNotice);
+    void finishSheet(asked.component, asked.title, turn?.status, at.current).then((said) => {
+      setNotice(said);
+      // A run the person stopped stops what was to come of it too.
+      asked.then(said === null && turn?.status === 'done' ? 'shown' : 'failed');
+    });
   }, [asked, heard, turns, tick]);
   useEffect(() => {
     if (!asked) return;
@@ -143,7 +158,7 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     making: asked?.title ?? null,
     starting,
     newFolder,
-    show: (target) => void show(target),
+    show: (target, then) => void show(target, then),
     notice,
     dismiss: () => setNotice(null),
   };

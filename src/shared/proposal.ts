@@ -1,6 +1,7 @@
 // A variant Claude proposes through the MCP tool propose_variant (SPEC.md
 // section 8): the server forwards it to the open canvas as an event.
 
+import { type OptionComponent, parseOptionFacts } from './componentOptions.ts';
 import { askedHeight } from './frameHeight.ts';
 import { STYLE_PROPS, type StyleProp } from './protocol.ts';
 
@@ -58,6 +59,10 @@ export interface ScreenRequest {
   anySize?: boolean;
   /** It's an option for choosing between: for the screen showing this page. */
   optionOf?: string;
+  /** The props or slots an option would add to what it's of. */
+  adds?: string[];
+  /** The component it's an option of. The server says which, by what the run was asked. */
+  component?: OptionComponent;
 }
 
 /** A screen request from untrusted JSON (the event payload), or null. */
@@ -74,6 +79,7 @@ export function parseScreenRequest(data: unknown): ScreenRequest | null {
     ...(height !== undefined && { height }),
     ...(r.anySize === true && { anySize: true }),
     ...(typeof r.optionOf === 'string' && r.optionOf.startsWith('/') && { optionOf: r.optionOf }),
+    ...parseOptionFacts(r),
   };
 }
 

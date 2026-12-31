@@ -11,6 +11,7 @@ const plan: SheetPlan = {
   title: 'A sheet',
   path: '/.canvas-sheet/A.html',
   cells: 2,
+  names: [],
   left: 0,
   missing: 2,
   out: 0,
@@ -181,4 +182,27 @@ it('says that the folder is new from when Claude is asked until another sheet is
   expect(now().newFolder).toBe(true);
   await press();
   expect(now().newFolder).toBe(false);
+});
+
+it('tells what waits for the sheet how it went, once', async () => {
+  const { change, turn, now, later } = setup();
+  await later();
+  const told = vi.fn();
+  const press = async () => {
+    act(() => now().show(A, told));
+    await later();
+  };
+  await press();
+  expect(told).not.toHaveBeenCalled();
+  await change({ turns: [turn('done')], missing: 0 });
+  expect(told.mock.calls).toEqual([['shown']]);
+  // There already.
+  await press();
+  expect(told.mock.calls).toEqual([['shown'], ['shown']]);
+  // Stopped with all of it written: a stop is a stop.
+  await change({ missing: 2 });
+  await press();
+  await change({ turns: [turn('stopped')], missing: 0 });
+  expect(told).toHaveBeenLastCalledWith('failed');
+  expect(told).toHaveBeenCalledTimes(3);
 });

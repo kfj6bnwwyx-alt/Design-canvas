@@ -1,8 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { type AskRequest, parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
+import { optionsTitle } from '../../src/shared/componentOptions.ts';
 import { NEEDS_STORYBOOK } from '../../src/shared/componentSheet.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { nameTaken } from '../../src/shared/makeComponent.ts';
+import { samePage } from '../../src/shared/paths.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
@@ -56,6 +58,36 @@ export async function toSheet(
   return typeof sheet === 'string' ? sheet : { ...request, title: `Make the ${sheet.title}`, sheet };
 }
 
+/**
+ * A request about a component's options, with what the project says of the component: a tab names it by its id, so it
+ * can name no other file. Why it can't be made, or any other request as it is.
+ */
+export async function toComponent(
+  request: AskRequest,
+  sheets: Pick<ComponentSheets, 'examples'> | null,
+): Promise<AskRequest | string> {
+  const { component, pick, target } = request;
+  if (!component) return request;
+  const found = await sheets?.examples(component.id).catch(() => 'The project’s source couldn’t be read.');
+  if (typeof found === 'string') return found;
+  if (!found) return 'That component isn’t in the project.';
+  const { name, file, cells, path } = found;
+  if (!pick && target && !target.element && !samePage(target.page, path)) {
+    return `That screen isn’t the sheet of ${name}.`;
+  }
+  const title = pick ? `Change ${name} to the option “${pick.name}”` : optionsTitle(name, request.prompt);
+  return { ...request, title, component: { ...component, name, file, cells } };
+}
+
+/** What a request asks, with what only the project can say of it, or why it can't be asked. */
+function filledIn(
+  request: AskRequest,
+  { components, sheets }: Pick<RouteOptions, 'components' | 'sheets'>,
+): Promise<AskRequest | string> {
+  if (request.sheet) return toSheet(request, sheets);
+  return request.component ? toComponent(request, sheets) : toMake(request, components);
+}
+
 /** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
 export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[] {
   /** Ask for what a body says: what's wrong with it, or why it can't be, with its status; null when it's asked. */
@@ -64,7 +96,7 @@ export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[
     if (!parsed) return ['need a prompt', 400];
     const run = parseRunChoice(isObject(body) ? body.run : undefined);
     if (!run) return [BAD_CHOICE, 400];
-    const request = parsed.sheet ? await toSheet(parsed, sheets) : await toMake(parsed, components);
+    const request = await filledIn(parsed, { components, sheets });
     const why = typeof request === 'string' ? request : runs.ask({ ...request, run });
     return why ? [why, 409] : null;
   };

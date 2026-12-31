@@ -4,7 +4,7 @@ import { NO_CLAUDE } from '../../src/shared/claude.ts';
 import { NEEDS_STORYBOOK, sheetAsked } from '../../src/shared/componentSheet.ts';
 import { isOwnWords } from '../claude/queue.ts';
 import { newTurn } from '../claude/turns.ts';
-import { answerFrom, stopFrom, toMake, toSheet } from './claude.ts';
+import { answerFrom, stopFrom, toComponent, toMake, toSheet } from './claude.ts';
 
 describe('answerFrom', () => {
   it.each([['yes'], [1], [{}], [undefined]])('takes %j for a no', (allow) => {
@@ -111,5 +111,40 @@ describe('toSheet', () => {
     expect(await toSheet(asked, { request: () => Promise.reject(new Error('/a/path')) })).toBe(
       'The project’s source couldn’t be read.',
     );
+  });
+});
+
+describe('toComponent', () => {
+  const component = { key: 'k', id: 'src/ui/Button.tsx#Button', name: '', file: '', cells: [] };
+  const target = { page: '/.canvas-sheet/Button.html', device: 'Laptop', name: 'Button sheet' };
+  const asked = { prompt: 'Softer', mode: 'explore' as const, count: 3, target, component };
+  const known = { name: 'Button', file: 'src/ui/Button.tsx', path: target.page, cells: [] };
+  const sheets = { examples: async (id: string) => (id === component.id ? known : null) };
+
+  it('is of the component the index has by that id, and of the file it has it in', async () => {
+    expect(await toComponent(asked, sheets)).toEqual({
+      ...asked,
+      title: 'Explore options for Button: Softer',
+      component: { ...component, name: 'Button', file: 'src/ui/Button.tsx' },
+    });
+    const pick = { name: 'Roomy', page: '/__canvas-draft/roomy' };
+    const picked = { prompt: 'x', mode: 'change' as const, pick, component };
+    expect(await toComponent(picked, sheets)).toMatchObject({ title: 'Change Button to the option “Roomy”' });
+    expect(await toComponent({ prompt: 'x', mode: 'change' }, null)).toEqual({ prompt: 'x', mode: 'change' });
+  });
+
+  it('is refused for one that isn’t in the project, and for a screen that isn’t its sheet', async () => {
+    const other = { ...asked, component: { ...component, id: '../../secret.ts#Button' } };
+    expect(await toComponent(other, sheets)).toBe('That component isn’t in the project.');
+    expect(await toComponent(asked, null)).toBe('That component isn’t in the project.');
+    expect(await toComponent(asked, { examples: () => Promise.reject(new Error('/a/path')) })).toBe(
+      'The project’s source couldn’t be read.',
+    );
+    const elsewhere = { ...asked, target: { ...target, page: '/orders' } };
+    expect(await toComponent(elsewhere, sheets)).toBe('That screen isn’t the sheet of Button.');
+    // One use of it, selected, is what there is to go by where there's no sheet.
+    const element = { selector: '.btn', text: 'Save', html: '<b>' };
+    const use = { ...asked, target: { ...elsewhere.target, element } };
+    expect(await toComponent(use, sheets)).toMatchObject({ component: { name: 'Button' } });
   });
 });

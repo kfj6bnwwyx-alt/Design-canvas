@@ -28,6 +28,7 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ComponentOptionsApi } from './useComponentOptions.ts';
 import type { ReachSwitchModel } from './useComponentReach.ts';
 import type { ComponentSheetApi } from './useComponentSheet.ts';
 import type { ComponentsApi } from './useComponents.ts';
@@ -290,7 +291,7 @@ export interface ShellDomains {
   edits: EditsDomain;
   comments: CommentsDomain;
   claude: ClaudeDomain;
-  components: ComponentsApi & { instances: InstancesApi; sheet: ComponentSheetApi };
+  components: ComponentsApi & { instances: InstancesApi; sheet: ComponentSheetApi; options: ComponentOptionsApi };
 }
 
 /** What the canvas learned of the project, with what it read from the live page added to the detection notes. */

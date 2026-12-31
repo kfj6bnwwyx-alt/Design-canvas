@@ -250,6 +250,8 @@ export interface SheetPlan {
   /** How many examples it has, and how many more there would be. */
   cells: number;
   left: number;
+  /** What each of them is called. */
+  names: string[];
   /** How many of them its page hasn't yet, or not as the project has them now. */
   missing: number;
   /** How many its page has that aren't in the project any more. */

@@ -24,6 +24,8 @@ export function scopeOf(request: AskRequest | undefined, waiting: Edit[]): Scope
   if (!request) return 'whole';
   // It writes a file of its own and changes each page it goes in, wherever those are.
   if (request.make || request.sheet) return 'whole';
+  // The component's file is every page's that uses it.
+  if (request.component && request.pick) return 'whole';
   if (request.edits) return sendScope(waiting);
   const { target, pick, thread } = request;
   const keys = [

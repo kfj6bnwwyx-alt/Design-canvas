@@ -1,3 +1,4 @@
+import { type ComponentRequest, parseComponentRequest } from './componentOptions.ts';
 import { parseSheetAsk, type SheetRequest, sheetAsked } from './componentSheet.ts';
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
@@ -42,6 +43,8 @@ export interface AskRequest {
   sheet?: SheetRequest;
   /** A component there is already, to use for the target's element: its places are looked at as a made one's are. */
   using?: UseRequest;
+  /** The component the options are of, or the one picked is. A POST gives its id: what it's called and where it is are the server's to say. */
+  component?: ComponentRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
@@ -86,7 +89,7 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
-  /** The key of the component or the sheet it makes (`MakeRequest.key`, `SheetAsk.key`), so the tab that asked knows when to look at the pages. */
+  /** The key of the component or the sheet it makes, or of the options it's about (`MakeRequest.key`, `SheetAsk.key`, `ComponentRequest.key`), so the tab that asked knows when to look at the pages. */
   making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
@@ -192,6 +195,28 @@ function parsePick(v: unknown): AskRequest['pick'] {
 /** What someone asks for, from untrusted JSON; empty when there's nothing in it. */
 export const parsePrompt = (v: unknown): string => text(v, MAX_PROMPT).trim();
 
+/** A change, an option to build, or options to draw. */
+function plainRequest(prompt: string, a: Record<string, unknown>, target: AskTarget | undefined): AskRequest {
+  if (a.mode !== 'explore') {
+    const pick = parsePick(a.pick);
+    return { prompt, mode: 'change', ...(target && { target }), ...(pick && { pick }) };
+  }
+  const count = typeof a.count === 'number' ? Math.round(a.count) : DEFAULT_OPTIONS;
+  return {
+    prompt,
+    mode: 'explore',
+    count: Math.min(MAX_OPTIONS, Math.max(MIN_OPTIONS, count)),
+    ...(target && { target }),
+  };
+}
+
+/** The same about a component: options are drawn of a screen, and one is built from the draft that was picked. */
+function componentRequest(asked: AskRequest, data: unknown): AskRequest | null {
+  const component = parseComponentRequest(data);
+  const from = asked.mode === 'explore' ? asked.target : asked.pick;
+  return component && from ? { ...asked, component } : null;
+}
+
 /** A request from untrusted JSON (the shell's POST), or null. */
 export function parseAskRequest(data: unknown): AskRequest | null {
   if (!isObject(data)) return null;
@@ -212,17 +237,10 @@ export function parseAskRequest(data: unknown): AskRequest | null {
     const using = parseUse(a.using);
     return using && target?.element ? { prompt, mode: 'change', target, using } : null;
   }
-  if (a.mode !== 'explore') {
-    const pick = parsePick(a.pick);
-    return { prompt, mode: 'change', ...(target && { target }), ...(pick && { pick }) };
+  if (a.component !== undefined) {
+    return componentRequest(plainRequest(prompt, a, target), a.component);
   }
-  const count = typeof a.count === 'number' ? Math.round(a.count) : DEFAULT_OPTIONS;
-  return {
-    prompt,
-    mode: 'explore',
-    count: Math.min(MAX_OPTIONS, Math.max(MIN_OPTIONS, count)),
-    ...(target && { target }),
-  };
+  return plainRequest(prompt, a, target);
 }
 
 const STATUSES: readonly TurnStatus[] = ['queued', 'running', 'done', 'failed', 'stopped'];

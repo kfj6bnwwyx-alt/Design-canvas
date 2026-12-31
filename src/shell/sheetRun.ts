@@ -49,7 +49,7 @@ const STORY_SIZE = 'Mobile';
 /** How long the server may take to say that it has a request it was just given, in ms. */
 const UNTOLD_FOR = 5000;
 
-const NO_ROOM = 'The board has no room for another screen.';
+export const NO_ROOM = 'The board has no room for another screen.';
 
 const fromRoot = (file: string) => file.replace(/^\.\//, '');
 

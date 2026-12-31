@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
+import type { OptionComponent } from '../../src/shared/componentOptions.ts';
 import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import type { AddHeadingRequest } from '../../src/shared/headingCommands.ts';
@@ -99,7 +100,7 @@ export interface McpOptions {
   /** The documents kept from Claude, whose comments the activity log isn't to repeat. */
   hiddenDocs?: () => Set<string>;
   /** Screens that aren't in the app yet. */
-  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots' | 'boardPages' | 'noApp' | 'readPage'>;
+  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots' | 'boardPages' | 'noApp' | 'readPage' | 'fresh'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */
@@ -108,6 +109,8 @@ export interface McpOptions {
   approvals?: RunApprovals;
   /** Makes a file the canvas would write for a run that run's own; false when another run has it. Only for a run. */
   claim?: (file: string) => boolean;
+  /** The component this run was asked for options of. */
+  component?: OptionComponent;
   /** It says it's a run the canvas started, going or not: it may not load a page with a query or hash. */
   run?: boolean;
 }
@@ -147,6 +150,7 @@ export function createMcpServer(
     run = !!approvals,
     pictures,
     claim = () => true,
+    component,
     who = () => CLAUDE,
     taker = OUTSIDE,
   } = opts;
@@ -182,7 +186,18 @@ export function createMcpServer(
   registerStoryTools(server, stories, run);
   if (opts.components) registerComponentTools(server, opts.components);
   if (drafts)
-    registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
+    registerDraftTools(server, {
+      ...drafts,
+      addScreen,
+      catchAll,
+      routes,
+      whyNotKnown,
+      names,
+      setStatus,
+      run,
+      claim,
+      component,
+    });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);

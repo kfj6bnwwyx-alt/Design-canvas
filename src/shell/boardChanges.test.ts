@@ -115,6 +115,9 @@ describe('new things', () => {
       name: 'P',
       optionOf: 'a',
     });
+    const component = { id: 'src/B.tsx#B', name: 'B' };
+    const option = { path: '/p', device: 'Mobile', optionOf: 'a', adds: ['icon'], component };
+    expect(screenOnPage(board, {}, option)).toMatchObject({ adds: ['icon'], component });
   });
 
   it('renames only a variant', () => {

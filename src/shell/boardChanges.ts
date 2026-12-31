@@ -203,17 +203,22 @@ export const variantOfFrame = (
   variant: { name: name?.slice(0, MAX_VARIANT_NAME) || nextVariantName(b.frames, source.id), of: source.id },
 });
 
+/** What marks a screen as an option: the screen it's for, and for a component's, which one and what it adds. */
+export type OptionMark = Pick<FrameModel, 'adds' | 'component'> & { optionOf: string };
+
 /** A screen on any page, to the right of the others. */
 export const screenOnPage = (
   b: Board,
   sizes: Sizes,
-  page: { path: string; device: string; height?: number; name?: string; optionOf?: string },
+  page: { path: string; device: string; height?: number; name?: string } & Partial<OptionMark>,
   heights: Heights = {},
 ): FrameModel => ({
   ...placeFrame(b, page.path, page.device, sizes, heights, { height: page.height }),
   ...(page.height !== undefined && { height: page.height }),
   ...(page.name && { name: page.name }),
   ...(page.optionOf && { optionOf: page.optionOf }),
+  ...(page.adds && { adds: page.adds }),
+  ...(page.component && { component: page.component }),
 });
 
 export const renamedVariant = (f: FrameModel, name: string): FrameModel =>

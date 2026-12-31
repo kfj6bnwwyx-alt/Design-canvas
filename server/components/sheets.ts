@@ -56,7 +56,16 @@ interface OnDisk {
 }
 
 interface Whole extends SheetPlan {
+  all: AskedCell[];
   request: Omit<SheetRequest, 'key' | 'component'>;
+}
+
+/** A component and what its options are drawn of. */
+export interface Examples {
+  name: string;
+  file: string;
+  path: string;
+  cells: AskedCell[];
 }
 
 /** As many from the start as there is room for. */
@@ -122,8 +131,15 @@ export class ComponentSheets {
   async plan(component: string | null): Promise<SheetPlan | null> {
     const whole = await this.whole(component);
     if (!whole) return null;
-    const { request: _, ...plan } = whole;
+    const { request: _, all: __, ...plan } = whole;
     return plan;
+  }
+
+  /** Every example of a component, for drawing options of it, and where its sheet is or would be; null for one that isn't there. */
+  async examples(component: string): Promise<Examples | null> {
+    const [detail, whole] = [await this.reader.detail(component), await this.whole(component)];
+    if (!detail || !whole) return null;
+    return { name: detail.name, file: detail.file, path: whole.path, cells: within(whole.all, MAX_ASKED) };
   }
 
   /** What Claude is asked for, or why it can't be. */
@@ -155,7 +171,9 @@ export class ComponentSheets {
     const asked = within(missing, MAX_ASKED);
     return {
       ...where,
+      all: cells,
       cells: cells.length,
+      names: cells.map((cell) => cell.name),
       left: found.left,
       missing: missing.length,
       out: out.length,

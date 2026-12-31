@@ -10,6 +10,7 @@ import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
 import { pageInLabel } from './labelPage.ts';
 import { nudgeStyle, nudges } from './nudges.ts';
+import { OptionTag } from './OptionTag.tsx';
 import type { ChoiceRole } from './options.ts';
 import { RestingMark } from './RestingMark.tsx';
 import { restingScreens } from './restingScreens.ts';
@@ -89,7 +90,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
       <RestingMark frameId={frame.id} />
       <BackMark frameId={frame.id} path={frame.path} onBack={events.onSnapshotBack} />
       <DeafMark frameId={frame.id} connected={connected} onReload={events.onReload} />
-      {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
+      {frame.optionOf && choice === 'option' && <OptionTag frame={frame} />}
       {renaming !== null ? (
         <input
           className="device-name-input"

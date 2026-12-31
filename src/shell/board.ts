@@ -1,6 +1,7 @@
 // What's on the canvas: screens (frames, each showing a page of the app at a
 // device size), notes and the lines connecting them, positioned in world px. Saved per target app in the browser so a layout survives reloads.
 
+import type { OptionComponent } from '../shared/componentOptions.ts';
 import type { ElementRef } from '../shared/elementRef.ts';
 import { isPath } from '../shared/paths.ts';
 import type { Size } from './camera.ts';
@@ -27,6 +28,10 @@ export interface FrameModel {
   variant?: { name: string; of: string };
   /** One of several options Claude drew for frame `optionOf`, to pick between (see options.ts). */
   optionOf?: string;
+  /** The props or slots that option would add to its component. */
+  adds?: string[];
+  /** The component it's an option of: picking it changes that, for every use. */
+  component?: OptionComponent;
   /**
    * A page shown at several sizes together (sizeSets.ts): screens sharing this id drag as one. Only the board uses it;
    * the server, Claude's tools and the published viewer pass it by.

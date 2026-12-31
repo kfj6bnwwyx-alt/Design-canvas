@@ -10,6 +10,7 @@ import {
   type TurnStatus,
   type WaitReason,
 } from '../../src/shared/claude.ts';
+import type { OptionComponent } from '../../src/shared/componentOptions.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
 import { CLAUDE } from '../activity.ts';
@@ -208,6 +209,13 @@ export class ClaudeRuns {
 
   /** Whether this run's process is still there. */
   readonly isGoing = (run: Taker): boolean => this.running.list().some((r) => runTaker(r.id).id === run.id);
+
+  /** The component a run was asked for options of, which is what the options it draws are of. */
+  readonly componentOf = (run: Taker): OptionComponent | undefined => {
+    const its = this.running.list().find((r) => runTaker(r.id).id === run.id);
+    const asked = its && this.queue.requestFor(its.id);
+    return asked?.component && !asked.pick ? { id: asked.component.id, name: asked.component.name } : undefined;
+  };
 
   /** The run whose MCP requests carry this token, while its process is there; undefined for any other. */
   readonly byToken = (token: string): RunAccess | undefined => {

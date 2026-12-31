@@ -118,6 +118,7 @@ const plan = {
   title: 'Button sheet',
   path: `/shop/${PAGE}`,
   cells: 4,
+  names: ALL,
   left: 0,
   out: 0,
   broken: null,
@@ -150,6 +151,7 @@ describe('what a sheet has', () => {
       title: 'Component sheet',
       path: '/shop/.canvas-sheet/index.html',
       cells: 2,
+      names: ['Badge/default', 'Button/calm/default'],
       missing: 1,
       paged: true,
     });
@@ -276,5 +278,19 @@ describe('what Claude is asked for', () => {
     expect(await (await sheets()).on.request({ key: 'k', component: 'x#X' })).toBe(
       'That component isn’t in the project.',
     );
+  });
+});
+
+describe('the examples options are drawn of', () => {
+  it('are all of one component’s, whatever its sheet has, by an id the index has', async () => {
+    const { on } = await sheets(written(ALL));
+    expect(await on.examples(ID)).toMatchObject({
+      name: 'Button',
+      file: 'src/Button.tsx',
+      path: `/shop/${PAGE}`,
+      cells: ALL.map((name) => ({ name, id: ID })),
+    });
+    expect((await on.plan(ID))?.names).toEqual(ALL);
+    expect(await on.examples('../../secret.ts#Button')).toBeNull();
   });
 });

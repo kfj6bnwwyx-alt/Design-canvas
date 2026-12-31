@@ -13,6 +13,7 @@ import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import { addEnd, twinNotice } from './addEnds.ts';
 import type { FrameModel } from './board.ts';
+import type { OptionMark } from './boardChanges.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
@@ -46,11 +47,11 @@ interface Options {
   /** Bring the new variant into view. */
   /** `alongside`: what it is to be seen with, such as the screen a variant or an option is of. */
   reveal: (frame: FrameModel, alongside?: FrameModel[]) => void;
-  addScreen: (path: string, device: string, name?: string, optionOf?: string, height?: number) => FrameModel | null;
+  addScreen: (path: string, device: string, name?: string, option?: OptionMark, height?: number) => FrameModel | null;
   /** Give a screen already there a height of its own. */
   setHeight: (id: string, height: number) => void;
   /** Mark a screen shown again as an option for this one. */
-  tagOption: (frame: FrameModel, optionOf: string) => void;
+  tagOption: (frame: FrameModel, option: OptionMark) => void;
   swapPage: (from: string, to: string) => void;
   /** Show the page again, for a page that's just been built. */
   reload: (frame: FrameModel) => void;
@@ -113,7 +114,7 @@ function useProposals(opts: Options): (msg: Described) => void {
 
   const showAgain = (shown: FrameModel, r: ScreenRequest, source: FrameModel | undefined) => {
     const o = latest.current;
-    if (source && shown.id !== source.id) o.tagOption(shown, source.id);
+    if (source && shown.id !== source.id) o.tagOption(shown, optionMark(r, source));
     if (r.name) o.rename(shown, r.name);
     if (r.height !== undefined) o.setHeight(shown.id, r.height);
     o.reload(shown);
@@ -133,7 +134,7 @@ function useProposals(opts: Options): (msg: Described) => void {
       return { existed: true };
     }
     if (o.frames.length >= MAX_SCREENS) return { error: boardFullWhy(o.frames.length) };
-    const frame = o.addScreen(r.page, device, r.name, source?.id, r.height);
+    const frame = o.addScreen(r.page, device, r.name, source && optionMark(r, source), r.height);
     if (!frame) return { error: "The canvas couldn't add that screen." };
     o.reveal(frame, withOptions(o.frames, source));
     return await endOfAdd(frame, r.page);
@@ -197,6 +198,13 @@ interface BoardProposals {
   tell: (text: string) => void;
 }
 
+/** Marks a screen as an option for `source`; drawn again, it says what it adds now. */
+const optionMark = ({ adds, component }: ScreenRequest, source: FrameModel): OptionMark => ({
+  optionOf: source.id,
+  adds,
+  component,
+});
+
 /**
  * Variants Claude proposes over MCP (propose_variant) appear beside their screen; edits it suggests for a thread
  * (suggest_edits) preview as unsent edits.
@@ -215,7 +223,7 @@ export function useBoardProposals({ frames, names, active, inspectors, boards, e
     reload: (frame) => actions.navigate(frame.id, frame.path),
     rename: (frame, name) => boards.updateFrame(frame.id, { name }),
     tell,
-    tagOption: (frame, optionOf) => boards.updateFrame(frame.id, { optionOf }),
+    tagOption: (frame, option) => boards.updateFrame(frame.id, option),
     fork: edits.fork,
     propose: edits.propose,
     suggest: (frameId, el, prop, value, scope, thread) =>

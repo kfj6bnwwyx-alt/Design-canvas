@@ -7,11 +7,12 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
+import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { askPrefill } from './askPrefill.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { AskIcon } from './icons.tsx';
+import { OptionCount } from './OptionCount.tsx';
 import { RunPicker } from './RunPicker.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
@@ -52,8 +53,6 @@ export interface BarAsk {
 
 /** The box on the board offers Claude's models only: agents are changed in the panel. */
 const CLAUDE = { id: 'claude', name: 'Claude' };
-
-const COUNTS = Array.from({ length: MAX_OPTIONS - MIN_OPTIONS + 1 }, (_, i) => MIN_OPTIONS + i);
 
 const placeholderFor = (target: AskTarget, isDraft: boolean, agent: string) => {
   if (target.element) return `Ask ${agent} to change this element…`;
@@ -137,20 +136,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
         >
           Explore options
         </button>
-        {exploring && (
-          <select
-            className="ask-count"
-            aria-label="How many options"
-            value={count}
-            onChange={(e) => setCount(Number(e.target.value))}
-          >
-            {COUNTS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        )}
+        {exploring && <OptionCount count={count} onCount={setCount} />}
         <button type="button" className="ask-send" disabled={!canSend} onClick={send}>
           {exploring ? `Draw ${count} options` : isDraft ? 'Build' : `Ask ${agent}`}
         </button>

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import type { NewScreen } from './addPages.ts';
 import type { Board, CanvasItem, Connector, ConnectorEnd, Doc, FrameModel, Heading, Note } from './board.ts';
+import type { OptionMark } from './boardChanges.ts';
 import {
   copyOfFrame,
   newConnector,
@@ -83,7 +84,7 @@ export interface BoardApi extends FrameSizesApi {
   detachSizes: (id: string) => void;
   addFrame: (like: FrameModel) => FrameModel | null;
   addVariant: (source: FrameModel, name?: string) => FrameModel | null;
-  addScreen: (path: string, device: string, name?: string, optionOf?: string, height?: number) => FrameModel | null;
+  addScreen: (path: string, device: string, name?: string, option?: OptionMark, height?: number) => FrameModel | null;
   /** A screen made where it was drawn (drawnLanding.ts), its place and size already settled. */
   addDrawn: (frame: FrameModel) => FrameModel | null;
   renameVariant: (id: string, name: string) => void;
@@ -213,8 +214,8 @@ export function useBoard(target: string | null, project: string | null = null): 
         : null,
     detachSizes: (id) => changeBoard((b) => withDetached(b, id)),
     addVariant: (source, name) => added((b) => variantOfFrame(b, source, sizes, name, cardHeights.all()), withFrame),
-    addScreen: (path, device, name, optionOf, height) =>
-      added((b) => screenOnPage(b, sizes, { path, device, name, optionOf, height }, cardHeights.all()), withFrame),
+    addScreen: (path, device, name, option, height) =>
+      added((b) => screenOnPage(b, sizes, { path, device, name, height, ...option }, cardHeights.all()), withFrame),
     addDrawn: (frame) => added(() => frame, withFrame),
     renameVariant: (id, name) => changeFrame(id, (f) => renamedVariant(f, name)),
     addNote: (x, y) => added(() => newNote(x, y), withNote),

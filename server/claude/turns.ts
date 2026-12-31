@@ -24,7 +24,7 @@ export const withChange = (turns: Turn[], id: string, change: (t: Turn) => Turn)
 /** The turn for a request, waiting its go. */
 export function newTurn(id: string, request: AskRequest): Turn {
   const about = aboutTarget(request.target);
-  const made = request.make ?? request.using;
+  const made = request.make ?? request.using ?? request.sheet ?? request.component;
   return {
     id,
     prompt: request.prompt,
@@ -33,7 +33,6 @@ export function newTurn(id: string, request: AskRequest): Turn {
     ...(request.target && { page: request.target.page }),
     ...(request.target?.element && { selector: request.target.element.selector }),
     ...(made && { making: made.key }),
-    ...(request.sheet && { making: request.sheet.key }),
     status: 'queued',
     parts: [],
   };

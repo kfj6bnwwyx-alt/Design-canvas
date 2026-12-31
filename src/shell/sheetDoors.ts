@@ -1,9 +1,14 @@
 // What putting a component sheet on the board is given of the shell.
 
+import type { Owner } from '../shared/components.ts';
+import { askTarget } from './askTarget.ts';
 import type { FrameModel } from './board.ts';
 import type { AddingActions } from './boardAdding.ts';
 import { askSheet, askSheetWay } from './componentsAsk.ts';
-import type { SheetDoors } from './sheetRun.ts';
+import type { ExploreDoors } from './exploreRun.ts';
+import type { Selection } from './selection.ts';
+import { sheetReads } from './sheetReads.ts';
+import { type SheetDoors, sheetScreen } from './sheetRun.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import { askStoriesOrNot } from './useStories.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
@@ -25,3 +30,30 @@ export const sheetDoors = ({ frames, actions, claude }: Parts): SheetDoors => ({
   ask: claude.ask,
   noClaude: () => claude.runs.unavailable,
 });
+
+/** How long a sheet's page has to draw itself before options are asked for all the same, and how often it is looked at, in ms. */
+const DRAWN_WITHIN = 8000;
+const LOOK_EVERY = 200;
+
+/** What asking for options of a component is given besides: what's selected, and when its sheet has drawn itself. */
+export function exploreDoors(
+  sheet: SheetDoors,
+  { frames, selection, owner }: { frames: () => FrameModel[]; selection: Selection | null; owner: Owner | null },
+): ExploreDoors {
+  const target = selection?.kind === 'element' ? askTarget(selection, { frames: frames() }) : null;
+  return {
+    ...sheet,
+    // As they are when asked: a sheet that was just made has only now come on the board.
+    frames,
+    selected: () => target && { target, owner },
+    drawn: async (path) => {
+      const isDrawn = () => {
+        const screen = sheetScreen(frames(), path);
+        const read = screen && sheetReads.of(screen.id);
+        return !!read?.cells && !read.waiting;
+      };
+      const until = Date.now() + DRAWN_WITHIN;
+      while (!isDrawn() && Date.now() < until) await new Promise((next) => setTimeout(next, LOOK_EVERY));
+    },
+  };
+}

@@ -317,6 +317,17 @@
   color: var(--accent);
 }
 
+.device-adds {
+  overflow: hidden;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #2f2a42;
+  color: #b79cf5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .device-pick {
   flex: none;
   margin-left: auto;

@@ -1,5 +1,6 @@
 // The board as it's saved, and reading it back: it may be corrupt, edited by hand or from an older version.
 
+import { parseOptionFacts } from '../shared/componentOptions.ts';
 import { isDocSlug } from '../shared/docs.ts';
 import { parseElementRef } from '../shared/elementRef.ts';
 import { isObject } from '../shared/guards.ts';
@@ -79,7 +80,7 @@ function parseFrame(f: unknown, ids: Ids): FrameModel | null {
   }
   if (isId(f.optionOf)) frame.optionOf = f.optionOf;
   if (isId(f.sizeSet)) frame.sizeSet = f.sizeSet;
-  return frame;
+  return Object.assign(frame, parseOptionFacts(f));
 }
 
 /** One screen, note or heading read as a saved board's are, for a paste that came from another tab (clipTransfer.ts). */

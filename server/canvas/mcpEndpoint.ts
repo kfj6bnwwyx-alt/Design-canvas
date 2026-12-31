@@ -192,6 +192,7 @@ export function mcpEndpoint({
         snapshots,
         boardPages,
         noApp: !!promote.noApp,
+        fresh: claude.freshSnapshot,
         readPage: (page) => {
           const onRead = asked && learnNamed(asked, pageHeaders);
           return readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);

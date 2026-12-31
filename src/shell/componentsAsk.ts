@@ -83,6 +83,8 @@ const isSheetPlan = (v: unknown): v is SheetPlan =>
   isObject(v) &&
   str(v.title) &&
   isPath(v.path) &&
+  Array.isArray(v.names) &&
+  v.names.every((name) => str(name)) &&
   [v.cells, v.left, v.missing, v.out].every(Number.isInteger) &&
   typeof v.paged === 'boolean' &&
   typeof v.newFolder === 'boolean' &&

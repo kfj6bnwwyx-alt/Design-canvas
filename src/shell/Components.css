@@ -199,3 +199,26 @@
   padding: 4px 12px 8px;
   border-bottom: 1px solid var(--line);
 }
+
+.explore-section label {
+  display: block;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.explore-section textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.explore-section .components-count {
+  margin: 6px 0 0;
+}
+
+.explore-section .components-count:empty {
+  display: none;
+}

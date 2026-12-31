@@ -60,6 +60,30 @@ describe('draftSource', () => {
     expect('error' in wrong && wrong.error).toContain('the HTML the app serves for /');
   });
 
+  it('has an open screen of the page say how it looks now where there is no saved copy yet', async () => {
+    let kept: { info: typeof info; html: string } | null = null;
+    const fresh = vi.fn(async () => {
+      kept = { info, html: PAGE };
+      return true;
+    });
+    const readPage = vi.fn(async () => ({ html: '' }));
+    const out = await draftSource(swap, sources({ lastSeen: async () => kept, fresh, readPage }));
+    expect('from' in out && out.from).toContain('as last seen');
+    expect(fresh).toHaveBeenCalledWith('/', 1280);
+    expect(readPage).not.toHaveBeenCalled();
+    // One that is there is used as it is.
+    await draftSource(swap, sources({ fresh }));
+    expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('never makes an option from a sheet as it is served, which is empty until its script runs', async () => {
+    const readPage = vi.fn(async () => ({ html: PAGE }));
+    const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };
+    const out = await draftSource(sheet, sources({ lastSeen: async () => null, fresh: async () => false, readPage }));
+    expect('error' in out && out.error).toContain('no saved copy');
+    expect(readPage).not.toHaveBeenCalled();
+  });
+
   it('says why when there is no app, or the page cannot be read', async () => {
     const none = await draftSource(swap, sources({ noApp: true }));
     expect('error' in none && none.error).toContain('no app (--no-app)');

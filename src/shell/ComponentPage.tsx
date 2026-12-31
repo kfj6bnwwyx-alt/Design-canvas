@@ -27,6 +27,8 @@ export interface PageProps {
   onDescribe: () => void;
   /** *Show on a sheet*, and what the sheet shows of it. */
   sheet?: ReactNode;
+  /** *Explore options*, where Claude can be asked. */
+  options?: ReactNode;
 }
 
 function PartRow({ part }: { part: Part }) {
@@ -145,6 +147,7 @@ export function ComponentPage(props: PageProps) {
       <About {...props} />
       <OnBoard onBoard={props.onBoard} />
       {props.sheet}
+      {props.options}
       {detail.partial && (
         <p className="components-note">Some uses may be missing or can’t be told, so counts may be low.</p>
       )}

@@ -1,9 +1,10 @@
-import type { AskRequest, AskTarget, ThreadContext } from '../../src/shared/claude.ts';
+import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, type ThreadContext } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { DEVICES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
+import { ADDS, howToChange, howToExploreComponent, NOTHING_YET, ofComponent } from './componentPrompt.ts';
 import { howToSheet } from './sheetPrompt.ts';
 
 /** How to work when the person is on the canvas rather than in a terminal. Appended to Claude Code's own prompt. */
@@ -178,9 +179,10 @@ function howToMake({ name, varies, replace, folder, looks = [], unsure }: MakeRe
   ];
 }
 
-function theRequest({ prompt, thread, pick, target, make, sheet }: AskRequest): string[] {
+function theRequest({ prompt, thread, pick, target, make, sheet, component }: AskRequest): string[] {
   if (sheet) return howToSheet(sheet);
   if (make) return howToMake(make);
+  if (component && pick) return howToChange(component, pick);
   if (thread) return fromThread(prompt, thread);
   if (!pick) return [`Their request: ${prompt}`];
   const of = target ? ` for ${pageContent(target.page)}` : '';
@@ -190,12 +192,26 @@ function theRequest({ prompt, thread, pick, target, make, sheet }: AskRequest): 
   ];
 }
 
+/** How to draw the options: of a component by its sheet, of one use of it where it has none, or of a screen. */
+function howToDraw({ count = DEFAULT_OPTIONS, component }: AskRequest, t?: AskTarget): string[] {
+  if (!component || !t) return howToExplore(count, t);
+  if (!t.element) return howToExploreComponent(count, component, t);
+  return [
+    ...ofComponent(component),
+    `Don't change the screen itself. Make ${count} clearly different options to compare; they will pick one and the rest go.`,
+    'The element they selected is, or is in, one use of it: every option shows that use, with the same words, pictures and data.',
+    ...elementOptions(pageForTool(t.page), t.element.selector),
+    ...ADDS,
+    NOTHING_YET,
+  ];
+}
+
 /** What Claude is told for one request: where it is, what was asked, and how to answer. */
 export function buildPrompt(ask: AskRequest): string {
   const t = ask.target && { ...ask.target, device: deviceInPrompt(ask.target.device) };
   const parts = [...(t ? describeTarget(t) : []), '', ...theRequest(ask)];
   if (ask.mode === 'explore') {
-    parts.push('', ...howToExplore(ask.count ?? 3, t));
+    parts.push('', ...howToDraw(ask, t));
   } else if (t && draftSlug(t.page)) {
     const device = t.device ? ` and device: "${t.device}"` : '';
     parts.push('', `Make the change with draft_screen, passing replaces: ${pageForTool(t.page)}${device}.`);

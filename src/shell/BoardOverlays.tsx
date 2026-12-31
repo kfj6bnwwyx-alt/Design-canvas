@@ -27,6 +27,7 @@ import { selectionRects, withRect } from './selectionRect.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
+import type { ComponentOptionsApi } from './useComponentOptions.ts';
 import type { ComponentSheetApi } from './useComponentSheet.ts';
 import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
@@ -160,6 +161,7 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
 
 interface BoardOverlaysProps {
   sheet: Pick<ComponentSheetApi, 'notice' | 'dismiss'>;
+  options: Pick<ComponentOptionsApi, 'notice' | 'dismiss'>;
   ready: Ready;
   config: Pick<ConfigDomain, 'target' | 'notice' | 'notices' | 'codexNote'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
@@ -192,6 +194,7 @@ export function BoardOverlays({
   comments,
   claude,
   sheet,
+  options,
 }: BoardOverlaysProps) {
   const camera = useView(view.store);
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
@@ -229,6 +232,7 @@ export function BoardOverlays({
           <MovedNotice key={n.key} notice={n} goTo={claude.moved.goTo} dismiss={claude.moved.dismiss} />
         ))}
         {sheet.notice && <TroubleNotice text={sheet.notice} dismiss={sheet.dismiss} />}
+        {options.notice && <TroubleNotice text={options.notice} dismiss={options.dismiss} />}
         {told.map((n) => (
           <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
         ))}

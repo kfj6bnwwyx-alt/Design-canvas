@@ -47,6 +47,7 @@ describe('asking for a sheet', () => {
       title: 'A sheet',
       path: '/.canvas-sheet/A.html',
       cells: 2,
+      names: [],
       left: 0,
       missing: 1,
       out: 0,

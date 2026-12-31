@@ -10,6 +10,7 @@ const plan: SheetPlan = {
   title: 'Button sheet',
   path: '/x',
   cells: 40,
+  names: [],
   left: 12,
   missing: 0,
   out: 0,

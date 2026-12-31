@@ -488,6 +488,7 @@ type BoardOptions = Required<
     | 'seen'
     | 'activity'
     | 'comments'
+    | 'component'
     | 'taker'
     | 'hiddenDocs'
     | 'components'

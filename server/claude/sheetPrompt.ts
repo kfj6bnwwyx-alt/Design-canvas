@@ -8,7 +8,7 @@ import {
 import { CELLS_HERE, SHEET_CODE, SHEET_PAGE, STYLES_HERE } from './sheetPage.ts';
 
 /** Words of the project as data. With its `<` escaped nothing in it can close the mark round it. */
-const asData = (value: unknown): string =>
+export const asData = (value: unknown): string =>
   `<page-content>${JSON.stringify(value).replace(/</g, '\\u003c')}</page-content>`;
 
 /** How each example is written, whatever is there already. */

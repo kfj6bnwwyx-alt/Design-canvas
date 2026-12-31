@@ -67,6 +67,7 @@ export function BoardArea({
           comments={comments}
           claude={claude}
           sheet={components.sheet}
+          options={components.options}
         />
       </BoardStage>
       {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
