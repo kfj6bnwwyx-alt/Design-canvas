@@ -1,10 +1,9 @@
 // A screen with no height of its own follows its page. The fitted heights are measurements, not decisions, so they
-// stay out of the saved board and its undo, and live in browser storage, where they stop a screen jumping on every
-// reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a published board read.
+// stay out of the saved board and its undo, and live in browser storage (`fitStore.ts`), where they stop a screen
+// jumping on every reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a published board read.
 
 import { clampFrameHeight, type FrameModel } from './board.ts';
 import type { Size } from './camera.ts';
-import { parseFitMap } from './fitsParse.ts';
 import { deviceByName } from './viewport.ts';
 
 export interface Fit {
@@ -85,24 +84,4 @@ export function layeredScreens(
     if (deviceByName(frame.device).height > height) out[frame.id] = true;
   }
   return out;
-}
-
-// v2: heights measured with window units pinned; pages marked unfittable before that deserve another try.
-const storageKey = (target: string) => `canvas:fits:v2:${target}`;
-
-/** Fits stored for this target; anything malformed is dropped, since the next reading replaces it. */
-export function loadFits(target: string): Fits {
-  try {
-    return parseFitMap(JSON.parse(localStorage.getItem(storageKey(target)) ?? '{}'));
-  } catch {
-    return {};
-  }
-}
-
-export function saveFits(target: string, fits: Fits): void {
-  try {
-    localStorage.setItem(storageKey(target), JSON.stringify(fits));
-  } catch {
-    // Storage is full or blocked: screens measure again on load.
-  }
 }

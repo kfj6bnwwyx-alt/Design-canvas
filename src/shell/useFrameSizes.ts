@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import { type Size, SizeSpring } from './camera.ts';
-import { type Fits, type HeightSource, layeredScreens, loadFits, type Reading, saveFits, withFits } from './fit.ts';
+import { type Fits, type HeightSource, layeredScreens, type Reading, withFits } from './fit.ts';
+import { loadFits, saveFits } from './fitStore.ts';
 import { fitsAfter, fullHeightOf, heightSourceOf, shownLayersOf, without } from './frameSizeParts.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
