@@ -3,10 +3,15 @@ import { type FSWatcher, statSync, unwatchFile, watch, watchFile } from 'node:fs
 /** How often to look for the folder while it isn't there. */
 const LOOK_EVERY = 1000;
 
-/** Which folder is at a path now, or null when none is: a folder removed and made again is another one. */
-function folderAt(dir: string): number | null {
+/**
+ * Which folder is at a path now, or null when none is: a folder removed and made again is another one. Its number
+ * alone doesn't say so, since a file system gives a freed one out again at once (ext4), so the time it was made
+ * goes with it.
+ */
+function folderAt(dir: string): string | null {
   try {
-    return statSync(dir).ino;
+    const { ino, birthtimeNs } = statSync(dir, { bigint: true });
+    return `${ino}:${birthtimeNs}`;
   } catch {
     return null;
   }
@@ -19,7 +24,7 @@ function folderAt(dir: string): number | null {
 class FolderWatch {
   private watcher: FSWatcher | null = null;
   // The folder the watcher was started on.
-  private watched: number | null = null;
+  private watched: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   // Looking for the folder now and then. Only ever once at a time: each registration is a listener `stop` must remove.
