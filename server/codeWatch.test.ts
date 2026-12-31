@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -170,4 +171,57 @@ it('says when there is code it can’t hear of: a folder it couldn’t watch, or
   (await watchCode(root, () => {}, { recursive: false, onUnheard }))();
   expect(onUnheard).not.toHaveBeenCalled();
   await fs.rm(root, { recursive: true });
+});
+
+describe('a watcher that fails', () => {
+  let root: string;
+  beforeEach(async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-unheard-')));
+    await fs.mkdir(path.join(root, 'src'));
+  });
+  afterEach(() => fs.rm(root, { recursive: true, force: true }));
+  const failing = () => {
+    const made: EventEmitter[] = [];
+    const watch = () => {
+      const watcher = Object.assign(new EventEmitter(), { close() {} });
+      made.push(watcher);
+      return watcher;
+    };
+    return { made, watch: watch as never };
+  };
+
+  it('is said to, once it began, where its folder is still there', async () => {
+    const { made, watch } = failing();
+    const onUnheard = vi.fn();
+    await watchCode(root, () => {}, { recursive: true, watch, onUnheard });
+    expect(onUnheard).not.toHaveBeenCalled();
+    made[0].emit('error', new Error('EMFILE'));
+    await vi.waitFor(() => expect(onUnheard).toHaveBeenCalledOnce());
+  });
+
+  it('is nothing to say of a folder that went, nor once it was stopped', async () => {
+    const { made, watch } = failing();
+    const onUnheard = vi.fn();
+    const stop = await watchCode(root, () => {}, { recursive: false, watch, onUnheard });
+    await fs.rm(path.join(root, 'src'), { recursive: true });
+    made[1].emit('error', new Error('EPERM'));
+    stop();
+    made[0].emit('error', new Error('EMFILE'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onUnheard).not.toHaveBeenCalled();
+  });
+
+  it('is nothing to say where a folder was gone before it could be watched, unless it is the project itself', async () => {
+    const gone = (of: string) => (dir: string) => {
+      if (dir === of) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      return Object.assign(new EventEmitter(), { close() {} });
+    };
+    const onUnheard = vi.fn();
+    const watching = (of: string) =>
+      watchCode(root, () => {}, { recursive: false, watch: gone(of) as never, onUnheard });
+    await watching(path.join(root, 'src'));
+    expect(onUnheard).not.toHaveBeenCalled();
+    await watching(root);
+    expect(onUnheard).toHaveBeenCalled();
+  });
 });

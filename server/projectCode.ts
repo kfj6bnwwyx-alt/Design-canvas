@@ -27,7 +27,7 @@ export async function watchProjectCode(
   };
   // The project's own at once: finding the others takes a moment.
   const own = watchCode(root, (change) => void inProject(change), { onUnheard });
-  const outside = (await outsideCode(root)).map((dir) =>
+  const outside = (await outsideCode(root, onUnheard)).map((dir) =>
     watchCode(dir, (change) => tell(change), { maxFolders: OUTSIDE_FOLDERS, onUnheard }),
   );
   const stops = await Promise.all([own, ...outside]);

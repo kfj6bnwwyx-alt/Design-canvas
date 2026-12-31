@@ -120,12 +120,22 @@ class CodeWatch {
         if (name) void this.heard(path.join(dir, name));
       });
       // A folder that went away, or a system with no more watches to give: the rest are still heard.
-      watcher.on('error', () => this.unwatch(dir));
+      watcher.on('error', () => void this.failed(dir));
       this.watchers.set(dir, watcher);
-    } catch {
-      // The same: a folder that can't be watched is one not heard from.
-      this.onUnheard();
+    } catch (e) {
+      // One gone before it could be watched has no code to hear of; any other that can't be is one not heard from.
+      if (!dir || (e as NodeJS.ErrnoException).code !== 'ENOENT') this.onUnheard();
     }
+  }
+
+  /** Its watcher gave up: a folder that is still there is one not heard from any more. */
+  private async failed(dir: string): Promise<void> {
+    this.unwatch(dir);
+    const isThere = await fs.stat(path.join(this.root, dir)).then(
+      () => true,
+      () => !dir,
+    );
+    if (isThere && !this.stopped) this.onUnheard();
   }
 
   private isFull(): boolean {

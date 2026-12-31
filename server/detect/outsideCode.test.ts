@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { outsideCode } from './outsideCode.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_OUTSIDE, outsideCode } from './outsideCode.ts';
 import { loadsEachModule } from './unbundled.ts';
 
 let repo: string;
@@ -34,6 +34,25 @@ describe('outsideCode', () => {
     await link('node_modules/@acme/unused', 'packages/unused');
     await link('packages/ui/node_modules/@acme/tokens', 'packages/tokens');
     expect(await found()).toEqual(['packages/tokens', 'packages/ui']);
+  });
+
+  it('says so where there are more of them than are listened to', async () => {
+    const names = Array.from({ length: MAX_OUTSIDE + 1 }, (_, i) => `p${i}`);
+    const linkTo = async (some: string[]) => {
+      await pkg('apps/web', Object.fromEntries(some.map((name) => [name, '1'])));
+      const onMore = vi.fn();
+      return { found: await outsideCode(path.join(repo, 'apps/web'), onMore), onMore };
+    };
+    for (const name of names) {
+      await pkg(`packages/${name}`);
+      await link(`node_modules/${name}`, `packages/${name}`);
+    }
+    const all = await linkTo(names);
+    expect(all.found).toHaveLength(MAX_OUTSIDE);
+    expect(all.onMore).toHaveBeenCalled();
+    const fits = await linkTo(names.slice(1));
+    expect(fits.found).toHaveLength(MAX_OUTSIDE);
+    expect(fits.onMore).not.toHaveBeenCalled();
   });
 
   it('leaves out pnpm’s own store, a link inside the project and one to a folder that holds it', async () => {
