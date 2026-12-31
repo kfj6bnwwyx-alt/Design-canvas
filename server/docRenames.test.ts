@@ -56,4 +56,36 @@ describe('RenameFinder', () => {
     finder.look(docs(), 10);
     expect(finder.look(docs('c:1'), RENAME_WINDOW_MS + 100)).toBeNull();
   });
+
+  it('is not put off by another file that went a moment before', () => {
+    const finder = new RenameFinder();
+    finder.look(docs('gone:9', 'a:1'), 0);
+    finder.look(docs('a:1'), 1000);
+    expect(finder.look(docs('b:1'), 2000)).toEqual({ from: 'a', to: 'b' });
+    // Nor is the one after it, which is the case of a rename made through the canvas and then one by hand.
+    expect(finder.look(docs('c:1'), 2500)).toEqual({ from: 'b', to: 'c' });
+  });
+
+  it('is not sure which of two files with the same content came back, when both went before it', () => {
+    const finder = new RenameFinder();
+    finder.look(docs('a:1', 'b:1'), 0);
+    finder.look(docs('b:1'), 10);
+    finder.look(docs(), 20);
+    expect(finder.look(docs('c:1'), 30)).toBeNull();
+  });
+
+  it('takes the one that says the same, of the files that went in looks before', () => {
+    const finder = new RenameFinder();
+    finder.look(docs('a:1', 'b:2'), 0);
+    finder.look(docs('b:2'), 10);
+    finder.look(docs(), 20);
+    expect(finder.look(docs('c:2'), 30)).toEqual({ from: 'b', to: 'c' });
+  });
+
+  it('does not say an earlier file came back when the one that went with the new one says something else', () => {
+    const finder = new RenameFinder();
+    finder.look(docs('a:1', 'b:2'), 0);
+    finder.look(docs('b:2'), 10);
+    expect(finder.look(docs('c:1'), 20)).toBeNull();
+  });
 });

@@ -457,6 +457,17 @@ describe('a file renamed by hand', () => {
     }
   });
 
+  it('moves its card just after another document was removed', async () => {
+    await fs.writeFile(path.join(folder(), 'gone.md'), 'Going');
+    await fs.writeFile(path.join(folder(), 'old.md'), 'Same words');
+    await mine.announce();
+    await fs.rm(path.join(folder(), 'gone.md'));
+    await mine.announce();
+    await fs.rename(path.join(folder(), 'old.md'), path.join(folder(), 'new.md'));
+    await mine.announce();
+    expect(moved).toEqual([['old', 'new']]);
+  });
+
   it('changes nothing when it is not certain', async () => {
     await fs.writeFile(path.join(folder(), 'a.md'), 'One');
     await fs.writeFile(path.join(folder(), 'b.md'), 'Two');
