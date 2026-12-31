@@ -3,6 +3,7 @@ import '../shell/styles/base.css';
 import '../shell/styles/controls.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErrorBoundary } from '../shell/ErrorBoundary.tsx';
 import { watchPointerSpot } from '../shell/pointerSpot.ts';
 import { App } from './App.tsx';
 import { viewerPointer } from './viewerWheel.ts';
@@ -10,10 +11,18 @@ import './viewer.css';
 
 watchPointerSpot(viewerPointer);
 
+const CRASHED = {
+  title: 'This board stopped drawing',
+  text: 'Something went wrong while showing the board. Reload the page to look at it again.',
+  reload: 'Reload the page',
+};
+
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary words={CRASHED}>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

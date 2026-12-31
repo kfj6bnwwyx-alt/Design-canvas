@@ -208,3 +208,21 @@ describe('a class under a variant in force', () => {
     expect(overridden({ 'padding-top': 'md:p-6' }, 375)).toBeUndefined();
   });
 });
+
+describe('valuesFor a radius with corners', () => {
+  const scale = tailwindScale({ version: 4 });
+  const el = { classes: 'rounded-(--card-radius)', tokens: { 'border-radius': '--card-radius' } };
+  const change = (value: string) => valuesFor(scale, el, 'border-radius', '12px', value, null);
+
+  it('says nothing of a token the other corners still use', () => {
+    const { css, payload } = change('0px var(--card-radius) var(--card-radius)');
+    expect(payload.token).toBeUndefined();
+    expect(payload.fromToken).toBeUndefined();
+    // The page's own token is still told, so that the edit remembers it.
+    expect(css.fromToken).toBe('--card-radius');
+  });
+
+  it('says which token a value with no trace of it replaces', () => {
+    expect(change('0px 8px 8px').payload.fromToken).toBe('--card-radius');
+  });
+});

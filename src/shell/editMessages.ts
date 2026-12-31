@@ -1,7 +1,7 @@
 import type { Change } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
-import type { Scope } from './edits.ts';
+import { type Scope, stillWrites } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 
 /** The message that previews a value on an element, or takes the preview off with `null`. */
@@ -42,13 +42,13 @@ export const valuesFor = (
   const token = tokenUse(value)?.name ?? scale.themeToken?.(prop, value);
   const fromClass = scale.current(prop, el.classes, scope);
   const to = scale.describe(prop, value, scope, { cls: fromClass, value: real });
-  // A class that still writes the token (`bg-(--surface)/30` after `/50`) replaces nothing.
   const kept = was ? was.token : el.tokens?.[prop];
-  const fromToken = kept && !to.includes(`(${kept})`) ? kept : undefined;
+  const fromToken = kept && !stillWrites(kept, { css: value, payload: to }) ? kept : undefined;
   // A scoped edit reads the class of its own variant; only an all-widths one can be shadowed by another's.
   const overriddenBy = !scope && width !== undefined ? shadowingClass(scale, el, prop, width) : null;
   return {
-    css: { from: real, to: value },
+    // The page's own token is told whether or not it is replaced: the edit keeps it for the changes that come after.
+    css: { from: real, to: value, ...(kept && { fromToken: kept }) },
     payload: {
       from: fromClass ?? real,
       to,

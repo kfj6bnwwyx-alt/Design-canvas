@@ -5,6 +5,7 @@
 
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
 import type { ThemeSwitch } from './context.ts';
+import type { Corner } from './corners.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
@@ -150,6 +151,11 @@ export interface ElementSnapshot {
   paint?: { fill: string; stroke: string };
   /** The token that is the element's whole `font` (`font: var(--font-body)`): no longhand field can be given it, but the type comes from it. */
   fontToken?: string;
+  /**
+   * The token each corner's radius comes from, where no one token is the whole radius (that one is in `tokens`): the
+   * selection's snapshot only.
+   */
+  cornerTokens?: Partial<Record<Corner, string>>;
   /** The hosts of the page's stylesheets no script may read, so a token name may be missing: the selection's snapshot only. */
   unreadable?: string[];
   /**

@@ -43,13 +43,18 @@ export class HeldChecks {
     return !!this.held.get(id)?.missing;
   }
 
+  /** The check reloaded a screen for this edit: once is enough, however it is checked again. */
+  reloaded(id: string): void {
+    this.seenAgain.add(id);
+  }
+
   /** A screen shows the lost element again: check it, without another reload. */
   found(id: string): void {
     this.held.delete(id);
     this.seenAgain.add(id);
   }
 
-  /** Whether the check already reloaded for this edit and lost its element. */
+  /** Whether the check already reloaded for this edit. */
   reloadedBefore(id: string): boolean {
     return this.seenAgain.has(id);
   }

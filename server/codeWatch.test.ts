@@ -90,7 +90,10 @@ describe.each([
     await write('src/deep/a.css', 'a{color:blue}');
     await isHeard();
     const { ctimeMs } = await fs.stat(path.join(root, 'src/deep/a.css'));
-    expect(heard[0].from).toBeCloseTo(ctimeMs, 0);
+    // The burst began at the file's first write, and its change time is of its last: a file system that keeps
+    // fractions of a millisecond (ext4) shows the two apart.
+    expect(heard[0].from).toBeLessThanOrEqual(ctimeMs + 1);
+    expect(heard[0].from).toBeGreaterThan(ctimeMs - 50);
   });
 
   it('tells of a file removed, and of one in a folder made since', async () => {

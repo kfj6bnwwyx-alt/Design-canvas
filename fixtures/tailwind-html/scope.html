@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Size tokens named for different fields</title>
+    <style>
+      :root {
+        --radius-sm: 4px;
+        --radius-lg: 12px;
+        --space-1: 5px;
+        --space-2: 10px;
+        --space-3: 15px;
+        --text-size: 20px;
+        --border-thin: 1px;
+        --step-1: 6px;
+        --step-2: 7px;
+        --hero: 90px;
+        --brand: #1f6feb;
+        --surface: #ffeedd;
+      }
+      .scoped {
+        border-radius: var(--radius-sm);
+        padding: 16px;
+        background: var(--brand);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="scoped">A box whose corner comes from a radius token</div>
+    </main>
+  </body>
+</html>

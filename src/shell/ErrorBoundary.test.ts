@@ -40,3 +40,21 @@ describe('ErrorBoundary', () => {
     unmount();
   });
 });
+
+describe('ErrorBoundary round the published viewer', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says it in the words it is given', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const words = { title: 'This board stopped drawing', text: 'Reload to look again.', reload: 'Reload the page' };
+    const { host, unmount } = render(
+      createElement(ErrorBoundary, { words }, createElement(Bomb, { thrown: new Error('bad') })),
+    );
+    expect(host.querySelector('h1')?.textContent).toBe('This board stopped drawing');
+    expect(host.querySelector('p')?.textContent).toBe('Reload to look again.');
+    expect(host.querySelector('button')?.textContent).toBe('Reload the page');
+    // A published board is anyone's to open: a message can quote what's on it.
+    expect(host.textContent).not.toContain('bad');
+    unmount();
+  });
+});

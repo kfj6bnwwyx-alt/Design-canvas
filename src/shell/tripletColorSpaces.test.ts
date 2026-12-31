@@ -3,7 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { tripletFn } from '../shared/tripletColors.ts';
 import { parseColor, wellHex } from './colors.ts';
+import { type Oklch, toOklch } from './oklch.ts';
 import { tripletColor, writeTriplet } from './tripletColors.ts';
+
+const color = (value: string): Oklch => toOklch(value) as Oklch;
 
 describe.each([
   ['lab', '54.29 80.8 69.89', '54.29% 80.8 69.89'],
@@ -20,7 +23,7 @@ describe.each([
 
   it('is written back as three numbers that make the picked colour', () => {
     for (const hex of ['#3366cc', '#808080', '#10b981']) {
-      const written = writeTriplet(fn, hex, red) as string;
+      const written = writeTriplet(fn, color(hex), red);
       expect(written.split(' ')).toHaveLength(3);
       const back = parseColor(tripletColor(fn, written) as string);
       const wanted = parseColor(hex) as { r: number; g: number; b: number };
@@ -30,7 +33,7 @@ describe.each([
 
   it('keeps a percent on the lightness where the token had one, and is not read with commas', () => {
     expect(tripletColor(fn, red.replaceAll(' ', ', '))).toBeNull();
-    if (fn !== 'hwb') expect(writeTriplet(fn, '#808080', other)).toMatch(/^[\d.]+% /);
+    if (fn !== 'hwb') expect(writeTriplet(fn, color('#808080'), other)).toMatch(/^[\d.]+% /);
   });
 });
 

@@ -187,6 +187,34 @@ describe('groupRows', () => {
   });
 });
 
+describe('groupRows with layers', () => {
+  const rows = tokenRows(
+    [
+      { name: '--action', value: '#cd6f49', declared: 'var(--clay)' },
+      { name: '--clay', value: '#cd6f49', declared: '#cd6f49' },
+      { name: '--size', value: '4px', declared: '4px' },
+      { name: '--pad', value: '4px', declared: 'var(--size)' },
+      { name: '--font', value: 'serif', declared: 'serif' },
+      { name: '--body', value: 'serif', declared: 'var(--font)' },
+    ],
+    [],
+  );
+  const shape = (groups: ReturnType<typeof groupRows>) =>
+    groups.map((g) => [g.label, g.rows.map((r) => r.name), g.raw.map((r) => r.name)]);
+
+  it('takes the raw values of colours and sizes apart, and none of the rest', () => {
+    expect(shape(groupRows(rows))).toEqual([
+      ['Colours', ['--action'], ['--clay']],
+      ['Sizes', ['--pad'], ['--size']],
+      ['Other', ['--font', '--body'], []],
+    ]);
+  });
+
+  it('still knows a raw value when a search has left only it', () => {
+    expect(shape(groupRows(searchRows(rows, 'clay')))).toEqual([['Colours', [], ['--clay']]]);
+  });
+});
+
 describe('mergeLive', () => {
   it('is the union of what screens report, the first screen’s value standing for a token they share', () => {
     expect(
@@ -293,6 +321,23 @@ describe('choicesOf', () => {
     expect(sizes.filter((c) => c.name === '--card-pad')).toEqual([{ name: '--card-pad', value: '2px', part: '.card' }]);
   });
 
+  it('puts the tokens the element’s page doesn’t declare after those it does, marked', () => {
+    const { colors, sizes } = choicesOf(rows, [], (name) => name === '--ink' || name === '--leading');
+    expect(colors).toEqual([
+      { name: '--ink', value: 'rgb(0, 0, 0)' },
+      { name: '--surface', value: '#feffee', elsewhere: true },
+    ]);
+    expect(sizes.map((c) => [c.name, c.elsewhere])).toEqual([
+      ['--leading', undefined],
+      ['--card-pad', true],
+    ]);
+  });
+
+  it('marks none of the canvas’s own new tokens, which every screen is shown', () => {
+    const own = rows.map((r) => ({ ...r, previewed: true as const }));
+    expect(choicesOf(own, [], () => false).colors.some((c) => c.elsewhere)).toBe(false);
+  });
+
   it('offers none when the page has none', () => {
     expect(choicesOf([])).toEqual({ colors: [], sizes: [], opacities: [] });
   });
@@ -311,9 +356,21 @@ describe('omittedNotice', () => {
 });
 
 describe('tokenRows with colours the value does not show', () => {
+  it('paints a value the canvas reads by itself, whatever the browser computes it as', () => {
+    // A computed colour comes back as `oklab()`, which alpha beside the well would then be written from.
+    const live = [{ name: '--clay', value: 'oklch(72% 0.11 75)', color: 'oklab(0.72 0.0284701 0.106252)' }];
+    expect(tokenRows(live, [])[0].look).toBeUndefined();
+  });
+
   it('groups a named colour with the colours and paints it as what the browser says it comes to', () => {
     const [row] = tokenRows([{ name: '--accent', value: 'rebeccapurple', color: 'rgb(102, 51, 153)' }], []);
     expect(row).toMatchObject({ group: 'colors', value: 'rebeccapurple', look: 'rgb(102, 51, 153)' });
+  });
+
+  it('leaves a relative colour to the browser’s own computed one', () => {
+    const value = 'oklch(from #fff l c h)';
+    const [row] = tokenRows([{ name: '--accent', value, color: 'oklch(1 0 0)' }], []);
+    expect(row).toMatchObject({ group: 'colors', value, look: 'oklch(1 0 0)' });
   });
 
   it('groups a triplet a page wraps with the colours, and keeps it a triplet while it is edited', () => {

@@ -1,9 +1,11 @@
-import { type RefObject, useContext, useEffect, useRef, useState } from 'react';
+import { type RefObject, useContext, useEffect, useRef } from 'react';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
-import { bySize, matching, SEARCH_FROM } from './sizeTokens.ts';
-import { ChoiceName, choiceTitle, useClosedByMoving } from './TokenMenu.tsx';
-import { rowsTall, type TokenChoice } from './tokenRows.ts';
+import { SizeTokenList } from './SizeTokenList.tsx';
+import { bySize, SEARCH_FROM } from './sizeTokens.ts';
+import { headingsOf, useClosedByMoving } from './TokenMenu.tsx';
+import { elsewhereLast, rowsTall, type TokenChoice } from './tokenRows.ts';
+import { scoped } from './tokenScope.ts';
 import { useMenuNav } from './useMenuNav.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
 
@@ -13,18 +15,47 @@ const SEARCH = 30;
 const WIDTH = 200;
 const TALLEST = 240;
 
-/** Where the list goes for this button now, against the window: the panel it is in would clip it. */
-export function sizeMenuSpot(button: HTMLElement, rows: number, searching: boolean, prefer?: MenuSide): MenuSpot {
-  const wanted = Math.min(TALLEST, rows * ROW + AROUND + (searching ? SEARCH : 0));
+/**
+ * Where the list goes for this button now, against the window: the panel it is in would clip it. Every row is counted,
+ * those under *Other sizes* too, so there is room for them to open.
+ */
+export function sizeMenuSpot(
+  button: HTMLElement,
+  options: readonly TokenChoice[],
+  prop: string | undefined,
+  prefer?: MenuSide,
+): MenuSpot {
+  // One for *No token*, and one for each heading where the tokens are in groups.
+  const rows = rowsTall(options) + 1 + headingsOf(scoped(options, prop));
+  const search = options.length > SEARCH_FROM ? SEARCH : 0;
+  const wanted = Math.min(TALLEST, rows * ROW + AROUND + search);
   const view = { width: innerWidth, height: innerHeight };
   const spot = menuSpot(button.getBoundingClientRect(), wanted, view, WIDTH, prefer);
   return { ...spot, maxHeight: Math.min(spot.maxHeight, TALLEST) };
 }
 
+/** Scrolls the list, and only the list, so that the field's own token shows. */
+function showTicked(wrapper: HTMLElement | null) {
+  const list = wrapper?.querySelector<HTMLElement>('.size-choices');
+  const row = list?.querySelector('[aria-checked="true"]');
+  if (!list || !row) return;
+  const past =
+    row.getBoundingClientRect().bottom - (list.getBoundingClientRect().top + list.clientTop + list.clientHeight);
+  if (past > 0) list.scrollTop += past;
+}
+
+/** What the keyboard starts on: the search, else the field's own token, else the first row. */
+const firstTarget = (list: HTMLElement | null): HTMLElement | null | undefined =>
+  list?.querySelector<HTMLElement>('input[type="search"]') ??
+  list?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+  list?.querySelector<HTMLElement>('[role^="menuitem"]');
+
 interface Props {
   /** What the field is called, for the screen reader. */
   label: string;
   options: readonly TokenChoice[];
+  /** The CSS property the field sets; without it the list is one group. */
+  prop?: string;
   /** The token the field's value comes from now, ticked in the list. */
   current?: string;
   spot: MenuSpot | null;
@@ -38,39 +69,10 @@ interface Props {
   onNone?: () => void;
 }
 
-function Rows({
-  rows,
-  current,
-  pick,
-}: {
-  rows: readonly TokenChoice[];
-  current?: string;
-  pick: (name: string) => void;
-}) {
-  return rows.map(({ name, value, part }) => (
-    <button
-      type="button"
-      key={name}
-      role="menuitemradio"
-      aria-checked={name === current}
-      title={choiceTitle({ name, value, part })}
-      onClick={() => pick(name)}
-    >
-      <ChoiceName name={name} part={part} />
-      <span className="token-size">{value}</span>
-      <span className="token-tick">{name === current ? '✓' : ''}</span>
-    </button>
-  ));
-}
-
 /** A small button beside a number field, and the list of the page's size tokens it opens, smallest first. */
-export function SizeTokenMenu({ label, options, current, spot, setSpot, input, button, onPick, onNone }: Props) {
+export function SizeTokenMenu({ label, options, prop, current, spot, setSpot, input, button, onPick, onNone }: Props) {
   const prefer = useContext(PreferredSide);
-  const [query, setQuery] = useState('');
   const open = spot !== null;
-  const sorted = bySize(options);
-  const searching = sorted.length > SEARCH_FROM;
-  const rows = searching ? matching(sorted, query) : sorted;
   const close = () => {
     // The keyboard goes on from the field, not from a button the list leaves behind.
     if (ref.current?.contains(document.activeElement)) input.current?.focus();
@@ -79,16 +81,13 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
   const ref = useOutsideClose(open, close);
   useClosedByMoving(open, ref, () => setSpot(null));
   const onKeyDown = useMenuNav(ref, open);
-  const search = useRef<HTMLInputElement>(null);
   const was = useRef(false);
   useEffect(() => {
+    // The list opened from the field's keys or the pointer: either way the keyboard starts inside it.
+    // The list is fixed against the window: scrolling to it would only close it.
     if (open && !was.current) {
-      setQuery('');
-      // The list opened from the field's keys or the pointer: either way the keyboard starts inside it.
-      const target =
-        search.current ?? ref.current?.querySelector<HTMLElement>('[aria-checked="true"], [role^="menuitem"]');
-      // The list is fixed against the window: scrolling to it would only close it.
-      target?.focus({ preventScroll: true });
+      firstTarget(ref.current)?.focus({ preventScroll: true });
+      showTicked(ref.current);
     }
     was.current = open;
   }, [open, ref]);
@@ -96,6 +95,10 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
   const pick = (name: string) => {
     close();
     if (name !== current) onPick(name);
+  };
+  const none = () => {
+    close();
+    onNone?.();
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come up from the button and rows inside, which have the focus
@@ -108,38 +111,20 @@ export function SizeTokenMenu({ label, options, current, spot, setSpot, input, b
         aria-expanded={open}
         aria-label={`${label} token`}
         title={`Use a size token for ${label.toLowerCase()} (Alt + ↓)`}
-        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, rowsTall(rows) + 1, searching, prefer))}
+        onClick={(e) => setSpot(open ? null : sizeMenuSpot(e.currentTarget, options, prop, prefer))}
       >
         <span aria-hidden="true">◇</span>
       </button>
-      {open && (
-        <div className="menu token-choices size-choices" role="menu" aria-label={`${label} tokens`} style={spot}>
-          {searching && (
-            <input
-              ref={search}
-              type="search"
-              className="token-search"
-              aria-label={`Search ${label.toLowerCase()} tokens`}
-              placeholder="Search tokens"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          )}
-          {onNone && current && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close();
-                onNone();
-              }}
-            >
-              <span className="token-name">No token</span>
-            </button>
-          )}
-          <Rows rows={rows} current={current} pick={pick} />
-          {rows.length === 0 && <p className="token-none">No token matches</p>}
-        </div>
+      {spot && (
+        <SizeTokenList
+          label={label}
+          prop={prop}
+          options={elsewhereLast(bySize(options))}
+          current={current}
+          spot={spot}
+          pick={pick}
+          onNone={onNone && none}
+        />
       )}
     </div>
   );

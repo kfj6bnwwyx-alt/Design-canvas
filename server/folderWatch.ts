@@ -1,7 +1,21 @@
-import { existsSync, type FSWatcher, unwatchFile, watch, watchFile } from 'node:fs';
+import { type FSWatcher, statSync, unwatchFile, watch, watchFile } from 'node:fs';
 
 /** How often to look for the folder while it isn't there. */
 const LOOK_EVERY = 1000;
+
+/**
+ * Which folder is at a path now, or null when none is: a folder removed and made again is another one. Its number
+ * alone doesn't say so, since a file system gives a freed one out again at once (ext4), so the time it was made
+ * goes with it.
+ */
+function folderAt(dir: string): string | null {
+  try {
+    const { ino, birthtimeNs } = statSync(dir, { bigint: true });
+    return `${ino}:${birthtimeNs}`;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * One folder's watch. Its callbacks (`changed`, `appeared`, `stop`) are arrow properties because they're handed to the
@@ -9,6 +23,8 @@ const LOOK_EVERY = 1000;
  */
 class FolderWatch {
   private watcher: FSWatcher | null = null;
+  // The folder the watcher was started on.
+  private watched: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   // Looking for the folder now and then. Only ever once at a time: each registration is a listener `stop` must remove.
@@ -37,14 +53,16 @@ class FolderWatch {
   private changed = () => {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      // A folder removed is heard as a change to it, after which this watcher hears nothing more.
-      if (!existsSync(this.dir)) this.lost();
+      // A folder removed is heard as a change to it, after which this watcher hears nothing more: also when another
+      // was made at its path in the meantime (on Linux the watch is of the folder, not of its path).
+      if (folderAt(this.dir) !== this.watched) this.lost();
       if (!this.stopped) this.onChange();
     }, this.wait);
   };
 
   private start(): boolean {
     try {
+      this.watched = folderAt(this.dir);
       this.watcher = watch(this.dir, { persistent: false }, this.changed);
       this.watcher.on('error', () => {
         this.lost();
@@ -84,7 +102,7 @@ class FolderWatch {
     this.watcher?.close();
     this.watcher = null;
     if (this.stopped) return;
-    if (!(existsSync(this.dir) && this.start())) this.poll();
+    if (!(folderAt(this.dir) !== null && this.start())) this.poll();
   }
 }
 

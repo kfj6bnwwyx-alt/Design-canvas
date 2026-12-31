@@ -7,6 +7,7 @@ vi.mock('./usedTokens.ts', () => ({
   MAX_RULES: 20_000,
   usedTokens: vi.fn(() => ({ color: '--a' })),
   fontTokenOf: vi.fn(() => undefined),
+  cornerTokensOf: vi.fn(() => ({})),
 }));
 
 beforeEach(() => {

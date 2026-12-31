@@ -66,7 +66,7 @@ describe('a change that is Claude’s', () => {
     ['a variable', change('bg-red-500', 'bg-(--surface)'), 'bg-red-500', 'arbitrary'],
     ['off the scale', change('pt-2', 'pt-3', { offScale: true }), 'pt-2', 'offScale'],
     ['an arbitrary class to a named one', change('pt-[13px]', 'pt-4'), 'pt-[13px]', 'charset'],
-    ['two classes', change('p-2', 'p-4 m-2'), 'p-2', 'charset'],
+    ['two classes', change('p-2', 'p-4 m-2'), 'p-2', 'severalClasses'],
     ['a class over 80 characters', change('p-2', `p-${'4'.repeat(80)}`), 'p-2', 'charset'],
   ] as const)('%s', (_name, c, classes, reason) => {
     expect(why(c, classes)).toBe(reason);
@@ -156,5 +156,15 @@ describe('border and shadow classes', () => {
       ['shadow-md', 'shadow-red-500'],
     ])
       expect(sameUtility(a, b)).toBe(false);
+  });
+});
+
+describe('a radius that takes more than one class', () => {
+  it.each([
+    ['rounded-lg rounded-tl-none', 'rounded-lg'],
+    ['rounded-lg', 'rounded-lg rounded-tl-none'],
+  ])('is Claude’s: %s to %s', (from, to) => {
+    expect(why(change(from, to, { prop: 'border-radius' }), `card ${from}`)).toBe('severalClasses');
+    expect(NOT_A_SWAP.severalClasses).toBe('it takes more than one class');
   });
 });

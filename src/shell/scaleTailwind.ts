@@ -1,9 +1,11 @@
 import type { ProbeAsk } from '../shared/classProbe.ts';
+import { cornersOf, type Four } from '../shared/corners.ts';
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { covers } from '../shared/themeNames.ts';
 import { tokenUse } from '../shared/tokens.ts';
 import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
+import { cornerClasses } from './cornerClasses.ts';
 import type { Scope } from './edits.ts';
 import {
   type CssScale,
@@ -207,7 +209,8 @@ function alphaModifier({ v4 }: Tailwind, alpha: number): string {
 const colorClass = (tw: Tailwind, prefix: string, value: string) => {
   if (isTransparent(value) && hasKeywordColor(tw, 'transparent')) return named(`${prefix}-transparent`);
   if (value.toLowerCase() === 'currentcolor' && hasKeywordColor(tw, 'current')) return named(`${prefix}-current`);
-  const alpha = /^rgba?\(/i.test(value.trim()) ? parseColor(value)?.a : undefined;
+  // A hex or `rgb()` colour's alpha is Tailwind's modifier; another notation is kept whole, as it was written.
+  const alpha = /^(rgba?\(|#)/i.test(value.trim()) ? parseColor(value)?.a : undefined;
   const hex = wellHex(value);
   if (alpha !== undefined && alpha < 1 && hex) return named(`${prefix}-[${hex}]${alphaModifier(tw, alpha)}`);
   return named(`${prefix}-[${compactRgb(value) ?? underscored(value)}]`);
@@ -216,13 +219,28 @@ const colorClass = (tw: Tailwind, prefix: string, value: string) => {
 /** `bg-transparent`, `bg-current`: Tailwind's own colours, which a config that replaced the palette has to name itself. */
 const hasKeywordColor = ({ colorsReplaced, colors }: Tailwind, name: string) => !colorsReplaced || colors.has(name);
 
-const radiusClass = ({ radii, fullRadius }: Tailwind, value: string) => {
+const oneRadius = (tw: Tailwind, value: string): ClassFor => {
+  const use = tokenUse(value);
+  const token = use && tokenClass(tw, 'border-radius', use.name);
+  if (token) return named(token);
+  const { radii, fullRadius } = tw;
   const n = px(value);
   if (n !== null && n >= FULL_RADIUS && fullRadius) return named('rounded-full');
   const name = n === null ? undefined : Object.keys(radii).find((k) => near(radii[k], n));
   if (name === undefined) return arbitrary(`rounded-[${underscored(value)}]`);
   return named(name ? `rounded-${name}` : 'rounded');
 };
+
+/** A radius as one class, or as the few that round its corners apart, space between them; oval ones are arbitrary. */
+function radiusClass(tw: Tailwind, value: string): ClassFor {
+  const corners = cornersOf(value);
+  if (!corners || corners.every((c) => c === corners[0])) return oneRadius(tw, corners?.[0] ?? value);
+  const each = corners.map((c) => oneRadius(tw, c));
+  return {
+    cls: cornerClasses(each.map((e) => e.cls) as Four).join(' '),
+    on: each.every((e) => e.on),
+  };
+}
 
 const textSizeClass = ({ sizes }: Tailwind, n: number) => {
   const name = Object.keys(sizes).find((k) => near(sizes[k], n));
@@ -396,7 +414,7 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
     case 'font-weight':
       return /^\[\d+\]$/.test(v);
     case 'radius':
-      return Object.hasOwn(tw.radii, v) || (v === 'full' && tw.fullRadius) || v.startsWith('[');
+      return Object.hasOwn(tw.radii, v) || (v === 'full' && tw.fullRadius) || v.startsWith('[') || v.startsWith('(--');
     case 'opacity':
       return /^\d+(\.\d+)?$/.test(v) || v.startsWith('[');
     case 'color':
@@ -406,12 +424,26 @@ function isValueOf(tw: Tailwind, prop: StyleProp, v: string): boolean {
   }
 }
 
-/** The class in `classes` that sets a property, in this variant. */
+/** `rounded`, and what it may name before its value: sides, corners and their logical names. */
+const RADIUS_UTILITY = /^rounded(?:-(?:tl|tr|br|bl|ss|se|es|ee|t|r|b|l|s|e))?(?=-|$)/;
+
+/** Every class that rounds a corner, as the element has them: an edit takes all of them out. */
+function radiusClasses(tw: Tailwind, here: { variant: string; base: string }[]): string | null {
+  const found = here.filter(({ base }) => {
+    const utility = RADIUS_UTILITY.exec(base)?.[0];
+    if (!utility) return false;
+    return base === utility || isValueOf(tw, 'border-radius', base.slice(utility.length + 1));
+  });
+  return found.map((t) => t.variant + t.base).join(' ') || null;
+}
+
+/** The class in `classes` that sets a property, in this variant; for a radius, every one, space between them. */
 function currentClass(tw: Tailwind, prop: StyleProp, classes: string, want: string): string | null {
   const here = tokens(classes).filter((t) => t.variant === want);
   const spec = PROPS[prop];
   if (spec.kind === 'border-width') return borderWidthClasses(here);
   if (spec.kind === 'shadow') return shadowClasses(here, tw.shadows);
+  if (spec.kind === 'radius') return radiusClasses(tw, here);
   if (prop === 'border-color') return borderColorClasses(here, (rest) => isValueOf(tw, prop, rest));
   const own = classesOf(prop, 'tw');
   const hit = here.find((t) => own.includes(t.base) || spec.alsoSetBy?.tw?.test(t.base));
@@ -495,8 +527,16 @@ function describeClass(
     modifier: (alpha: number) => alphaModifier(tw, alpha),
   };
   const kept = was && PROPS[prop].kind === 'color' && keptName(keeping, PROPS[prop].tw[0], variant, value, was);
-  return kept || variant + classFor(tw, prop, value).cls;
+  if (kept) return kept;
+  return classFor(tw, prop, value)
+    .cls.split(' ')
+    .map((cls) => variant + cls)
+    .join(' ');
 }
+
+/** One class of those that set the property: what a change is told it is overridden by. */
+const firstClass = (tw: Tailwind, prop: StyleProp, classes: string, variant: string): string | null =>
+  currentClass(tw, prop, classes, variant)?.split(' ')[0] ?? null;
 
 /** The class a width variant that applies at `width` sets `prop` with: from the highest breakpoint in force. */
 function inForceClass(tw: Tailwind, prop: StyleProp, classes: string, width: number): string | null {
@@ -505,7 +545,7 @@ function inForceClass(tw: Tailwind, prop: StyleProp, classes: string, width: num
   for (const variant of variants) {
     const range = widthRange(variant, tw.breakpoints);
     if (!range || !appliesAt(range, width)) continue;
-    const cls = currentClass(tw, prop, classes, variant);
+    const cls = firstClass(tw, prop, classes, variant);
     if (cls && (!best || range.min >= best.min)) best = { cls, min: range.min };
   }
   return best?.cls ?? null;
@@ -514,7 +554,7 @@ function inForceClass(tw: Tailwind, prop: StyleProp, classes: string, width: num
 /** The first class under `hover:`, `focus:`, `active:` or the like that sets `prop`. */
 function passingClass(tw: Tailwind, prop: StyleProp, classes: string): string | null {
   for (const { variant } of tokens(classes)) {
-    const cls = isPassing(variant) ? currentClass(tw, prop, classes, variant) : null;
+    const cls = isPassing(variant) ? firstClass(tw, prop, classes, variant) : null;
     if (cls) return cls;
   }
   return null;

@@ -127,4 +127,12 @@ describe('replayIn', () => {
     replayIn(three.work, 'v', '/anything', () => true);
     expect(three.send).not.toHaveBeenCalled();
   });
+
+  it('shows one that is in the source but that no page has yet', () => {
+    applyToken(three.work, brand('#ff0000'));
+    three.send.mockClear();
+    three.work.context = { ...three.work.context, unshown: () => true };
+    replayIn(three.work, 'v', '/anything', () => true);
+    expect(tokenMessages(three.send)).toEqual([['v', '#ff0000']]);
+  });
 });

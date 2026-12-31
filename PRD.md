@@ -113,7 +113,7 @@ Nothing here has a date. The order is **Proposed**; the content comes from SPEC.
 
 ### 1. Easy to install, for a designer (Proposed first)
 
-Today it needs a clone and `npm link`, which is a lot to ask of a designer. The package that installs in one command is built and tested here, but nothing serves it yet.
+Built ([plan](docs/plan-install.md)): one address installs it, `canvas` alone opens the board on the folder's app, and Claude can do both. It isn't released yet, so the address has nothing at it, and nobody outside has tried it.
 
 - Attach the package to a tagged release, so one address installs it.
 - Let Claude do the setting up: the person asks for the canvas, and it opens on their app.

@@ -2,7 +2,16 @@
 // that only reads (copied beside a published board as `inspector.js`), what
 // records a picture's elements when publishing, and the proxy server. The shell UI is built separately by `vite build`.
 import fs from 'node:fs/promises';
-import { build } from 'esbuild';
+import { build as esbuild } from 'esbuild';
+import { writeRecord } from './bundled.mjs';
+import { viewerShare, writeNotices } from './notices.mjs';
+
+// What goes into each file built here, for `npm run audit:shipped` (scripts/bundled.mjs).
+const outputs = {};
+async function build(options) {
+  const { metafile } = await esbuild({ ...options, metafile: true });
+  Object.assign(outputs, metafile.outputs);
+}
 
 const EARLY = 'src/inspector/early.ts';
 const inspectors = [
@@ -34,7 +43,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node20',
+  target: 'node22',
   // Vite and esbuild are only loaded in --dev mode, playwright-core for screenshots.
   external: ['vite', 'esbuild', 'playwright-core'],
 });
@@ -47,6 +56,11 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node20',
+  target: 'node22',
 });
 await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
+await writeRecord('scripts', outputs);
+// Last, once every build of `npm run build` has recorded what it took in.
+await writeNotices('dist/THIRD-PARTY-NOTICES.txt');
+// In the viewer's folder, so `canvas publish` copies it beside a board with the code it is about.
+await writeNotices('dist/viewer/THIRD-PARTY-NOTICES.txt', viewerShare);

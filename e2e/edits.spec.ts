@@ -1,4 +1,4 @@
-import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, openClaude, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, openClaude, pickColor, screen } from './helpers.ts';
 import { barOff, expect, test } from './test.ts';
 
 clearBoardBeforeEach();
@@ -173,7 +173,7 @@ test('a box can be changed beyond text and spacing: clip, size, flex, colour, op
   await page.getByLabel('Direction').selectOption('column');
   await expect(card).toHaveCSS('flex-direction', 'column');
 
-  await page.getByRole('textbox', { name: 'Fill' }).or(page.getByLabel('Fill')).fill('#1f6feb');
+  await pickColor(field('background-color'), '#1f6feb');
   await expect(card).toHaveCSS('background-color', 'rgb(31, 111, 235)');
 
   const opacity = field('opacity').locator('input');

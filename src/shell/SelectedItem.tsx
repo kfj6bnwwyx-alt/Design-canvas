@@ -13,6 +13,7 @@ import { FramePanel } from './FramePanel.tsx';
 import { HeadingPanel } from './HeadingPanel.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
+import { NewTokenContext } from './newTokenContext.ts';
 import type { Ready } from './ready.ts';
 import { routeOffer } from './routeOffer.ts';
 import { routeOfScreen, routeSwitch } from './routeSay.ts';
@@ -45,23 +46,26 @@ interface ElementProps {
 
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
-  const choices = useTokenChoices(edits.tokens.rows, elementSel?.el.partTokens);
+  const choices = useTokenChoices(edits.tokens, elementSel?.frameId, elementSel?.el);
   if (!elementSel) return null;
   return (
-    <SelectionPanel
-      {...elementInput(elementSel, edits, choices)}
-      name={name}
-      copySignal={selection.copySignal}
-      scope={edits.scope}
-      device={edits.scopeDevice?.name ?? ''}
-      onScopeChange={edits.setScoped}
-      onSelectParent={() => run('select-parent')}
-      onReset={() => {
-        if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
-      }}
-      readOnly={!!elementSel.snapshot}
-      similar={selection.similar}
-    />
+    // A last-seen snapshot takes no edit, so its fields make no token.
+    <NewTokenContext value={elementSel.snapshot ? undefined : edits.tokens}>
+      <SelectionPanel
+        {...elementInput(elementSel, edits, choices)}
+        name={name}
+        copySignal={selection.copySignal}
+        scope={edits.scope}
+        device={edits.scopeDevice?.name ?? ''}
+        onScopeChange={edits.setScoped}
+        onSelectParent={() => run('select-parent')}
+        onReset={() => {
+          if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
+        }}
+        readOnly={!!elementSel.snapshot}
+        similar={selection.similar}
+      />
+    </NewTokenContext>
   );
 }
 

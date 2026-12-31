@@ -273,6 +273,13 @@ describe('tailwindScale colours with alpha', () => {
     );
   });
 
+  it('writes a hex colour’s alpha as the same modifier, and another notation whole', () => {
+    expect(v4.describe('background-color', '#1f6feb80', null)).toBe('bg-[#1f6feb]/50');
+    expect(v3.describe('background-color', '#1f6feb80', null)).toBe('bg-[#1f6feb]/50');
+    expect(v4.describe('background-color', 'oklch(0.72 0.11 75 / 0.5)', null)).toBe('bg-[oklch(0.72_0.11_75_/_0.5)]');
+    expect(v4.describe('color', 'hsl(222 47% 11%)', null)).toBe('text-[hsl(222_47%_11%)]');
+  });
+
   it('keeps the name of a palette colour when only its alpha changes', () => {
     const named = tailwindScale({ version: 4, colors: ['brand', 'brand-500'] });
     const was = (cls: string | null, value = 'rgba(31, 111, 235, 0.5)') => ({ cls, value });
@@ -300,6 +307,15 @@ describe('tailwindScale colours with alpha', () => {
     expect(to('rgba(31, 111, 235, 0.4)', was('bg-(--surface)', 'rgb(31, 111, 235)'))).toBe('bg-(--surface)/40');
     // Another colour is written as itself.
     expect(to('rgba(200, 0, 0, 0.3)', was('bg-(--surface)/50'))).toBe('bg-[#c80000]/30');
+  });
+
+  it('does not keep the name for another vivid colour that clips to the same one', () => {
+    const named = tailwindScale({ version: 4, colors: ['brand'] });
+    const was = { cls: 'bg-brand/50', value: 'oklch(0.50 0.2 120 / 0.5)' };
+    expect(named.describe('background-color', 'oklch(0.50 0.2 120 / 0.3)', null, was)).toBe('bg-brand/30');
+    expect(named.describe('background-color', 'oklch(0.50 0.24 120 / 0.5)', null, was)).toBe(
+      'bg-[oklch(0.50_0.24_120_/_0.5)]',
+    );
   });
 
   it('writes the new colour as before when the colour changed, or the class names none', () => {
@@ -613,7 +629,7 @@ describe('bootstrapScale', () => {
     expect(bootstrapScale.describe('border-radius', '50%', null)).toBe('rounded-circle');
     expect(bootstrapScale.describe('border-radius', '10px', null)).toBe('10px');
     expect(bootstrapScale.current('border-radius', 'btn rounded-3', null)).toBe('rounded-3');
-    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBeNull();
+    expect(bootstrapScale.current('border-radius', 'rounded-top', null)).toBe('rounded-top');
     expect(bootstrapScale.step('border-radius', 8, 1)).toBe(16);
     expect(bootstrapScale.describe('color', 'rgb(13, 110, 253)', scope('Tablet'))).toBe('rgb(13, 110, 253)');
   });

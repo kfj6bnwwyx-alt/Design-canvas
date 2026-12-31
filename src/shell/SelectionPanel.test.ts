@@ -78,7 +78,7 @@ describe('SelectionPanel with design tokens', () => {
     { name: '--card', value: '#ffffff' },
   ];
   const withTokens = { ...el, tokens: { 'background-color': '--surface', 'padding-top': '--card-pad' } as const };
-  const fill = (host: HTMLElement) => host.querySelector('label.color') as HTMLElement;
+  const fill = (host: HTMLElement) => host.querySelector('.field.color') as HTMLElement;
 
   it('names the token a colour comes from in place of its value, and keeps both in the tooltip', () => {
     const { host, unmount } = panel(false, { el: withTokens, tokens: { colors, sizes: [], opacities: [] } });
@@ -86,7 +86,7 @@ describe('SelectionPanel with design tokens', () => {
     expect(fill(host).classList.contains('has-token')).toBe(true);
     expect(fill(host).title).toBe('background-color: 16px, from --surface');
     // The other colour comes from no token: its value as before.
-    expect(host.querySelectorAll('label.color')[1]?.querySelector('.color-value')?.textContent).toBe('16px');
+    expect(host.querySelectorAll('.field.color')[1]?.querySelector('.color-value')?.textContent).toBe('16px');
     unmount();
   });
 

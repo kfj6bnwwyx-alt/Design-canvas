@@ -102,6 +102,8 @@ export async function startUntil(command: string, args: string[], where: Where, 
     });
   });
   return {
+    /** All it has printed. */
+    said: () => out,
     async stop() {
       kill(child);
       await closed;

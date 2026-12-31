@@ -898,30 +898,24 @@
   min-width: 0;
 }
 
-.field.color input[type="color"] {
+.color-well {
+  display: flex;
   flex: none;
+}
+
+/* Over a checkerboard, so that alpha and nothing at all can't be told for black. */
+.field.color .color-swatch {
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: none;
+  background: var(--color);
   cursor: pointer;
 }
 
-.field.color input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-
-.field.color input[type="color"]::-webkit-color-swatch {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-/* No colour: a slash across an empty well. The native swatch can't be made to draw anything but the colour it was
-   given (black for none), so it's hidden and the well draws it. */
-.field.color.is-none input[type="color"] {
-  border: 1px solid var(--line);
+/* No colour: a slash across an empty well. */
+.field.color.is-none .color-swatch {
   background:
     linear-gradient(
       to top right,
@@ -933,8 +927,20 @@
     var(--bg-input);
 }
 
-.field.color.is-none input[type="color"]::-webkit-color-swatch {
-  opacity: 0;
+/* The picker, placed against the window as a token list is, since the panel would clip it. */
+.color-dialog {
+  position: fixed;
+  z-index: 10;
+  width: 260px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  cursor: default;
+  text-align: left;
+  white-space: normal;
 }
 
 .field.color .color-value {
@@ -996,6 +1002,80 @@
 
 .token-choices button {
   gap: 8px;
+}
+
+/* The raw values, after the tokens that say what they are for. */
+.tokens-raw {
+  margin: 8px 12px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 500;
+}
+
+.token-users {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+/* A raw value's offer of the token that names its use. */
+.token-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.token-hint-use {
+  overflow: hidden;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.token-hint-use:hover {
+  background: var(--bg-hover);
+}
+
+.token-hint-use code {
+  font-family: var(--mono);
+}
+
+/* The tokens named for a field, under what they are for; the rest behind a row that opens them. */
+.token-group {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.token-choices .token-others {
+  gap: 6px;
+  color: var(--muted);
+}
+
+.token-choices .token-others svg {
+  flex: none;
+}
+
+.token-choices .token-others[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.token-others-words {
+  flex: 1;
+  text-align: left;
+}
+
+.token-choices .token-others:hover:not(:disabled) {
+  color: #fff;
 }
 
 .token-swatch {
@@ -1415,4 +1495,47 @@
 
 .focus-rest:focus-visible {
   outline: none;
+}
+
+/* The radius's one field, with the button for a field each. */
+.row.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.row.two.spaced {
+  margin-top: 4px;
+}
+
+.radius-cell {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.radius-cell .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.radius-cell .icon {
+  flex: none;
+  width: 20px;
+}
+
+.row.corners {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.row.corners.spaced {
+  margin-top: 4px;
+}
+
+.radius-cell .icon[aria-pressed="true"] {
+  color: var(--accent);
 }

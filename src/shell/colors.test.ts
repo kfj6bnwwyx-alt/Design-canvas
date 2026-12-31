@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  alphaPercent,
-  compactRgb,
-  hexToRgb,
-  isTransparent,
-  parseColor,
-  pickedColor,
-  sameColor,
-  wellHex,
-  withAlpha,
-} from './colors.ts';
+import { alphaPercent, compactRgb, isTransparent, parseColor, sameColor, wellHex, withAlpha } from './colors.ts';
 
 describe('colours', () => {
   it('shows any colour it can read in the well, which has no alpha', () => {
@@ -26,10 +16,6 @@ describe('colours', () => {
     expect(compactRgb('rgba(0, 0, 0, 0.5)')).toBe('rgba(0,0,0,0.5)');
     expect(compactRgb('oklch(0.5 0.1 200)')).toBeNull();
     expect(compactRgb('#ff0000')).toBeNull();
-  });
-
-  it('writes hex the way a browser reports it, so verification can compare', () => {
-    expect(hexToRgb('#1f6feb')).toBe('rgb(31, 111, 235)');
   });
 
   it('knows an unset background', () => {
@@ -88,17 +74,27 @@ describe('sameColor', () => {
     expect(sameColor('transparent', 'rgba(255, 255, 255, 0)')).toBe(true);
   });
 
+  it('tells two vivid colours apart, though a standard screen clips them to one', () => {
+    expect(sameColor('oklch(0.50 0.2 120)', 'oklch(0.50 0.24 120)')).toBe(false);
+    expect(sameColor('oklch(0.50 0.24 120)', 'oklch(50% 0.24 120)')).toBe(true);
+    expect(sameColor('color(display-p3 0 1 0)', 'oklch(0.8664 0.2948 142.5)')).toBe(false);
+  });
+
+  it('still takes a vivid palette colour for the hex a page or a build tool gives for it', () => {
+    expect(sameColor('oklch(0.637 0.237 25.331)', '#fb2c36')).toBe(true);
+  });
+
   it("says when it can't tell", () => {
     expect(sameColor('red', 'rgb(255, 0, 0)')).toBeNull();
   });
 });
 
 describe('alpha', () => {
-  it('sets the alpha of any colour it can read, in the way a browser reports it', () => {
+  it('sets the alpha of any colour it can read, in the format it has', () => {
     expect(withAlpha('rgb(31, 111, 235)', 0.5)).toBe('rgba(31, 111, 235, 0.5)');
     expect(withAlpha('rgba(31, 111, 235, 0.2)', 1)).toBe('rgb(31, 111, 235)');
-    expect(withAlpha('#1f6feb', 0.333)).toBe('rgba(31, 111, 235, 0.33)');
-    expect(withAlpha('oklch(0.637 0.237 25.331)', 0.5)).toBe('rgba(251, 44, 54, 0.5)');
+    expect(withAlpha('#1f6feb', 0.333)).toBe('#1f6feb55');
+    expect(withAlpha('oklch(0.637 0.237 25.331)', 0.5)).toBe('oklch(0.637 0.237 25.331 / 0.5)');
     expect(withAlpha('red', 0.5)).toBeNull();
   });
 
@@ -108,11 +104,30 @@ describe('alpha', () => {
     expect(alphaPercent('rgba(0, 0, 0, 0.375)')).toBe(38);
     expect(alphaPercent('red')).toBe(100);
   });
+});
 
-  it('keeps the alpha when a colour is picked, but not over nothing', () => {
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0.5)')).toBe('rgba(31, 111, 235, 0.5)');
-    expect(pickedColor('#1f6feb', 'rgb(0, 0, 0)')).toBe('rgb(31, 111, 235)');
-    expect(pickedColor('#1f6feb', 'rgba(0, 0, 0, 0)')).toBe('rgb(31, 111, 235)');
-    expect(pickedColor('#1f6feb', 'red')).toBe('rgb(31, 111, 235)');
+describe('a colour function not read whole', () => {
+  it.each([
+    'rgb(a b c)',
+    'oklch(banana 1 2)',
+    'rgb()',
+    'oklch(0.5)',
+    'oklch(from red l c h)',
+    'rgb(from #fff r g b)',
+    'hsl(10deg2 50% 50%)',
+    'rgb(1 2 3 nothing)',
+  ])('is null, so that the browser’s colour is used: %s', (value) => {
+    expect(parseColor(value)).toBeNull();
+  });
+
+  it.each([
+    ['hsl(0.5turn 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(3.141592653589793rad 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(200grad 50% 50%)', 'hsl(180 50% 50%)'],
+    ['hsl(180deg 50% 50%)', 'hsl(180 50% 50%)'],
+    ['oklch(0.6 0.1 0.5turn)', 'oklch(0.6 0.1 180)'],
+    ['hwb(0.5turn 10% 10%)', 'hwb(180 10% 10%)'],
+  ])('reads an angle’s unit: %s', (value, same) => {
+    expect(parseColor(value)).toEqual(parseColor(same));
   });
 });

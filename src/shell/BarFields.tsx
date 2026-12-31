@@ -2,24 +2,24 @@ import type { ReactNode } from 'react';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { BarAsk } from './AskBar.tsx';
 import { useAgentName } from './agentName.ts';
+import { writtenColor } from './colorFormat.ts';
 import { type BarField, shownSpace, spaceMarks } from './elementBar.ts';
 import { fieldName } from './fieldName.ts';
-import type { Named } from './fieldValue.ts';
 import { AskIcon, ControlsIcon } from './icons.tsx';
 import { NumberField } from './NumberField.tsx';
+import { RadiusInput } from './RadiusField.tsx';
 import { SpaceMenu } from './SpaceMenu.tsx';
 import { ColorControl } from './StyleFields.tsx';
-import { FULL_RADIUS, type GroupProps, WeightField } from './StyleGroups.tsx';
+import { type GroupProps, WeightField } from './StyleGroups.tsx';
 
 interface LengthProps {
   group: GroupProps;
   prop: StyleProp;
   label: string;
-  named?: Named;
 }
 
 /** A length, as the panel's field is, with a title of its own so the two can be told apart. */
-function Length({ group, prop, label, named }: LengthProps) {
+function Length({ group, prop, label }: LengthProps) {
   const { el } = group;
   return (
     <NumberField
@@ -27,13 +27,13 @@ function Length({ group, prop, label, named }: LengthProps) {
       title={`${label}, ${prop}`}
       name={fieldName(prop)}
       value={el.styles[prop]}
-      named={named}
       onChange={(css) => group.onChange(prop, css)}
       step={group.step(prop)}
       changed={group.changed.has(prop)}
       warn={group.warn(prop)}
       token={el.tokens?.[prop]}
       choices={group.sizes}
+      prop={prop}
     />
   );
 }
@@ -52,9 +52,11 @@ function Colour({ group, prop, label }: ColourProps) {
       label={label}
       value={group.el.styles[prop]}
       token={group.el.tokens?.[prop]}
+      written={writtenColor(prop, group.el.classes)}
       changed={group.changed.has(prop)}
       warning={group.warn(prop)}
       colors={group.colors}
+      sets={prop}
       onValue={(css) => group.onChange(prop, css)}
     />
   );
@@ -65,7 +67,7 @@ const FIELDS: Record<BarField, (group: GroupProps) => ReactNode> = {
   'font-weight': (group) => <WeightField {...group} label="Weight" title="Weight, font-weight" />,
   color: (group) => <Colour group={group} prop="color" label="Colour" />,
   'background-color': (group) => <Colour group={group} prop="background-color" label="Fill" />,
-  'border-radius': (group) => <Length group={group} prop="border-radius" label="Radius" named={FULL_RADIUS} />,
+  'border-radius': (group) => <RadiusInput group={group} label="Radius" title="Radius, border-radius" />,
   space: (group) => <SpaceMenu group={group} shown={shownSpace(group.el.styles)} marks={spaceMarks(group)} />,
 };
 

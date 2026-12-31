@@ -64,6 +64,16 @@ function folderGaps(project: ProjectInfo, folder: ProjectFolder, hasPackage: boo
   return out;
 }
 
+/** The project's own stylesheets without their comments, each under its path in the project. */
+export async function readStyles(root: string): Promise<{ file: string; css: string }[]> {
+  return Promise.all(
+    (await projectCss(root)).map(async (f) => ({
+      file: path.relative(root, f).split(path.sep).join('/'),
+      css: stripComments(await readProjectFile(f).catch(() => '')),
+    })),
+  );
+}
+
 /**
  * Gather the project context (SPEC.md section 7) from files, as text: tokens
  * and theme switching from the project's CSS, a component index from the file
@@ -76,6 +86,7 @@ export async function buildContext(
   project: ProjectInfo,
   folder: string | null = project.root,
   saved = true,
+  stylesOf = readStyles,
 ): Promise<ProjectContext> {
   const gaps = ['Screenshots of edited elements are not captured yet.'];
   const detected = project.root !== null;
@@ -93,9 +104,8 @@ export async function buildContext(
     };
   }
   const root = folder;
-  const cssFiles = await projectCss(root);
-  const css = await Promise.all(cssFiles.map((f) => readProjectFile(f).catch(() => '')));
-  const text = stripComments(css.join('\n'));
+  const styles = await stylesOf(root);
+  const text = styles.map((s) => s.css).join('\n');
   const pkg = await readProjectFile(path.join(root, 'package.json')).catch(() => '');
   const config = await firstText(root, [
     'tailwind.config.js',
@@ -118,7 +128,7 @@ export async function buildContext(
   const fileValues = await readFileValues(root, project, config);
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
-  const declaredIn = tokenFiles(cssFiles.map((f, i) => ({ file: path.relative(root, f), css: stripComments(css[i]) })));
+  const declaredIn = tokenFiles(styles);
   const components = await componentIndex(root, project.framework === 'angular');
   const generated = await findGenerated(root, [...Object.values(declaredIn).flat(), ...components.map((c) => c.file)]);
 
@@ -280,14 +290,29 @@ async function firstText(root: string, names: string[]): Promise<string> {
 
 const CONTEXT_TTL = 5000;
 
-/** The project context, rebuilt at most every few seconds, since it reads the project's CSS and file tree. */
-export function contextCache(project: string, saved = true): () => Promise<ProjectContext> {
-  let cached: { at: number; value: Promise<ProjectContext> } | null = null;
-  return () => {
-    if (cached && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
-    const value = detectProject(project).then((info) => buildContext(info, info.root ?? path.resolve(project), saved));
-    cached = { at: Date.now(), value };
+type Styles = Awaited<ReturnType<typeof readStyles>>;
+
+/** A read kept for as long as a context is, and read again when it failed or is old, or for another folder. */
+function keptFor<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  let cached: { at: number; key: string; value: Promise<T> } | null = null;
+  return (key) => {
+    if (cached && cached.key === key && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
+    const value = read(key);
+    cached = { at: Date.now(), key, value };
     value.catch(() => (cached = null));
     return value;
   };
+}
+
+/**
+ * The project context, rebuilt at most every few seconds, since it reads the project's CSS and file tree. `styles` is
+ * the sheets it was built from, for what else asks about them in that time.
+ */
+export function contextCache(project: string, saved = true) {
+  const styles: (root: string) => Promise<Styles> = keptFor(readStyles);
+  const context = keptFor(async (folder) => {
+    const info = await detectProject(folder);
+    return buildContext(info, info.root ?? path.resolve(folder), saved, styles);
+  });
+  return Object.assign((): Promise<ProjectContext> => context(project), { styles });
 }

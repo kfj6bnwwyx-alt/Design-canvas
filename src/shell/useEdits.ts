@@ -40,7 +40,7 @@ export interface EditsApi {
   /** A design token's value changed: previewed in every screen, and recorded as the token's own edit. */
   setToken: (change: TokenChange) => void;
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-  resetElement: (elementId: string) => void;
+  resetElement: (elementId: string) => string[];
   resetAll: () => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
@@ -87,6 +87,8 @@ export interface Standing {
   verified: (t: TrackedEdit) => boolean;
   /** Applied or verified: its preview stays off. */
   inSource: IsInSource;
+  /** A new token in the source that no page has yet: its preview stays on. */
+  unshown?: (t: TrackedEdit) => boolean;
   isSent: (id: string) => boolean;
 }
 
@@ -115,7 +117,7 @@ export function useEdits(
     ...ids,
     pages,
     similarOf: (at) => similarReaches.of(at, pages),
-    ...(standing && { verified: standing.verified }),
+    ...(standing && { verified: standing.verified, unshown: standing.unshown }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
 

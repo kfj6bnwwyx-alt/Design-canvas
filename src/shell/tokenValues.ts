@@ -1,7 +1,7 @@
 // Whether two values of a token are the same (SPEC.md, "Tokens"). A plain module that imports nothing of the token
 // edits, so recording an edit and checking one can both use it.
 
-import { parseColor, sameColor } from './colors.ts';
+import { type ColorSlack, sameColor } from './colors.ts';
 
 /** Half a pixel either way, and `rem` and `em` at the browser's usual 16 px: fractional layout and notation, not a real difference. */
 const PX_SLACK = 0.5;
@@ -50,12 +50,8 @@ function sameParts(a: string, b: string, slack: Slack): boolean {
 }
 
 /** The same colour written another way and no more: every channel rounds to the same 8 bits. */
-function sameColorExactly(a: string, b: string): boolean {
-  const x = parseColor(a);
-  const y = parseColor(b);
-  if (!x || !y || Math.abs(x.a - y.a) > 0.005) return false;
-  return [x.r - y.r, x.g - y.g, x.b - y.b].every((d) => Math.abs(d) < 0.5);
-}
+const EXACT: ColorSlack = { channel: 0.4999, alpha: 0.005, oklab: 0.0005 };
+const sameColorExactly = (a: string, b: string): boolean => sameColor(a, b, EXACT) === true;
 
 const words = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
 

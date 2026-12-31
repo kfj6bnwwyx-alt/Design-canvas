@@ -35,11 +35,14 @@ function ChangeRow({
   scaleName,
   ofToken,
   passing,
+  added,
 }: {
   change: Change;
   scaleName: string;
   /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
   ofToken?: boolean;
+  /** The edit adds its token: there is no value it went from. */
+  added?: boolean;
   /** The class that sets the prop only under the pointer, the focus or a press (`hover:p-6`). */
   passing?: string | null;
 }) {
@@ -54,14 +57,20 @@ function ChangeRow({
         </span>
       )}
       {/* A long class name is cut short on screen; its text stays whole for assistive tech, and the title says it. */}
-      <span className={ofToken ? 'vals is-token' : 'vals'} title={`${c.from} → ${c.to}`}>
-        <span className="from" title={c.fromToken && c.from}>
-          {c.fromToken ?? c.from}
-        </span>{' '}
-        <span className="to" title={c.token}>
-          {c.to}
+      {added ? (
+        <span className="vals is-token is-added" title={c.to}>
+          New: <span className="to">{c.to}</span>
         </span>
-      </span>
+      ) : (
+        <span className={ofToken ? 'vals is-token' : 'vals'} title={`${c.from} → ${c.to}`}>
+          <span className="from" title={c.fromToken && c.from}>
+            {c.fromToken ?? c.from}
+          </span>{' '}
+          <span className="to" title={c.token}>
+            {c.to}
+          </span>
+        </span>
+      )}
       {replaces && c.fromToken && (
         <span className="off-scale" title="Sent as a plain value. Choose a token in its field to keep using one.">
           {replacesLabel(c.fromToken)}
@@ -157,15 +166,21 @@ export const editName = (e: Edit): string =>
       : e.token.name
     : elementLabel(e.element.text, tagOf(e.element.html), e.element.classes);
 
+/** Where a new token is to go: the canvas's guess at a file, which Claude may better. */
+const toAddTo = (files: string[] | undefined): string =>
+  files?.length ? `Suggested: ${files.join(', ')}` : 'To add to the project';
+
 /** What the name's tooltip says: where to find the element in the source, or where the token is declared. */
 const editWhere = (e: Edit): string =>
-  e.token
-    ? e.token.selector
-      ? `The declaration under ${e.token.selector}`
-      : e.token.declaredIn?.length
-        ? `Declared in ${e.token.declaredIn.join(', ')}`
-        : 'A design token'
-    : e.element.selector;
+  e.token?.added
+    ? toAddTo(e.token.declaredIn)
+    : e.token
+      ? e.token.selector
+        ? `The declaration under ${e.token.selector}`
+        : e.token.declaredIn?.length
+          ? `Declared in ${e.token.declaredIn.join(', ')}`
+          : 'A design token'
+      : e.element.selector;
 
 function labelOf(
   t: TrackedEdit,
@@ -259,6 +274,7 @@ export function EditRow({
             change={c}
             scaleName={scaleName}
             ofToken={!!t.edit.token}
+            added={t.edit.token?.added}
             passing={t.edit.element && scale?.passing?.(c.prop as StyleProp, t.edit.element.classes)}
           />
         ))}

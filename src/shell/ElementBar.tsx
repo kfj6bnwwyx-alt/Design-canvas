@@ -6,6 +6,7 @@ import type { EditsDomain } from './domains.ts';
 import { barFields, barSide, barSpot, shownPart } from './elementBar.ts';
 import { type ElementEdits, elementInput, groupProps } from './elementFields.ts';
 import { PreferredSide } from './menuSideContext.ts';
+import { NewTokenContext } from './newTokenContext.ts';
 import { turnAndFocus } from './panelFocus.ts';
 import type { ElementSelection } from './selection.ts';
 import { useBarSpot, useNameSize } from './useBarSpot.ts';
@@ -34,7 +35,7 @@ interface Props {
 
 /** The everyday controls at a picked element (docs/plan-layout.md). */
 export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, panels, ask, stays }: Props) {
-  const choices = useTokenChoices(edits.tokens.rows, sel.el.partTokens);
+  const choices = useTokenChoices(edits.tokens, sel.frameId, sel.el);
   const group = groupProps(elementInput(sel, edits, choices));
   // By the part of the element its screen shows: none of it, no bar.
   const part = shownPart(box, screen);
@@ -87,7 +88,9 @@ export function ElementBar({ sel, box, screen, view, scrolls, stage, edits, pane
       }}
     >
       <PreferredSide value={side}>
-        <BarFields fields={barFields(sel.el)} group={group} ask={ask} onAllControls={showControls} />
+        <NewTokenContext value={edits.tokens}>
+          <BarFields fields={barFields(sel.el)} group={group} ask={ask} onAllControls={showControls} />
+        </NewTokenContext>
       </PreferredSide>
     </div>
   );

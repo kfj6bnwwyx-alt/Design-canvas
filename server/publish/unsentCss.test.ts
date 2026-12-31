@@ -143,3 +143,14 @@ describe('border and shadow changes', () => {
     expect(css).toBe(`.h { border-width: 2px !important; }\n.h { box-shadow: ${shadow} !important; }`);
   });
 });
+
+describe('a token the project has not got yet', () => {
+  it('is declared on the root', () => {
+    const list = recordToken(
+      [],
+      { name: '--clay', from: '', to: 'oklch(0.72 0.11 75)', added: true },
+      { framework: 'react', css: 'none', idFor: () => formatEditId(1, 'tst0') },
+    );
+    expect(unsentStyle(list, home).css).toBe(':root { --clay: oklch(0.72 0.11 75) !important; }');
+  });
+});

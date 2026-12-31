@@ -26,6 +26,7 @@ export const NOT_A_SWAP = {
   value: 'no class of the element sets the value today, so one would have to be added',
   repeated: 'the element has the class more than once',
   present: 'the element already has the new class',
+  severalClasses: 'it takes more than one class',
   arbitrary: 'the new value has no named class',
   offScale: 'the new value is off the scale',
   charset: 'a class has characters the canvas does not write',
@@ -94,6 +95,7 @@ function whyNotPair(change: Change): NotASwap | null {
 export function swapOf(change: Change, classes: string): { swap: ClassSwap } | { refused: NotASwap } {
   const { from, to } = change;
   if (change.offScale) return { refused: 'offScale' };
+  if (/\s/.test(from) || /\s/.test(to)) return { refused: 'severalClasses' };
   if (/[[\]()]/.test(to)) return { refused: 'arbitrary' };
   const refused = whyNotFrom(change, listOf(classes)) ?? whyNotPair(change);
   return refused ? { refused } : { swap: { from, to } };

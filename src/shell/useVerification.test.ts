@@ -2,12 +2,15 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Edit, EditStatus } from '../shared/edit.ts';
+import type { LiveToken } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';
 import type { Pages } from './reloadForCheck.ts';
 import { renderHook } from './testRender.ts';
+import { recordToken } from './tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 import { useVerification } from './useVerification.ts';
 
 const frame = { id: 'f1', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;
@@ -277,5 +280,139 @@ describe('a page that never loaded again', () => {
       'failed',
       'font-size: wanted 20px, got 16px',
     );
+  });
+});
+
+describe('useVerification of a token the project is getting', () => {
+  const VALUE = 'oklch(0.72 0.11 75)';
+  const added = () => recordToken([], { name: '--clay', from: '', to: VALUE, added: true }, ctx())[0];
+  const declared = (value: string) => [{ file: 'src/app.css', value }];
+
+  function setup(o: {
+    page?: () => LiveToken[];
+    files?: { file: string; value: string }[] | null;
+    frames?: FrameModel[];
+    connected?: Record<string, boolean>;
+    deployed?: boolean;
+    pages?: Pages;
+  }) {
+    const edit = added();
+    const edits = [edit];
+    const sent = sentAs(edit, 'applied');
+    const setStatus = vi.fn(async () => {});
+    const restorePreview = vi.fn();
+    const stylesheets = vi.fn(async (_name: string) => (o.files === undefined ? [] : o.files));
+    const hook = renderHook(() =>
+      useVerification({
+        edits,
+        sent,
+        frames: o.frames ?? FRAMES,
+        connected: o.connected ?? CONNECTED,
+        inspectors: {} as Inspectors,
+        declares: () => false,
+        // What makes the hook look again here, as a screen loading does in the board.
+        learned: o.pages?.loads('f1') ?? 0,
+        setStatus,
+        clearPreview: vi.fn(),
+        restorePreview,
+        readTokens: async () => o.page?.() ?? [],
+        stylesheets,
+        deployed: o.deployed,
+        pages: o.pages,
+      }),
+    );
+    return {
+      rerender: hook.rerender,
+      setStatus,
+      restorePreview,
+      stylesheets,
+      reason: () => hook.result.current.heldReason(edit.edit.id),
+    };
+  }
+  const id = expect.any(String);
+
+  it('is verified as soon as a page declares it right', async () => {
+    const h = setup({ page: () => [{ name: '--clay', value: VALUE }] });
+    await run(500);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(id, 'verified', undefined);
+    expect(h.stylesheets).not.toHaveBeenCalled();
+  });
+
+  it('gives the pages ten seconds before the stylesheets decide', async () => {
+    const h = setup({ files: declared(VALUE) });
+    await run(9000);
+    expect(h.stylesheets).not.toHaveBeenCalled();
+    expect(h.setStatus).not.toHaveBeenCalled();
+    await run(2000);
+    expect(h.stylesheets).toHaveBeenCalledExactlyOnceWith('--clay');
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(id, 'verified', 'Added. No open page uses it yet.');
+    // Nothing the pages have says the token yet: the preview is what a field given it goes by.
+    expect(h.restorePreview).toHaveBeenCalledOnce();
+  });
+
+  it('stays applied, saying why, where no stylesheet the canvas reads has it, and shows the preview', async () => {
+    const h = setup({});
+    await run(11_000);
+    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(h.reason()).toBe('Not found in the stylesheets the canvas reads. Open a page that uses it to check it.');
+    expect(h.restorePreview).toHaveBeenCalledOnce();
+  });
+
+  it('fails where a stylesheet has another value', async () => {
+    const h = setup({ files: declared('#ffffff') });
+    await run(11_000);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(
+      id,
+      'failed',
+      `--clay: wanted ${VALUE}, declared as #ffffff in src/app.css`,
+    );
+  });
+
+  it('reloads a screen for it once, however often its page loads afterwards', async () => {
+    let loads = 1;
+    const reload = vi.fn(() => {
+      loads += 1;
+    });
+    const h = setup({ pages: { loads: () => loads, inUse: () => false, reload } });
+    await run(30_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The person reloads the page: it is looked at again, with no reload of the canvas's own.
+    loads += 1;
+    h.rerender();
+    await run(30_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(h.stylesheets).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails as any token does where a page has another value', async () => {
+    const h = setup({ page: () => [{ name: '--clay', value: '#ffffff' }], files: declared(VALUE) });
+    await run(11_000);
+    expect(h.setStatus).toHaveBeenCalledExactlyOnceWith(id, 'failed', `--clay: wanted ${VALUE}, got #ffffff`);
+    expect(h.stylesheets).not.toHaveBeenCalled();
+  });
+
+  it('goes to the stylesheets with no screen on the board, and waits while its screens are loading', async () => {
+    const none = setup({ frames: [], connected: {}, files: declared(VALUE) });
+    await run(11_000);
+    expect(none.setStatus).toHaveBeenCalledOnce();
+    const loading = setup({ connected: {}, files: declared(VALUE) });
+    await run(11_000);
+    expect(loading.setStatus).not.toHaveBeenCalled();
+    expect(loading.stylesheets).not.toHaveBeenCalled();
+  });
+
+  it('waits, saying why, where the stylesheets can’t be asked', async () => {
+    const h = setup({ files: null });
+    await run(11_000);
+    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(h.restorePreview).toHaveBeenCalledOnce();
+    expect(h.reason()).toBe(NO_SCREEN_TO_CHECK);
+  });
+
+  it('is never verified by the stylesheets of a deployed site', async () => {
+    const h = setup({ files: declared(VALUE), deployed: true });
+    await run(15_000);
+    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(h.stylesheets).not.toHaveBeenCalled();
   });
 });

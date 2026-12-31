@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNKNOWN_PROJECT } from '../src/shared/project.ts';
 import { buildContext, contextCache, mediaWidths, readTokens, themeSwitch, tokenFiles } from './context.ts';
 import { detectProject } from './detect.ts';
@@ -319,6 +319,25 @@ describe('what looks generated', () => {
       expect(ctx.project.notes.join('\n')).toMatch(/dist \(a build folder[\s\S]*css\/theme\.css \(looks made from/);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('contextCache styles', () => {
+  it('reads the sheets once for as long as the context is kept', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-styles-'));
+    try {
+      await fs.writeFile(path.join(dir, 'a.css'), ':root { --a: 1px }');
+      const cache = contextCache(dir);
+      const first = await cache.styles(dir);
+      expect(first.map((s) => s.file)).toEqual(['a.css']);
+      expect(await cache.styles(dir)).toBe(first);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 6000);
+      expect(await cache.styles(dir)).not.toBe(first);
+    } finally {
+      vi.useRealTimers();
+      await fs.rm(dir, { recursive: true, force: true });
     }
   });
 });
