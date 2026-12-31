@@ -2,7 +2,7 @@
 // Stands in for the `claude` command in the browser flows: same arguments and output format, no model. It reads what
 // the canvas asks for and calls the canvas's real MCP tools, so everything but Claude's judgement is exercised.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -55,32 +55,38 @@ function makeOffers(name) {
   writeFileSync(home, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
 }
 
-/** The page of component sheets, written as the canvas asks: the two files it gives, with an entry for each example. */
+/** An example's entry in a sheet's script, as the canvas says to write it. */
+function sheetEntry({ name, id, component, page, row, column, each, unread, props }) {
+  const [file, called] = id.split('#');
+  const said = JSON.stringify({ name, component, page, row, column, each, unread }).slice(1, -1);
+  const draw = `(parts) => React.createElement(parts.${called}, ${JSON.stringify(props)}, 'Example')`;
+  return `  { ${said}, load: () => import('../${file}'), draw: ${draw} },\n`;
+}
+
+/**
+ * A component sheet, written as the canvas asks: the files it gives where they aren't there, an entry for each example,
+ * and out with those it says are gone.
+ */
 function makeSheet() {
-  const SCRIPT = 'src/canvas-sheet.tsx';
+  const SCRIPT = '.canvas-sheet/sheet.tsx';
   const MARK = '  // The examples go here.\n';
-  const { length } = prompt.split(`${SCRIPT}:\n`);
-  const isNew = length > 1;
-  const cells = JSON.parse(prompt.split('The examples, as data.')[1].match(/<page-content>(.*)<\/page-content>/)[1]);
-  const entries = cells.map(({ name, id, component, row, column, each, unread, props }) => {
-    const [file, called] = id.split('#');
-    const said = JSON.stringify({ name, component, row, column, each, unread }).slice(1, -1);
-    const draw = `(parts) => React.createElement(parts.${called}, ${JSON.stringify(props)}, 'Example')`;
-    return `  { ${said}, load: () => import('./${file.replace(/^src\//, '')}'), draw: ${draw} },\n`;
-  });
-  if (isNew) {
-    const [, html, script] = prompt.split(/^canvas-sheet\.html:\n|^src\/canvas-sheet\.tsx:\n/m);
-    const code = script.split('\nThe examples, as data.')[0];
-    writeFileSync(
-      SCRIPT,
-      code.replace(MARK, entries.join('')).replace(/^\/\/ The app's own.*$/m, "import './style.css';"),
-    );
-    writeFileSync('canvas-sheet.html', html);
-  } else {
-    const was = readFileSync(SCRIPT, 'utf8');
-    writeFileSync(SCRIPT, was.replace('\n];\n', `\n${entries.join('')}];\n`));
-  }
-  return cells.length;
+  const given = (file, end) => prompt.split(`\n${file}:\n`)[1]?.split(end)[0];
+  const named = (before) => JSON.parse(prompt.split(before)[1]?.match(/<page-content>(.*)<\/page-content>/)[1] ?? '[]');
+  const cells = named('The examples, as data.');
+  const out = named('Take out of CELLS the examples');
+  mkdirSync('.canvas-sheet', { recursive: true });
+  const [, file] = prompt.match(/^Write (\.canvas-sheet\/[\w-]+\.html) exactly/m) ?? [];
+  if (file) writeFileSync(file, `${given(file, '</html>')}</html>\n`);
+  const code = given(SCRIPT, /\nTake out of CELLS|\nThe examples, as data\./);
+  const was = code?.replace(/^\/\/ The app's own.*$/m, "import '../src/style.css';") ?? readFileSync(SCRIPT, 'utf8');
+  const old = new Set([...out, ...cells.map((cell) => cell.name)].map((name) => JSON.stringify(name)));
+  const kept = was.split('\n').filter((line) => !old.has(line.match(/^ {2}\{ "name":("(?:[^"\\]|\\.)*")/)?.[1]));
+  const text = kept.join('\n').replace(MARK, '');
+  writeFileSync(
+    SCRIPT,
+    text.replace(/^const CELLS = \[\n/m, (start) => start + cells.map(sheetEntry).join('')),
+  );
+  return { count: cells.length, page: prompt.match(/screenshot_page, whose page is "([^"]+)"/)[1] };
 }
 
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
@@ -114,7 +120,10 @@ const optionOf = forTool('option_of');
 const replaces = forTool('replaces');
 const making = prompt.match(/They want a component called (\w+)/)?.[1];
 if (prompt.includes('They want a page that shows the project’s real components')) {
-  say(`I added ${makeSheet()} to the sheet.`);
+  const { count, page } = makeSheet();
+  const seen = await call('screenshot_page', { page });
+  const picture = seen.content.find((part) => part.type === 'image');
+  say(`I put ${count} on the sheet. ${picture ? 'I looked at it.' : `I can't look at it: ${seen.content[0]?.text}`}`);
 } else if (making) {
   makeOffers(making);
   say(`I made ${making}.`);

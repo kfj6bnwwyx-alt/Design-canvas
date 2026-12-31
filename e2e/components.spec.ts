@@ -586,7 +586,8 @@ test('one that is a component already is offered in its place', async ({ page })
 // A component sheet (SPEC.md): Claude, played by fixtures/fake-claude.mjs, writes the page the canvas gives it with an
 // entry for each example, and the canvas shows it as a screen.
 
-const SHEET = ['fixtures/components/canvas-sheet.html', 'fixtures/components/src/canvas-sheet.tsx'];
+const SHEET = 'fixtures/components/.canvas-sheet';
+const SCRIPT = `${SHEET}/sheet.tsx`;
 
 /** A button with three tones and two states, which throws for one of them where that is asked for. */
 const toned =
@@ -610,7 +611,7 @@ export function Button({ children, tone, disabled, busy }: {
 `;
 
 async function withSheet(button: Files, run: () => Promise<void>) {
-  const clear = () => Promise.all(SHEET.map((file) => fs.rm(file, { force: true })));
+  const clear = () => fs.rm(SHEET, { recursive: true, force: true });
   await clear();
   try {
     await withFiles(button, run);
@@ -638,6 +639,9 @@ test('a component’s sheet is made by Claude, shows its nine cells, and is chan
     await expect(cells).toHaveCount(9);
     await expect(cells.first()).toHaveAttribute('data-canvas-cell', 'Button/plain/default');
 
+    // Claude could look at what it wrote, by the address it was given.
+    await expect(page.getByText('I put 9 on the sheet. I looked at it.')).toBeVisible();
+
     // Asked again, the page is there: its screen is shown, and Claude isn't asked.
     const turns = await page.request.get(`${AT}/__canvas/api/claude`).then((r) => r.json());
     await showSheet(page).click();
@@ -663,7 +667,7 @@ test('a component’s sheet is made by Claude, shows its nine cells, and is chan
     await expect(page.locator('.comment-pin[data-thread]')).toHaveCount(1);
     const { threads } = await page.request.get(`${AT}/__canvas/api/comments`).then((r) => r.json());
     await page.request.post(`${AT}/__canvas/api/comments/delete`, { data: { id: threads[0].id } });
-    expect(threads[0].anchor).toMatchObject({ kind: 'element', page: '/canvas-sheet.html?show=Button' });
+    expect(threads[0].anchor).toMatchObject({ kind: 'element', page: '/.canvas-sheet/Button.html' });
   });
 });
 
@@ -716,12 +720,15 @@ test('the sheet of them all has one of each, by adding to the page that is there
 
 test('a file of the sheet’s name that isn’t the canvas’s is left alone, and the button says so', async ({ page }) => {
   await withSheet({ [BUTTON]: toned() }, async () => {
-    await fs.writeFile(SHEET[0], '<p>Mine</p>');
+    await fs.mkdir(SHEET, { recursive: true });
+    await fs.writeFile(`${SHEET}/Button.html`, '<p>Mine</p>');
     await open(page);
     await openPage(page, 'Button');
     await expect(showSheet(page)).toBeDisabled();
-    await expect(sheetOf(page)).toContainText('canvas-sheet.html is already in the project and isn’t the canvas’s');
-    expect(await fs.readFile(SHEET[0], 'utf8')).toBe('<p>Mine</p>');
+    await expect(sheetOf(page)).toContainText(
+      '.canvas-sheet/Button.html is already in the project and isn’t the canvas’s',
+    );
+    expect(await fs.readFile(`${SHEET}/Button.html`, 'utf8')).toBe('<p>Mine</p>');
   });
 });
 
@@ -771,11 +778,80 @@ test('what draws over the page stays in its cell, nothing takes the focus or the
     expect(await cell('grabs').evaluate(kept)).toBe('yes');
 
     // What Claude says of an example is on its cell.
-    const script = await fs.readFile(SHEET[1], 'utf8');
-    await fs.writeFile(SHEET[1], script.replace('"name":"Button/grabs/default"', "$&,needs:['a router'],unread:true"));
+    const script = await fs.readFile(SCRIPT, 'utf8');
+    const said = script.replace(
+      /("name":"Button\/grabs\/default".*?)load:/,
+      "$1needs: 'a router', unread: true, load:",
+    );
+    await fs.writeFile(SCRIPT, said);
     await expect(sheet.getByText('Shown inside a router.')).toHaveCount(1);
     await expect(sheet.getByText("Not all of its props could be read, so it's drawn with what is known.")).toHaveCount(
       1,
     );
+  });
+});
+
+test('a sheet a component’s file is gone from says which, and Claude mends it', async ({ page }) => {
+  const chip = 'fixtures/components/src/ui/Chip.tsx';
+  const uses = (home: string) =>
+    `import { Chip } from '../ui/Chip.tsx';\n${home.replace('<NameField />', '<Chip />\n      <NameField />')}`;
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    const home = await fs.readFile(HOME, 'utf8');
+    try {
+      await fs.writeFile(chip, 'export function Chip() {\n  return <b className="chip">New</b>;\n}\n');
+      await fs.writeFile(HOME, uses(home));
+      await open(page);
+      const before = await screens(page).count();
+      for (const name of ['Button', 'Chip']) {
+        await openPage(page, name);
+        await showSheet(page).click();
+        await expect(sheetOf(page).getByRole('status')).toHaveText(name === 'Chip' ? '1 of 1 show' : '9 of 9 show', {
+          timeout: 20_000,
+        });
+        await page.getByRole('button', { name: 'Back to the components' }).click();
+      }
+
+      await fs.writeFile(HOME, home);
+      await fs.rm(chip);
+      await openPage(page, 'Button');
+      const broken = sheetOf(page).getByText('can’t open: Chip is no longer at src/ui/Chip.tsx');
+      await expect(broken).toBeVisible({ timeout: 20_000 });
+      await expect(sheetOf(page).getByRole('status')).toHaveCount(0);
+      await shot(page, 'sheet-broken');
+      await showSheet(page).click();
+      await expect(sheetOf(page).getByRole('status')).toHaveText('9 of 9 show', { timeout: 20_000 });
+      await expect(broken).toHaveCount(0);
+      await expect(screen(page, before).locator('[data-canvas-cell]')).toHaveCount(9);
+      expect(await fs.readFile(SCRIPT, 'utf8')).not.toContain('Chip');
+    } finally {
+      await fs.rm(chip, { force: true });
+    }
+  });
+});
+
+/** One that goes to another page as it opens, by each of the ways there are. */
+const leaving = () => `import { type ReactNode, useEffect } from 'react';
+
+export function Button({ children, tone }: { children: ReactNode; tone?: 'stays' | 'pushes' | 'goes' | 'replaces' }) {
+  useEffect(() => {
+    if (tone === 'pushes') history.pushState(null, '', '/list');
+    if (tone === 'goes') location.href = '/list';
+    if (tone === 'replaces') location.replace('/list');
+  }, [tone]);
+  return <button type="button" className="btn">{children}</button>;
+}
+`;
+
+test('a component that goes to another page as it opens doesn’t take the sheet with it', async ({ page }) => {
+  await withSheet({ [BUTTON]: leaving }, async () => {
+    await open(page);
+    const before = await screens(page).count();
+    await openPage(page, 'Button');
+    await showSheet(page).click();
+    await expect(sheetOf(page).getByRole('status')).toHaveText('4 of 4 show', { timeout: 30_000 });
+    const at = await screen(page, before)
+      .locator('body')
+      .evaluate(() => location.pathname);
+    expect(at).toBe('/.canvas-sheet/Button.html');
   });
 });
