@@ -2,7 +2,7 @@
 // whether it landed (a class under a variant is what the screens show, or the reload the check made took the element
 // away).
 
-import type { Finding } from './reloadForCheck.ts';
+import type { Finding } from '../model/reloadForCheck.ts';
 import { siblingShows, unwitnessed } from './siblingChecks.ts';
 import { NO_SCREEN_SHOWS_BASE } from './variantOverride.ts';
 import type { Check } from './verify.ts';

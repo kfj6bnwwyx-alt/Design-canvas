@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isObject } from '../../src/shared/guards.ts';
 import { commandPattern, matchesName, type Places, pathPattern, sitePattern, wordsOf } from './denyPatterns.ts';
+import { changesOf, filesOf, reachesUnnamed } from './fileChanges.ts';
 
 type Input = Record<string, unknown>;
 /** Whether a rule refuses this request. */
@@ -46,10 +47,15 @@ function pathRule(name: string, spec: string, places: Places): DenyRule | null {
   if (!matches) return null;
   const tools = READS.includes(name) ? [...READS, ...EDITS] : EDITS;
   return (tool, input) => {
+    // Both ends of a move, each of several files; and one whose files aren't all named could be of any.
+    const changes = changesOf(tool, input);
+    const unnamed = changes.some((c) => reachesUnnamed(c, (file) => path.resolve(places.root, file)));
+    if (unnamed || filesOf(tool, input).some(matches)) return true;
     const command = commandOf(input);
     if (command !== null) return wordsOf(command).some(matches);
     const asked = tool.toLowerCase();
     if (!tools.includes(asked)) return false;
+    if (changes.length) return false;
     const file = str(input.file_path) ?? str(input.notebook_path);
     return SEARCHES.has(asked) || file === null || matches(file);
   };

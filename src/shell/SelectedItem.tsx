@@ -1,31 +1,40 @@
+import { otherSizes } from '../model/addPages.ts';
+import { type Board, type Connector, type FrameModel, sizeOf } from '../model/board.ts';
+import { whyNotDuplicated } from '../model/duplicates.ts';
+import { whyNoSizes } from '../model/sizeSets.ts';
 import { DEVICE_NAMES } from '../shared/devices.ts';
-import { otherSizes } from './addPages.ts';
-import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
+import { ComponentLabel } from './ComponentLabel.tsx';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import type { CopyAsk } from './copyAsk.ts';
 import { DocPanel } from './DocPanel.tsx';
 import type { BoardDomain, EditsDomain, SelectionDomain, ViewDomain } from './domains.ts';
-import { whyNotDuplicated } from './duplicates.ts';
 import { elementInput } from './elementFields.ts';
 import { endsInfo, onWholeScreen } from './endNames.ts';
 import { FirstMoves } from './FirstMoves.tsx';
 import { FramePanel } from './FramePanel.tsx';
 import { HeadingPanel } from './HeadingPanel.tsx';
+import { MakeButton, MakeComponentForm } from './MakeComponentForm.tsx';
 import { NotePanel } from './NotePanel.tsx';
 import { selectionName } from './names.ts';
 import { NewTokenContext } from './newTokenContext.ts';
+import { ReachSwitch } from './ReachSwitch.tsx';
 import type { Ready } from './ready.ts';
 import { routeOffer } from './routeOffer.ts';
 import { routeOfScreen, routeSwitch } from './routeSay.ts';
 import { SelectionPanel } from './SelectionPanel.tsx';
-import { whyNoSizes } from './sizeSets.ts';
+import { SlotRows } from './SlotRows.tsx';
+import type { ElementSelection } from './selection.ts';
 import { TokensPanel } from './TokensPanel.tsx';
 import { useEndBoxes } from './useEndBoxes.ts';
 import { useDragSize } from './useItemDragView.ts';
+import type { OwnerAnswer } from './useOwner.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
 
 interface ElementProps {
-  selection: Pick<SelectionDomain, 'elementSel' | 'copySignal' | 'similar'>;
+  selection: Pick<
+    SelectionDomain,
+    'elementSel' | 'copySignal' | 'similar' | 'owner' | 'openComponent' | 'reach' | 'make'
+  >;
   edits: Pick<
     EditsDomain,
     | 'scale'
@@ -44,10 +53,41 @@ interface ElementProps {
   name: string;
 }
 
+/** The component label, with the slots of a component that is certain. */
+function Label({
+  answer,
+  elementSel,
+  selection,
+}: {
+  answer: OwnerAnswer;
+  elementSel: ElementSelection;
+  selection: ElementProps['selection'];
+}) {
+  const { owner } = answer;
+  const { contents } = elementSel.el;
+  return (
+    <>
+      <ComponentLabel
+        answer={answer}
+        onPage={elementSel.el.similar}
+        reach={selection.similar.reach}
+        onOpen={selection.openComponent}
+      />
+      {selection.make.offered && <MakeButton make={selection.make} />}
+      {selection.reach && <ReachSwitch {...selection.reach} />}
+      {owner?.kind === 'component' && contents && !elementSel.snapshot && (
+        <SlotRows id={owner.id} name={owner.name} contents={contents} />
+      )}
+    </>
+  );
+}
+
 function ElementProperties({ selection, edits, run, name }: ElementProps) {
   const { elementSel } = selection;
   const choices = useTokenChoices(edits.tokens, elementSel?.frameId, elementSel?.el);
   if (!elementSel) return null;
+  const { form } = selection.make;
+  if (form) return <MakeComponentForm form={form} />;
   return (
     // A last-seen snapshot takes no edit, so its fields make no token.
     <NewTokenContext value={elementSel.snapshot ? undefined : edits.tokens}>
@@ -60,10 +100,11 @@ function ElementProperties({ selection, edits, run, name }: ElementProps) {
         onScopeChange={edits.setScoped}
         onSelectParent={() => run('select-parent')}
         onReset={() => {
-          if (!elementSel.snapshot) edits.resetElement(elementSel.el.id);
+          if (!elementSel.snapshot) edits.resetElement(selection.reach?.madeOn ?? elementSel.el.id);
         }}
         readOnly={!!elementSel.snapshot}
         similar={selection.similar}
+        label={selection.owner && <Label answer={selection.owner} elementSel={elementSel} selection={selection} />}
       />
     </NewTokenContext>
   );

@@ -1,7 +1,7 @@
 // Two fingers on the viewer's board: the distance between them zooms and their midpoint pans, as one gesture. Plain
 // maths, kept apart from the pointer handling in useViewerPan.ts so it can be tested.
 
-import { type View, zoomAt } from '../shell/viewport.ts';
+import { type View, zoomAt } from '../model/viewport.ts';
 
 export interface Point {
   x: number;

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { MAX_DRAFT } from '../src/shared/drafts.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { RUN_HEADER } from './claude/command.ts';
+import { type RouteOptions, routeList } from './routes.ts';
 
 // The canvas, the proxied app and the drafts are separate origins (three ports), so the app's
 // own scripts can't reach the canvas's window, storage or API.
@@ -217,6 +218,23 @@ describe('the API', () => {
   });
 });
 
+describe('where an element is written', () => {
+  const ask = (headers: Record<string, string>) =>
+    fetch(`${shell}/__canvas/api/components/owner`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ classes: '', html: '<div>', text: '', source: 'package.json:1:1' }),
+    });
+
+  it("is told to the canvas's own page only", async () => {
+    expect((await ask({})).status).toBe(403);
+    expect((await ask({ origin: 'http://localhost:1' })).status).toBe(403);
+    const answer = await ask({ origin: shell });
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).not.toContain(path.basename(root));
+  });
+});
+
 describe('answering for the person', () => {
   const approve = (headers: Record<string, string>) =>
     fetch(`${shell}/__canvas/api/claude/approve`, {
@@ -392,14 +410,18 @@ describe('an edit written in the source by the canvas itself', () => {
     await post(own, 'direct', { origin: own }, { edit });
     // The stand-in for Claude waits for good on an edit with this text.
     const held = { ...edit, id: 'e2', element: { ...edit.element, text: 'hold the run' } };
-    const sent = await fetch(`${own}/__canvas/api/edits`, { method: 'POST', body: JSON.stringify({ edits: [held] }) });
+    const sent = await fetch(`${own}/__canvas/api/edits`, {
+      method: 'POST',
+      headers: { origin: own },
+      body: JSON.stringify({ edits: [held] }),
+    });
     expect(sent.status).toBe(200);
     const refused = { refused: { reason: 'working', count: 0 } };
     const other = { ...edit, id: 'e3', changes: [{ prop: 'padding-top', from: 'p-6', to: 'p-8' }] };
     expect(await (await post(own, 'direct', { origin: own }, { edit: other })).json()).toMatchObject(refused);
     expect(await (await post(own, 'direct/put-back', { origin: own }, { id: 'e1' })).json()).toMatchObject(refused);
     expect(await card()).toBe(CARD.replace('p-4', 'p-6'));
-    await fetch(`${own}/__canvas/api/claude/stop`, { method: 'POST', body: '{}' });
+    await fetch(`${own}/__canvas/api/claude/stop`, { method: 'POST', headers: { origin: own }, body: '{}' });
   });
 
   it.each<[string, () => Partial<CanvasOptions>]>([
@@ -416,6 +438,240 @@ describe('an edit written in the source by the canvas itself', () => {
     expect((await post(own, 'direct', { origin: own }, { edit })).status).toBe(404);
     expect((await post(own, 'direct/put-back', { origin: own }, { id: 'e1' })).status).toBe(404);
     expect(await card()).toBe(CARD);
+  });
+});
+
+describe('acting on the canvas', () => {
+  const thread = { anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Planted' };
+  const edit = {
+    id: 'e1',
+    framework: 'react',
+    css: 'none',
+    status: 'pending',
+    element: { source: null, page: '/', selector: '.a', classes: 'a', text: 'wait forever', html: '<a>' },
+    changes: [{ prop: 'gap', from: '8px', to: '12px' }],
+  };
+  const board = { version: 2, frames: [], notes: [], connectors: [] };
+  type Acting = [method: string, path: string, body?: unknown];
+  const post = (name: string, body: unknown = {}): Acting => ['POST', name, body];
+
+  /**
+   * Every route on the canvas's port, with the requests that act on it: none for one that only reads. A new route goes
+   * here, or the first test fails: `GET` can't be held to the canvas's own page (a browser says nothing of where a
+   * page's own `GET` came from), so nothing a `GET` does may change or start anything at its asker's word.
+   */
+  const ROUTES: Record<string, Acting[]> = {
+    'any config': [],
+    'any events': [],
+    'any app': [],
+    'POST app/start': [post('app/start')],
+    'GET claude': [],
+    'POST claude/ask': [post('claude/ask', { prompt: 'wait forever', mode: 'change' })],
+    'POST claude/approve': [post('claude/approve', { id: 'a1', allow: true })],
+    'POST claude/answer': [post('claude/answer', { id: 'a1', answers: [] })],
+    'POST claude/agent': [post('claude/agent', { id: 'claude' })],
+    'POST claude/stop': [post('claude/stop')],
+    'POST claude/queue/edit': [post('claude/queue/edit', { id: 'x', prompt: 'y' })],
+    'POST claude/queue/remove': [post('claude/queue/remove', { id: 'x' })],
+    'POST claude/clear': [post('claude/clear')],
+    'POST proposal-outcome': [post('proposal-outcome', { requestId: 'o1' })],
+    'POST commands/claim': [post('commands/claim', { id: 'o1', tab: 't1' })],
+    'POST names': [post('names', { names: [] })],
+    'POST board': [post('board', { notes: [], lines: [] })],
+    'any agent': [],
+    'any board/saved': [post('board/saved', board), ['DELETE', 'board/saved']],
+    'POST board/merge-sides': [post('board/merge-sides')],
+    'any fits': [
+      ['PUT', 'fits', { fits: {} }],
+      ['DELETE', 'fits'],
+    ],
+    'POST drafts': [post('drafts')],
+    'any drafts/*': [['PUT', 'drafts/kept', { html: '<p>theirs</p>' }]],
+    'GET docs': [],
+    'POST docs': [post('docs', { title: 'Planted' })],
+    'POST doc-cards/claim': [post('doc-cards/claim', { ids: ['x'] })],
+    'POST docs/*/rename': [post('docs/kept/rename', { title: 'Theirs' })],
+    'any docs/*': [['PUT', 'docs/kept', { text: 'theirs' }]],
+    'GET project-image': [],
+    'any activity': [],
+    'any context': [],
+    'GET tokens/declared': [],
+    'any project': [],
+    'any pages': [],
+    'any stories': [],
+    'any routes': [],
+    'POST routes/setting': [post('routes/setting', { route: '/orders/:id', as: 'apart' })],
+    'GET comments': [],
+    'POST comments': [post('comments', thread)],
+    'POST comments/reply': [post('comments/reply', { id: 't1', body: 'x' })],
+    'POST comments/resolve': [post('comments/resolve', { id: 't1' })],
+    'POST comments/move': [post('comments/move', { id: 't1', anchor: thread.anchor })],
+    'POST comments/delete': [post('comments/delete', { id: 't1' })],
+    'POST comments/ask': [post('comments/ask', { id: 't1' })],
+    'any edits/tracked': [
+      ['PUT', 'edits/tracked', { edits: [{ edit }] }],
+      ['DELETE', 'edits/tracked'],
+    ],
+    'GET edits': [],
+    'POST edits': [post('edits', { edits: [edit] })],
+    'POST edits/status': [post('edits/status', { id: 'e1', status: 'applied' })],
+    'POST edits/withdraw': [post('edits/withdraw')],
+    'POST edits/direct/find': [post('edits/direct/find', { edit })],
+    'POST edits/direct': [post('edits/direct', { edit })],
+    'POST edits/direct/put-back': [post('edits/direct/put-back', { id: 'e1' })],
+    'POST components/owner': [post('components/owner')],
+    'POST components/list': [post('components/list')],
+    'POST components/names': [post('components/names')],
+    'POST components/made': [post('components/made')],
+    'POST components/sheet-way': [post('components/sheet-way')],
+    'POST components/sheet': [post('components/sheet', { id: null })],
+    'POST components/one': [post('components/one', { id: 'x' })],
+    'POST components/slots': [post('components/slots', { id: 'x' })],
+    'GET snapshots': [],
+    'PUT snapshots': [['PUT', 'snapshots', {}]],
+    'any mcp': [],
+  };
+
+  /** Who but the canvas's own page may act, and why: each has a proof of its own, which it checks itself. */
+  const OTHERS: Record<string, RegExp> = { 'any mcp': /MCP client/ };
+
+  const listed = routeList({ claude: {}, runs: {}, direct: true, components: {} } as unknown as RouteOptions);
+  const nameOf = (r: { path: string; method?: string }) =>
+    `${r.method ?? 'any'} ${r.path.replace(/^\/__canvas\/(api\/)?/, '')}`;
+
+  let dir: string;
+  let acting: CanvasServer;
+  let own: string;
+  /** What anything but the canvas's own page can say of where it comes from. */
+  let strangers: [string, Record<string, string>][];
+
+  beforeAll(async () => {
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-acting-')));
+    const dev = "node -e \"require('fs').writeFileSync('started.txt', '')\"";
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ scripts: { dev } }));
+    await fs.mkdir(path.join(dir, '.canvas', 'drafts'), { recursive: true });
+    await fs.mkdir(path.join(dir, '.canvas', 'docs'));
+    await fs.writeFile(path.join(dir, '.canvas', 'drafts', 'kept.html'), '<p>mine</p>');
+    await fs.writeFile(path.join(dir, '.canvas', 'docs', 'kept.md'), 'mine');
+    acting = await startCanvas({
+      target: 'http://127.0.0.1:1',
+      port: 0,
+      dev: false,
+      project: dir,
+      claudeBin: path.resolve('fixtures/fake-claude.mjs'),
+    });
+    const at = (s: http.Server) => `http://localhost:${(s.address() as AddressInfo).port}`;
+    own = at(acting);
+    strangers = [
+      ['no Origin', {}],
+      ['another site', { origin: 'https://evil.example' }],
+      ['an opaque origin', { origin: 'null' }],
+      ['the app', { origin: at(acting.app) }],
+      ['the drafts', { origin: at(acting.draftsServer) }],
+      ['another address of this machine', { origin: own.replace('localhost', '127.0.0.1') }],
+      ['its own page, as another site has it', { origin: own, 'sec-fetch-site': 'cross-site' }],
+      ['a run', { [RUN_HEADER]: 'a-run' }],
+      ['a session', { 'mcp-session-id': 'a-session' }],
+    ];
+  });
+
+  afterAll(async () => {
+    acting.close();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  const send = ([method, name, body]: Acting, headers: Record<string, string>) =>
+    fetch(`${own}/__canvas/api/${name}`, {
+      method,
+      headers: { 'content-type': 'application/json', ...headers },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+  const read = async (name: string) => (await fetch(`${own}/__canvas/api/${name}`)).json();
+  /** Everything an acting request could have changed: the project's files, and what the canvas holds in memory. */
+  const everything = async () => {
+    const files = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+    const texts = files
+      .filter((f) => f.isFile())
+      .map(async (f) => [f.name, await fs.readFile(path.join(f.parentPath, f.name), 'utf8')]);
+    const held = ['claude', 'app', 'agent', 'edits', 'comments', 'docs', 'board/saved', 'fits', 'routes', 'snapshots'];
+    return { files: (await Promise.all(texts)).sort(), held: await Promise.all(held.map(read)) };
+  };
+
+  it('has each of its routes listed here, so that a new one is looked at', () => {
+    expect(listed.map(nameOf).sort()).toEqual(Object.keys(ROUTES).sort());
+  });
+
+  it("is the canvas's own page's alone, but for those that say why and are listed here", () => {
+    const others = listed.filter((r) => r.othersMayAct !== undefined);
+    expect(others.map(nameOf)).toEqual(Object.keys(OTHERS));
+    for (const r of others) expect(r.othersMayAct).toMatch(OTHERS[nameOf(r)]);
+  });
+
+  it('is refused to anything else on every route, by any method, and does nothing', async () => {
+    const before = await everything();
+    const paths = listed.filter((r) => !OTHERS[nameOf(r)]).map((r) => r.path.replace('*', 'kept'));
+    for (const [who, headers] of strangers) {
+      for (const request of Object.values(ROUTES).flat())
+        expect((await send(request, headers)).status, `${who}: ${request[0]} ${request[1]}`).toBe(403);
+      for (const at of paths)
+        for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
+          expect((await fetch(own + at, { method, headers })).status, `${who}: ${method} ${at}`).toBe(403);
+    }
+    expect(await everything()).toEqual(before);
+  });
+
+  it('is refused under a rebound hostname, whose page and address agree', async () => {
+    const { port } = acting.address() as AddressInfo;
+    const host = `evil.example:${port}`;
+    const status = await new Promise((resolve, reject) => {
+      const headers = { host, origin: `http://${host}`, 'content-type': 'application/json' };
+      const path = '/__canvas/api/claude/ask';
+      http
+        .request({ host: '127.0.0.1', port, path, method: 'POST', headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        })
+        .on('error', reject)
+        .end(JSON.stringify({ prompt: 'hello', mode: 'change' }));
+    });
+    expect(status).toBe(403);
+    expect((await read('claude')).turns).toEqual([]);
+  });
+
+  it("starts, stops and clears a run for the canvas's own page, and for nothing else", async () => {
+    const page = { origin: own };
+    const turns = async () => (await read('claude')).turns.map((t: { status: string }) => t.status);
+    expect((await send(ROUTES['POST claude/ask'][0], page)).status).toBe(200);
+    await expect.poll(turns).toEqual(['running']);
+    expect((await send(post('claude/stop'), {})).status).toBe(403);
+    expect((await send(post('claude/clear'), {})).status).toBe(403);
+    expect(await turns()).toEqual(['running']);
+    expect((await send(post('claude/stop'), page)).status).toBe(200);
+    await expect.poll(turns).toEqual(['stopped']);
+    expect((await send(post('claude/clear'), page)).status).toBe(200);
+    expect(await turns()).toEqual([]);
+  });
+
+  it("takes edits, asks and the app's start from the canvas's own page", async () => {
+    const page = { origin: own };
+    expect((await send(post('app/start'), page)).status).toBe(200);
+    await expect.poll(() => fs.readdir(dir)).toContain('started.txt');
+    expect((await send(post('edits', { edits: [edit] }), page)).status).toBe(200);
+    expect((await read('edits')).map((e: { id: string }) => e.id)).toEqual(['e1']);
+    const { thread: made } = await (await send(post('comments', thread), page)).json();
+    expect((await send(post('comments/ask', { id: made.id }), page)).status).toBe(200);
+    await send(post('claude/stop'), page);
+  });
+
+  it("lets the canvas's own page reach every acting route", async () => {
+    for (const request of Object.values(ROUTES).flat())
+      expect((await send(request, { origin: own })).status, `${request[0]} ${request[1]}`).not.toBe(403);
+    await send(post('claude/stop'), { origin: own });
+  });
+
+  it('still answers what only reads to a program that names no origin, as another canvas does', async () => {
+    for (const name of ['config', 'claude', 'comments', 'edits', 'activity', 'project'])
+      expect((await fetch(`${own}/__canvas/api/${name}`)).status).toBe(200);
   });
 });
 

@@ -2,7 +2,7 @@
 // Stands in for the `claude` command in the browser flows: same arguments and output format, no model. It reads what
 // the canvas asks for and calls the canvas's real MCP tools, so everything but Claude's judgement is exercised.
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -25,6 +25,117 @@ const forTool = (key) => {
   const found = prompt.match(new RegExp(`${key}: (?:"([^"]+)"|the text of <page-content>([^<]+)</page-content>)`));
   return found?.[1] ?? found?.[2];
 };
+
+/**
+ * A component made of the offers the flow wrote in the home page (e2e/components.spec.ts). The flow says by its name how
+ * well: `OrderCard` leaves each as it was, `BigCard` gives the last one more room, `HalfCard` replaces the first two.
+ */
+function makeOffers(name) {
+  const OFFER =
+    /<div className="offer">\s*<h3 className="offer-title">([^<]+)<\/h3>\s*<p className="offer-price">([^<]+)<\/p>\s*<\/div>/g;
+  writeFileSync(
+    `src/ui/${name}.tsx`,
+    `export function ${name}({ title, price, room }: { title: string; price: string; room?: number }) {
+  return (
+    <div className="offer" style={{ paddingBottom: room }}>
+      <h3 className="offer-title">{title}</h3>
+      <p className="offer-price">£{price}</p>
+    </div>
+  );
+}
+`,
+  );
+  let n = 0;
+  for (const file of ['src/pages/Home.tsx', 'src/pages/Orders.tsx']) {
+    const had = readFileSync(file, 'utf8');
+    const put = had.replace(OFFER, (was, title, price) => {
+      n++;
+      if (name === 'HalfCard' && n > 2) return was;
+      return `<${name} title="${title}" price="${price.slice(1)}"${name === 'BigCard' && n === 3 ? ' room={40}' : ''} />`;
+    });
+    if (put !== had) writeFileSync(file, `import { ${name} } from '../ui/${name}.tsx';\n${put}`);
+  }
+}
+
+/** An example's entry in a sheet's script, as the canvas says to write it. */
+function sheetEntry({ name, id, component, page, row, column, each, unread, props }) {
+  const [file, called] = id.split('#');
+  const said = JSON.stringify({ name, component, page, row, column, each, unread }).slice(1, -1);
+  const draw = `(parts) => React.createElement(parts.${called}, ${JSON.stringify(props)}, 'Example')`;
+  return `  { ${said}, load: () => import('../${file}'), draw: ${draw} },\n`;
+}
+
+/**
+ * A component sheet, written as the canvas asks: the files it gives where they aren't there, an entry for each example,
+ * and out with those it says are gone.
+ */
+function makeSheet() {
+  const SCRIPT = '.canvas-sheet/sheet.tsx';
+  const MARK = '  // The examples go here.\n';
+  const given = (file, end) => prompt.split(`\n${file}:\n`)[1]?.split(end)[0];
+  const named = (before) => JSON.parse(prompt.split(before)[1]?.match(/<page-content>(.*)<\/page-content>/)[1] ?? '[]');
+  const cells = named('The examples, as data.');
+  const out = named('Take out of CELLS the examples');
+  mkdirSync('.canvas-sheet', { recursive: true });
+  const [, file] = prompt.match(/^Write (\.canvas-sheet\/[\w-]+\.html) exactly/m) ?? [];
+  if (file) writeFileSync(file, `${given(file, '</html>')}</html>\n`);
+  const code = given(SCRIPT, /\nTake out of CELLS|\nThe examples, as data\./);
+  const was = code?.replace(/^\/\/ The app's own.*$/m, "import '../src/style.css';") ?? readFileSync(SCRIPT, 'utf8');
+  const old = new Set([...out, ...cells.map((cell) => cell.name)].map((name) => JSON.stringify(name)));
+  const kept = was.split('\n').filter((line) => !old.has(line.match(/^ {2}\{ "name":("(?:[^"\\]|\\.)*")/)?.[1]));
+  const text = kept.join('\n').replace(MARK, '');
+  writeFileSync(
+    SCRIPT,
+    text.replace(/^const CELLS = \[\n/m, (start) => start + cells.map(sheetEntry).join('')),
+  );
+  return { count: cells.length, page: prompt.match(/screenshot_page, whose page is "([^"]+)"/)[1] };
+}
+
+/** How the fixture's button looks in each option of it: `Compact` is built for all but one of its tones. */
+const BUTTON_STYLES = {
+  Roomy: { padding: '14px 28px', borderRadius: '9999px', background: '#00a63e' },
+  Compact: { padding: '2px 6px', borderRadius: '0px' },
+  Marked: { padding: '8px 16px', borderRadius: '20px' },
+};
+/** In a weight the button isn't in now, of a font with a file for each, and in one whose file isn't there. */
+const WEIGHT_STYLES = { Bold: { fontWeight: '700' }, Heavy: { fontWeight: '900' } };
+const styleOf = (name) => BUTTON_STYLES[name] ?? WEIGHT_STYLES[name];
+/** The same look as it comes from a project's own classes, which write some of it another way. */
+const BUILT_STYLES = {
+  Roomy: { padding: '14px 28px', borderRadius: '3.35544e+07px', background: 'oklch(0.627 0.194 149.214)' },
+};
+const cssOf = (style) =>
+  Object.entries(style)
+    .map(([prop, value]) => `${prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${value}`)
+    .join(';');
+/** The text of the mark that comes after `before`. */
+const marked = (before) => prompt.split(before)[1]?.match(/<page-content>([\s\S]*?)<\/page-content>/)[1];
+
+/** An option of the button: the markup the canvas gives, with the button drawn in every cell. */
+function drawnButtons(name) {
+  const props = new Map(
+    JSON.parse(marked('The examples and the props of each')).map((cell) => [cell.name, cell.props]),
+  );
+  return marked('Change nothing of the markup round the cells')
+    .trim()
+    .replace(/<div data-canvas-cell="([^"]+)">/g, (cell, of) => {
+      const { tone, disabled, busy } = props.get(of) ?? {};
+      const has = [tone && `data-tone="${tone}"`, disabled && 'disabled', busy && 'aria-busy="true"'].filter(Boolean);
+      const mark = name === 'Marked' ? '<span aria-hidden="true">*</span> ' : '';
+      return `${cell}<button type="button" class="btn" ${has.join(' ')} style="${cssOf(styleOf(name))}">${mark}Example</button>`;
+    });
+}
+
+/** The button itself changed to look like the option picked. */
+function changeButton() {
+  const { name } = JSON.parse(marked('The option, as data:'));
+  const { file } = JSON.parse(marked('for every use of it: not a copy'));
+  const style = JSON.stringify(BUILT_STYLES[name] ?? styleOf(name));
+  const all = name === 'Compact' ? `tone === 'loud' ? undefined : ${style}` : style;
+  const had = readFileSync(file, 'utf8');
+  writeFileSync(file, had.replace('className="btn"', `className="btn" style={${all}}`));
+  return name;
+}
 
 const { canvas } = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers;
 const client = new Client({ name: 'fake-claude', version: '1.0.0' });
@@ -55,7 +166,33 @@ const picked = prompt.match(
 );
 const optionOf = forTool('option_of');
 const replaces = forTool('replaces');
-if (picked) {
+const making = prompt.match(/They want a component called (\w+)/)?.[1];
+if (prompt.includes('They want a page that shows the project’s real components')) {
+  const { count, page } = makeSheet();
+  const seen = await call('screenshot_page', { page });
+  const picture = seen.content.find((part) => part.type === 'image');
+  say(`I put ${count} on the sheet. ${picture ? 'I looked at it.' : `I can't look at it: ${seen.content[0]?.text}`}`);
+} else if (making) {
+  makeOffers(making);
+  say(`I made ${making}.`);
+  // Goes on until it's stopped, half of it done.
+  if (making === 'HalfCard') await new Promise(() => {});
+} else if (prompt.includes('They picked an option for one of the project’s components')) {
+  say(`I changed it to look like ${changeButton()}.`);
+} else if (prompt.includes('It is about one of the project’s components') && optionOf) {
+  for (const name of Object.keys(prompt.includes('Another weight') ? WEIGHT_STYLES : BUTTON_STYLES)) {
+    const answer = await call('draft_screen', {
+      name,
+      from_page: optionOf,
+      selector: '#canvas-sheet',
+      element_html: drawnButtons(name),
+      option_of: optionOf,
+      ...(name === 'Marked' && { adds: ['icon'] }),
+    });
+    if (answer.isError) say(`Refused: ${answer.content[0].text}`);
+  }
+  say('Roomy has more space, Compact is tighter, Marked has a mark.');
+} else if (picked) {
   await call('promote_draft', { draft: picked[2], page: picked[1] });
   say('I built your pick.');
 } else if (optionOf && forTool('selector')) {

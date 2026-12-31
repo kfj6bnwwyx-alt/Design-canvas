@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
-import { editPagesFor, NO_ROUTES } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
+import type { FrameModel } from '../model/board.ts';
+import { editPagesFor, NO_ROUTES } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { madeOn, notOnSiblings, pagesNamed, routeOfScreen, routeSwitch } from './routeSay.ts';
 
 const pages = editPagesFor({ paths: [], patterns: ['/orders/:id'] });

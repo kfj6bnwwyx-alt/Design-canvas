@@ -1,12 +1,11 @@
 // The facts about each screen put together for resting.ts (`planResting`), from what the board and the stores know.
 // Plain: useResting.ts gathers the facts and acts on the plan.
 
-import type { FrameModel } from './board.ts';
-import { deviceOf, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
+import type { FrameModel } from '../model/board.ts';
+import { deviceOf, sizeOf } from '../model/board.ts';
+import type { Size, View } from '../model/viewport.ts';
 import type { Candidate } from './resting.ts';
 import { boxInView } from './restingFacts.ts';
-import type { View } from './viewport.ts';
 
 /** What the board knows, as plain lookups. */
 export interface Facts {

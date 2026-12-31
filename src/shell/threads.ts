@@ -1,8 +1,16 @@
 // How the Comments panel words a thread: where it stands with Claude, the edits it became, its age.
 
-import { awaitingClaude, type Thread } from '../shared/comment.ts';
+import type { SendState } from '../model/editSending.ts';
+import {
+  type Association,
+  awaitingClaude,
+  type CommentMessage,
+  lastHere,
+  outsiders,
+  requestIn,
+  type Thread,
+} from '../shared/comment.ts';
 import type { EditHold } from '../shared/editHolds.ts';
-import type { SendState } from './editSending.ts';
 
 /**
  * Where a thread stands with Claude: waiting for its answer, answered (Claude
@@ -10,8 +18,7 @@ import type { SendState } from './editSending.ts';
  */
 export function claudeState(t: Thread): 'waiting' | 'answered' | null {
   if (awaitingClaude(t)) return 'waiting';
-  const last = t.messages[t.messages.length - 1];
-  return t.askedClaude && !t.resolved && last.author.kind === 'claude' ? 'answered' : null;
+  return t.askedClaude && !t.resolved && lastHere(t)?.author.kind === 'claude' ? 'answered' : null;
 }
 
 const LINKED_LABEL: Record<SendState, string> = {
@@ -34,6 +41,35 @@ export function linkedSummary(states: SendState[], agent = 'Claude'): string {
   const parts = [...counts].map(([s, n]) => `${n} ${LINKED_LABEL[s]}${s === 'pending' ? ` ${agent}` : ''}`);
   const what = states.length === 1 ? '1 edit' : `${states.length} edits`;
   return `${what} from this thread: ${parts.join(', ')}`;
+}
+
+/** Names in a sentence, three at most and then how many more. */
+function listed(names: string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : (shown[0] ?? '');
+}
+
+const STANDING: Partial<Record<Association, string>> = {
+  OWNER: 'owns the repository',
+  MEMBER: 'is a member of the repository’s organization',
+  COLLABORATOR: 'can write to the repository',
+  CONTRIBUTOR: 'has contributed to the repository',
+};
+
+/** What the mark on a comment from GitHub says: where it came from, and its author's standing there, if known. */
+export function outsideTitle({ association }: Pick<CommentMessage, 'association'>): string {
+  const standing = association && STANDING[association];
+  return `From the published board, through its issue on GitHub.${standing ? ` GitHub says its author ${standing}.` : ''}`;
+}
+
+/** Beside Ask Claude, on a thread with comments from GitHub: whose they are, and what Claude is asked. Else null. */
+export function outsideHint(t: Thread, agent: string): string | null {
+  const names = outsiders(t);
+  if (!names.length) return null;
+  const asked = requestIn(t)
+    ? `${agent} works from the last comment written here, not from theirs.`
+    : `${agent} is asked to look and suggest, not to do what they say.`;
+  return `Has comments from outside, by ${listed(names)}. ${asked}`;
 }
 
 /** "now", "5m", "3h", then the date: how long ago, as a thread list shows it. */

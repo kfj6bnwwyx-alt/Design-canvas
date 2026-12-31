@@ -4,19 +4,14 @@
 // page itself writes into an address or a text is kept as seen. The canvas's own nodes and previews are left out. It's a picture of
 // the page to look at, not a page that works. The server takes scripts out again before serving it, whatever it's sent.
 
+import { maskText, metaContent, openValue, secretMeta } from '../shared/privacy.ts';
 import { MAX_SNAPSHOT_ELEMENTS, SCROLL_MARK } from '../shared/snapshots.ts';
-import { fieldState, metaContent, secretMeta, secretName, stateBlob, typedText } from './pagePrivacy.ts';
-import {
-  addressAttribute,
-  loadedAttribute,
-  MASKED,
-  MASKED_RULE,
-  markedPrivate,
-  maskText,
-  withoutStyleUrls,
-  wordsAttribute,
-} from './pagePrivate.ts';
+import { addStyle, maskAttributes } from './pageMasked.ts';
+import { fieldState, typedText } from './pagePrivacy.ts';
+import { holdsPrivate, MASKED_RULE, markedPrivate } from './pagePrivate.ts';
 import { adoptedStyles, type CssAssets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import { PrivateEchoes, quietRefs } from './privateEchoes.ts';
+import { ruleWithoutPrivate } from './privateRules.ts';
 import type { SharedImages } from './sharedImages.ts';
 
 export interface SerializeOptions {
@@ -61,6 +56,8 @@ const VOID = new Set([
 ]);
 /** Their text is the browser's own, not markup. */
 const RAW_TEXT = new Set(['style', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext']);
+/** What is in these is a drawing. */
+const DRAWN = new Set(['svg', 'math']);
 /** Attributes that hold an address. */
 const URL_ATTRIBUTES = new Set(['href', 'src', 'poster', 'action', 'formaction', 'xlink:href', 'background', 'cite']);
 /** A `<link>` worth keeping: the rest preload, prefetch or prerender. */
@@ -79,6 +76,8 @@ class Writer {
   hidden = 0;
   masked = 0;
   readonly base: string;
+  /** What is outside the page's marks and says what is in them; null on a page with none. */
+  readonly echoes: PrivateEchoes | null;
 
   constructor(
     readonly doc: Document,
@@ -86,6 +85,14 @@ class Writer {
     readonly max: number,
   ) {
     this.base = doc.baseURI;
+    this.echoes = PrivateEchoes.of(doc);
+  }
+
+  /** How the stylesheets of a tree are written: one with something marked in it, or that is in a mark, says less. */
+  assetsFor(root: Document | ShadowRoot): CssAssets | undefined {
+    const all = this.hidden > 0;
+    if (!all && !holdsPrivate(root)) return this.o.assets;
+    return { ...this.o.assets, rule: (rule) => ruleWithoutPrivate(rule, root, all) };
   }
 
   get full(): boolean {
@@ -126,9 +133,14 @@ function writeKept(w: Writer, el: Element, marked: boolean): void {
   w.out.push(`<${tag}${attributes(w, el, marked)}>`);
   if (VOID.has(tag)) return;
   if (tag === 'head') writeHeadStart(w);
+  // What an svg or a formula draws can be a chart, a code or a signature: its box stands for it.
+  if (w.hidden > 0 && DRAWN.has(tag)) {
+    w.out.push(`</${tag}>`);
+    return;
+  }
   writeShadow(w, el);
   writeChildren(w, el, tag);
-  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base, w.o.assets));
+  if (tag === 'head') w.out.push(adoptedStyles(w.doc, w.base, w.assetsFor(w.doc)));
   if (tag === 'body') writeScrollMark(w);
   if (tag === 'body' && w.o.shared) w.out.push(w.o.shared.style());
   if (tag === 'body' && w.masked) w.out.push(MASKED_RULE);
@@ -175,8 +187,11 @@ function writeScrollMark(w: Writer): void {
 
 /** A stylesheet as a `<style>` with its rules as text; one that can't be read stays a link to it. */
 function writeSheet(w: Writer, el: Element): void {
+  // A `<style>` in a marked block is the block's own text; one in the head is the page's, though the whole page is marked.
+  if (w.hidden > 0 && !el.closest('head')) return;
   const sheet = (el as HTMLStyleElement | HTMLLinkElement).sheet;
-  const text = (sheet ? sheetText(sheet, w.base, 0, w.o.assets) : null) ?? remoteText(w, el);
+  const assets = w.assetsFor(el.getRootNode() as Document | ShadowRoot);
+  const text = (sheet ? sheetText(sheet, w.base, 0, assets) : null) ?? remoteText(w, el);
   if (text === null && el.localName === 'link') {
     w.out.push(`<link${attributes(w, el)}>`);
     return;
@@ -198,7 +213,7 @@ function writeShadow(w: Writer, el: Element): void {
   const root = el.shadowRoot;
   if (!root) return;
   w.out.push('<template shadowrootmode="open">');
-  w.out.push(adoptedStyles(root, w.base, w.o.assets));
+  w.out.push(adoptedStyles(root, w.base, w.assetsFor(root)));
   const before = w.masked;
   for (const child of Array.from(root.childNodes)) writeNode(w, child, '');
   // The page's rule for backgrounds doesn't reach into a shadow root, so what is marked in it (or the host is) has its own.
@@ -218,7 +233,8 @@ function writeNode(w: Writer, node: Node, parentTag: string): void {
     return;
   }
   if (node.nodeType !== Node.TEXT_NODE) return;
-  const text = w.hidden > 0 ? maskText(node.textContent ?? '') : (node.textContent ?? '');
+  const own = node.textContent ?? '';
+  const text = w.hidden > 0 ? maskText(own) : parentTag === 'title' ? (w.echoes?.quiet(own) ?? own) : own;
   w.out.push(RAW_TEXT.has(parentTag) ? text : escapeText(text));
 }
 
@@ -238,52 +254,20 @@ function attributeList(w: Writer, el: Element, marked = false): [string, string]
     if (value !== null) list.set(attr.name, value);
   }
   stateOf(w, el, list);
-  if (w.hidden > 0) hide(el, list, marked);
+  if (w.hidden > 0) maskAttributes(el, list, marked);
   return [...list];
-}
-
-/** What is marked private: its words in attributes as blocks, nothing to load, and the size it had. */
-function hide(el: Element, list: Map<string, string>, marked: boolean): void {
-  for (const [name, value] of list) {
-    if (wordsAttribute(name)) list.set(name, maskText(value));
-    else if (loadedAttribute(name) || addressAttribute(name, value)) list.delete(name);
-    else if (name.toLowerCase() === 'style') list.set(name, withoutStyleUrls(value));
-  }
-  if (marked) list.set(MASKED, '');
-  if (marked || el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg') keepBox(el, list);
-}
-
-/**
- * The box the element had, its border box, clipped to it: the blocks for its text may be taller or wider in another
- * font, and a picture or svg is left out. `box-sizing` goes with it, or a padding and a border would be counted twice; an inline element has no box to keep.
- * A picture with no `src` and an alt is laid out as inline text, so it is made an inline block that clips what widens it.
- */
-function keepBox(el: Element, list: Map<string, string>): void {
-  const { width, height } = el.getBoundingClientRect();
-  if (!width && !height) return;
-  const picture = el.localName === 'img' || el.localName === 'canvas' || el.localName === 'svg';
-  const inline = el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline';
-  if (inline && !picture) return;
-  // Exactly the box it had, clipped: the blocks that stand for its text may be taller or wider in another font.
-  let css = `box-sizing:border-box!important;width:${width}px!important;height:${height}px!important;overflow:hidden!important`;
-  if (inline) css += ';display:inline-block!important';
-  addStyle(list, css);
-}
-
-function addStyle(list: Map<string, string>, css: string): void {
-  const style = list.get('style') ?? '';
-  list.set('style', `${style}${style && !style.trim().endsWith(';') ? ';' : ''}${css}`);
 }
 
 function cleanAttribute(w: Writer, el: Element, name: string, value: string): string | null {
   const lower = name.toLowerCase();
   if (lower.startsWith('on') || lower === 'srcdoc' || lower === 'integrity') return null;
-  if (secretName(name) || stateBlob(name, value)) return '';
+  const open = openValue(name, value);
+  if (open === '' && value !== '') return '';
   if (lower === 'style') return styleAttribute(w, el, value);
   if (lower === 'srcset') return wholeSrcset(value, w.base);
-  if (!URL_ATTRIBUTES.has(lower)) return value;
-  if (runsScript(value)) return null;
-  return wholeUrl(value, w.base);
+  const kept = w.echoes ? quietRefs(el, lower, open) : open;
+  if (kept === null || !URL_ATTRIBUTES.has(lower)) return kept;
+  return runsScript(kept) ? null : wholeUrl(kept, w.base);
 }
 
 function styleAttribute(w: Writer, el: Element, value: string): string | null {
@@ -305,24 +289,23 @@ function wholeSrcset(value: string, base: string): string {
 /** Fields emptied, secrets out of `<meta>`, frames emptied, pictures inlined. */
 function stateOf(w: Writer, el: Element, list: Map<string, string>): void {
   fieldState(el, list);
-  if (el.localName === 'meta') metaState(el, list);
+  if (el.localName === 'meta') metaState(w, el, list);
   else if (el.localName === 'iframe' || el.localName === 'frame') emptyFrame(el, list);
   else if (el.localName === 'img' || el.localName === 'canvas') pictureState(w, el, list);
 }
 
-function metaState(el: Element, list: Map<string, string>): void {
+function metaState(w: Writer, el: Element, list: Map<string, string>): void {
   const content = list.get('content');
   if (content === undefined) return;
-  if (secretMeta(el)) list.delete('content');
-  else list.set('content', metaContent(content));
+  if (secretMeta((name) => el.getAttribute(name))) list.delete('content');
+  else list.set('content', w.echoes?.quiet(metaContent(content)) ?? metaContent(content));
 }
 
 function emptyFrame(el: Element, list: Map<string, string>): void {
   list.delete('src');
   list.delete('name');
   const { width, height } = el.getBoundingClientRect();
-  const style = list.get('style') ?? '';
-  list.set('style', `${style}${style && !style.trim().endsWith(';') ? ';' : ''}width:${width}px;height:${height}px`);
+  addStyle(list, `width:${width}px;height:${height}px`);
 }
 
 function pictureState(w: Writer, el: Element, list: Map<string, string>): void {
@@ -340,8 +323,7 @@ function pictureState(w: Writer, el: Element, list: Map<string, string>): void {
   if (el instanceof HTMLImageElement) keepSize(el, list);
   if (el.localName === 'canvas') {
     const { width, height } = el.getBoundingClientRect();
-    const style = list.get('style') ?? '';
-    list.set('style', `${style}${style && !style.trim().endsWith(';') ? ';' : ''}width:${width}px;height:${height}px`);
+    addStyle(list, `width:${width}px;height:${height}px`);
   }
 }
 

@@ -1,7 +1,7 @@
 // Which side panels show: Claude's on the left, and the right one with what it is showing. The person's view of the
 // canvas, so it is kept in the browser and changes nothing in the board or undo (as `panelSizes.ts` is).
 
-export type RightTab = 'board' | 'layers' | 'controls';
+export type RightTab = 'board' | 'layers' | 'controls' | 'components';
 export type RightView = RightTab | 'comments';
 export type Side = 'claude' | 'right';
 
@@ -160,6 +160,15 @@ export function settlePanels(held: Held, saved: unknown, width: number, claudeRu
 export function savedPanels(held: Held): Choice | null {
   if (held.waiting || !Object.keys(held.choice).length) return null;
   return held.choice;
+}
+
+/** The component whose page someone can see: none with the panel closed or hidden, or on another tab. */
+export function componentInView<T>(
+  open: T | null,
+  { shown, view }: { shown: { right: boolean }; view: RightView },
+  hidden: boolean,
+): T | null {
+  return shown.right && view === 'components' && !hidden ? open : null;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 
 /**
  * The screens whose animated size is for a device they no longer have: a switch of device that was undone, or changed

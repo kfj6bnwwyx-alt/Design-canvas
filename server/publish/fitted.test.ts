@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from '../../src/shell/board.ts';
+import type { Board } from '../../src/model/board.ts';
 import { withFittedHeights } from './fitted.ts';
 
 const frame = (id: string, extra: object = {}) => ({ id, path: `/${id}`, device: 'Mobile', x: 0, y: 0, ...extra });

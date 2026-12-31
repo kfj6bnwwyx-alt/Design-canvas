@@ -13,7 +13,10 @@ const [ORDERS, RETURNS] = FILES;
 const originals = new Map(FILES.map((file) => [file, fs.readFileSync(file, 'utf8')]));
 const now = (file: string) => fs.readFileSync(file, 'utf8');
 
+const PILL = path.resolve('fixtures/source-map-vite/src/Pill.tsx');
+
 test.afterEach(async ({ request }) => {
+  fs.rmSync(PILL, { force: true });
   for (const [file, was] of originals) if (now(file) !== was) fs.writeFileSync(file, was);
   const held = await request.get(`${AT}/__canvas/api/edits`).then((r) => r.json());
   for (const e of held) await request.post(`${AT}/__canvas/api/edits/withdraw`, { data: { id: e.id } });
@@ -86,4 +89,32 @@ test('tells two class lists that read alike apart, which nothing else can', asyn
   await expect(page.locator('.edit-state')).toContainText('Verified', { timeout: 25_000 });
   expect(now(RETURNS)).toBe(originals.get(RETURNS)?.replace('tile pt-4', 'tile pt-5'));
   expect(now(ORDERS)).toBe(originals.get(ORDERS));
+});
+
+test('a change for every use of a component is never written straight to one of them', async ({ page }) => {
+  // The component takes its classes from where it is used, so the one list that has them is that use's.
+  fs.writeFileSync(
+    PILL,
+    `import type { ReactNode } from 'react';
+
+export function Pill({ className, children }: { className: string; children: ReactNode }) {
+  return <p className={className}>{children}</p>;
+}
+`,
+  );
+  const orders = originals.get(ORDERS) as string;
+  const used = `import { Pill } from './Pill.tsx';\n\n${orders.replace(
+    '<p className="tile pt-4">{count}</p>',
+    '$&\n      <Pill className="pill pt-4">Due today</Pill>',
+  )}`;
+  fs.writeFileSync(ORDERS, used);
+  await open(page);
+  await stepPadding(page, '#orders .pill', 'p.pill');
+  await turnOn(page);
+  await expect(page.locator('.edit-route')).toHaveText('Changes every Pill');
+  await expect(direct(page)).toHaveText(
+    'Can’t apply directly: it is for every one, and the one place is outside the component, so only some would change.',
+  );
+  await expect(direct(page).getByRole('button')).toHaveCount(0);
+  expect(now(ORDERS)).toBe(used);
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { AGENT_PIN, agentBox, agentRefsFor, withMissingAsWhole } from './agentPin.ts';
-import type { FrameModel } from './board.ts';
 
 const frame = { id: 'a', path: '/a', device: 'Laptop', x: 1000, y: 200 } as FrameModel;
 const found = (x: number, y: number, width = 100, height = 40) => ({ rect: { x, y, width, height }, moved: false });

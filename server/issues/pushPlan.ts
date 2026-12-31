@@ -2,7 +2,7 @@
 // issue, and the closing of an issue whose thread was marked complete here. Plain decisions, kept apart from running
 // `gh` (push.ts) so they can be tested.
 
-import type { Thread } from '../../src/shared/comment.ts';
+import { type CommentMessage, isOutside, type Thread } from '../../src/shared/comment.ts';
 
 /** One thing to do on GitHub. `key` is what `.canvas/issues.json` remembers once it's done, so it's never done twice. */
 export type Post =
@@ -16,7 +16,7 @@ interface PushPlan {
 }
 
 /** Pulled messages carry the issue's own ids; these are the ones written here. */
-const isPulled = (id: string) => id.startsWith('gh-');
+const isPulled = (m: CommentMessage) => isOutside(m) || m.id.startsWith('gh-');
 
 export const commentKey = (issue: string, message: string) => `${issue}#${message}`;
 export const closeKey = (issue: string) => `${issue}#closed`;
@@ -30,7 +30,7 @@ function postsFor(thread: Thread, repo: string, pushed: ReadonlySet<string>): { 
   const posts: Post[] = [];
   let notPosted = 0;
   for (const m of thread.messages) {
-    if (isPulled(m.id) || pushed.has(commentKey(issue.url, m.id))) continue;
+    if (isPulled(m) || pushed.has(commentKey(issue.url, m.id))) continue;
     if (m.author.kind === 'person')
       posts.push({
         kind: 'comment',

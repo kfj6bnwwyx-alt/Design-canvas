@@ -1,6 +1,6 @@
+import { waitedFor } from '../model/staleEdits.ts';
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
-import { waitedFor } from './staleEdits.ts';
 
 interface Props {
   edit: Edit;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../../src/model/board.ts';
+import { parseBoard } from '../../src/model/boardParse.ts';
+import { parsePublished } from '../../src/model/publishedBoard.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { parseElementMap } from '../../src/shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS } from '../../src/shared/protocol.ts';
-import { PUBLISHED_FILE, parsePublished } from '../../src/shared/published.ts';
-import type { Board } from '../../src/shell/board.ts';
-import { parseBoard } from '../../src/shell/boardParse.ts';
+import { PUBLISHED_FILE } from '../../src/shared/published.ts';
 import { assemble, boardTitle, publishedDocs, VARIANT_NOTE } from './assemble.ts';
 import type { CaptureResult } from './capture.ts';
 import type { Plan } from './sources.ts';
@@ -57,7 +58,15 @@ const png = new Uint8Array([137, 80, 78, 71]);
 const shots = new Map<string, CaptureResult>([
   [
     'f_shot',
-    { ok: true, png, capturedAt: '2026-12-01T12:00:00Z', found: { t_el: { x: 10, y: 20, width: 100, height: 30 } } },
+    {
+      ok: true,
+      png,
+      capturedAt: '2026-12-01T12:00:00Z',
+      found: { t_el: { x: 10, y: 20, width: 100, height: 30 } },
+      hidden: [],
+      covered: 0,
+      fields: 0,
+    },
   ],
   ['f_gone', { ok: false, why: 'net::ERR_CONNECTION_REFUSED' }],
 ]);

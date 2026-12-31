@@ -1,9 +1,9 @@
 // Where comment pins go on a published board, in world px. A pin the canvas recorded sits on its screen; a thread
 // left on the canvas sits at its own spot; a thread with neither is listed but has nowhere to point.
 
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import type { Thread } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
-import type { PublishedBoard } from '../shared/published.ts';
 
 export interface PinSpot {
   thread: Thread;

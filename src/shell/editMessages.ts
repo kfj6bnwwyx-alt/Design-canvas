@@ -1,7 +1,7 @@
+import { type Scope, stillWrites } from '../model/edits.ts';
 import type { Change } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
-import { type Scope, stillWrites } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 
 /** The message that previews a value on an element, or takes the preview off with `null`. */

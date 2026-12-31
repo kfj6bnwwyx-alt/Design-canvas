@@ -1,6 +1,7 @@
 import type { Change, Edit, RejectedVersion } from './edit.ts';
 import { isObject, str } from './guards.ts';
 import { isPath } from './paths.ts';
+import { isRecordedUnder } from './privateSelectors.ts';
 import { isRoutePattern, MAX_ALSO_ON } from './routePatterns.ts';
 import { isSimilarReach } from './similar.ts';
 import { isSourcePlace } from './sourcePlace.ts';
@@ -52,7 +53,7 @@ function isElementEdit(e: Record<string, unknown>): boolean {
   if (!isObject(e.element) || e.token !== undefined) return false;
   if (e.similar !== undefined && !isSimilarReach(e.similar)) return false;
   const el = e.element;
-  if (!isOnRoute(el) || !isPlaced(el)) return false;
+  if (!isOnRoute(el) || !isPlaced(el) || !isRecordedUnder(el.leftOut)) return false;
   return str(el.page, 2048) && str(el.selector, 2000) && str(el.classes) && str(el.text) && str(el.html);
 }
 

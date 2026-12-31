@@ -1,7 +1,7 @@
 import { memo, type PointerEvent } from 'react';
+import type { Doc } from '../model/board.ts';
 import { type DocInfo, docFile } from '../shared/docs.ts';
 import { useAgentName } from './agentName.ts';
-import type { Doc } from './board.ts';
 import { footerOf, previewOf } from './docCards.ts';
 import { DocIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';

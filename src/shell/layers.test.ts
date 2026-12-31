@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 import { ALL_LAYERS, parseLayers, visibleBoard } from './layers.ts';
 
 const board: Board = {

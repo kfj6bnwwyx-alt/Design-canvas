@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { restScripts } from './pageRest.ts';
 import {
-  BROWSER,
+  browserOptions,
   collectScript,
   findRects,
   reachScript,
@@ -14,7 +14,7 @@ import {
 
 // Playwright turns Chrome's sandbox off unless told otherwise.
 it('keeps Chrome in its sandbox', () => {
-  expect(BROWSER.chromiumSandbox).toBe(true);
+  expect(browserOptions().chromiumSandbox).toBe(true);
 });
 
 it('finds elements by selector, through shadow roots, and gives null for none or a bad selector', () => {

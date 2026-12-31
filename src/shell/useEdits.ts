@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Board, FrameModel } from '../model/board.ts';
+import type { EditsCarried } from '../model/carriedEdits.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import { setReach, stampReach } from '../model/editReach.ts';
+import type { EditContext, Scope, TrackedEdit } from '../model/edits.ts';
+import type { TokenChange } from '../model/tokenEdits.ts';
+import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { EditsCarried } from './carriedEdits.ts';
 import { changedIn, offScaleIn, overriddenIn, replacedIn } from './editMessages.ts';
 import {
   applyChange,
@@ -22,16 +27,19 @@ import {
   resetEverything,
   restoreList,
 } from './editOperations.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
-import type { EditContext, Scope, TrackedEdit } from './edits.ts';
+import { placedInstances } from './placedInstances.ts';
+import { reachStore } from './reachStore.ts';
+import { restingScreens } from './restingScreens.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarReaches } from './similarReaches.ts';
-import type { TokenChange } from './tokenEdits.ts';
 import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';
+
+const restsWithNone = (t: TrackedEdit, f: FrameModel): boolean =>
+  restingScreens.showsSnapshot(f.id) && placedInstances.hasNone(t, f);
 
 export interface EditsApi {
   edits: TrackedEdit[];
@@ -42,6 +50,10 @@ export interface EditsApi {
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
   resetElement: (elementId: string) => string[];
   resetAll: () => void;
+  /** Say how far an element's change goes: to its component everywhere, or to this one. */
+  setReach: (elementId: string, reach: ComponentReach['reach'], subject?: Omit<ComponentReach, 'reach'>) => void;
+  /** Put what is now known of an element's component on its edits that nobody has in hand. */
+  stampReach: (elementId: string, said: ComponentReach, source?: string | null) => void;
   /** Move an edit whose element can't be found onto the one picked for it. */
   reanchor: (id: string, el: ElementSnapshot, frameId: string) => void;
   /** Go back to a list from before (undo). */
@@ -87,6 +99,8 @@ export interface Standing {
   verified: (t: TrackedEdit) => boolean;
   /** Applied or verified: its preview stays off. */
   inSource: IsInSource;
+  /** Not sent, changed since or failed: what it says of its element may be brought up to date. */
+  isOpen: (t: TrackedEdit) => boolean;
   /** A new token in the source that no page has yet: its preview stays on. */
   unshown?: (t: TrackedEdit) => boolean;
   isSent: (id: string) => boolean;
@@ -112,11 +126,12 @@ export function useEdits(
   const ids = useEditContext(framework, scale.css);
 
   const frames = board?.frames ?? [];
-  const previews = editPreviews(frames, inspectors, pages);
+  const previews = editPreviews(frames, inspectors, pages, restsWithNone);
   const context: EditContext = {
     ...ids,
     pages,
     similarOf: (at) => similarReaches.of(at, pages),
+    reachOf: reachStore.reachOf,
     ...(standing && { verified: standing.verified, unshown: standing.unshown }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
@@ -151,6 +166,13 @@ export function useEdits(
     resetElement: (elementId) => resetElement(work, elementId),
     resetAll: () => resetEverything(work),
     reanchor: (...args) => reanchorEdit(work, ...args),
+    setReach: (...args) => restoreList(work, setReach(latest.current, ...args), standing?.inSource),
+    stampReach: (elementId, said, source) =>
+      restoreList(
+        work,
+        stampReach(latest.current, elementId, said, (t) => !standing || standing.isOpen(t), source),
+        standing?.inSource,
+      ),
     restore: (to) => restoreList(work, to),
     carried,
     removeGroup: (group) => changeEdits((list) => list.filter((t) => t.group !== group)),

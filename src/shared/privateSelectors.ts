@@ -39,12 +39,26 @@ export function parsePrivateSelectors(v: unknown): string[] | null {
 
 export const NO_PRIVATE_SETTING: PrivateSetting = { selectors: [], problem: null };
 
+const NOT_KEPT = 'so no last-seen pages are kept, and what you pick on a page is given as blocks,';
+
 const stopped = (why: string): PrivateSetting => ({
   selectors: [],
-  problem: `.canvas/${PRIVATE_FILE} ${why}, so no last-seen pages are kept until it’s put right.`,
+  problem: `.canvas/${PRIVATE_FILE} ${why}, ${NOT_KEPT} until it’s put right.`,
 });
 
 export const unreadableSetting = (): PrivateSetting => stopped('can’t be read');
+
+/** A selector that can't be told from a page's markup, named. */
+export const unfollowedSetting = (selector: string): PrivateSetting =>
+  stopped(
+    `has “${selector}”, which can’t be followed in a saved page (use a class, an id, an attribute or a place like :nth-child(2), with no more than a few steps)`,
+  );
+
+/** One that took too long on a page, named: what it says is fine, but not over a list as long as that page has. */
+export const slowSetting = (selector: string): PrivateSetting =>
+  stopped(
+    `has “${selector}”, which took too long to look for in one of your pages (give what is private a class or an attribute and name that, or use fewer “~” and “:has()”)`,
+  );
 
 /** The selector a browser says isn't one, named. */
 export const badSelectorProblem = (selector: string): string =>
@@ -66,6 +80,25 @@ export function parsePrivateSetting(text: string | null): PrivateSetting {
   if (bad !== undefined) return stopped(`has “${String(bad).slice(0, 60)}”, which isn’t a selector`);
   return { selectors: parsePrivateSelectors(list) ?? [], problem: null };
 }
+
+/** What to say where a picture, or a published board, waits for the setting to be put right. */
+export const nothingTaken = (problem: string): string =>
+  problem.replace(NOT_KEPT, 'so nothing is copied out of a page');
+
+/** What the project named when an element was written down, all of it left out there (`leavingOut` in the inspector). */
+export interface RecordedUnder {
+  leftOut?: string[];
+}
+
+/** That of a record, for one made from it; nothing where nothing was named. */
+export const recordedUnder = ({ leftOut }: RecordedUnder): RecordedUnder => (leftOut?.length ? { leftOut } : {});
+
+/** That from untrusted JSON: a list that isn't one says nothing, so what it is on is taken as private. */
+export const parseRecordedUnder = (v: Record<string, unknown>): RecordedUnder =>
+  recordedUnder({ leftOut: parsePrivateSelectors(v.leftOut) ?? undefined });
+
+/** Absent, or a list of selectors. */
+export const isRecordedUnder = (v: unknown): boolean => v === undefined || parsePrivateSelectors(v) !== null;
 
 /** Whether a page written out leaving out `left` leaves out all that `wanted` names. */
 export const coversPrivate = (left: readonly string[] | undefined, wanted: readonly string[]): boolean =>

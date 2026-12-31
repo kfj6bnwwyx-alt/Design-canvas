@@ -16,6 +16,7 @@ export class Overlay {
   private readonly working: HTMLElement;
   /** Holds a box per element like the selection, made as they're needed. */
   private readonly similar: HTMLElement;
+  private readonly instances: HTMLElement;
 
   /** Whether a match's outline carries a × that takes it out: the live page's inspector, which can hear it. */
   takeable = false;
@@ -28,6 +29,8 @@ export class Overlay {
       div { position: fixed; box-sizing: border-box; pointer-events: none; display: none; }
       .hover { outline: 1px dashed #4f8cff; background: rgba(79,140,255,.08); }
       .similar div { outline: 2px solid #a05cf0; background: rgba(160,92,240,.1); }
+      .instances div { position: fixed; display: none; box-sizing: border-box; outline: 2px solid #b79cf5;
+             background: rgba(183,156,245,.12); }
       .similar.takeable div::after { content: '\u00d7'; position: absolute; top: -10px; right: -10px; width: 16px;
              height: 16px; border-radius: 50%; background: #7c3bd0; color: #fff; font: 14px/15px sans-serif; text-align: center; }
       .selected { outline: 2px solid #4f8cff; }
@@ -46,7 +49,7 @@ export class Overlay {
       }
     </style>
     <div class="margin"></div><div class="padding"></div>
-    <section class="similar"></section><div class="working"></div><div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
+    <section class="similar"></section><section class="instances"></section><div class="working"></div><div class="hover"></div><div class="selected"></div><div class="tag"></div>`;
     const q = (c: string) => root.querySelector(`.${c}`) as HTMLElement;
     this.hover = q('hover');
     this.selected = q('selected');
@@ -55,6 +58,7 @@ export class Overlay {
     this.tag = q('tag');
     this.working = q('working');
     this.similar = q('similar');
+    this.instances = q('instances');
   }
 
   /** The element Claude is working on, saying whether its mark moved. `data-working` is how a flow can tell, past the closed shadow root. */
@@ -70,14 +74,23 @@ export class Overlay {
    */
   drawSimilar(rects: DOMRect[]): boolean {
     this.similar.classList.toggle('takeable', this.takeable);
-    const boxes = this.similar.children;
-    while (boxes.length < rects.length) this.similar.append(document.createElement('div'));
+    return this.outline(this.similar, 'data-similar', rects);
+  }
+
+  /** The instances of a component, saying whether any moved; `data-instances` is how many. */
+  drawInstances(rects: DOMRect[]): boolean {
+    return this.outline(this.instances, 'data-instances', rects);
+  }
+
+  private outline(layer: HTMLElement, attribute: string, rects: DOMRect[]): boolean {
+    const boxes = layer.children;
+    while (boxes.length < rects.length) layer.append(document.createElement('div'));
     let moved = false;
     for (let i = 0; i < boxes.length; i++) if (place(boxes[i] as HTMLElement, rects[i] ?? null)) moved = true;
     const shown = String(rects.length || '');
-    if (shown === (this.host.getAttribute('data-similar') ?? '')) return moved;
-    if (shown) this.host.setAttribute('data-similar', shown);
-    else this.host.removeAttribute('data-similar');
+    if (shown === (this.host.getAttribute(attribute) ?? '')) return moved;
+    if (shown) this.host.setAttribute(attribute, shown);
+    else this.host.removeAttribute(attribute);
     return true;
   }
 

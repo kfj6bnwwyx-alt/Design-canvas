@@ -67,6 +67,13 @@ export class SnapshotWindows {
     this.publish();
   }
 
+  /** The screen left the board: its frames, and whatever was asked of them. */
+  forget(frameId: string): void {
+    this.register(frameId, null);
+    this.asked.delete(frameId);
+    this.presses.done(frameId);
+  }
+
   /** The addresses of the frames to show for a screen whose newest snapshot is at `latest`, the one on screen first. */
   sources(frameId: string, latest: string): string[] {
     const el = this.frames.get(frameId);
@@ -80,6 +87,11 @@ export class SnapshotWindows {
     for (const [id, el] of this.frames) if (el.contentWindow === source) return id;
     for (const [id, { el }] of this.loading) if (el.contentWindow === source) return id;
     return undefined;
+  }
+
+  /** The screens with a snapshot's frame. */
+  screens(): string[] {
+    return [...this.frames.keys()];
   }
 
   /** The frame on screen. */

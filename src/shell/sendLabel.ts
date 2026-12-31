@@ -1,8 +1,9 @@
 // What the edits list's Send button says.
+
+import { needsSending } from '../model/editSending.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { Edit } from '../shared/edit.ts';
 import { isWritten } from './directSwaps.ts';
-import { needsSending } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
 
 export function sendLabel(edits: TrackedEdit[], sent: Record<string, Edit>, held: Set<string>, agent: string): string {
   const toSend = needsSending(edits, sent, held).length;

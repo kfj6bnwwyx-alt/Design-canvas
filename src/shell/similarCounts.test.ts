@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { type EditPages, editPagesFor } from '../model/editPages.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { type EditPages, editPagesFor } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 import { GIVE_UP, reachOf, type ScreenCount, SimilarCounts, type Subject, tally } from './similarCounts.ts';
 import { totalText } from './similarText.ts';
@@ -108,6 +108,36 @@ describe('taking a match out', () => {
     expect(counts.ask()?.except).toEqual([gone]);
     counts.putBack(frames);
     expect(counts.ask()?.except).toBeUndefined();
+  });
+
+  it('is put back one at a time, and as it was before', () => {
+    const { counts } = started();
+    const other = { ...gone, selector: 'li:nth-of-type(9)' };
+    counts.takeOut(gone, frames);
+    const restore = counts.remember();
+    counts.takeOut(other, frames);
+    counts.takeOut(other, frames);
+    expect(counts.out()).toEqual([gone, other]);
+    counts.putBack(frames, gone);
+    expect(counts.out()).toEqual([other]);
+    restore(frames);
+    expect(counts.ask()?.except).toEqual([gone]);
+    // Once it is off, too: it is what the next look at the same thing starts from.
+    counts.takeOut(other, frames);
+    counts.stop();
+    restore(frames);
+    counts.start(selected(), 0);
+    expect(counts.ask()?.except).toEqual([gone]);
+  });
+
+  it('is asked again only of the screens of the page it is on', () => {
+    const { counts, id: requestId } = started();
+    counts.takeOut(gone, frames);
+    counts.answered('a', found(requestId, 2), false);
+    counts.answered('b', found(requestId, 3), false);
+    counts.putBack(frames, gone);
+    expect(counts.count('a', standing).count).toBeNull();
+    expect(counts.count('b', standing).count).toBe(3);
   });
 });
 

@@ -1,8 +1,8 @@
 // The plain pieces of what useFrameSizes keeps: which layers are seen, what a watch's answer does to the fits, and where
 // a screen's height comes from. Kept apart so they can be tested without a board.
 
-import type { FrameModel } from './board.ts';
-import { type Fits, followFit, type HeightSource } from './fit.ts';
+import type { FrameModel } from '../model/board.ts';
+import { type Fits, followFit, type HeightSource } from '../model/fit.ts';
 import type { Action } from './screenWatch.ts';
 
 /** A copy of `all` without `id`. */

@@ -19,7 +19,7 @@ const board = { frames: [], notes: [], connectors: [] };
 const threads: never[] = [];
 
 /** As useShell makes them on every render: new objects round the same values. */
-const overlays = (over: { trouble?: string; selected?: string } = {}) =>
+const overlays = (over: { trouble?: string; selected?: string; picked?: object[]; sheet?: string } = {}) =>
   createElement(BoardOverlays, {
     ready: { board },
     config: { target: 'http://localhost:1', notices: [], codexNote: null },
@@ -28,7 +28,16 @@ const overlays = (over: { trouble?: string; selected?: string } = {}) =>
     selection: { selected: { kind: 'note', id: over.selected ?? 'n1' }, pointerOver: null },
     edits: {},
     comments: { threads },
-    claude: { status: null, sayings: [], runs: { turns: [], agent: 'claude' }, target: null },
+    claude: {
+      status: null,
+      sayings: [],
+      runs: { turns: [], agent: 'claude' },
+      target: null,
+      moved: { notices: [] },
+      picked: { notices: over.picked ?? [] },
+    },
+    sheet: { notice: over.sheet ?? null },
+    options: { notice: null },
   } as unknown as Parameters<typeof BoardOverlays>[0]);
 
 const PARTS = [
@@ -65,6 +74,18 @@ describe('an overlay failing', () => {
     const { host, rerender, unmount } = render(overlays());
     broken.clear();
     rerender(overlays({ trouble: 'That didn’t save.' }));
+    expect(failures(host)).toEqual([]);
+    unmount();
+  });
+
+  it.each([
+    ['a sheet', { sheet: 'The sheet can’t open.' }],
+    ['a picked option', { picked: [{ key: 'k1', name: 'Button', ended: null, found: null }] }],
+  ])('draws the notices again for one of %s', (_of, over) => {
+    broken.add('notices');
+    const { host, rerender, unmount } = render(overlays());
+    broken.clear();
+    rerender(overlays(over));
     expect(failures(host)).toEqual([]);
     unmount();
   });

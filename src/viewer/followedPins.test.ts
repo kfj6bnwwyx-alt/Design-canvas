@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import type { Thread } from '../shared/comment.ts';
-import type { PublishedBoard } from '../shared/published.ts';
 import { followedPins, pinsToFollow, screenOfThread } from './followedPins.ts';
 import { numberThreads } from './pinSpots.ts';
 

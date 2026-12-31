@@ -19,6 +19,8 @@ export interface Swap {
   selector: string;
   elementHtml: string;
   css?: string;
+  /** The rules of the page's fonts that nothing on it used, which what is swapped in may. */
+  faces?: string;
   /** What the page is, said when the selector doesn't fit it. */
   where?: string;
 }
@@ -80,6 +82,7 @@ export function swapElement(base: string, swap: Swap): { html: string } | { erro
   withoutScrollMark(doc);
   // A draft's elements are written in the draft, not where the page's were.
   withoutSourcePlaces(doc);
+  if (swap.faces) addStyles(doc, swap.faces);
   if (swap.css) addStyles(doc, swap.css);
   return { html: serialize(doc) };
 }

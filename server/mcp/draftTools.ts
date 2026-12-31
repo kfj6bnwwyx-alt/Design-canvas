@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
+import { MAX_ADDS, type OptionComponent, parseAdds } from '../../src/shared/componentOptions.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug, MAX_DRAFT, optionSlug, slugify } from '../../src/shared/drafts.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
@@ -43,6 +44,10 @@ export interface DraftOptions {
   run: boolean;
   /** Makes a draft's file the caller's own; false when another run going is drawing it (fileClaims.ts). */
   claim: (file: string) => boolean;
+  /** Has an open screen of a page say how it looks now; false where none could. */
+  fresh?: PageSources['fresh'];
+  /** The component this run was asked for options of: what it draws as options are of it. */
+  component?: OptionComponent;
 }
 
 /** The file a draft goes in: the one it replaces, one named for what it's an option of, or one named for itself. */
@@ -102,6 +107,13 @@ const draftScreenSchema = (run: boolean) => ({
     .describe(
       'This is one of several options for that page, to choose between. The canvas shows it beside the screen with a way to pick it.',
     ),
+  adds: z
+    .array(z.string().min(1).max(100))
+    .max(MAX_ADDS)
+    .optional()
+    .describe(
+      'For an option of a component: the props or slots it needs that the component does not have, like ["icon"]. The person is told before they pick. Rewriting an option (replaces), say them again as they are now, [] for none; left out, they stay as they were.',
+    ),
 });
 
 type DraftScreenInput = z.infer<z.ZodObject<ReturnType<typeof draftScreenSchema>>>;
@@ -112,11 +124,21 @@ const NAME_TAKEN =
 
 const UPDATED = "The draft's screen on the board was updated, and no screen was added.";
 
+/** What an option is of and adds. One that is rewritten may say what it adds now without what it is of. */
+const optionFacts = (
+  { option_of, adds }: Pick<DraftScreenInput, 'option_of' | 'adds'>,
+  component: OptionComponent | undefined,
+) => ({
+  ...(adds && { adds: parseAdds(adds) }),
+  ...(option_of && { optionOf: option_of, ...(component && { component }) }),
+});
+
 /** Write the draft, put it on the board, and say what happened. */
 async function draftScreen(
-  { drafts, snapshots, addScreen, boardPages, noApp, readPage, whyNotKnown, setStatus, claim }: DraftOptions,
-  { name, html, from_page, selector, element_html, css, device, height, replaces, option_of }: DraftScreenInput,
+  o: DraftOptions,
+  { name, html, from_page, selector, element_html, css, device, height, replaces, option_of, adds }: DraftScreenInput,
 ) {
+  const { drafts, snapshots, addScreen, boardPages, noApp, readPage, whyNotKnown, setStatus, claim } = o;
   const slug = slugForDraft({ name, replaces, option_of });
   if (typeof slug !== 'string') return error(slug.error);
   const source = await draftSource(
@@ -125,6 +147,7 @@ async function draftScreen(
       keepsSnapshots: snapshots.on,
       lastSeen: (page, width) => snapshots.lastSeen(page, width),
       noApp,
+      fresh: o.fresh,
       readPage: async (page) => {
         const unknown = await whyNotKnown(page);
         return unknown ? { error: unknown } : readPage(page);
@@ -142,7 +165,7 @@ async function draftScreen(
     name,
     ...(device ? { device } : { anySize: true }),
     ...(height !== undefined && { height }),
-    ...(option_of && { optionOf: option_of }),
+    ...optionFacts({ option_of, adds }, o.component),
   });
   const why = typeof said === 'string' ? said : null;
   // It's saved either way, and goes on the board by calling this again once the canvas is open.

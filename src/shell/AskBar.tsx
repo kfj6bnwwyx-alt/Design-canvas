@@ -1,14 +1,24 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import { type AskRequest, type AskTarget, DEFAULT_OPTIONS, MAX_OPTIONS, MIN_OPTIONS } from '../shared/claude.ts';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { Box, View } from '../model/viewport.ts';
+import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
+import { askPrefill, withSeed } from './askPrefill.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { askDraft, useKeptText } from './claudeDraft.ts';
 import { AskIcon } from './icons.tsx';
+import { OptionCount } from './OptionCount.tsx';
 import { RunPicker } from './RunPicker.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
-import type { Box, View } from './viewport.ts';
 import './Claude.css';
 import { useAgentName } from './agentName.ts';
 
@@ -45,8 +55,6 @@ export interface BarAsk {
 /** The box on the board offers Claude's models only: agents are changed in the panel. */
 const CLAUDE = { id: 'claude', name: 'Claude' };
 
-const COUNTS = Array.from({ length: MAX_OPTIONS - MIN_OPTIONS + 1 }, (_, i) => MIN_OPTIONS + i);
-
 const placeholderFor = (target: AskTarget, isDraft: boolean, agent: string) => {
   if (target.element) return `Ask ${agent} to change this element…`;
   return isDraft ? 'What should this screen be?' : `Ask ${agent} to change this screen…`;
@@ -64,21 +72,28 @@ interface BoxProps {
   text: string;
   setText: (text: string) => void;
   choosesRun: boolean;
+  /** Goes up as a sentence is put in the box: the person carries on at its end. */
+  seeds: number;
   onAsk: (request: AskRequest) => Promise<boolean>;
   /** `restoreFocus`: Esc, which puts the focus back on the icon that opened the box. */
   onClose: (restoreFocus?: boolean) => void;
 }
 
 /** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
-function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, onClose }: BoxProps) {
+function AskBox({ target, left, top, measure, text, setText, choosesRun, seeds, onAsk, onClose }: BoxProps) {
   const agent = useAgentName();
   const [exploring, setExploring] = useState(false);
   const [count, setCount] = useState(DEFAULT_OPTIONS);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    const field = input.current;
+    if (!field) return;
+    field.focus();
+    if (!seeds) return;
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollTop = field.scrollHeight;
+  }, [seeds]);
 
   const isDraft = !!draftSlug(target.page) && !target.element;
   const wrote = text.trim();
@@ -129,20 +144,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
         >
           Explore options
         </button>
-        {exploring && (
-          <select
-            className="ask-count"
-            aria-label="How many options"
-            value={count}
-            onChange={(e) => setCount(Number(e.target.value))}
-          >
-            {COUNTS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        )}
+        {exploring && <OptionCount count={count} onCount={setCount} />}
         <button type="button" className="ask-send" disabled={!canSend} onClick={send}>
           {exploring ? `Draw ${count} options` : isDraft ? 'Build' : `Ask ${agent}`}
         </button>
@@ -171,6 +173,21 @@ export function AskBar(props: Props) {
   useEffect(() => {
     if (focusSignal) setOpenFor(latestKey.current);
   }, [focusSignal, latestKey]);
+
+  // A sentence begun elsewhere in the panel opens the box with it, on what is selected, keeping what was typed.
+  const prefill = useSyncExternalStore(askPrefill.subscribe, askPrefill.take);
+  const taken = useRef(prefill?.n ?? 0);
+  const [seeds, setSeeds] = useState(0);
+  useEffect(() => {
+    if (!prefill || prefill.n === taken.current) return;
+    taken.current = prefill.n;
+    const earlier = askDraft.seed;
+    askDraft.seed = prefill.text;
+    setText((was) => withSeed(was, prefill.text, earlier));
+    setSeeds(prefill.n);
+    setOpenFor(latestKey.current);
+  }, [prefill, latestKey, setText]);
+  useEffect(() => askPrefill.askable(!unavailable), [unavailable]);
 
   if (!target || !box || !iconBox || !stage) return null;
   if (unavailable) return bar?.(null) ?? null;
@@ -208,6 +225,7 @@ export function AskBar(props: Props) {
           text={text}
           setText={setText}
           choosesRun={props.choosesRun}
+          seeds={seeds}
           onAsk={onAsk}
           onClose={(restoreFocus) => {
             setOpenFor(null);

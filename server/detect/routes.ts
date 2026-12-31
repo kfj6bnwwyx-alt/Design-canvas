@@ -119,9 +119,41 @@ interface FileRoutes {
 async function* routeFiles(root: string, kinds: RouteKind[], budget: { left: number }) {
   for (const kind of kinds) {
     for (const dir of LAYOUTS[kind].dirs) {
-      for (const parts of await walk(path.join(root, dir), budget)) yield { kind, parts };
+      for (const parts of await walk(path.join(root, dir), budget)) yield { kind, dir, parts };
     }
   }
+}
+
+/** Files the framework shows round pages, or in place of one, wherever its routes are. */
+const AROUND: Partial<Record<RouteKind, RegExp>> = {
+  'next-app': /(^|\/)(layout|template|loading|error|global-error|not-found|default)\.(tsx|jsx|ts|js)$/,
+  'next-pages': /^_(app|document|error)\.(tsx|jsx|ts|js)$/,
+  sveltekit: /(^|\/)\+(layout|error)\.svelte$/,
+};
+
+/** A file the framework shows by where it is, relative to the project, with `/`. */
+export interface RouteFile {
+  file: string;
+  /** What it is round pages, rather than one. */
+  around: boolean;
+  /** The address it makes, or the pattern of them; null for one that can't be written as either. */
+  route: string | null;
+}
+
+/** The files that a framework shows by where they are (dynamic pages too). */
+export async function routeFilesOf(root: string): Promise<RouteFile[]> {
+  const pkg = await readJson(path.join(root, 'package.json'));
+  const deps = { ...asRecord(pkg?.dependencies), ...asRecord(pkg?.devDependencies) };
+  const found = new Map<string, RouteFile>();
+  const kinds = kindsOf((name) => name in deps);
+  for await (const { kind, dir, parts } of routeFiles(root, kinds, { left: LIMITS.entries })) {
+    const file = [dir, ...parts].join('/');
+    const around = AROUND[kind]?.test(parts.join('/')) ?? false;
+    const isPage = LAYOUTS[kind].file(parts[parts.length - 1]) !== null && !parts.some((p) => isPrivate(kind, p));
+    if (!around && !isPage) continue;
+    found.set(file, { file, around, route: around ? null : (routeOf(kind, parts) ?? patternOf(kind, parts)) });
+  }
+  return [...found.values()].sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /** The pages the project's route files make, for the frameworks it has. */

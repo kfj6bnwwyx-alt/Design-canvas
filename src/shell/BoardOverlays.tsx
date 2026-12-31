@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { View } from '../model/viewport.ts';
 import { withCodexNote } from '../shared/codexNote.ts';
 import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
@@ -19,7 +20,9 @@ import type {
 import { ElementBar } from './ElementBar.tsx';
 import { barTarget } from './elementBar.ts';
 import type { ElementEdits } from './elementFields.ts';
+import { MovedNotice } from './MovedNotice.tsx';
 import { noticesKey } from './noticesKey.ts';
+import { OptionNotice } from './OptionNotice.tsx';
 import { floating, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
@@ -28,10 +31,11 @@ import { selectionRects, withRect } from './selectionRect.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { TroubleNotice } from './TroubleNotice.tsx';
 import { useView } from './useCamera.ts';
+import type { ComponentOptionsApi } from './useComponentOptions.ts';
+import type { ComponentSheetApi } from './useComponentSheet.ts';
 import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 import { useLatest } from './useLatest.ts';
-import type { View } from './viewport.ts';
 
 interface PinsProps {
   /** The board, whose screens the pins are on. */
@@ -161,6 +165,8 @@ function Ask({ sizes: savedSizes, view, selection, claude, camera, edits, ...pro
 }
 
 interface BoardOverlaysProps {
+  sheet: Pick<ComponentSheetApi, 'notice' | 'dismiss'>;
+  options: Pick<ComponentOptionsApi, 'notice' | 'dismiss'>;
   ready: Ready;
   config: Pick<ConfigDomain, 'target' | 'notice' | 'notices' | 'codexNote'>;
   view: AskProps['view'] & Pick<ViewDomain, 'store' | 'layers'>;
@@ -179,11 +185,22 @@ interface BoardOverlaysProps {
   selection: AskProps['selection'];
   edits: AskProps['edits'];
   comments: PinsProps['comments'];
-  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings'>;
+  claude: AskProps['claude'] & Pick<ClaudeDomain, 'status' | 'sayings' | 'moved' | 'picked'>;
 }
 
 /** What's drawn over the board in screen px: Claude's status, comment pins and the box for asking Claude. */
-export function BoardOverlays({ ready, config, view, board, selection, edits, comments, claude }: BoardOverlaysProps) {
+export function BoardOverlays({
+  ready,
+  config,
+  view,
+  board,
+  selection,
+  edits,
+  comments,
+  claude,
+  sheet,
+  options,
+}: BoardOverlaysProps) {
   const camera = useView(view.store);
   const told = useDismissable(withCodexNote(config.notices, config.codexNote, claude.runs.agent));
   const said = noticesKey([
@@ -196,6 +213,10 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
     board.keptNotice?.text,
     board.editsNotice?.text,
     board.trouble.text,
+    sheet.notice,
+    options.notice,
+    // Said again as a look ends: what it found is new then.
+    ...[...claude.moved.notices, ...claude.picked.notices].map((n) => `${n.key} ${JSON.stringify(n.found)}`),
   ]);
   return (
     <>
@@ -232,6 +253,14 @@ export function BoardOverlays({ ready, config, view, board, selection, edits, co
           {board.trouble.text && !board.openDoc && (
             <TroubleNotice text={board.trouble.text} dismiss={board.trouble.dismiss} />
           )}
+          {claude.moved.notices.map((n) => (
+            <MovedNotice key={n.key} notice={n} goTo={claude.moved.goTo} dismiss={claude.moved.dismiss} />
+          ))}
+          {claude.picked.notices.map((n) => (
+            <OptionNotice key={n.key} notice={n} goTo={claude.picked.goTo} dismiss={claude.picked.dismiss} />
+          ))}
+          {sheet.notice && <TroubleNotice text={sheet.notice} dismiss={sheet.dismiss} />}
+          {options.notice && <TroubleNotice text={options.notice} dismiss={options.dismiss} />}
           {told.map((n) => (
             <TroubleNotice key={n.text} text={n.text} dismiss={n.dismiss} />
           ))}

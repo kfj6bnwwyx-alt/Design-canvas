@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import type { Inspectors } from './bridge.ts';
 import { renderHook } from './testRender.ts';
 import { useTokenReads } from './useTokenReads.ts';
@@ -89,5 +89,31 @@ describe('useTokenReads', () => {
     expect(result.current.omitted).toBe(40);
     await answer('a', 't3');
     expect(result.current.omitted).toBe(7);
+  });
+});
+
+describe('a screen that leaves the board', () => {
+  const answer = async (reads: ReturnType<typeof useTokenReads>, frameId: string, requestId: string) => {
+    void reads.read(frameId);
+    const said = { omitted: 40, unreadable: ['cdn.example'] };
+    reads.answered({ type: 'tokens-read', requestId, tokens: [], ...said } as never);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it('takes what its page left out, or couldn’t read, off what the panel says', async () => {
+    const { result } = renderHook(() => useTokenReads(inspectors, [frame]));
+    await act(() => answer(result.current, 'a', 't1'));
+    expect([result.current.omitted, result.current.unreadable]).toEqual([40, ['cdn.example']]);
+    expect(result.current.parts).toHaveProperty('a');
+    act(() => result.current.forget('a'));
+    expect([result.current.omitted, result.current.unreadable]).toEqual([0, []]);
+    expect(result.current.parts).toEqual({});
+  });
+
+  it('while its page was being read adds nothing', async () => {
+    const { result } = renderHook(() => useTokenReads(inspectors, []));
+    await act(() => answer(result.current, 'a', 't1'));
+    expect([result.current.omitted, result.current.unreadable]).toEqual([0, []]);
+    expect(result.current.parts).toEqual({});
   });
 });

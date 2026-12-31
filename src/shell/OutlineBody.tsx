@@ -3,11 +3,11 @@
 // Enter picks and Escape closes.
 
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { filterUnplaced, omittedNotice, type UnplacedDoc } from '../model/unplacedDocs.ts';
 import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon } from './icons.tsx';
 import { filterOutline, KIND_NAMES, type OutlineEntry, type OutlineKind } from './outline.ts';
 import { clampedTo, focusAfterPlacing, isTypedCharacter, outlineKeyStep } from './outlineKeys.ts';
 import { UnplacedDocs } from './UnplacedDocs.tsx';
-import { filterUnplaced, omittedNotice, type UnplacedDoc } from './unplacedDocs.ts';
 import './Outline.css';
 
 const ICONS: Record<OutlineKind, () => ReactNode> = {

@@ -635,6 +635,8 @@ test('Comments is a tab with the count of open threads, reached with the arrows'
 
   await tab(page, 'Controls').click();
   await page.keyboard.press('ArrowRight');
+  await selectedTab(page, 'Components');
+  await page.keyboard.press('ArrowRight');
   await expect(commentsTab(page)).toHaveAttribute('aria-selected', 'true');
   await expect(commentsTab(page)).toBeFocused();
   await expect(commentsTab(page)).toHaveClass('on');
@@ -756,7 +758,7 @@ test('the Comment tool opens a closed panel, and a comment left after closing it
   await expect(right(page)).toBeHidden();
 });
 
-test('the four tabs and the way to close fit the right panel as it opens and at its narrowest', async ({ page }) => {
+test('the five tabs and the way to close fit the right panel as it opens and at its narrowest', async ({ page }) => {
   await open(page);
   await clearComments(page);
   for (let i = 0; i < 101; i++) await postComment(page);
@@ -776,7 +778,7 @@ test('the four tabs and the way to close fit the right panel as it opens and at 
       expect(box.x + box.width).toBeLessThanOrEqual(hide.x);
       from = box.x + box.width;
     }
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(5);
     expect(hide.x + hide.width).toBeLessThanOrEqual(panel.x + panel.width);
   };
   await fits();

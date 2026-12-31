@@ -1,9 +1,12 @@
 // Edits across the addresses of one param route, over a plain list and what each screen was told.
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { ctx, el as fixture, same } from '../model/editFixtures.ts';
+import { type EditPages, editPagesFor, NO_ROUTES } from '../model/editPages.ts';
+import { findEdit, originalValue, recordChange, type TrackedEdit } from '../model/edits.ts';
+import { undecided } from '../model/editVersions.ts';
 import type { ElementSnapshot, ShellMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx, el as fixture, same } from './editFixtures.ts';
 import {
   applyChange,
   changesInScope,
@@ -15,10 +18,7 @@ import {
   replayIn,
   resetElement,
 } from './editOperations.ts';
-import { type EditPages, editPagesFor, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
-import { findEdit, originalValue, recordChange, type TrackedEdit } from './edits.ts';
-import { undecided } from './editVersions.ts';
 import { editShows } from './restingNeeds.ts';
 import { rawCss } from './scaleCore.ts';
 

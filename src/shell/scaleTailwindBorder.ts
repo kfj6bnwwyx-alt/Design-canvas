@@ -1,8 +1,8 @@
 // Tailwind's classes for borders and shadows: `border`, `border-2`, `border-red-500`, `shadow-md`. A width or colour
 // set on one side (`border-t-4`) is among the classes a change of all four replaces, so they're named together.
 
+import { compactRgb } from '../model/colors.ts';
 import { parseShadow, showsLayer } from '../shared/shadow.ts';
-import { compactRgb } from './colors.ts';
 import { fmt, px } from './scaleCore.ts';
 import { type NamedShadow, noShadow, shadowNamed } from './shadows.ts';
 

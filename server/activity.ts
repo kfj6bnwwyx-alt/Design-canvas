@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import {
@@ -12,6 +11,8 @@ import {
 import { pageOf, type Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { samePage } from '../src/shared/paths.ts';
+import { recordedUnder } from '../src/shared/privateSelectors.ts';
+import { gitSays } from './git.ts';
 import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
 
@@ -70,6 +71,7 @@ export class ActivityLog {
       selector: edit.element?.selector ?? '',
       text: edit.element ? edit.element.text : tokenLabel(edit.token),
       ...(edit.variant && { variant: edit.variant }),
+      ...recordedUnder(edit.element ?? {}),
       changes: edit.changes.map((c) => `${c.prop} ${c.from} → ${c.to}`).join('; '),
       ...(detail && { detail }),
     });
@@ -87,6 +89,7 @@ export class ActivityLog {
       ...(a.kind === 'doc' && { doc: a.slug }),
       selector: a.kind === 'element' ? a.selector : '',
       text: a.kind === 'element' ? a.text : '',
+      ...(a.kind === 'element' && recordedUnder(a)),
       changes: '',
       ...(agent && (event === 'asked' || event === 'unasked') && { agent }),
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),
@@ -137,11 +140,7 @@ export class ActivityLog {
 
 /** The person using the canvas: the project's git user name, else the OS user. */
 export async function localPerson(root: string | null): Promise<Actor> {
-  const name = await new Promise<string>((resolve) => {
-    execFile('git', ['config', 'user.name'], { cwd: root ?? process.cwd(), timeout: 2000 }, (err, out) =>
-      resolve(err ? '' : out.trim()),
-    );
-  });
+  const name = await gitSays(root ?? process.cwd(), ['config', 'user.name'], 2000);
   return { kind: 'person', name: name || os.userInfo().username || 'You' };
 }
 

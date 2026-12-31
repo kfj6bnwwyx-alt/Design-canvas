@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 
 interface Draft {
   text: string;
+  /** The last sentence put in it from elsewhere. */
+  seed?: string;
 }
 
 /** Claude's message box. */

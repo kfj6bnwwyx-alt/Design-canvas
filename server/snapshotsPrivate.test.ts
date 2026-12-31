@@ -46,3 +46,22 @@ it('keeps nothing new, and removes nothing, while the setting can’t be read', 
   await expect(files.write(page({ page: '/b' }))).rejects.toThrow('It isn’t JSON.');
   expect(await files.list()).toHaveLength(1);
 });
+
+it('refuses a page that says it left out what the project names, and still has it in an attribute', async () => {
+  setting = { selectors: ['.name'], problem: null };
+  const write = (html: string) => files.write(page({ html, leftOut: ['.name'] }));
+  await expect(write('<p class="name" title="Jane">████</p>')).rejects.toThrow();
+  await expect(write('<p class="name">Jane</p>')).rejects.toThrow();
+  await write('<p class="name" data-canvas-masked>████</p>');
+});
+
+it('removes the ones written before attributes were left out, whose pages may have names in them', async () => {
+  const old = await files.write(page());
+  const notes = path.join(root, '.canvas/snapshots', `${old.id}.json`);
+  const { rules, ...before } = JSON.parse(await fs.readFile(notes, 'utf8'));
+  expect(rules).toBeGreaterThan(1);
+  await fs.writeFile(notes, JSON.stringify(before));
+  const again = new SnapshotFiles(root, { on: true, privateSetting: async () => setting });
+  expect(await again.list()).toEqual([]);
+  expect(await fs.readdir(path.join(root, '.canvas/snapshots'))).toEqual([]);
+});

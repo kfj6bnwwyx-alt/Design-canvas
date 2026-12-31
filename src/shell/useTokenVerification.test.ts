@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { ctx } from '../model/editFixtures.ts';
+import type { Pages } from '../model/reloadForCheck.ts';
+import { recordToken } from '../model/tokenEdits.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx } from './editFixtures.ts';
-import type { Pages } from './reloadForCheck.ts';
 import { renderHook } from './testRender.ts';
-import { recordToken } from './tokenEdits.ts';
 import { sharedReads, useVerification } from './useVerification.ts';
 
 const frame = (id: string, variantOf?: string): FrameModel =>

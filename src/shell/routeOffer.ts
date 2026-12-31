@@ -1,10 +1,10 @@
 // Where the project's routes couldn't be read, two screens whose addresses differ in one segment may still be one route:
 // the panel asks, and only the person's click makes them one (SPEC.md, section 1b).
 
+import type { FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { patternBetween } from '../shared/routePatterns.ts';
-import type { FrameModel } from './board.ts';
-import type { EditPages } from './editPages.ts';
 
 export interface RouteOffer {
   /** The other screen's page. */

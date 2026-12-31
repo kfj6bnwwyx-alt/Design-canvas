@@ -6,8 +6,8 @@ import { expect, test } from './test.ts';
 
 // `canvas` with no address, from a copy of fixtures/bare-start, whose dev script names its port. A canvas of its own
 // for each flow; the port is always named, since 4400 may be someone's.
-const APP = 4739;
-const PORT = 4730;
+const APP = 4789;
+const PORT = 4780;
 
 let folder: string;
 let app: ChildProcess | undefined;

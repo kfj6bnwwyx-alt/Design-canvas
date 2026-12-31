@@ -6,6 +6,7 @@
 import { BOARD_ONLY_ACTIONS } from '../shared/input.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../shared/published.ts';
+import { isReadingMessage } from '../shared/viewMessages.ts';
 import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
@@ -14,11 +15,11 @@ import { Overlay } from './overlay.ts';
 import { ownScript } from './ownScript.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
+import { pageTitle } from './privateEchoes.ts';
 import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { SimilarMarks } from './similarMarks.ts';
 import { reportLinkAt } from './snapshotLinks.ts';
-import { isReadingMessage } from './viewMessages.ts';
 import {
   followFrameResizes,
   holdMotionWhenIdle,
@@ -87,7 +88,7 @@ function start(boardOrigin: string, ticket?: string): void {
   whenParsed(() => {
     overlay.mount();
     loop.start();
-    send({ type: 'ready', url: location.href, title: document.title });
+    send({ type: 'ready', url: location.href, title: pageTitle() });
   });
 }
 
@@ -120,7 +121,7 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
       mode = next;
     },
     registry,
-    previews: { set: ignore, reset: ignore, props: () => [] },
+    previews: { set: ignore, reset: ignore, props: () => [], wears: () => false },
     picker,
     theme: { set: ignore },
     pins,

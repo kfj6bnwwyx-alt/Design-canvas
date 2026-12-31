@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Board, defaultBoard } from './board.ts';
-import { pageMoved } from './pageMoves.ts';
+import { type Board, defaultBoard } from '../model/board.ts';
+import { pageMoved } from '../model/pageMoves.ts';
 import { renderHook } from './testRender.ts';
 import { type Snapshot, useUndo } from './useUndo.ts';
 

@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
-import type { PublishedBoard } from '../shared/published.ts';
-import { frameLabel } from '../shell/board.ts';
-import type { View } from '../shell/viewport.ts';
+import { frameLabel } from '../model/board.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
+import type { View } from '../model/viewport.ts';
+import { numbered, twinNumbers } from '../shell/outline.ts';
 import { CommentPopover } from './CommentPopover.tsx';
 import { boardAddress, type CommentDraft, issueLink } from './commentDraft.ts';
 import { focusBack } from './focusBack.ts';
@@ -39,6 +40,7 @@ export function ViewerPopover({ published, draft, view, viewport, onClose }: Pro
 
   if (!draft || !published.issues) return null;
   const frame = published.board.frames.find((f) => f.id === draft.screen);
+  const nth = frame && twinNumbers(published.board).get(frame.id);
   const area = {
     width: viewport.current?.clientWidth ?? innerWidth,
     height: viewport.current?.clientHeight ?? innerHeight,
@@ -46,8 +48,8 @@ export function ViewerPopover({ published, draft, view, viewport, onClose }: Pro
   return (
     <CommentPopover
       draft={draft}
-      screen={frame ? frameLabel(frame) : null}
-      href={issueLink(published.issues, draft, frame, boardAddress(location.href))}
+      screen={frame ? numbered(frameLabel(frame), nth) : null}
+      href={issueLink(published.issues, draft, frame, boardAddress(location.href), nth)}
       view={view}
       area={area}
       onClose={onClose}

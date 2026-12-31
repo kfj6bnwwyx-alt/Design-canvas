@@ -1,8 +1,8 @@
 // The wrappers and colour() spaces beyond the first four (SPEC.md, "Tokens"): a triplet inside `lab()`, `lch()` or
 // `hwb()`, and `color(display-p3 …)`.
 import { describe, expect, it } from 'vitest';
+import { parseColor, wellHex } from '../model/colors.ts';
 import { tripletFn } from '../shared/tripletColors.ts';
-import { parseColor, wellHex } from './colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 import { tripletColor, writeTriplet } from './tripletColors.ts';
 

@@ -163,6 +163,7 @@ describe('what needs a live page', () => {
   });
 
   it('read-tree needs the live page', () => {
+    expect(needsLivePage({ type: 'read-matches', requestId: 'm1' })).toBe(true);
     expect(needsLivePage({ type: 'read-tree', requestId: 't1', ask: { open: [] } })).toBe(true);
     // Pointing at a resting screen, or following it, mustn't wake it.
     expect(needsLivePage({ type: 'point-to', id: 'e1' })).toBe(false);

@@ -154,3 +154,20 @@ it('reads its times from the server, with the files and the count where they are
   expect(parseCodeChange({ from: '1', at: 2 })).toBeNull();
   expect(parseCodeChange(null)).toBeNull();
 });
+
+describe('CodeChanges.filesSince', () => {
+  it('names each file written since, and says null where one may be missing', () => {
+    const code = new CodeChanges();
+    code.note({ ...at(1000), files: ['a.tsx'], count: 1 });
+    code.note({ ...at(2000), files: ['b.tsx'], count: 2 });
+    code.note({ ...at(3000), files: ['b.tsx', 'c.tsx'], count: 3 });
+    expect(code.filesSince(2000)).toEqual(['b.tsx', 'c.tsx']);
+    expect(code.filesSince(4000)).toEqual([]);
+    code.note({ ...at(5000), count: 4 });
+    expect(code.filesSince(4000)).toBeNull();
+    // One this tab missed may have been of any file.
+    code.note({ ...at(9000), files: ['d.tsx'], count: 6 });
+    expect(code.filesSince(8000)).toBeNull();
+    expect(code.filesSince(9500)).toEqual([]);
+  });
+});

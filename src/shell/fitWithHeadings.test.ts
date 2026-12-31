@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { headingBoxAt } from '../model/headings.ts';
+import type { Box } from '../model/viewport.ts';
+import { fitRect, MIN_ZOOM } from '../model/viewport.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
-import { headingBoxAt } from './headings.ts';
-import type { Box } from './viewport.ts';
-import { fitRect, MIN_ZOOM } from './viewport.ts';
 
 const WINDOW = { w: 1000, h: 700 };
 const fitting = (b: Box) => fitRect(b, WINDOW.w, WINDOW.h, 40, 1);

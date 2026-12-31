@@ -43,6 +43,12 @@ export const CommentIcon = () => (
   </Icon>
 );
 
+export const ComponentsIcon = () => (
+  <Icon>
+    <path d="M8 2.2 10.2 4.4 8 6.6 5.8 4.4zM8 9.4l2.2 2.2L8 13.8l-2.2-2.2zM4.4 5.8 6.6 8l-2.2 2.2L2.2 8zM11.6 5.8 13.8 8l-2.2 2.2L9.4 8z" />
+  </Icon>
+);
+
 export const ReloadIcon = () => (
   <Icon>
     <path d="M12.5 8a4.5 4.5 0 1 1-1.4-3.3M12.5 2.5v3h-3" />

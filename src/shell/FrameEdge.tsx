@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import type { FrameEvents } from './FrameView.tsx';
 import { dragStyle, useDragPlace, useDragSize } from './useItemDragView.ts';
 

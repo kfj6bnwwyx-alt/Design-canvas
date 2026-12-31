@@ -1,15 +1,18 @@
 // Why a screen must stay a live page whatever its snapshot shows (resting.ts takes the answer as `needsPage`): what
 // the snapshot wouldn't show or the canvas still has to do in the page. Plain functions over what the board holds.
 
+import type { FrameModel } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { spreads } from '../model/placeReach.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { FrameModel } from './board.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
 
 export interface Needs {
   frames: readonly FrameModel[];
   /** Every edit the board tracks, sent or not, verified or not. */
-  edits: readonly Pick<TrackedEdit, 'group' | 'edit'>[];
+  edits: readonly TrackedEdit[];
+  /** Whether a screen's page said it has no instance of the component an edit goes to. */
+  hasNone?: (t: TrackedEdit, f: FrameModel) => boolean;
   /** Which addresses are one page for edits; each is its own without it. */
   pages?: EditPages;
   /** Screens Claude is working in, as `useWorking` says (the value is the element, or null for the whole screen). */
@@ -46,8 +49,12 @@ export function editShows(
   if (t.edit.token) return true;
   if (!t.edit.element) return false;
   const inGroup = t.group ? f.id === t.group : !f.variant;
-  return inGroup && pages.same(f.path, t.edit.element.page);
+  return inGroup && (spreads(t) || pages.same(f.path, t.edit.element.page));
 }
+
+/** Whether it has nothing to show of a change to a component everywhere: on another page, which has no instance. */
+const showsNone = (t: TrackedEdit, f: FrameModel, { hasNone, pages = NO_ROUTES }: Needs): boolean =>
+  spreads(t) && !pages.same(f.path, t.edit.element?.page ?? '') && !!hasNone?.(t, f);
 
 /** A screen being compared: a variant, an option, or what they were made from. */
 function compared(f: FrameModel, frames: readonly FrameModel[]): boolean {
@@ -58,7 +65,7 @@ function compared(f: FrameModel, frames: readonly FrameModel[]): boolean {
 export function needsPageBecause(f: FrameModel, n: Needs): string | null {
   if (draftSlug(f.path)) return 'a draft, which has no snapshot';
   if (compared(f, n.frames)) return 'compared with another version';
-  if (n.edits.some((t) => editShows(t, f, n.pages) && !snapshotShowsIt(t, f, n)))
+  if (n.edits.some((t) => editShows(t, f, n.pages) && !snapshotShowsIt(t, f, n) && !showsNone(t, f, n)))
     return 'an edit shows on it or is being checked';
   if (Object.hasOwn(n.working, f.id)) return 'Claude is working in it';
   if (Object.hasOwn(n.layered, f.id) && n.layered[f.id]) return 'a dialog is open in it';

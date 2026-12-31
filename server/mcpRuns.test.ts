@@ -38,8 +38,9 @@ afterEach(() => {
 async function canvas(
   going: string | null = 'r1',
   stopped = false,
-  addScreen?: () => Promise<null>,
+  addScreen?: McpOptions['addScreen'],
   opts: McpOptions = {},
+  component?: { id: string; name: string },
 ) {
   const store = new EditStore(null, () => {});
   store.send([edit]);
@@ -48,6 +49,7 @@ async function canvas(
   const runs = {
     taker: () => (going ? taker : undefined),
     isGoing: () => !!going,
+    componentOf: (by: { id: string }) => (by.id === taker.id ? component : undefined),
     byToken: (token: string) => {
       if (!going || token !== TOKEN) return undefined;
       const claim = (file: string) => approvals.claim(taker.id, file);
@@ -302,5 +304,32 @@ describe('a draft another run is drawing', () => {
     await session.callTool({ name: 'draft_screen', arguments: drawn });
     await session.callTool({ name: 'promote_draft', arguments: promoted });
     expect(wrote).toEqual(['checkout', 'promoted checkout']);
+  });
+});
+
+describe('an option drawn by a run that was asked for options of a component', () => {
+  const BUTTON = { id: 'src/ui/Button.tsx#Button', name: 'Button' };
+  const drafts = {
+    drafts: { write: async () => 'x', keepUnshown: async () => null } as never,
+    snapshots: { on: false, lastSeen: async () => null } as never,
+    boardPages: () => [],
+    noApp: false,
+    readPage: async () => ({ error: 'no' }) as never,
+    promote: async () => null,
+  };
+  const option = { name: 'Roomy', html: '<p>Hi</p>', option_of: '/.canvas-sheet/Button.html', adds: ['icon'] };
+
+  it('goes on the board as that component’s, by what the canvas asked and not what the caller says', async () => {
+    const addScreen = vi.fn(async () => null);
+    const { connect } = await canvas('r1', false, addScreen, { drafts }, BUTTON);
+    for (const [headers, query] of WAYS) {
+      const run = await connect(headers, query);
+      await run.callTool({ name: 'draft_screen', arguments: { ...option, component: 'src/Other.tsx#Other' } });
+      expect(addScreen).toHaveBeenLastCalledWith(
+        expect.objectContaining({ optionOf: option.option_of, adds: ['icon'], component: BUTTON }),
+      );
+    }
+    await (await connect()).callTool({ name: 'draft_screen', arguments: option });
+    expect(addScreen).toHaveBeenLastCalledWith(expect.not.objectContaining({ component: BUTTON }));
   });
 });

@@ -33,6 +33,7 @@ export const NOT_A_SWAP = {
   variant: 'the two classes apply at different widths or states',
   utility: 'the two classes do not set the same thing, so what to keep has to be decided',
   clash: 'two of its changes touch the same class',
+  oneOnly: 'it is kept to this one, and writing the class in the component would change every one',
 } as const;
 export type NotASwap = keyof typeof NOT_A_SWAP;
 
@@ -106,6 +107,8 @@ export function swapsOf(edit: Edit): { swaps: ClassSwap[] } | { refused: NotASwa
   if (isTokenEdit(edit)) return { refused: 'token' };
   // With no framework a change is in CSS values, and `inline` is one as well as a class someone may have.
   if (edit.css === 'none') return { refused: 'framework' };
+  // An edit kept to this one instance is for Claude to write where it is used.
+  if (edit.componentReach?.reach === 'one') return { refused: 'oneOnly' };
   const swaps: ClassSwap[] = [];
   for (const change of edit.changes) {
     const answer = swapOf(change, edit.element.classes);
@@ -132,6 +135,7 @@ export const NOT_PLACED = {
   outside: 'the one place is in a folder outside the project',
   generated: 'the one place is in a file that looks generated',
   file: "the one place is in a file the canvas doesn't write",
+  everyElsewhere: 'it is for every one, and the one place is outside the component, so only some would change',
 } as const;
 export type NotPlaced = keyof typeof NOT_PLACED;
 

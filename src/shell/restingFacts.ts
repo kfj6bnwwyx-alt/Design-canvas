@@ -1,8 +1,7 @@
 // What useResting.ts reads off the board before it asks resting.ts what to do: where a screen is relative to what's
 // being looked at, which screen the pointer is resting on, and the times the page was opened with. Plain functions.
 
-import type { Size } from './camera.ts';
-import type { View } from './viewport.ts';
+import type { Size, View } from '../model/viewport.ts';
 
 /** Whether any of a screen's box (in world px) is in the part of the board being looked at. */
 export function boxInView(

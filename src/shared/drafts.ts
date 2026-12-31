@@ -37,6 +37,12 @@ export function optionSlug(page: string, name: string): string | null {
   return slugify(`${of.slice(0, 30)} ${name}`);
 }
 
+/** The draft a name in the drafts folder is the file of, or null for anything else there: the canvas shows no other. */
+export function fileSlug(name: string): string | null {
+  const slug = name.endsWith('.html') ? name.slice(0, -'.html'.length) : '';
+  return SLUG.test(slug) ? slug : null;
+}
+
 export const draftFile = (slug: string) => `${DRAFT_FOLDER}/${slug}.html`;
 
 /** The draft pages a `drafts-changed` event names, whatever else it carries: only a draft's page is a page to show again. */

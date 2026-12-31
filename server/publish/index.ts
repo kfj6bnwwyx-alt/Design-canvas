@@ -1,10 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import type { Thread } from '../../src/shared/comment.ts';
-import { PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
-import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
+import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/model/board.ts';
+import { screenSize } from '../../src/model/publishedBoard.ts';
+import { PUBLISHED_INSPECTOR } from '../../src/shared/published.ts';
+import { gitOrigin } from '../git.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
+import { neverRunFrom } from '../tools.ts';
 import type { AppFetch } from './appFetch.ts';
 import { assemble, type Published } from './assemble.ts';
 import { type Built, builtFiles, filesIn } from './built.ts';
@@ -19,7 +21,7 @@ import { type PublishOptions, parsePublishArgs, USAGE } from './options.ts';
 import { elementsToFind } from './pins.ts';
 import { type ProjectBoard, readProject } from './read.ts';
 import { Refused } from './refused.ts';
-import { githubRepository, gitOrigin } from './remote.ts';
+import { githubRepository } from './remote.ts';
 import { type Facts, needsCapture, type Plan, planScreen, siteAddresses } from './sources.ts';
 import { describeDone, describePublish } from './summary.ts';
 import { readUnsent, withUnsentEdits } from './unsent.ts';
@@ -78,7 +80,7 @@ async function openBrowser(
   }
 }
 
-function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]): CaptureJob[] {
+function captureJobs({ board, threads, leaveOut }: ProjectBoard, plans: Map<string, Plan>): CaptureJob[] {
   return board.frames.flatMap((f) => {
     const plan = plans.get(f.id);
     return plan?.kind === 'capture'
@@ -92,6 +94,7 @@ function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]):
             css: plan.css,
             shadow: plan.shadow,
             tokens: plan.tokens,
+            leaveOut,
           },
         ]
       : [];
@@ -182,12 +185,14 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
       }),
     );
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
-    const jobs = captureJobs(board, plans, threads);
+    const jobs = captureJobs(project, plans);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();
     const publishedAt = deps.now().toISOString();
-    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, images, appFiles, issues });
+    const { leaveOut } = project;
+    const made = { title: o.title, publishedAt, board, threads, plans, shots, docs, images, appFiles, issues };
+    return assemble({ ...made, leaveOut });
   } finally {
     await browser?.close();
   }
@@ -203,7 +208,16 @@ export async function publish(o: PublishOptions, deps: PublishDeps): Promise<num
     if (problem) throw new Refused(problem);
     await writeOutFolder(o.out, files);
     const capture = !!(await captureBundle(deps.built));
-    deps.say(describeDone({ out: o.out, site: o.site, inspector, capture, notShown: notShown(published) }));
+    deps.say(
+      describeDone({
+        out: o.out,
+        site: o.site,
+        inspector,
+        capture,
+        notShown: notShown(published),
+        left: published.left,
+      }),
+    );
     return 0;
   } catch (err) {
     if (!(err instanceof Refused)) throw err;
@@ -223,6 +237,7 @@ export async function runPublish(argv: string[]): Promise<number> {
     process.stderr.write(`${parsed.error}\nSee canvas publish --help.\n`);
     return 1;
   }
+  neverRunFrom(parsed.options.project);
   return publish(parsed.options, {
     built: await builtFiles(),
     launch: launchScreenBrowser,

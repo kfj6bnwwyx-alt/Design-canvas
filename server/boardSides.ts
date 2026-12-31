@@ -2,10 +2,10 @@
 // board"): the text that is the same on both sides plus each side's part of every conflict. When both read as boards,
 // the canvas can offer to merge them, which beats keeping the marked file aside and starting from the last board.
 
+import type { Board } from '../src/model/board.ts';
+import { BOARD_VERSION, parseBoard } from '../src/model/boardParse.ts';
+import { resolveMerge } from '../src/model/resolveMerge.ts';
 import { isObject } from '../src/shared/guards.ts';
-import type { Board } from '../src/shell/board.ts';
-import { BOARD_VERSION, parseBoard } from '../src/shell/boardParse.ts';
-import { resolveMerge } from '../src/shell/resolveMerge.ts';
 import { isReadableBoard } from './boardOutside.ts';
 
 /** The text of each side of a file with conflict markers; `base` only when git was set to show it (`diff3`, `zdiff3`). */

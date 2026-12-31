@@ -1,8 +1,8 @@
 // A colour as OKLCH with nothing clipped off: what a colour is picked as (SPEC.md, "The colour picker"), and what tells
 // two vivid colours apart.
 
-import { inGamut, type Linear, lchToLab, oklabToRgb, rgbToOklab } from './colorSpaces.ts';
-import { linearColor, writtenHue } from './colors.ts';
+import { inGamut, type Linear, lchToLab, oklabToRgb, rgbToOklab } from '../model/colorSpaces.ts';
+import { linearColor, writtenHue } from '../model/colors.ts';
 
 export interface Oklch {
   /** Lightness, 0 to 1. */

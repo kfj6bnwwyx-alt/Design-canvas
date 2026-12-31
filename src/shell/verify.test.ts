@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { editPagesFor } from '../model/editPages.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../model/edits.ts';
+import { DEVICES } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
-import { editPagesFor } from './editPages.ts';
-import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 import { shadowedBy, unshowable } from './variantOverride.ts';
 import { differences, notFoundOn, plan, sameValue } from './verify.ts';
-import { DEVICES } from './viewport.ts';
 
 const el = { id: 'x', selector: '.h', classes: 'py-3', text: 'Hi', html: '', page: '/orders' } as ElementSnapshot;
 const ctx = { framework: 'react' as const, css: 'tailwind' as const, idFor: () => formatEditId(1, 'tst0') };

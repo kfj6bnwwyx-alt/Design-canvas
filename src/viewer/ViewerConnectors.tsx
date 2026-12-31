@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import type { Board, Connector } from '../model/board.ts';
+import { arrowHead, connectorRoute, middleOf, roundedPath } from '../model/connectorRoute.ts';
+import { connectorLine } from '../model/connectors.ts';
+import type { EndBoxes } from '../model/lineEnds.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
 import type { PublishedEnd } from '../shared/published.ts';
-import type { Board, Connector } from '../shell/board.ts';
-import type { Size } from '../shell/camera.ts';
-import { arrowHead, connectorRoute, middleOf, roundedPath } from '../shell/connectorRoute.ts';
-import { connectorLine } from '../shell/connectors.ts';
-import type { EndBoxes } from '../shell/lineEnds.ts';
 import type { PinRectStore } from '../shell/pins.ts';
-import type { Heights } from '../shell/shapes.ts';
 import { lineBoxes } from './lineBoxes.ts';
 
 const ARROW = 11;

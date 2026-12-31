@@ -1,13 +1,14 @@
-import { type MouseEvent, type ReactNode, type RefObject, useCallback, useState } from 'react';
-import type { PublishedBoard } from '../shared/published.ts';
-import { screenSize } from '../shared/published.ts';
-import type { Doc } from '../shell/board.ts';
+import { type MouseEvent, type ReactNode, type RefObject, useCallback, useMemo, useState } from 'react';
+import type { Doc } from '../model/board.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
+import { screenSize } from '../model/publishedBoard.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { View } from '../model/viewport.ts';
+import { twinNumbers } from '../shell/outline.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import { StageGrid } from '../shell/StageGrid.tsx';
-import type { Heights } from '../shell/shapes.ts';
 import { useHeadingYields } from '../shell/useHeadingYields.ts';
 import { useZoomStyle } from '../shell/useZoomStyle.ts';
-import type { View } from '../shell/viewport.ts';
 import { viewerSheets } from '../shell/zoomStyle.ts';
 import { FollowedPinLayer } from './FollowedPinLayer.tsx';
 import type { ScreenRegistry } from './registry.ts';
@@ -68,6 +69,7 @@ export function ViewerStage(props: Props) {
     (id: string, height: number) => setHeights((h) => (h[id] === height ? h : { ...h, [id]: height })),
     [],
   );
+  const twins = useMemo(() => twinNumbers(board), [board]);
   const { panning, handlers } = useViewerPan(viewport, setView);
   const { stands, yields, sheetsFor } = useHeadingYields(board, viewerSheets);
   useZoomStyle(view.z, sheetsFor);
@@ -98,6 +100,7 @@ export function ViewerStage(props: Props) {
               source={sources[f.id]}
               width={width}
               height={height}
+              nth={twins.get(f.id)}
               open={props.openScreen === f.id}
               shield={props.shieldOf(f.id)}
               notice={props.noticeOf(f.id)}

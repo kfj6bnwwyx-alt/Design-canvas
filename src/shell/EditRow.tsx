@@ -1,3 +1,8 @@
+import { type SendState, sendState } from '../model/editSending.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { Said } from '../model/goneSay.ts';
+import { holdLabel } from '../model/staleEdits.ts';
+import { type TakenBackNote, takenBackText } from '../model/takenBack.ts';
 import type { Change, Edit } from '../shared/edit.ts';
 import type { EditHold } from '../shared/editHolds.ts';
 import type { StyleProp } from '../shared/protocol.ts';
@@ -6,17 +11,12 @@ import { DetachedNote } from './DetachedNote.tsx';
 import { DirectNote, WrittenNote } from './DirectNote.tsx';
 import { WAITING_FOR_DEPLOY, WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { type DirectRow, writtenFailure } from './directSwaps.ts';
-import { type SendState, sendState } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
 import { GoneNotice } from './GoneNotice.tsx';
-import type { Said } from './goneSay.ts';
 import { CloseIcon } from './icons.tsx';
 import { elementLabel, tagOf } from './names.ts';
 import type { RouteNotes } from './routeSay.ts';
 import { StaleNotice } from './StaleNotice.tsx';
 import type { CssScale } from './scaleCore.ts';
-import { holdLabel } from './staleEdits.ts';
-import { type TakenBackNote, takenBackText } from './takenBack.ts';
 import { replacesLabel } from './tokenField.ts';
 import type { ReanchorApi } from './useReanchor.ts';
 import { overriddenLabel, passingLabel, passingWarning } from './variantOverride.ts';
@@ -118,6 +118,8 @@ interface EditRowProps {
   uncheckable: string | null;
   /** The param route its element is on, and what of it shows on the route's other addresses. */
   route?: RouteNotes | null;
+  /** How far a change to a component goes, a sentence each. */
+  reach?: string[];
   /** What it would be written to looks made by a build. */
   generated?: string | null;
   /** What it says of having the canvas write it. */
@@ -134,6 +136,13 @@ interface EditRowProps {
   /** The element is gone: ask the person, and take the answer. */
   onSay?: (said: Said) => void;
 }
+
+const ReachNotes = ({ said = [] }: { said?: string[] }) =>
+  said.map((s) => (
+    <p key={s} className="edit-route">
+      {s}
+    </p>
+  ));
 
 /** Why it waits to be checked, and whether a build would overwrite what it changes. */
 function Warnings({ uncheckable, generated }: { uncheckable: string | null; generated?: string | null }) {
@@ -231,6 +240,7 @@ export function EditRow({
   reanchor,
   uncheckable,
   route,
+  reach,
   generated,
   direct,
   scaleName,
@@ -267,6 +277,7 @@ export function EditRow({
         </button>
       </div>
       {route && <p className="edit-route">{route.made}</p>}
+      <ReachNotes said={reach} />
       <ul className="changes">
         {t.edit.changes.map((c) => (
           <ChangeRow

@@ -1,9 +1,9 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
+import { applyWheel, type View } from '../model/viewport.ts';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
-import type { PublishedBoard } from '../shared/published.ts';
 import { PinRectStore } from '../shell/pins.ts';
 import { useLatest } from '../shell/useLatest.ts';
-import { applyWheel, type View } from '../shell/viewport.ts';
 import { takeKeysBack } from './boardKeys.ts';
 import { draftOnScreen } from './commentDraft.ts';
 import { pinsToFollow } from './followedPins.ts';

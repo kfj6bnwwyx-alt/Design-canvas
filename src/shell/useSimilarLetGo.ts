@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { restingScreens } from './restingScreens.ts';
 import type { Selection } from './selection.ts';

@@ -1,12 +1,18 @@
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
+import { draftSlug } from '../../src/shared/drafts.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { type Story, storyId } from '../../src/shared/stories.ts';
 import type { ActivityLog } from '../activity.ts';
+import { eventForClaude } from '../comments/outside.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
+import { isPrivate, quietEdit } from '../privateElement.ts';
+import { type LeaveOut, NOTHING } from './editTools.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
 import { storiesSoon, storyOn } from './storyTools.ts';
 
@@ -25,11 +31,13 @@ export function registerResources(
   activity: Pick<ActivityLog, 'recent'> | undefined,
   pictures?: Pick<EditPictures, 'get'>,
   stories: () => Promise<Story[]> = async () => [],
+  owner?: (el: ElementAsked) => Promise<Owner>,
+  leaveOut: LeaveOut = NOTHING,
 ) {
   registerGuides(server);
   if (activity) registerActivity(server, activity);
   registerProjectContext(server, context);
-  registerEditContext(server, store, context, stories);
+  registerEditContext(server, store, context, stories, leaveOut, owner);
   if (pictures) registerEditPicture(server, pictures);
 }
 
@@ -60,7 +68,7 @@ function registerActivity(server: McpServer, activity: Pick<ActivityLog, 'recent
         'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
       mimeType: 'application/json',
     },
-    async (uri) => resource(uri.href, activity.recent(100)),
+    async (uri) => resource(uri.href, activity.recent(100).map(eventForClaude)),
   );
 }
 
@@ -78,6 +86,13 @@ function registerProjectContext(server: McpServer, context: () => Promise<Projec
   );
 }
 
+/** Where the edit's element is written, or null where that isn't known. A draft's elements are in no source file. */
+export const ownerFor = async ({ element }: Edit, owner?: (el: ElementAsked) => Promise<Owner>) => {
+  if (!element || !owner || draftSlug(element.page) !== null) return null;
+  const { classes, html, text, source = null } = element;
+  return owner({ classes, html, text, source }).catch(() => null);
+};
+
 /** The stories, asked for only where the edit is on a story's page. */
 const storiesFor = async (e: Edit, stories: () => Promise<Story[]>) =>
   e.element && storyId(e.element.page) !== null ? await storiesSoon(stories, STORY_PATIENCE) : [];
@@ -87,6 +102,8 @@ function registerEditContext(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   stories: () => Promise<Story[]>,
+  leaveOut: LeaveOut,
+  owner?: (el: ElementAsked) => Promise<Owner>,
 ) {
   server.registerResource(
     'edit-context',
@@ -104,7 +121,8 @@ function registerEditContext(
     async (uri, { id }) => {
       const e = store.get(String(id));
       if (!e) throw new Error(`No edit with id ${id}.`);
-      return resource(uri.href, editContext(e, await context(), await storiesFor(e, stories)));
+      const [ctx, on, found] = await Promise.all([context(), storiesFor(e, stories), ownerFor(e, owner)]);
+      return resource(uri.href, editContext(e, ctx, on, found, leaveOut()));
     },
   );
 }
@@ -146,6 +164,12 @@ function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
   };
 }
 
+/** The edit as Claude is given it, with why something in it is in blocks when it is. */
+function editSaid(e: Edit, leaveOut: readonly string[]) {
+  const edit = quietEdit(e, leaveOut);
+  return { edit, ...(isPrivate(edit.element) && { private: PRIVATE_NOTE }) };
+}
+
 /** The tokens an element edit's changes use (`token`) or replace (`fromToken`), each once. */
 const tokensNamedIn = (e: Edit): string[] => [
   ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
@@ -160,11 +184,53 @@ function sourceHint({ element }: Edit) {
   return place && { ...place, of: own ? 'the element' : 'the nearest element around it that says', note: HINT };
 }
 
+/** Where the element is written, when that is certain; `components` is only a guess by name, and says so. */
+const componentsSaid = (
+  component: ReturnType<typeof componentIn>,
+  guessed: ProjectContext['components'],
+  changed: ReturnType<typeof componentChanged>,
+) => ({
+  ...(component && { component }),
+  ...(changed && { componentChanged: changed }),
+  components: guessed.map((c) => ({ ...c, guessed: true })),
+});
+
+const componentFiles = (component: { file: string } | null, guessed: { file: string }[]): string[] => [
+  ...guessed.map((c) => c.file),
+  ...(component ? [component.file] : []),
+];
+
+/** The component an edit's element is written in, when that is certain. */
+function componentIn(owner: Owner | null) {
+  if (owner?.kind !== 'component') return null;
+  const { name, file, declaredAt, uses } = owner;
+  return { name, file, line: declaredAt, uses };
+}
+
+const CHANGED =
+  'The canvas no longer finds the element where the edit says its component was when it was made. Open both and go by the source; the reach the user chose still stands.';
+
+/** How the component the edit was made in differs from where the source has the element now; null where it doesn't. */
+function componentChanged({ componentReach: made }: Edit, owner: Owner | null) {
+  if (!made || !owner) return null;
+  if (owner.kind === 'component' && owner.name === made.name && owner.file === made.file) return null;
+  const was = { name: made.name, file: made.file, line: made.line };
+  const page = owner.kind === 'page' ? { file: owner.file, line: owner.line } : null;
+  return { was, now: componentIn(owner) ?? page, note: CHANGED };
+}
+
 /**
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
-export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = []) {
+export function editContext(
+  e: Edit,
+  ctx: ProjectContext,
+  stories: Story[] = [],
+  owner: Owner | null = null,
+  leaveOut: readonly string[] = [],
+) {
+  const component = componentIn(owner);
   const components = componentsFor(e, ctx.components);
   // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
   const wanted = new Set(
@@ -186,12 +252,12 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [])
   const generated = generatedAmong(e, ctx.generated, [
     ...(token?.declaredIn ?? []),
     ...Object.values(changeTokens).flat(),
-    ...components.map((c) => c.file),
+    ...componentFiles(component, components),
   ]);
   const folders = ctx.generated?.folders ?? {};
   const hint = sourceHint(e);
   return {
-    edit: e,
+    ...editSaid(e, leaveOut),
     ...(token && { token }),
     ...(hint && { sourceHint: hint }),
     // The Storybook story its page is, with the files of the component it shows.
@@ -205,7 +271,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [])
     // What Show similar counted over every page on the board, where the person had it look.
     similarOnBoard: e.similar ?? null,
     sharedComponentLikely: (e.element?.similar ?? 1) > 1 || (e.similar?.count ?? 1) > 1,
-    components,
+    ...componentsSaid(component, components, componentChanged(e, owner)),
     tokens,
     // Where each token a change uses or replaces is declared, for writing the token rather than its value.
     changeTokens,

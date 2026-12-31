@@ -27,6 +27,7 @@ const area = () =>
     step: { open: true, close: closed.steps },
     comments: { threads: [] },
     claude: { runs: { approvals: [] } },
+    components: {},
   } as unknown as Parameters<typeof BoardArea>[0]);
 
 const PARTS = [

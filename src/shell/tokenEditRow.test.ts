@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { ctx } from '../model/editFixtures.ts';
+import { recordToken } from '../model/tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK } from '../model/tokenVerify.ts';
 import { EditRow } from './EditRow.tsx';
-import { ctx } from './editFixtures.ts';
 import { render } from './testRender.ts';
-import { recordToken } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 
 const [tracked] = recordToken(
   [],

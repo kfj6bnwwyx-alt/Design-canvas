@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FileClaims, fileOf } from './fileClaims.ts';
+import { FileClaims } from './fileClaims.ts';
 
 let root: string;
 beforeEach(async () => {
@@ -11,16 +11,6 @@ beforeEach(async () => {
   await fs.writeFile(path.join(root, 'src/Button.tsx'), '');
 });
 afterEach(() => fs.rm(root, { recursive: true, force: true }));
-
-describe('fileOf', () => {
-  it('is the file a tool changes, and nothing for one that changes none or any', () => {
-    expect(fileOf('Edit', { file_path: 'a.ts' })).toBe('a.ts');
-    expect(fileOf('NotebookEdit', { notebook_path: 'a.ipynb' })).toBe('a.ipynb');
-    expect(fileOf('Bash', { command: 'ls', file_path: 'a.ts' })).toBeNull();
-    expect(fileOf('constructor', { file_path: 'a.ts' })).toBeNull();
-    expect(fileOf('Edit', {})).toBeNull();
-  });
-});
 
 describe('FileClaims', () => {
   it('gives a file to the first run, until that run has gone', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { recordChange } from '../model/edits.ts';
 import type { Edit } from '../shared/edit.ts';
 import { busyScreens, verifyingScreens } from './busyScreens.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { recordChange } from './edits.ts';
 
 const tracked = () => recordChange([], el('a'), 'gap', same('0px', '4px'), same('0px', '4px'), ctx(), null, '', '');
 const sentAs = (status: Edit['status']): Record<string, Edit> => {

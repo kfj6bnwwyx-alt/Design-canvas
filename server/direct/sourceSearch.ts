@@ -13,6 +13,7 @@ import { hashOf, isSourceName, readSourceFile } from '../sourceFile.ts';
 import { decodeUtf8 } from '../utf8.ts';
 import { choose, type Found, SourceLists, type Wanted } from './candidates.ts';
 import { lineOf } from './classLiterals.ts';
+import { type Meter, TookTooLong } from './meter.ts';
 import type { SearchOutcome, SolePlace } from './swapPlan.ts';
 import { isCommented } from './tags.ts';
 
@@ -151,7 +152,7 @@ export async function readAll(
 }
 
 /** A file that has one of the classes, as it was read. */
-interface ReadFile extends SourceFile {
+export interface ReadFile extends SourceFile {
   bytes: Buffer;
 }
 
@@ -187,6 +188,61 @@ export async function listSource(root: string, budget: Budget, now?: () => numbe
   return walk;
 }
 
+/**
+ * What holds a search to its time within a file too. A larger file than `most` with one of the classes isn't read
+ * through, and counts as unread; one that goes past the meter's time ends the search.
+ */
+export interface FileLimits {
+  most: number;
+  meter: Meter;
+}
+
+/** What a file gives, or null when it had its time. */
+function withinTime<T>(meter: Meter, read: () => T): T | null {
+  meter.start();
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof TookTooLong) return null;
+    throw error;
+  }
+}
+
+/** Every place in the project's source that may give an element its classes, and why some may have been missed. */
+export async function placesIn(
+  root: string,
+  wanted: Wanted,
+  budget: Budget = BUDGET,
+  now?: () => number,
+  limits?: FileLimits,
+): Promise<{ found: Found<ReadFile>[]; incomplete: SearchOutcome['incomplete'] }> {
+  const walk = await listSource(root, budget, now);
+  const found: Found<ReadFile>[] = [];
+  /** The text of a file that is to be looked through; null for one that isn't, which has been said. */
+  const textOf = (bytes: Buffer): string | null => {
+    if (limits && bytes.length > limits.most) walk.missed('unread');
+    // With limits, the time is looked at between the files of a batch too.
+    if (limits && (bytes.length > limits.most || !walk.goesOn())) return null;
+    const text = decodeUtf8(bytes);
+    if (text === null) walk.missed('unread');
+    return text;
+  };
+  await readAll(walk, budget, (file, bytes) => {
+    if (!wanted.from.some((name) => bytes.includes(name))) return;
+    const text = textOf(bytes);
+    if (text === null) return;
+    const read = { ...file, bytes };
+    const look = (): Found<ReadFile>[] => {
+      const lists = new SourceLists(text, limits?.meter.step);
+      return lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate }));
+    };
+    const places = limits ? withinTime(limits.meter, look) : look();
+    if (!places) return walk.missed('tooMuch');
+    for (const place of places) found.push(place);
+  });
+  return { found, incomplete: walk.incomplete };
+}
+
 /** Look for the one place in the project's source that gives an element its classes. */
 export async function searchSource(
   root: string,
@@ -194,16 +250,7 @@ export async function searchSource(
   budget: Budget = BUDGET,
   now?: () => number,
 ): Promise<SearchOutcome> {
-  const walk = await listSource(root, budget, now);
-  const found: Found<ReadFile>[] = [];
-  await readAll(walk, budget, (file, bytes) => {
-    if (!wanted.from.some((name) => bytes.includes(name))) return;
-    const text = decodeUtf8(bytes);
-    if (text === null) return walk.missed('unread');
-    const lists = new SourceLists(text);
-    const read = { ...file, bytes };
-    found.push(...lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate })));
-  });
+  const { found, incomplete } = await placesIn(root, wanted, budget, now);
   const { sole, ...choice } = choose(found, wanted, ({ base, rel }, file) => base === root && rel === file);
-  return { ...choice, incomplete: walk.incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
+  return { ...choice, incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
 }

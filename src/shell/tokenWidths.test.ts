@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { ctx } from '../model/editFixtures.ts';
+import { recordToken, type TokenChange } from '../model/tokenEdits.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
-import { ctx } from './editFixtures.ts';
 import { renderHook } from './testRender.ts';
-import { recordToken, type TokenChange } from './tokenEdits.ts';
 import { tokenRows, widthsNote } from './tokenRows.ts';
 import { useTokens } from './useTokens.ts';
 

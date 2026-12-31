@@ -2,7 +2,7 @@
 // that takes the picture (server/screenshot.ts), never in a screen. It reports each element through the inspector's
 // own `snapshot`, so pointing at the picture reads as pointing at the page does. Built on its own to
 // dist/inspector-capture.js, strict code run by `eval`, so even its name stays out of the page. It changes nothing on
-// the page, and is run after the picture all the same. `wearTokens`, run before it, is the one that does.
+// the page, and is run after the picture all the same. `wearTokens` and `cover`, run before it, are what does.
 
 import {
   boundedNames,
@@ -12,7 +12,10 @@ import {
   MAX_ELEMENTS,
   NAME_PROPS,
 } from '../shared/elementMap.ts';
+import { type Covered, type EmptyFields, MASKED } from '../shared/privacy.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { arePrivate, coverPrivate } from './coverPrivate.ts';
+import { leaveOut, leavingOut, markedPrivate } from './pagePrivate.ts';
 import { takeOrder, withShapes } from './prominent.ts';
 import { classesSetting } from './setByClass.ts';
 import { similarCounter, snapshot } from './snapshot.ts';
@@ -51,6 +54,8 @@ function inOrder(root: Element | ShadowRoot, out: Candidate[]): Candidate[] {
     const tag = el.tagName.toLowerCase();
     if (SKIP.has(tag)) continue;
     out.push({ el, shape: false });
+    // What a page marks private has one place in the map, for its box, and none for anything in it.
+    if (markedPrivate(el)) continue;
     if (tag === 'svg') shapesIn(el, out);
     if (WHOLE.has(tag)) continue;
     if (el.shadowRoot) inOrder(el.shadowRoot, out);
@@ -102,6 +107,14 @@ const NAMES_UNTIL = 0.8;
 /** The tokens and classes behind an element's values, bounded as the viewer will read them. */
 const namesOf = (el: Element) => boundedNames(usedTokens(el), classesSetting(el, NAME_PROPS, MAX_RULES));
 
+/** A marked element as a map has it: where it is and how it is laid out, and nothing it has or says. */
+const withoutSaying = (e: ElementSnapshot): ElementSnapshot => ({
+  ...e,
+  classes: '',
+  text: '',
+  html: `<${e.tag} ${MASKED}>`,
+});
+
 /** What a picture's map is made of, and how many elements there was no room for. */
 export interface Collected {
   elements: ElementSnapshot[];
@@ -112,9 +125,11 @@ export interface Collected {
  * The elements on the top `width` × `height` of the page, with boxes from the page's top left, as the picture is
  * taken, and the shapes inside its svgs, 4 px each way at least, some places kept for them (`withShapes`). They are
  * taken the ones with the most of themselves on the picture first, until the map's count or bytes run out
- * (prominent.ts), so the bottom of a busy page isn't the part that goes, and are given in document order.
+ * (prominent.ts), so the bottom of a busy page isn't the part that goes, and are given in document order. `selectors` are
+ * what the project leaves out (`.canvas/private.json`), beside what the page marks.
  */
-export function collect(width: number, height: number): Collected {
+export function collect(width: number, height: number, selectors: string[] = []): Collected {
+  leaveOut(selectors);
   const picture = { width, height };
   // A page that scrolled itself still has its picture taken from the top.
   const shift = { x: window.scrollX, y: window.scrollY };
@@ -124,8 +139,9 @@ export function collect(width: number, height: number): Collected {
   const taken: { order: number; element: ElementSnapshot }[] = [];
   let bytes = 2;
   for (const { el, order } of takeOrder(withShapes(found, MAX_ELEMENTS, SHAPE_SHARE), SHAPE_SHARE)) {
-    const names = bytes < MAX_ELEMENT_BYTES * NAMES_UNTIL ? namesOf(el) : {};
-    const element = forMap({ ...snapshot(el, `e${MAX_ELEMENTS}`, [], false, similar), ...names }, shift);
+    const said = snapshot(el, `e${MAX_ELEMENTS}`, [], false, similar);
+    const names = bytes < MAX_ELEMENT_BYTES * NAMES_UNTIL && !markedPrivate(el) ? namesOf(el) : {};
+    const element = forMap(markedPrivate(el) ? withoutSaying(said) : { ...said, ...names }, shift);
     bytes += sizeOf(element);
     if (bytes > MAX_ELEMENT_BYTES) break;
     taken.push({ order, element });
@@ -138,4 +154,14 @@ export function collect(width: number, height: number): Collected {
 export function wearTokens(tokens: { name: string; value: string; selector?: string }[]): void {
   const preview = new TokenPreview(document);
   for (const { name, value, selector } of tokens) preview.set(name, value, selector);
+}
+
+/** Cover what the page marks private and what the project names, before the page's picture is taken. */
+export function cover(selectors: string[], find: string[] = [], fields: EmptyFields = 'secret'): Covered {
+  leaveOut(selectors);
+  const known = leavingOut();
+  const bad = selectors.find((s) => !known.includes(s));
+  // Named by a person to be left out, so a picture that can't tell what it names isn't taken.
+  if (bad !== undefined) throw new Error(`.canvas/private.json has “${bad}”, which isn’t a selector.`);
+  return { ...coverPrivate(fields), found: arePrivate(find) };
 }

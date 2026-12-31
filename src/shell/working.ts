@@ -1,7 +1,7 @@
+import type { FrameModel } from '../model/board.ts';
 import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { samePage } from '../shared/paths.ts';
-import type { FrameModel } from './board.ts';
 import { runningTurns } from './runsView.ts';
 
 /** Something Claude is working on: an element on a page, or the page as a whole. */

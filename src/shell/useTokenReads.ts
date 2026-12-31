@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { PartReport } from '../shared/partTokens.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { without } from './frameSizeParts.ts';
 import { NO_PARTS } from './partRows.ts';
 import { TokenMemory } from './tokenMemory.ts';
 import { useLatest } from './useLatest.ts';
@@ -31,6 +32,8 @@ export interface TokenReadsApi {
   unreadable: string[];
   /** What each screen's page last said it declares on part of itself, by the screen's id. */
   parts: Record<string, PartReport>;
+  /** The screen left the board: what the panel says of the screens' pages leaves it out. */
+  forget: (frameId: string) => void;
   /** Changes whenever a page is seen to declare something it hadn't been, so what waited on it looks again. */
   learned: number;
 }
@@ -52,6 +55,11 @@ export function useTokenReads(
   const [parts, setParts] = useState<Record<string, PartReport>>({});
   const latest = useLatest(frames);
   const latestScopes = useLatest(scopes);
+  /** Of all the screens' pages: the most tokens left out, and every host that couldn't be read. */
+  const sayWhatIsMissing = () => {
+    setOmitted(Math.max(0, ...omittedBy.current.values()));
+    setUnreadable([...new Set([...unreadableBy.current.values()].flat())].join('\n'));
+  };
   const read = async (frameId: string) => {
     const answer = await requests.ask((requestId) =>
       inspectors.send(frameId, {
@@ -65,22 +73,22 @@ export function useTokenReads(
       if (frame && memory.current.silent(frame.path)) setLearned((n) => n + 1);
       return null;
     }
-    if (
-      frame &&
-      memory.current.note(
-        frame.path,
-        answer.tokens.map((t) => t.name),
-        !!answer.omitted,
-      )
-    )
-      setLearned((n) => n + 1);
+    // Taken off the board while it was asked: nothing is kept of it.
+    if (!frame) return answer.tokens;
+    const names = answer.tokens.map((t) => t.name);
+    if (memory.current.note(frame.path, names, !!answer.omitted)) setLearned((n) => n + 1);
     omittedBy.current.set(frameId, answer.omitted ?? 0);
-    setOmitted(Math.max(0, ...omittedBy.current.values()));
     unreadableBy.current.set(frameId, answer.unreadable ?? []);
-    setUnreadable([...new Set([...unreadableBy.current.values()].flat())].join('\n'));
+    sayWhatIsMissing();
     const { parts: found = NO_PARTS } = answer;
     setParts((known) => ({ ...known, [frameId]: found }));
     return answer.tokens;
+  };
+  const forget = (frameId: string) => {
+    omittedBy.current.delete(frameId);
+    unreadableBy.current.delete(frameId);
+    sayWhatIsMissing();
+    setParts((known) => without(known, frameId));
   };
   return {
     read,
@@ -91,6 +99,7 @@ export function useTokenReads(
     omitted,
     unreadable: unreadable ? unreadable.split('\n') : [],
     parts,
+    forget,
     learned,
   };
 }

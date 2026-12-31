@@ -46,15 +46,15 @@ describe('serializePage', () => {
       expect(out).toContain('Public words');
     });
 
-    it('has the words in its attributes as blocks too, and no picture, whatever was carried for it', () => {
+    it('keeps no attribute that says something, and no picture, whatever was carried for it', () => {
       document.body.innerHTML =
         '<div class="ph-no-capture" title="Jane\'s card"><img src="/face.png" alt="Jane Doe" width="40" height="40" srcset="/f2.png 2x">' +
         '<picture><source srcset="/s.png"><img src="/p.png"></picture><input value="x" aria-label="Card number"></div>';
       const face = document.querySelector('img') as Element;
       const out = html({ images: new Map([[face, 'data:image/png;base64,AAAA']]) });
       expect(out).not.toMatch(/Jane|Doe|Card number|face\.png|f2\.png|s\.png|p\.png|base64|<source/);
-      expect(out).toContain('title="\u2588\u2588\u2588\u2588\u2588\u2588 \u2588\u2588\u2588\u2588"');
-      expect(out).toContain('alt="\u2588\u2588\u2588\u2588 \u2588\u2588\u2588"');
+      expect(out).not.toMatch(/ (title|alt|aria-label|value)\b/);
+      expect(out).toContain('<img width="40" height="40">');
     });
 
     it('leaves its backgrounds out by a rule of the snapshot, and writes it once', () => {
@@ -79,8 +79,7 @@ describe('serializePage', () => {
         '<iframe srcdoc="<p>Jane Doe</p>" src="/secret-h"></iframe></div>';
       const out = html();
       expect(out).not.toMatch(/customers|jane|secret-|sprite|srcdoc|url\(/i);
-      expect(out).toContain('href="#local"');
-      expect(out).toContain('color:red');
+      expect(out).not.toMatch(/#local|color:red/);
     });
 
     it('keeps the border box it had, with box-sizing, so padding and border are not counted twice', () => {
@@ -115,6 +114,31 @@ describe('serializePage', () => {
       const out = html();
       expect(out).toContain('/pricing');
       expect(out).toContain('/ok.png');
+    });
+
+    it('leaves out what is around it and says what is in it: the ids of its elements, its words in the title', () => {
+      document.head.innerHTML = '<title>Invoice for Jane Doe</title><meta name="description" content="Jane Doe owes">';
+      document.body.innerHTML =
+        '<label for="jane-1">Name</label><p aria-describedby="open jane-1">x</p><a href="#jane-1">Go</a><i id="open"></i>' +
+        '<div data-canvas-private><input id="jane-1"><b>Jane Doe</b></div>';
+      const out = html();
+      expect(out).not.toMatch(/jane/i);
+      expect(out).toContain('<title>Invoice for \u2588\u2588\u2588\u2588 \u2588\u2588\u2588</title>');
+      expect(out).toContain('aria-describedby="open"');
+    });
+
+    it('has the texts of a rule that is for it alone as blocks, and leaves the page\u2019s other rules as they are', () => {
+      document.head.innerHTML =
+        '<style>.who::after{content:"Jane Doe"} #jane{color:red} .icon::before{content:"\u2192"} .all::after{content:"New"}' +
+        '@media (min-width:1px){.who:hover{background:url(/jane.png);width:4px}}</style>';
+      document.body.innerHTML =
+        '<p class="who all" id="jane" data-private>x</p><p class="all">y</p><i class="icon"></i>';
+      const out = html();
+      expect(out).not.toMatch(/jane/i);
+      expect(out).toMatch(/content: ?"\u2588\u2588\u2588\u2588 \u2588\u2588\u2588"/);
+      expect(out).toMatch(/width: ?4px/);
+      expect(out).toContain('\u2192');
+      expect(out).toMatch(/content: ?"New"/);
     });
 
     it('applies in an open shadow root, whether the host or a node in it is marked', () => {
@@ -252,6 +276,16 @@ describe('serializePage', () => {
     document.body.innerHTML =
       '<div data-author="ann" data-footprint="big" data-authority="x" data-sessions="3">x</div>';
     expect(html()).toContain('<div data-author="ann" data-footprint="big" data-authority="x" data-sessions="3">');
+  });
+
+  it('keeps no one-time value of a link, nor a hidden field’s copies of what it holds', () => {
+    document.body.innerHTML =
+      '<a href="/join?team=4&token=ABC123">Join</a><input type="hidden" name="cart" value="ABC123" data-was="ABC124">' +
+      '<input value="ABC125" data-initial="ABC125" data-kind="text"><p data-user=\'{"jwt":"ABC126"}\'>x</p>';
+    const out = html();
+    expect(out).not.toContain('ABC12');
+    expect(out).toContain('team=4');
+    expect(out).toContain('data-kind="text"');
   });
 
   it('leaves out <noscript>, which shows as markup where scripts are off', () => {

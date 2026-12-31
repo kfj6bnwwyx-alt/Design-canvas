@@ -315,3 +315,7 @@ it('leaves the corners’ tokens out of the map', () => {
   const kept = forMap({ ...el('e1', ['p'], [0, 0, 1, 1]), cornerTokens: { 'border-top-left-radius': '--a' } });
   expect(kept).not.toHaveProperty('cornerTokens');
 });
+
+it('leaves out what the element was recorded under, which is the project’s to know', () => {
+  expect(forMap({ ...el('e1', ['p'], [0, 0, 1, 1]), leftOut: ['.name'] })).not.toHaveProperty('leftOut');
+});

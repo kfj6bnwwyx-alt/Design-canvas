@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Edit, EditStatus } from '../shared/edit.ts';
-import type { InspectorMessage } from '../shared/protocol.ts';
-import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
-import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
-import type { FrameModel } from './board.ts';
-import type { Inspectors } from './bridge.ts';
-import { declaredInFiles } from './declaredApi.ts';
-import { DeployLooks, LOOK_FOR } from './deployWait.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import { type SendState, sendState } from './editSending.ts';
-import { isTokenTracked, type TrackedEdit } from './edits.ts';
-import { HeldChecks } from './heldChecks.ts';
+import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from '../model/addedCheck.ts';
+import type { FrameModel } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import { type SendState, sendState } from '../model/editSending.ts';
+import { isTokenTracked, type TrackedEdit } from '../model/edits.ts';
 import {
   afterReload,
   type Finding,
@@ -19,12 +12,21 @@ import {
   type Pages,
   type Seen,
   toReload,
-} from './reloadForCheck.ts';
+} from '../model/reloadForCheck.ts';
+import { tokenNameOf } from '../model/tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK, tokenDifferences, tokenPlan, tokenWant } from '../model/tokenVerify.ts';
+import type { Edit, EditStatus } from '../shared/edit.ts';
+import type { InspectorMessage } from '../shared/protocol.ts';
+import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
+import type { Inspectors } from './bridge.ts';
+import { declaredInFiles } from './declaredApi.ts';
+import { DeployLooks, LOOK_FOR } from './deployWait.ts';
+import { HeldChecks } from './heldChecks.ts';
+import { DEPLOYED_OTHERS } from './otherInstances.ts';
 import { graceOver, type SiblingsSaid, siblingAsk, siblingsSaid, worthReload } from './siblingChecks.ts';
-import { tokenNameOf } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useHeldLooks } from './useHeldLooks.ts';
 import { useLatest } from './useLatest.ts';
+import { useOtherInstances } from './useOtherInstances.ts';
 import { useRequests } from './useRequests.ts';
 import type { Shadowed } from './variantOverride.ts';
 import { verdictOf } from './verdict.ts';
@@ -336,6 +338,7 @@ export function useVerification(opts: Options): Verification {
   const [turn, setTurn] = useState(0);
   const [said] = useState(() => new Map<string, SiblingsSaid>());
   const [reads] = useState(() => sharedReads((frameId) => latest.current.readTokens(frameId)));
+  const others = useOtherInstances(opts, latest);
 
   const measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => {
     if (!t.edit.element) return Promise.resolve(null);
@@ -389,7 +392,7 @@ export function useVerification(opts: Options): Verification {
       updated: updatedFor(t, checks),
     });
     if (verdict.kind === 'held') return hold(t, checks, verdict.reason, verdict.missing);
-    if (verdict.kind === 'verified') return void (await latest.current.setStatus(t.edit.id, 'verified', undefined));
+    if (verdict.kind === 'verified') return verified(t);
     latest.current.restorePreview(t);
     // What was done to the pages at its own address: those of the others have no part in why it failed.
     const own = (ids: string[]) => ids.some((id) => checks.some((c) => c.frameId === id && c.sibling === undefined));
@@ -400,6 +403,23 @@ export function useVerification(opts: Options): Verification {
       hot: own(settled.hot),
     };
     await latest.current.setStatus(t.edit.id, 'failed', failureReason(verdict.problems, outcome));
+  };
+
+  /** It landed where it was made: a change to a component is looked for on its other instances too. */
+  const verified = async (t: TrackedEdit) => {
+    const said = await others(t);
+    // It may have moved on while they were read.
+    const now = latest.current.edits.find((e) => e.edit.id === t.edit.id);
+    if (!now || sendState(now, latest.current.sent[t.edit.id]) !== 'applied') return;
+    if (said.failed === undefined) return void (await passed(t, said.note));
+    latest.current.restorePreview(t);
+    await latest.current.setStatus(t.edit.id, 'failed', said.failed);
+  };
+
+  /** Verified. The row shows one of the two, so what is said of the others is added to Claude's own note. */
+  const passed = (t: TrackedEdit, said: string | undefined) => {
+    const note = said && [latest.current.sent[t.edit.id]?.note, said].filter(Boolean).join(' · ');
+    return latest.current.setStatus(t.edit.id, 'verified', note);
   };
 
   const probeFor = (t: TrackedEdit): Probe => {
@@ -433,7 +453,7 @@ export function useVerification(opts: Options): Verification {
     const verdict = verdictOf({ found, checks, expected: expectedIn(checks), reloaded: [], before: found });
     if (verdict.kind === 'held' && !verdict.unshown) return hold(t, checks, verdict.reason, verdict.missing);
     if (verdict.kind !== 'verified') latest.current.restorePreview(t);
-    else await latest.current.setStatus(t.edit.id, 'verified', undefined);
+    else await passed(t, t.edit.componentReach && DEPLOYED_OTHERS);
   };
 
   /** An edit that isn't applied any more is held for nothing; what its last check saw stands while that is its answer. */

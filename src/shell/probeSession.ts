@@ -2,11 +2,11 @@
 // what came of it stays until the canvas is closed (the project's files are the source of truth, so nothing is saved).
 // Asking goes through `classAnswers.ts`, which checks what the page says; this decides what to ask and what to keep.
 
+import { parseColor } from '../model/colors.ts';
 import type { ProbeAsk } from '../shared/classProbe.ts';
 import type { BootstrapUnread } from '../shared/project.ts';
 import { classAnswers, type Heard } from './classAnswers.ts';
 import { bootstrapAsks, inBatches, learned, type ProbedBootstrap } from './classProbes.ts';
-import { parseColor } from './colors.ts';
 
 export interface ProbeSession {
   /** Bootstrap's values were asked of a page and it answered every question. */

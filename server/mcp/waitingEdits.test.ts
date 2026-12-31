@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ADDED_UNUSED } from '../../src/model/addedCheck.ts';
+import { editPagesFor, NO_ROUTES } from '../../src/model/editPages.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../../src/model/edits.ts';
+import { recordToken } from '../../src/model/tokenEdits.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
-import { ADDED_UNUSED } from '../../src/shell/addedCheck.ts';
-import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
-import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
-import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { dressFor, wearNote } from './waitingEdits.ts';
 
 const el = (selector: string, page = '/') =>
@@ -101,7 +101,14 @@ describe('dressFor on a param route', () => {
 });
 
 describe('wearNote', () => {
-  const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0 };
+  it('says a change for every instance of a component is only on the element it was made on', () => {
+    const only = { css: '', tokens: [], shadow: [], find: [], unsent: 1, sent: 0, leftOut: 0, everywhere: 1 };
+    const said = wearNote(only as never, true, 0);
+    expect(said).toMatch(/1 goes to every instance of a component and shows only on the element it was made on/);
+    expect(wearNote({ ...only, everywhere: 0 } as never, true, 0)).not.toContain('instance');
+  });
+
+  const dress = { css: 'x', shadow: [], tokens: [], find: ['.a', '.b'], unsent: 1, sent: 1, leftOut: 0, everywhere: 0 };
 
   it('says how many the picture wears, that it can’t check source, and how to get the plain page', () => {
     const note = wearNote(dress, true, 0);

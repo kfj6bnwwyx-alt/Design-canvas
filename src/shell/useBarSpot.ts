@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import type { View } from '../model/viewport.ts';
 import { busy, closeOpenMenus, type Held, handOnFocus, holdSpot, leaveDraft, pressHold } from './barFocus.ts';
 import type { BarSize } from './elementBar.ts';
 import { useLatest } from './useLatest.ts';
-import type { View } from './viewport.ts';
 
 const sizeOf = (el: HTMLElement): BarSize => ({ width: el.offsetWidth, height: el.offsetHeight });
 

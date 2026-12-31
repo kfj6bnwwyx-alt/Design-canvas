@@ -1,7 +1,6 @@
 // Bringing a pin into view without more motion than needed.
 
-import type { Size } from '../shell/camera.ts';
-import type { View } from '../shell/viewport.ts';
+import type { Size, View } from '../model/viewport.ts';
 
 /** A pin is a bubble standing on its point. */
 const PIN_HEIGHT = 26;

@@ -185,6 +185,21 @@ describe('parseInspectorMessage, the element tree', () => {
   });
 });
 
+describe('what a page says it has alike', () => {
+  const styles = Object.fromEntries(STYLE_PROPS.map((p) => [p, '1px']));
+  const rect = { x: 0, y: 0, width: 1, height: 1 };
+  const read = { selector: 'p', at: '1/0 p', page: '/', rect, styles, parts: [] };
+  const says = (matches: unknown, more: object = {}) =>
+    parse({ type: 'matches-read', requestId: 'm1', matches, ...more });
+
+  it('is taken with those that are gone in their places, and held to its limits', () => {
+    expect(says([read, null], { count: 80 })).toMatchObject({ matches: [read, null], count: 80 });
+    expect(says(Array(51).fill(read))).toBeNull();
+    expect(says([{ ...read, source: '../up.tsx:1:1' }])).toBeNull();
+    expect(says([read], { count: 1e9 })).toBeNull();
+  });
+});
+
 describe('a selection’s corner tokens', () => {
   const selected = (cornerTokens: unknown) => parse({ type: 'selected', element: { ...element, cornerTokens } });
 

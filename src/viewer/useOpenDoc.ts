@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { Doc } from '../shell/board.ts';
+import type { Doc } from '../model/board.ts';
 import { focusBack } from './focusBack.ts';
 
 /**

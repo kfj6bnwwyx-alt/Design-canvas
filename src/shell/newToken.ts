@@ -1,12 +1,12 @@
 // What a new colour token is called, how its colour is written and which file Claude is asked to add it to, from the
 // tokens the project has (docs/plan-controls-step-4.md). Plain functions; nothing is read from the page here.
 
+import { pointsAt, referenceProblem, typedReference } from '../model/tokenRefs.ts';
 import type { PartToken } from '../shared/partTokens.ts';
 import { TOKEN_NAME } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
 import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
 import { isDefaultColor } from './tailwindColors.ts';
-import { pointsAt, referenceProblem, typedReference } from './tokenRefs.ts';
 import type { TokenRow } from './tokenRows.ts';
 
 export interface TokenHome {

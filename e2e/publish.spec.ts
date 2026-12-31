@@ -3,6 +3,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Board } from '../src/model/board.ts';
 import { INVITATION, readIssueComment } from '../src/shared/issueComment.ts';
 import { spendClock } from './helpers.ts';
 import {
@@ -933,6 +934,37 @@ test('far out, a heading stops short of a note above it', async ({ page }) => {
   expect(title.y).toBeGreaterThanOrEqual(note.y + note.height - 0.5);
 });
 
+test('a heading’s width is measured, not guessed from how many letters it has', async ({ page }) => {
+  // One heading, with a document's card above it and 5,000 px to its right, and a screen well below.
+  const far = 5000;
+  await page.route('**/board.json', async (route) => {
+    const file = path.join(PUBLISHED_FOLDER, 'board', 'board.json');
+    const published = JSON.parse(await fs.readFile(file, 'utf8')) as { board: Board };
+    published.board = {
+      ...published.board,
+      frames: [{ ...published.board.frames[0], x: 0, y: 3000 }],
+      notes: [],
+      connectors: [],
+      headings: [{ id: 'wide', x: 0, y: 0, text: 'WWWWWWWW', size: 'l' }],
+      docs: [{ id: 'card', slug: 'brief', x: far, y: -2000, width: 300 }],
+    };
+    await route.fulfill({ json: published });
+  });
+  await openBoard(page, 'board');
+  const heading = page.locator('.heading');
+  await expect(heading).toHaveCount(1);
+  // `--reach` is the type at which the heading would touch the card, worked out from its measured width.
+  const { reach, font, width } = await heading.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      reach: Number.parseFloat(style.getPropertyValue('--reach')),
+      font: Number.parseFloat(style.fontSize),
+      width: Number.parseFloat(style.width),
+    };
+  });
+  expect(Math.abs((far / reach) * font - width)).toBeLessThan(1);
+});
+
 test('far out, a heading over a screen leaves the screen’s name clear', async ({ page }) => {
   await openBoard(page, 'board');
   const zoom = page.getByLabel('Zoom level', { exact: true });
@@ -1015,7 +1047,6 @@ test('starting step through lets go of an open screen and of a comment being sta
 
 test('stepping again starts where it was closed, and P on the bar above ends it', async ({ page }) => {
   await openBoard(page, 'board');
-  // By the button: the board's keys are listened for a moment after it's first drawn.
   await stepButton(page).click();
   const count = stepping(page).locator('.step-count');
   await expect(count).toHaveText('1 of 11');

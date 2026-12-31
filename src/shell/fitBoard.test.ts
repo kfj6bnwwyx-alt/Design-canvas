@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
-import { boundsOf } from './boardLayout.ts';
+import type { Board } from '../model/board.ts';
+import { boundsOf } from '../model/boardLayout.ts';
+import { headingBoxAt } from '../model/headings.ts';
+import type { Box } from '../model/viewport.ts';
+import { fitRect } from '../model/viewport.ts';
 import { fitBoard } from './fitBoard.ts';
-import { headingBoxAt } from './headings.ts';
-import type { Box } from './viewport.ts';
-import { fitRect } from './viewport.ts';
 
 const frames = Array.from({ length: 20 }, (_, i) => ({ id: `f${i}`, path: '/', device: 'Desktop', x: i * 1400, y: 0 }));
 const plain: Board = { frames, notes: [], connectors: [] };

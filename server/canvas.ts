@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { AgentId } from '../src/shared/claude.ts';
 import type { CodeChange } from '../src/shared/codeChange.ts';
 import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
+import type { ElementAsked } from '../src/shared/components.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
@@ -17,6 +18,10 @@ import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts
 import { openStores, type Stores } from './canvas/stores.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
+import { canMarkSource } from './components/canMarkSource.ts';
+import { ComponentReader } from './components/componentReader.ts';
+import { whyNotServed } from './components/sheetServer.ts';
+import { ComponentSheets } from './components/sheets.ts';
 import { contextCache } from './context.ts';
 import { declaredTokens } from './declaredTokens.ts';
 import type { RouteReport } from './detect/routes.ts';
@@ -30,23 +35,28 @@ import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
-import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
+import { followPrivate, type PrivateNow } from './privateNow.ts';
+import { readPrivateSetting } from './privateSetting.ts';
 import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
 import { RouteSettingFile } from './routeSetting.ts';
+import { leaveOutSaid } from './routes/snapshots.ts';
 import { canvasRoutes, type RouteOptions } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
-import { storyReader } from './stories.ts';
+import { type StoryRead, storiesOf, storyIndexReader } from './stories.ts';
 import { codexTmpNote, isInTempFolder, isUnderTmp, tempFolderNote } from './tempFolder.ts';
+import { neverRunFrom } from './tools.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
 /** A Storybook's index.json, which is far longer than a sitemap: some 500 bytes a story. */
 const STORY_INDEX_MAX = 5 * 1024 * 1024;
+/** What is asked of the app to tell that it is the project's own server: Vite's client is the largest. */
+const SHEET_CHECK_MAX = 1024 * 1024;
 
 export interface CanvasOptions {
   /** Whether `--project` was given. When it wasn't, a home or root folder gets no `.canvas/` (protectedRoot.ts). Default: it was. */
@@ -110,6 +120,12 @@ interface CanvasConfig {
   noApp: boolean;
   /** Whether this canvas can write simple class swaps itself (`directSwapsOn`); the person still has to turn it on. */
   direct: boolean;
+  /** Whether this canvas says which component an element is in (`saysComponents`). */
+  componentsOn: boolean;
+  /** Whether every change to the project's code is heard of (`tellOfCode`): without it, that nothing changed isn't known. */
+  codeHeard: boolean;
+  /** Whether the project's build can say where each element is written (`canMarkSource`), for the advice to turn it on. */
+  canMarkSource: boolean;
   /** Your name in comments and the activity log (the project's git user name). */
   person: string;
   /** Something to tell the person on opening, such as a saved board that couldn't be read. */
@@ -184,6 +200,7 @@ function firstConfig(
   person: string,
   root: string,
   direct: boolean,
+  components: Pick<CanvasConfig, 'componentsOn' | 'canMarkSource'>,
 ): CanvasConfig {
   return {
     project: projectKey(root),
@@ -197,6 +214,8 @@ function firstConfig(
     deployed: keepsCookies && !noApp,
     noApp,
     direct,
+    ...components,
+    codeHeard: false,
     person,
     notice: null,
     notices: [],
@@ -208,9 +227,11 @@ function firstConfig(
  * after it. Not for a site on another machine, which these files don't change until they're deployed, nor in a home
  * or root folder nobody named as the project.
  */
-function tellOfCode(root: string, on: boolean, events: EventStream) {
+function tellOfCode(root: string, on: boolean, events: EventStream, config: CanvasConfig) {
+  config.codeHeard = on;
   let last: CodeChange | null = null;
   let closed = false;
+  let listening = false;
   let stopWatching = () => {};
   const changed = (change: CodeChange) => {
     last = change;
@@ -218,12 +239,15 @@ function tellOfCode(root: string, on: boolean, events: EventStream) {
   };
   // Not waited for: folder by folder, a big project takes a moment.
   if (on)
-    void watchProjectCode(root, changed).then((stop) => {
-      if (closed) stop();
-      else stopWatching = stop;
+    void watchProjectCode(root, changed, () => (config.codeHeard = false)).then((stop) => {
+      if (closed) return stop();
+      listening = true;
+      stopWatching = stop;
     });
   return {
     last: () => last,
+    /** How many changes have been heard, or null while nothing is listening. */
+    stamp: () => (listening ? (last?.count ?? 0) : null),
     stop: () => {
       closed = true;
       stopWatching();
@@ -271,6 +295,7 @@ function closeOthers(app: http.Server, draftsServer: http.Server, stopStarted: (
 /** The target, the project's folder and who is working in it, before anything is started. */
 async function openProject(opts: CanvasOptions, events: EventStream) {
   const root = await projectRoot(opts.project);
+  neverRunFrom(root);
   const safe = safeMode(opts, events, root);
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
@@ -284,14 +309,21 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
     person.name,
     root,
     directSwapsOn(opts, proxy, root),
+    { componentsOn: saysComponents(opts, proxy, keepsNothing), canMarkSource: await canMarkSource(root) },
   );
-  const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events);
+  const code = tellOfCode(root, !opts.noApp && !proxy.keepsCookies && !keepsNothing, events, config);
   return { proxy, root, keepsNothing, person, config, code };
 }
 type Project = Awaited<ReturnType<typeof openProject>>;
 
 /** Claude on the canvas, its runs, and the stores they work through; a page that connects is told how they stand. */
-async function startClaude(opts: CanvasOptions, project: Project, events: EventStream, shellPort: () => number) {
+async function startClaude(
+  opts: CanvasOptions,
+  project: Project,
+  events: EventStream,
+  shellPort: () => number,
+  leftOut: PrivateNow,
+) {
   const { proxy, root, config, keepsNothing } = project;
   const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
   await claude.docCards.load();
@@ -307,6 +339,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
     events,
     claude,
     shellPort,
+    leaveOut: leftOut.selectors,
   });
   const stores = await openStores(root, events, runs);
   const { sourceHere, review, noApp } = opts;
@@ -358,6 +391,13 @@ function openSnapshots(opts: CanvasOptions, { proxy, root }: Project, devServer:
 }
 
 /**
+ * Whether this canvas says which component an element is in: only where the screens show the project's own source, or
+ * someone said with `--source-here` that the source here is the site's.
+ */
+const saysComponents = (opts: CanvasOptions, proxy: Pick<TargetProxy, 'keepsCookies'>, keepsNothing: boolean) =>
+  !opts.review && !opts.noApp && !keepsNothing && (!proxy.keepsCookies || !!opts.sourceHere);
+
+/**
  * Whether this canvas has direct class swaps (SPEC.md section 6b). Not with `--no-direct`, and only where the
  * project's source is what the screens show: not for a deployed or remote site, a board of drafts, or a home or root
  * folder. Each project's switch, off until someone turns it on, is the board's own (src/shell/directSetting.ts).
@@ -378,11 +418,13 @@ interface Parts {
   devServer: DevServer;
   snapshots: SnapshotFiles;
   pages: ReturnType<typeof pageSuggester>;
-  stories: ReturnType<typeof storyReader>;
+  stories: () => Promise<StoryRead>;
   declared: RouteOptions['declared'];
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
+  components: ComponentReader | null;
+  sheets: ComponentSheets | null;
   /** What a site elsewhere has been asked for by its own pages (askedPaths.ts). */
   asked: AskedPaths;
   shellPort: () => number;
@@ -407,6 +449,7 @@ async function buildServers(parts: Parts) {
     asked,
   } = parts;
   const { proxy, root, config, person } = project;
+  const { components } = parts;
   const { shell, inspector, early, reader } = await shellAssets(opts.dev);
   const appPort = () => config.appPort;
   const app = appServer({
@@ -432,9 +475,11 @@ async function buildServers(parts: Parts) {
     shellPort: parts.shellPort,
   });
   const routes = canvasRoutes({
-    config: () => config,
+    config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
     root,
     direct: config.direct,
+    components,
+    sheets: parts.sheets,
     events,
     claude,
     runs,
@@ -453,7 +498,10 @@ async function buildServers(parts: Parts) {
     project: () => detectProject(opts.project),
     declared: parts.declared,
     pages,
-    stories,
+    stories: async () => {
+      const { stories: list, why } = await stories();
+      return { stories: list, ...(why && { unread: why }) };
+    },
     routes: parts.editRoutes,
     routeSetting: parts.routeSetting,
     mcp,
@@ -504,36 +552,48 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const getShellPort = () => shellPort;
   const project = await openProject(opts, events);
   const { proxy, root, config, person, keepsNothing } = project;
-  const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort);
+  // What the project leaves out of every copy of a page, changed by hand: every tab asks again, and tells its screens.
+  const leftOut = await followPrivate(root, () => events.send('private-setting', {}));
+  const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort, leftOut);
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
-  // What the project leaves out of them, changed by hand: every tab asks again, and tells its screens.
-  const stopPrivateWatch = watchPrivateSetting(root, () => events.send('private-setting', {}));
   const named = {
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
     fetchApp: appFetcher(SITEMAP_MAX),
   };
   const pages = pageSuggester(named);
-  const stories = storyReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
+  const stories = storyIndexReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
   // Which param routes are one page for edits: what the project's code names, and what the person says of it.
   const routeSetting = new RouteSettingFile(root);
   const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
   const readRoutes = ownRoutes(named.project);
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
+  const components = config.componentsOn ? new ComponentReader(root, project.code.stamp) : null;
+  const askApp = appFetcher(SHEET_CHECK_MAX);
+  const whyNotServedHere = async (base: string) => {
+    const at = named.app();
+    return at ? whyNotServed(root, base, at.live.origin, askApp) : { why: null };
+  };
+  const sheets = components && new ComponentSheets(root, components, { stories, whyNotServed: whyNotServedHere });
   const mcp = mcpEndpoint({
+    ...(components && {
+      owner: (el: ElementAsked) => components.owner(el),
+      components: (query: string, most: number) => components.listed(query, most),
+    }),
     // Only a site elsewhere holds a draft to what was asked for, so only there is anything read for it.
     ...(proxy.keepsCookies && { asked }),
     stores,
     snapshots,
+    leftOut,
     context,
     runs,
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),
-    stories,
+    stories: storiesOf(stories),
     editRoutes,
     drafts,
     claude,
@@ -547,6 +607,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     declared: declaredNow(opts.project, keepsNothing, context.styles),
     asked,
+    components,
+    sheets,
     opts,
     project,
     events,
@@ -576,7 +638,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     stores.stopWatching();
     project.code.stop();
     stopDraftWatch();
-    stopPrivateWatch();
+    leftOut.stop();
     stopRouteWatch();
     closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);

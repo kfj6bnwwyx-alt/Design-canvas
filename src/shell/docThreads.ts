@@ -1,9 +1,9 @@
 // The comments on a document as the open document says them: how many, and who a new one can mention.
 
+import type { Doc } from '../model/board.ts';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
 import { CLAUDE_NAME } from '../shared/mentions.ts';
 import { plural } from '../shared/text.ts';
-import type { Doc } from './board.ts';
 
 export const isOnDoc = (t: Thread, slug: string): boolean => t.anchor.kind === 'doc' && t.anchor.slug === slug;
 

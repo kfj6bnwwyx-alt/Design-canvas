@@ -2,10 +2,10 @@
 // out of its build), and only the canvas's preview shows it. Where a picture wears an edit that uses it, the picture
 // takes the token too: `screenshot_page` and `canvas publish --unsent-edits`. Plain functions.
 
+import { shownByPreview } from '../src/model/addedCheck.ts';
+import type { TrackedEdit } from '../src/model/edits.ts';
+import { pointsOnlyAt } from '../src/model/tokenEdits.ts';
 import type { Edit } from '../src/shared/edit.ts';
-import { shownByPreview } from '../src/shell/addedCheck.ts';
-import type { TrackedEdit } from '../src/shell/edits.ts';
-import { pointsOnlyAt } from '../src/shell/tokenEdits.ts';
 
 const uses = (t: TrackedEdit, name: string): boolean =>
   pointsOnlyAt(t, name) || t.edit.changes.some((c) => c.token === name);

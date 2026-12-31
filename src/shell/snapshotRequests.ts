@@ -1,10 +1,10 @@
 // Claude asking for a fresh snapshot (`screenshot_page` with `as_seen`, server/claudeOnCanvas.ts `freshSnapshot`): the
 // open canvas asks a live screen showing that page at that width to take one now. Plain functions.
 
+import { type FrameModel, sizeOf } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import { isObject } from '../shared/guards.ts';
 import { isPath, samePage } from '../shared/paths.ts';
-import { type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 
 export interface SnapshotRequest {
   page: string;

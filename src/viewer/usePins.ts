@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { type PinRectStore, statusOf } from '../shell/pins.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
 import { followedPins } from './followedPins.ts';

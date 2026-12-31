@@ -1,5 +1,6 @@
 // The edit payload handed to the LLM. Mirrors "5. Edit payload" in SPEC.md.
 
+import type { RecordedUnder } from './privateSelectors.ts';
 import type { SimilarReach } from './similar.ts';
 
 export type Framework = 'react' | 'vue' | 'angular' | 'svelte' | 'html' | 'unknown';
@@ -11,7 +12,7 @@ export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
  */
 export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
-export interface EditElement {
+export interface EditElement extends RecordedUnder {
   /**
    * Where the page says the element is written (`src/Card.tsx:12:5`, at the tag's `<`), in a project whose dev build
    * marks its elements (SPEC.md section 4); null in any other. A hint to open and confirm: the page is not trusted.
@@ -145,8 +146,31 @@ interface EditBase {
   sentAt?: number;
 }
 
+/**
+ * The component an element is written in, and how far the change goes: `every` changes the component's own file, `one`
+ * only the place this one is used. On an edit only where the component is certain.
+ */
+export interface ComponentReach {
+  name: string;
+  /** The component's file, relative to the project. */
+  file: string;
+  /** The line the component starts on. */
+  line: number;
+  /** Its last line, where known. Both are as they were when the edit was made. */
+  end?: number;
+  reach: 'every' | 'one';
+  /**
+   * A guess at where this one is used: where the nearest element around the component that is written in a file using it
+   * is (`src/pages/Home.tsx:12:5`). The use itself has no mark.
+   */
+  usedIn?: string;
+  /** A guess that it is one of several the page draws from a single use, as the rows of a list are. */
+  inList?: true;
+}
+
 export interface ElementEdit extends EditBase {
   element: EditElement;
+  componentReach?: ComponentReach;
   /**
    * How many elements like it the board's screens show, as *Show similar* last counted it; absent when it hasn't for this
    * element. Unlike `element.similar` it goes by structure too, and covers every page on the board.
@@ -160,6 +184,7 @@ export interface TokenEdit extends EditBase {
   token: TokenTarget;
   element?: undefined;
   similar?: undefined;
+  componentReach?: undefined;
 }
 
 export type Edit = ElementEdit | TokenEdit;

@@ -3,11 +3,11 @@
 // which is the project's and can come from anyone who can change it, so everything that goes into the stylesheet is
 // checked first: a value that could end a rule or load something is left out, not cleaned.
 
+import type { FrameModel } from '../../src/model/board.ts';
+import { changeKey, type TrackedEdit } from '../../src/model/edits.ts';
 import { type Edit, isTokenEdit, type TokenEdit } from '../../src/shared/edit.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { isBalanced, isThemeSelector, isTokenName, isTokenValue } from '../../src/shared/tokens.ts';
-import type { FrameModel } from '../../src/shell/board.ts';
-import { changeKey, type TrackedEdit } from '../../src/shell/edits.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 
 /** A stylesheet and how many changes are in it. */

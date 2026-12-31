@@ -2,7 +2,7 @@
 // active screen go if they were it. The thing is named, not taken from the selection, so the right-click menu a
 // screen's page opened can act on its screen without having selected it first.
 
-import type { Board, CanvasItem } from './board.ts';
+import type { Board, CanvasItem } from '../model/board.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { EditSendingApi } from './useEditSending.ts';
 import type { SelectionApi } from './useSelection.ts';

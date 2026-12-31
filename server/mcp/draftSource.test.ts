@@ -60,6 +60,77 @@ describe('draftSource', () => {
     expect('error' in wrong && wrong.error).toContain('the HTML the app serves for /');
   });
 
+  it('has an open screen of the page say how it looks now where there is no saved copy yet', async () => {
+    let kept: { info: typeof info; html: string } | null = null;
+    const fresh = vi.fn(async () => {
+      kept = { info, html: PAGE };
+      return true;
+    });
+    const readPage = vi.fn(async () => ({ html: '' }));
+    const out = await draftSource(swap, sources({ lastSeen: async () => kept, fresh, readPage }));
+    expect('from' in out && out.from).toContain('as last seen');
+    expect(fresh).toHaveBeenCalledWith('/', 1280);
+    expect(readPage).not.toHaveBeenCalled();
+    // One that is there is used as it is.
+    await draftSource(swap, sources({ fresh }));
+    expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks a sheet just put on the board until its page has come to rest', async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      const fresh = vi.fn(async () => ++asked === 3);
+      const lastSeen = async () => (asked < 3 ? null : { info, html: PAGE });
+      const drawing = draftSource({ ...swap, from_page: '/.canvas-sheet/Button.html' }, sources({ lastSeen, fresh }));
+      await vi.runAllTimersAsync();
+      expect(await drawing).toMatchObject({ from: expect.stringContaining('as last seen') });
+      expect(fresh).toHaveBeenCalledTimes(3);
+      // Any other page can be read from the app, so it is asked once.
+      fresh.mockClear();
+      await draftSource(swap, sources({ lastSeen: async () => null, fresh: fresh.mockResolvedValue(false) }));
+      expect(fresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('has a sheet’s open screen say how it looks now though there is a copy, which may be of other code', async () => {
+    const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };
+    let html = PAGE.replace('<p>x</p>', '<p>old</p>');
+    const fresh = vi.fn(async () => {
+      html = PAGE;
+      return true;
+    });
+    const out = await draftSource(sheet, sources({ lastSeen: async () => ({ info, html }), fresh }));
+    expect('html' in out && out.html).toContain('<p>x</p>');
+    // Where none is open, the copy there is has to do, and that is said.
+    vi.useFakeTimers();
+    const drawing = draftSource(sheet, sources({ fresh: async () => false }));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    expect(await drawing).toMatchObject({ from: expect.stringContaining('no open screen of it answered') });
+  });
+
+  it('has the fonts of the page that nothing on it uses yet, for what is swapped in', async () => {
+    const faces = '@font-face { font-family: Inter; font-weight: 700; src: url("http://localhost:4401/b.woff2"); }';
+    const lastSeen = async () => ({ info, html: PAGE, faces });
+    const out = await draftSource({ ...swap, css: '.t { font-weight: 700 }' }, sources({ lastSeen }));
+    expect('html' in out && out.html).toContain(`<style>${faces}</style><style>.t { font-weight: 700 }</style></head>`);
+  });
+
+  it('never makes an option from a sheet as it is served, which is empty until its script runs', async () => {
+    const readPage = vi.fn(async () => ({ html: PAGE }));
+    const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };
+    vi.useFakeTimers();
+    const drawing = draftSource(sheet, sources({ lastSeen: async () => null, fresh: async () => false, readPage }));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    const out = await drawing;
+    expect('error' in out && out.error).toContain('no saved copy');
+    expect(readPage).not.toHaveBeenCalled();
+  });
+
   it('says why when there is no app, or the page cannot be read', async () => {
     const none = await draftSource(swap, sources({ noApp: true }));
     expect('error' in none && none.error).toContain('no app (--no-app)');

@@ -9,8 +9,8 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { DRAFT_BASE, DRAFT_FOLDER, draftSlug } from '../src/shared/drafts.ts';
-import { parseBoard } from '../src/shell/boardParse.ts';
+import { parseBoard } from '../src/model/boardParse.ts';
+import { DRAFT_FOLDER, draftSlug, fileSlug } from '../src/shared/drafts.ts';
 import { linkedDrafts, mentionedDrafts } from './draftLinks.ts';
 import { moveDraftAside } from './draftRemoved.ts';
 import { canvasFile, listOwnFolder, readOwnFile } from './ownFile.ts';
@@ -26,13 +26,11 @@ const MOST_SET_ASIDE = 50;
 /** How far links are followed: drafts read, and the most of one that's read. */
 const MOST_FOLLOWED = 500;
 const MOST_READ = 4 * 1024 * 1024;
-/** The slug a file in the drafts' folder is for, or null. */
-const slugOfFile = (name: string) => (name.endsWith('.html') ? draftSlug(`${DRAFT_BASE}${name.slice(0, -5)}`) : null);
 
 /** The drafts the screens of `pages` show, and every draft those lead to by navigation. */
 export async function draftsInUse(root: string, pages: string[]): Promise<Set<string>> {
   const folder = path.join(root, DRAFT_FOLDER);
-  const existing = new Set((await listOwnFolder(root, folder)).map(slugOfFile).filter((s) => s !== null));
+  const existing = new Set((await listOwnFolder(root, folder)).map(fileSlug).filter((s) => s !== null));
   return reachable(root, folder, new Set(pages.map(draftSlug).filter((s) => s !== null)), existing);
 }
 
@@ -109,11 +107,11 @@ export async function tidyDrafts(root: string, board: unknown, now = Date.now())
   if (!onBoard) return [];
   const folder = path.join(root, DRAFT_FOLDER);
   const names = (await listOwnFolder(root, folder)).sort();
-  const existing = new Set(names.map(slugOfFile).filter((s) => s !== null));
+  const existing = new Set(names.map(fileSlug).filter((s) => s !== null));
   const shown = await reachable(root, folder, onBoard, existing);
   const moved: string[] = [];
   for (const name of names) {
-    const slug = slugOfFile(name);
+    const slug = fileSlug(name);
     const file = path.join(folder, name);
     if (!slug || shown.has(slug) || !(await stale(file, now - TIDY_AFTER, now))) continue;
     try {

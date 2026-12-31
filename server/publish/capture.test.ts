@@ -30,6 +30,9 @@ it('takes each picture in the one browser, and keeps going past one that fails',
     png: Buffer.from('png'),
     capturedAt: 'now',
     found: { t_a: { x: 1, y: 2, width: 3, height: 4 } },
+    hidden: [],
+    covered: 0,
+    fields: 0,
   });
 });
 
@@ -70,7 +73,7 @@ it('lays the page out in the device’s window, takes the screen’s size, and r
   expect(asked).toEqual([
     {
       viewport: { width: 390, height: 844 },
-      options: { clip: { width: 390, height: 2000 }, find: [], collect: 'bundle' },
+      options: { clip: { width: 390, height: 2000 }, find: [], collect: 'bundle', fields: 'all' },
     },
   ]);
   const result = results.get('f_a');

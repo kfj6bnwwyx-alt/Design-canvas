@@ -1,8 +1,8 @@
 // A comment left on a published board names the document by the file's name as it was then. Its card keeps its id
 // through a rename (the canvas's own, or one by hand the canvas followed), so the saved board says the name it has now.
 
+import { parseBoard } from '../../src/model/boardParse.ts';
 import type { Thread } from '../../src/shared/comment.ts';
-import { parseBoard } from '../../src/shell/boardParse.ts';
 import { canvasFile, readOwnFile } from '../ownFile.ts';
 
 /** Each card's document by the card's id; empty when there's no board that can be read. */

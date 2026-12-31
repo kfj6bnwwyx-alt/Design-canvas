@@ -1,9 +1,8 @@
 // What the board does as Claude's panel comes or goes and the stage's left edge moves with it: what is on the board
 // stays where it is on the window, then slides only as far as uncovers a screen the panel covers.
 
-import type { Size } from './camera.ts';
+import type { Box, Size, View } from '../model/viewport.ts';
 import { viewShowing } from './outlineFly.ts';
-import type { Box, View } from './viewport.ts';
 
 /** What the shift goes by, as last drawn. */
 export interface PanelSeen {

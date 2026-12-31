@@ -1,6 +1,7 @@
 // Fetching the board's data, and what to say when it can't be shown. The only thing the viewer asks a server for.
 
-import { PUBLISHED_FILE, type PublishedBoard, parsePublished } from '../shared/published.ts';
+import { type PublishedBoard, parsePublished } from '../model/publishedBoard.ts';
+import { PUBLISHED_FILE } from '../shared/published.ts';
 
 export type Loaded =
   | { status: 'ready'; board: PublishedBoard }

@@ -2,8 +2,8 @@
 // hue and alpha, and the format the next pick is written in.
 
 import { type CSSProperties, type KeyboardEvent, useRef, useState } from 'react';
+import { round } from '../model/colorSpaces.ts';
 import type { ColorFormat } from './colorFormat.ts';
-import { round } from './colorSpaces.ts';
 import { PART_MAX, type Part, track } from './colorTracks.ts';
 import { useDraftCommit } from './draftCommit.ts';
 import { fitted, inSrgb, type Oklch, toOklch } from './oklch.ts';

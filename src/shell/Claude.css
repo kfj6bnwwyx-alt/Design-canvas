@@ -317,6 +317,37 @@
   color: var(--accent);
 }
 
+.device-adds {
+  display: flex;
+  gap: 0.35em;
+  overflow: hidden;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #2f2a42;
+  color: #b79cf5;
+  white-space: nowrap;
+}
+
+.device-adds > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* The words give way to the names of what is added, and those are cut only once there is no room for them alone. */
+.device-adds-words {
+  flex-shrink: 10000;
+}
+
+.device-nofont {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--warn);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .device-pick {
   flex: none;
   margin-left: auto;

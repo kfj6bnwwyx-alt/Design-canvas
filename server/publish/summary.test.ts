@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Board } from '../../src/shell/board.ts';
+import type { Board } from '../../src/model/board.ts';
 import { describeDone, describePublish } from './summary.ts';
 
 const board: Board = {

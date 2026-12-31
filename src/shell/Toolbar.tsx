@@ -1,12 +1,12 @@
 import type { KeyboardEvent, Ref } from 'react';
+import type { NewScreen } from '../model/addPages.ts';
+import type { FrameModel } from '../model/board.ts';
+import { FULL_BOARD } from '../model/duplicates.ts';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { nextRadio } from '../shared/radioArrows.ts';
 import { AddMenu } from './AddMenu.tsx';
-import type { NewScreen } from './addPages.ts';
-import type { FrameModel } from './board.ts';
-import { FULL_BOARD } from './duplicates.ts';
 import {
   CommentIcon,
   ConnectorIcon,
@@ -29,7 +29,7 @@ import type { SpotFor } from './useSpotOver.ts';
 import { ViewMenu } from './ViewMenu.tsx';
 import { ZoomMenu } from './ZoomMenu.tsx';
 import './Toolbar.css';
-import type { StoryScreen } from './storySheet.ts';
+import type { StoryScreen } from '../model/storySheet.ts';
 
 const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof CursorIcon }[] = [
   { tool: 'inspect', label: 'Inspect', key: 'V', Icon: CursorIcon },

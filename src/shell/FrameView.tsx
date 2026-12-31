@@ -1,16 +1,19 @@
 import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } from 'react';
+import { type FrameModel, frameLabel, MAX_FRAME_NAME } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { BackMark } from './BackMark.tsx';
-import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import { ClickAgain } from './ClickAgain.tsx';
 import { DeafMark } from './DeafMark.tsx';
+import { FontMark } from './FontMark.tsx';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { HeldMark } from './HeldMark.tsx';
 import { heldScreens } from './heldScreens.ts';
 import { pageInLabel } from './labelPage.ts';
 import { nudgeStyle, nudges } from './nudges.ts';
+import { OptionTag } from './OptionTag.tsx';
 import type { ChoiceRole } from './options.ts';
+import { pickTitle } from './options.ts';
 import { RestingMark } from './RestingMark.tsx';
 import { restingScreens } from './restingScreens.ts';
 import { SnapshotView } from './SnapshotView.tsx';
@@ -89,7 +92,8 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
       <RestingMark frameId={frame.id} />
       <BackMark frameId={frame.id} path={frame.path} onBack={events.onSnapshotBack} />
       <DeafMark frameId={frame.id} connected={connected} onReload={events.onReload} />
-      {frame.optionOf && choice === 'option' && <span className="device-option">Option</span>}
+      {frame.optionOf && choice === 'option' && <OptionTag frame={frame} />}
+      <FontMark frameId={frame.id} />
       {renaming !== null ? (
         <input
           className="device-name-input"
@@ -129,9 +133,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
         <button
           type="button"
           className={`device-pick${pick === 'source' ? ' is-keep' : ''}`}
-          title={
-            pick === 'source' ? 'Keep this as it is and remove the options' : 'Keep this one and remove the others'
-          }
+          title={pickTitle(pick, frame)}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => events.onPick(frame.id)}
         >

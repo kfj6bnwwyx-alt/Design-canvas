@@ -1,7 +1,7 @@
 // The values read from the project's files (server/fileValues.ts), as the Tokens panel searches and paints them.
 
+import { parseColor } from '../model/colors.ts';
 import type { FileValue } from '../shared/context.ts';
-import { parseColor } from './colors.ts';
 
 /** Those whose name or value holds every word typed. */
 export function searchValues(values: readonly FileValue[], query: string): FileValue[] {

@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
+import type { UnplacedDoc } from '../model/unplacedDocs.ts';
 import { DocIcon } from './icons.tsx';
-import type { UnplacedDoc } from './unplacedDocs.ts';
 
 interface Props {
   docs: UnplacedDoc[];

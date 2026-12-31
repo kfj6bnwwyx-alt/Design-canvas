@@ -1,5 +1,5 @@
-import type { Note } from './board.ts';
-import { type NoteRun, toggleBold } from './notes.ts';
+import type { Note } from '../model/board.ts';
+import { type NoteRun, toggleBold } from '../model/notes.ts';
 
 interface NoteProps {
   note: Note;

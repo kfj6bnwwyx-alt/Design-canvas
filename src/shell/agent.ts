@@ -1,10 +1,10 @@
+import { type FrameModel, sizeOf } from '../model/board.ts';
+import type { PinRects } from '../model/lineEnds.ts';
+import type { Size } from '../model/viewport.ts';
 import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { samePage } from '../shared/paths.ts';
 import { agentBox } from './agentPin.ts';
-import { type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
-import type { PinRects } from './pins.ts';
 import { runRows } from './runsView.ts';
 
 /**

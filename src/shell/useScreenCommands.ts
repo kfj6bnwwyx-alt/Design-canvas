@@ -1,6 +1,6 @@
+import { screensToRemove } from '../model/boardArrange.ts';
 import type { Action } from '../shared/input.ts';
 import { type ArrangeRequest, parseArrange, parseRemoveScreens } from '../shared/screenCommands.ts';
-import { screensToRemove } from './boardArrange.ts';
 import { frameOfSelection } from './selection.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';

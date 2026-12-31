@@ -14,6 +14,7 @@ import { expect, type Page, request, test } from './test.ts';
 const W = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 const SITE = 5272 + W;
 const CANVAS = 4572 + 4 * W;
+const ORIGIN = `http://localhost:${CANVAS}`;
 const SCREENS = 10;
 /** The screen showing /edit, and the one showing a page that takes a while to arrive. */
 const EDIT = 8;
@@ -621,7 +622,7 @@ test('a resting screen far from view with a page of many elements has no frame f
  * being closed by the server just as it would be used again.
  */
 async function deleteThreads() {
-  const api = await request.newContext({ baseURL: `http://localhost:${CANVAS}` });
+  const api = await request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
   const { threads } = await api.get('/__canvas/api/comments').then((r) => r.json());
   for (const t of threads) await api.post('/__canvas/api/comments/delete', { data: { id: t.id } });
   await api.dispose();
@@ -695,7 +696,7 @@ async function openWithEditResting(page: Page) {
 async function restoreBoard(page: Page) {
   const board = await fs.readFile(path.join(project, '.canvas', 'board.json'), 'utf8').then(JSON.parse);
   await page.close();
-  const api = await request.newContext({ baseURL: `http://localhost:${CANVAS}` });
+  const api = await request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
   const frames = board.frames.filter((f: { id: string }) => f.id.startsWith('f_rest'));
   await api.post('/__canvas/api/board/saved', { data: { ...board, frames, connectors: [], force: true } });
   await api.dispose();

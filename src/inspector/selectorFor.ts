@@ -1,10 +1,12 @@
 // The selector an element is named by, precise enough for the LLM to grep for and for the canvas to find the element
 // again: ids win, otherwise tag + classes with :nth-of-type where siblings are ambiguous, up to four levels in each
 // tree. Shadow-root boundaries are joined with ` >>> `, and every host is written however deep the element is, since
-// nothing outside a root can find what is inside it without it.
+// nothing outside a root can find what is inside it without it. An element marked private is named by its tag and place
+// alone, up to what the mark is on: an id can be a name, and a published board has the selector.
 
 import { MAX_SELECTOR } from '../shared/elementMap.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
+import { underPrivate } from './pagePrivate.ts';
 
 /** The most levels written in one tree (the document's, or a shadow root's). */
 const LEVELS = 4;
@@ -26,7 +28,14 @@ function hostOf(el: Element): Element | null {
 function scopeOf(el: Element): string[] {
   const parts: string[] = [];
   let node: Element | null = el;
-  while (node && node !== document.documentElement && parts.length < LEVELS) {
+  let levels = 0;
+  while (node && node !== document.documentElement && levels < LEVELS) {
+    if (underPrivate(node)) {
+      parts.unshift(place(node));
+      node = node.parentElement;
+      continue;
+    }
+    levels++;
     if (node.id && PLAIN_ID.test(node.id)) {
       parts.unshift(`#${node.id}`);
       break;
@@ -50,16 +59,20 @@ function within(scopes: string[][]): string {
 }
 
 function segment(el: Element): string {
-  const tag = el.tagName.toLowerCase();
   const cls = stableClassNames(el.getAttribute('class') ?? '')
     .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
     .slice(0, 3);
-  let seg = tag + cls.map((c) => `.${c}`).join('');
+  return place(el, cls.map((c) => `.${c}`).join(''));
+}
+
+/** Its tag, with its classes when given, and which of its siblings of that tag it is where there are more. */
+function place(el: Element, classes = ''): string {
+  const seg = el.tagName.toLowerCase() + classes;
   // A root's own children have no parent element, but the root still holds their siblings.
   const siblings = (el.parentNode as ParentNode | null)?.children;
   if (siblings) {
     const same = Array.from(siblings).filter((s) => s.tagName === el.tagName);
-    if (same.length > 1) seg += `:nth-of-type(${same.indexOf(el) + 1})`;
+    if (same.length > 1) return `${seg}:nth-of-type(${same.indexOf(el) + 1})`;
   }
   return seg;
 }

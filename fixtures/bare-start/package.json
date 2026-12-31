@@ -2,6 +2,6 @@
   "name": "canvas-fixture-bare-start",
   "private": true,
   "scripts": {
-    "dev": "node dev.mjs --port 4739"
+    "dev": "node dev.mjs --port 4789"
   }
 }

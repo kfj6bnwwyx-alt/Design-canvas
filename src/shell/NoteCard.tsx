@@ -1,7 +1,7 @@
 import { memo, type PointerEvent, useLayoutEffect, useRef } from 'react';
+import { NOTE_ANGLE, NOTE_SIZE, type Note } from '../model/board.ts';
+import { type NoteRun, runsFromDom } from '../model/notes.ts';
 import { useAgentName } from './agentName.ts';
-import { NOTE_ANGLE, NOTE_SIZE, type Note } from './board.ts';
-import { type NoteRun, runsFromDom } from './notes.ts';
 import { dragStyle, useDragPlace } from './useItemDragView.ts';
 import { useReportHeight } from './useReportHeight.ts';
 

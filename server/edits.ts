@@ -1,4 +1,5 @@
 import type { Actor, EditActivity } from '../src/shared/activity.ts';
+import { withCleanReach } from '../src/shared/componentReach.ts';
 import { EDIT_STATUSES, type Edit, type EditStatus } from '../src/shared/edit.ts';
 import type { EditHolds } from '../src/shared/editHolds.ts';
 import { cleanRejected, isEdit } from '../src/shared/editParse.ts';
@@ -197,7 +198,7 @@ export function parseEdits(data: unknown): Edit[] {
 
 /** An edit as it is kept: a thread link only when it reads as a thread id, and only well-formed rejected versions. */
 function cleaned(e: Edit): Edit {
-  const { thread, rejected, sentAt: _, ...rest } = e;
+  const { thread, rejected, sentAt: _, ...rest } = withCleanReach(e);
   const kept = cleanRejected(rejected);
   return {
     ...rest,

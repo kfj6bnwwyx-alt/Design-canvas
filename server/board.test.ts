@@ -546,11 +546,14 @@ describe('the board API', () => {
   let server: http.Server;
   let root: string;
   let url: string;
+  /** The canvas's own page, which alone may change the board. */
+  let origin: string;
 
   beforeAll(async () => {
     root = await tempDir();
     server = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: root });
-    url = `http://localhost:${(server.address() as AddressInfo).port}/__canvas/api/board/saved`;
+    origin = `http://localhost:${(server.address() as AddressInfo).port}`;
+    url = `${origin}/__canvas/api/board/saved`;
   });
 
   afterAll(async () => {
@@ -561,7 +564,7 @@ describe('the board API', () => {
   const post = (body: unknown, headers: Record<string, string> = {}) =>
     fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
+      headers: { 'content-type': 'application/json', origin, ...headers },
       body: JSON.stringify(body),
     });
 
@@ -571,7 +574,7 @@ describe('the board API', () => {
     expect(res.status).toBe(200);
     const { savedAt } = await res.json();
     expect(await (await fetch(url)).json()).toEqual({ ...board, savedAt });
-    expect((await fetch(url, { method: 'DELETE' })).status).toBe(200);
+    expect((await fetch(url, { method: 'DELETE', headers: { origin } })).status).toBe(200);
     expect(await (await fetch(url)).json()).toBeNull();
   });
 

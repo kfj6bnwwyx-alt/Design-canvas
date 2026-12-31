@@ -1,5 +1,5 @@
+import { isTransparent, parseColor, sameColor, withAlpha } from '../model/colors.ts';
 import type { BootstrapRadii } from '../shared/project.ts';
-import { isTransparent, parseColor, sameColor, withAlpha } from './colors.ts';
 import { near, px } from './scaleCore.ts';
 
 // Bootstrap 5.3's default theme: the colours `text-*` and `bg-*` set and the

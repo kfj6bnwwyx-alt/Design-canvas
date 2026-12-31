@@ -1,12 +1,12 @@
+import { MAX_NOTES } from '../model/boardParse.ts';
+import { FULL_NOTES } from '../model/duplicates.ts';
+import { isError } from '../model/lineCommands.ts';
+import { placedAt, wantedSpot } from '../model/noteCommands.ts';
+import type { NoteView } from '../model/noteSpot.ts';
+import { runsFromMarked } from '../model/notes.ts';
 import { type AddNoteRequest, parseAddNote } from '../shared/noteCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
-import { MAX_NOTES } from './boardParse.ts';
 import { cardHeights } from './cardHeights.ts';
-import { FULL_NOTES } from './duplicates.ts';
-import { isError } from './lineCommands.ts';
-import { placedAt, wantedSpot } from './noteCommands.ts';
-import type { NoteView } from './noteSpot.ts';
-import { runsFromMarked } from './notes.ts';
 import { answerWith } from './proposals.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useClaimedEvent } from './useClaimedEvent.ts';

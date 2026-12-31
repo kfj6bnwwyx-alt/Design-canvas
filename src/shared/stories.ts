@@ -73,12 +73,21 @@ function fromEntry(e: Record<string, unknown>, tagged: boolean): Story | null {
   return storyOf(e.id, e.title, e.name, fromRoot(e.importPath), fromRoot(e.componentPath));
 }
 
+/** Whether an `index.json` is Storybook's, whatever stories it has. */
+export const isStoryIndex = (body: unknown): boolean => isObject(body) && isObject(body.entries);
+
 /** The stories in Storybook's `index.json`. */
 export function parseStoryIndex(body: unknown): Story[] {
   const entries = isObject(body) && isObject(body.entries) ? Object.values(body.entries) : [];
   // Where nothing is tagged `dev` (an older Storybook, or none written), the tag says nothing about what's hidden.
   const tagged = entries.some(hasDev);
   return taken(entries, (e) => fromEntry(e, tagged));
+}
+
+/** What our server answers of the stories: `unread` says why where the app's index couldn't be read. */
+export interface StoryList {
+  stories: Story[];
+  unread?: string;
 }
 
 /** The stories in our server's answer, `{ stories }`. */

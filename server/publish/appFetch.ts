@@ -12,6 +12,8 @@ export interface AppResponse {
 /** Why a file wasn't had; `down` when the app didn't answer at all, so the next asks aren't made. */
 export interface AppRefusal {
   why: string;
+  /** What it answered with, where it did. */
+  status?: number;
   down?: true;
 }
 
@@ -60,8 +62,8 @@ export function appFetcher(max: number): AppFetch {
         headers: { accept: ACCEPT[want] },
         signal: AbortSignal.timeout(PATIENCE),
       });
-      if (res.status >= 300 && res.status < 400) return { why: 'the app sends it somewhere else' };
-      if (!res.ok) return { why: `the app answered ${res.status}` };
+      if (res.status >= 300 && res.status < 400) return { why: 'the app sends it somewhere else', status: res.status };
+      if (!res.ok) return { why: `the app answered ${res.status}`, status: res.status };
       const bytes = await readUpTo(res.body, max);
       if (!bytes) return { why: `it is over ${mb(max)}` };
       return { type: res.headers.get('content-type'), bytes };

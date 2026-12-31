@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type Board, type FrameModel, NOTE_SIZE } from './board.ts';
+import { type Board, type FrameModel, NOTE_SIZE } from '../model/board.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { arrangedBoard, docAt, noteNear, screensAdded, sizesAdded } from './boardMaking.ts';
-import { noteBox } from './freeSpace.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, path = `/${id}`): FrameModel => ({
   id,

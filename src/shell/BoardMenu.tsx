@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import type { CanvasItem, FrameModel } from '../model/board.ts';
+import { whyNoDocCopy, whyNotDuplicated } from '../model/duplicates.ts';
+import { whyNoSizes } from '../model/sizeSets.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
-import type { CanvasItem, FrameModel } from './board.ts';
 import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import {
@@ -21,10 +23,8 @@ import {
   withElement,
 } from './contextMenu.ts';
 import type { BoardDomain, ClaudeDomain, SelectionDomain, ViewDomain } from './domains.ts';
-import { whyNoDocCopy, whyNotDuplicated } from './duplicates.ts';
 import { menuTitle } from './menuTitle.ts';
 import type { Ready } from './ready.ts';
-import { whyNoSizes } from './sizeSets.ts';
 
 export interface BoardMenuProps {
   ready: Ready;
@@ -52,7 +52,7 @@ export interface BoardMenuProps {
     | 'docs'
     | 'newScreen'
   >;
-  selection: Pick<SelectionDomain, 'canvasSel' | 'selectClicked'>;
+  selection: Pick<SelectionDomain, 'canvasSel' | 'selectClicked' | 'make'>;
   claude: Pick<ClaudeDomain, 'focusAsk' | 'runs'>;
 }
 
@@ -76,10 +76,15 @@ function selectionActions({ view, claude }: Parts) {
 /** The same two for the element the menu was opened on, once it is what's selected. */
 function elementActions(frameId: string, element: ClickedElement, parts: Parts): ElementMenuActions {
   const { copyName, askClaude } = selectionActions(parts);
-  const onIt = (act: () => void) => () => parts.selection.selectClicked(frameId, element, act);
+  const { view, selection } = parts;
+  const { make } = selection;
+  const onIt = (act: () => void) => () => selection.selectClicked(frameId, element, act);
   return {
     copyName: onIt(copyName),
     askClaude: askClaude && onIt(askClaude),
+    ...(make.inMenuOf(frameId) && {
+      makeComponent: onIt(() => (view.uiHidden ? view.showUiThen(() => make.openFor(element)) : make.openFor(element))),
+    }),
   };
 }
 

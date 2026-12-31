@@ -1,0 +1,87 @@
+// A screen with no height of its own follows its page. The fitted heights are measurements, not decisions, so they
+// stay out of the saved board and its undo, and live in browser storage (`fitStore.ts`), where they stop a screen
+// jumping on every reload, and in the project's `.canvas/fits.json` (`savedFits.ts`), which a new browser and a
+// published board read.
+
+import { clampFrameHeight, type FrameModel } from './board.ts';
+import { deviceByName, type Size } from './viewport.ts';
+
+export interface Fit {
+  path: string;
+  /** How tall the page is; null when the page sizes itself to the window, and so can't be fitted. */
+  height: number | null;
+  /** The page's whole height, when it's more than a screen follows. */
+  full?: number;
+}
+export type Fits = Record<string, Fit>;
+
+/** What decides a screen's height: someone typed or dragged one, its page, or its window for a page that can't be fitted. */
+export type HeightSource = 'set' | 'page' | 'window';
+
+/** A page's content height, and how tall its window was when measured. */
+export interface Reading {
+  height: number;
+  viewport: number;
+  /** A dialog is open over the page, laid out against the window (inspector/pageLayer.ts). */
+  layer?: boolean;
+  /** The page had drawn a frame since its window changed, so its height says what it did about the window. */
+  rendered?: boolean;
+}
+
+// A screen follows its page this far, and the page scrolls inside it after that: a long page would otherwise leave a
+// board too tall to look at. Typing a height goes past it.
+export const MAX_FOLLOWED_HEIGHT = 4000;
+// A change this small is rounding, and doesn't move the screen.
+const TOLERANCE = 1;
+/** How a page's height is followed: its own, in limits, ignoring rounding. */
+export function followFit(path: string, fit: Fit | undefined, next: Reading): Fit | undefined {
+  const whole = clampFrameHeight(next.height);
+  const height = Math.min(whole, MAX_FOLLOWED_HEIGHT);
+  const full = whole > height ? whole : undefined;
+  const same = (a: number | undefined, b: number | undefined) => a === b || Math.abs((a ?? 0) - (b ?? 0)) <= TOLERANCE;
+  if (typeof fit?.height === 'number' && same(fit.height, height) && !!fit.full === !!full && same(fit.full, full))
+    return undefined;
+  return { path, height, ...(full && { full }) };
+}
+
+/**
+ * Sizes with fitted heights over them: a resize still animates the width, and the page decides the height. While a
+ * `layers` entry is true, a dialog is open over the page, whose window units are the device's, so the screen shows the
+ * device's height (more if the page is longer) and goes back to its page's when the dialog closes.
+ */
+export function withFits(
+  frames: FrameModel[],
+  sizes: Record<string, Size>,
+  fits: Fits,
+  layers: Record<string, boolean> = {},
+): Record<string, Size> {
+  const out = { ...sizes };
+  for (const frame of frames) {
+    const height = fits[frame.id]?.height;
+    if (frame.height !== undefined || typeof height !== 'number') continue;
+    const device = deviceByName(frame.device);
+    out[frame.id] = {
+      width: sizes[frame.id]?.width ?? device.width,
+      height: layers[frame.id] ? Math.max(height, device.height) : height,
+    };
+  }
+  return out;
+}
+
+/**
+ * The screens showing a dialog's height: open over their page, they're taller than the page is. They're drawn over the
+ * screens around them, so the dialog can be reached all the way down.
+ */
+export function layeredScreens(
+  frames: FrameModel[],
+  fits: Fits,
+  layers: Record<string, boolean>,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const frame of frames) {
+    const height = fits[frame.id]?.height;
+    if (!layers[frame.id] || frame.height !== undefined || typeof height !== 'number') continue;
+    if (deviceByName(frame.device).height > height) out[frame.id] = true;
+  }
+  return out;
+}

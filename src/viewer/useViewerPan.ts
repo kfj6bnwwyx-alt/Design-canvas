@@ -1,6 +1,6 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { applyWheel, type View } from '../model/viewport.ts';
 import { normalizeWheel } from '../shared/input.ts';
-import { applyWheel, type View } from '../shell/viewport.ts';
 import { isDrag } from './panGesture.ts';
 import { firstTwo, type Pair, type Point, pairInViewport, pinchView } from './pinchGesture.ts';
 import { viewerWheel } from './viewerWheel.ts';

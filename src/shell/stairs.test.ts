@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Reading } from './fit.ts';
+import type { Reading } from '../model/fit.ts';
 import { Stairs } from './stairs.ts';
 
 const at = (height: number, viewport: number): Reading => ({ height, viewport });

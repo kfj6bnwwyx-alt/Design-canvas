@@ -1,16 +1,16 @@
 // A heading as a board item: what it shares with notes and cards (copies, the menu, the outline, free space, the zoom
 // rule that keeps its type readable) and what it doesn't (no Hide from AI, no lines).
 import { describe, expect, it } from 'vitest';
-import type { Board, Heading } from './board.ts';
+import type { Board, Heading } from '../model/board.ts';
+import { boundsOf } from '../model/boardLayout.ts';
+import { MAX_HEADINGS } from '../model/boardParse.ts';
+import { duplicateOf, FULL_HEADINGS, whyNotDuplicated, withDuplicate } from '../model/duplicates.ts';
+import { boxesOverlap, itemBoxes } from '../model/freeSpace.ts';
+import { headingBox, headingFont, subFont } from '../model/headings.ts';
+import { freeHeadingAt } from '../model/newCardSpot.ts';
 import { boardClipboard, canCopy, clipOf, pasteOf, whyNotPasted } from './boardClipboard.ts';
-import { boundsOf } from './boardLayout.ts';
-import { MAX_HEADINGS } from './boardParse.ts';
 import { headingEntries } from './contextMenu.ts';
-import { duplicateOf, FULL_HEADINGS, whyNotDuplicated, withDuplicate } from './duplicates.ts';
-import { boxesOverlap, itemBoxes } from './freeSpace.ts';
-import { headingBox, headingFont, subFont } from './headings.ts';
 import { menuTitle } from './menuTitle.ts';
-import { freeHeadingAt } from './newCardSpot.ts';
 import { outlineOf } from './outline.ts';
 import { selectionBox, stillDrawn } from './selection.ts';
 import { boardSheets } from './zoomStyle.ts';

@@ -1,8 +1,8 @@
-import type { NewScreen } from './addPages.ts';
+import type { NewScreen } from '../model/addPages.ts';
+import type { StoryScreen } from '../model/storySheet.ts';
 import { landingSpot } from './chooserSpot.ts';
 import type { BoardDomain, SelectionDomain, ViewDomain } from './domains.ts';
 import type { Ready } from './ready.ts';
-import type { StoryScreen } from './storySheet.ts';
 import { Toolbar } from './Toolbar.tsx';
 import { useView } from './useCamera.ts';
 import type { SpotFor } from './useSpotOver.ts';

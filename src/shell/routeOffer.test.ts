@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { editPagesFor } from '../model/editPages.ts';
 import { draftPage } from '../shared/drafts.ts';
 import { knownFrom } from '../shared/routeSetting.ts';
-import type { FrameModel } from './board.ts';
-import { editPagesFor } from './editPages.ts';
 import { routeOffer } from './routeOffer.ts';
 
 const frame = (path: string, variant?: FrameModel['variant']): FrameModel => ({

@@ -1,11 +1,13 @@
 // Readable, copyable names for screens and elements (SPEC.md section 1b):
 // paste one into Claude and the canvas MCP server's resolve_name finds it.
 
+import { deviceOf, type FrameModel, sizeOf } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { Size } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
-import { deviceOf, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
+import { isMasked } from '../shared/privacy.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import type { ElementSelection, Selection } from './selection.ts';
 
 export type { NamedThing };
@@ -35,7 +37,8 @@ export function elementName(text: string, tag: string, classes: string, page: st
 /** What an element is called without its page: its text, or its tag and first class. Short enough for a list row. */
 export function elementLabel(text: string, tag: string, classes: string): string {
   const first = classes.split(/\s+/).find(Boolean);
-  return short(text, tag + (first ? `.${first}` : ''));
+  // One marked private says nothing but blocks, which are no name.
+  return short(isMasked(text) ? '' : text, tag + (first ? `.${first}` : ''));
 }
 
 /** The text to name an element by where a person reads it; `text` alone finds it again. */
@@ -112,6 +115,7 @@ export function nameIndex(
       frameId: frames.some((f) => f.id === t.frameId) ? t.frameId : undefined,
       selector,
       text,
+      ...recordedUnder(t.edit.element),
       editId: t.edit.id,
     });
   }
@@ -125,6 +129,7 @@ export function nameIndex(
       frameId: selected.frameId,
       selector: el.selector,
       text: el.text,
+      ...recordedUnder(el),
     });
   }
   const seen = new Map<string, number>();

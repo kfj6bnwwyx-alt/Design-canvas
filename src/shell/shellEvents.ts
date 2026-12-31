@@ -13,6 +13,12 @@ export interface ShellEvents {
 
 type MessageParts = Omit<MessageContext, 'run'>;
 
+/** What only a test gives: the shell goes by the stores' own. */
+type ForTests = 'gate' | 'focused' | 'menuGate' | 'pointer' | 'held';
+
+/** All the shell gives a screen's message to work through: a field an area stops giving fails the typecheck, optional or not. */
+export type ShellHears = Required<Omit<MessageParts, ForTests>>;
+
 /** What a screen's message or a shortcut does, given the state of the current render. */
 export function shellEvents(messages: MessageParts, actions: ActionContext): ShellEvents {
   const run = (action: Action) => {

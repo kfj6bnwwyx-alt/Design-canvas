@@ -35,7 +35,18 @@ function BoardTitle({ config }: Pick<BoardAreaProps, 'config'>) {
 }
 
 /** The canvas fills the whole column; the controls float over it. */
-export function BoardArea({ ready, config, view, board, selection, edits, step, comments, claude }: BoardAreaProps) {
+export function BoardArea({
+  ready,
+  config,
+  view,
+  board,
+  selection,
+  edits,
+  step,
+  comments,
+  claude,
+  components,
+}: BoardAreaProps) {
   return (
     <div className="stage-wrap">
       <BoardStage
@@ -56,6 +67,8 @@ export function BoardArea({ ready, config, view, board, selection, edits, step, 
           edits={edits}
           comments={comments}
           claude={claude}
+          sheet={components.sheet}
+          options={components.options}
         />
       </BoardStage>
       <PartBoundary name="Step through" resetKey={step.open} wrap={inDialog} onClose={step.close}>

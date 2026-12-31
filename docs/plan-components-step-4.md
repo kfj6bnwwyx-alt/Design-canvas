@@ -1,6 +1,6 @@
 # Make a component: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.** As built, and apart from the plan: `MatchRead` and `Varies` have optional fields more (`hint`, `at`, `ambiguous`, `more`, `inLayer`, `missing` and others); `MakeRequest` has a `key`, and the server adds the `folder`; `moved` also says what is in another place (`shifted`) and what was read in part (`partly`), and takes null for a page that didn’t answer; the names taken and *Use it instead* are answered by the server (`components/names`, `components/made`), the second only where the pages have source marks; prop names can’t be changed in the form. After a review, the check compares what is inside each place too, and says *not checked* where it can’t; SPEC.md, “Make a component”, is how it is now.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -54,15 +54,15 @@ export interface Varies { path: string; kind: MatchRead['parts'][number]['kind']
 export function whatVaries(matches: MatchRead[]): Varies[];
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Three rows with different numbers, names and prices give three text parts, on, named from their class or tag (`title`, `price`, `text2`).
   - What is the same everywhere isn’t listed. With one match, everything is listed and off.
   - An image’s `src`, a link’s `href` and a differing colour are found. At most 50 matches, 40 parts each and 200 characters a value.
   - Values of password fields and of anything marked private (`pagePrivate.ts`) aren’t read.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/whatVaries.test.ts src/inspector/readMatches.test.ts`
-- [ ] **Step 3: Implement.** `path` is the child positions from the match’s root. Matches are those Show similar has now, less those taken out.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: find what varies between alike elements`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/whatVaries.test.ts src/inspector/readMatches.test.ts`
+- [x] **Step 3: Implement.** `path` is the child positions from the match’s root. Matches are those Show similar has now, less those taken out.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: find what varies between alike elements`
 
 ---
 
@@ -74,17 +74,17 @@ export function whatVaries(matches: MatchRead[]): Varies[];
 - Consumes: Task 1; `ComponentIndex` from step 1.
 - Produces: `MakeRequest { name: string; varies: Varies[]; replace: { page: string; selector: string; source?: string }[] }`, and `nameTaken(name, components)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Offered on *One-off* and *Looks repeated*. Not on a component, on *Not sure*, or in a last-seen snapshot.
   - The name must match `/^[A-Z][A-Za-z0-9]{0,59}$/` and not be taken, whatever its case. The reason shows as it’s typed.
   - Opening it turns Show similar on, so the matches are outlined. A match left out in the list is taken out on the board, and the other way round.
   - Under three matches shows the advice. It never blocks.
   - When one of the matches or its variants is written in a component, the first line offers that one. Taking it asks Claude to replace the selection with it.
   - Esc and *Cancel* send nothing and put Show similar back as it was.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/MakeComponentForm.test.ts src/shell/contextMenu.test.ts`
-- [ ] **Step 3: Implement.** A dialog in the right panel’s place in *Controls*, not over the board, so the outlines stay in view.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: a form for making a component`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/MakeComponentForm.test.ts src/shell/contextMenu.test.ts`
+- [x] **Step 3: Implement.** A dialog in the right panel’s place in *Controls*, not over the board, so the outlines stay in view.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: a form for making a component`
 
 ---
 
@@ -97,16 +97,16 @@ export function whatVaries(matches: MatchRead[]): Varies[];
   - `AskRequest.make?: MakeRequest`, parsed as untrusted
   - `moved(before: MatchRead[], after: MatchRead[]): { same: number; differ: { page: string; selector: string; what: string[] }[]; unchecked: number }`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - The prompt gives the name, what varies as props, the places with their source, where the project keeps components, and whether to add a story. Page text is marked as content.
   - The request is about the whole project, so nothing runs beside it.
   - `moved` allows a pixel, and compares size and the listed styles. It goes by page and order among the matches, since classes and selectors may change.
   - A match that’s gone is *different*, with *not found*.
   - Browser: with the fake Claude, make `OrderCard` from three one-offs, see *Nothing moved*, then again with one place changed on purpose and see it listed and outlined.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell/movedCheck.test.ts server/claude`
-- [ ] **Step 3: Implement.** Measure as the form is sent, keep it for the tab, and measure again when the run ends and the pages have settled (`reloadForCheck.ts` has the waiting).
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: Claude makes a component, and the canvas checks nothing moved`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell/movedCheck.test.ts server/claude`
+- [x] **Step 3: Implement.** Measure as the form is sent, keep it for the tab, and measure again when the run ends and the pages have settled (`reloadForCheck.ts` has the waiting).
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: Claude makes a component, and the canvas checks nothing moved`
 
 ---
 
@@ -114,11 +114,11 @@ export function whatVaries(matches: MatchRead[]): Varies[];
 
 **Files:** `README.md`, `docs/index.html`, `SPEC.md`, `docs/gaps.md`, `CLAUDE.md`, the plan this belongs to, `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
-- [ ] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
-- [ ] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass.
-- [ ] **Step 4:** Look at it in the running canvas beside its drawing.
-- [ ] **Step 5: Commit** `docs: make a component`
+- [x] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
+- [x] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
+- [ ] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass. (All but the whole browser suite: only the specs this touches were run.)
+- [ ] **Step 4:** Look at it in the running canvas beside its drawing. (Looked at in the running canvas; the drawing wasn’t opened.)
+- [x] **Step 5: Commit** `docs: make a component`
 
 ## Order
 

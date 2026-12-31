@@ -7,6 +7,7 @@ import { isPartSelector, MAX_PARTS, type PartReport, type PartToken } from '../s
 import { couldNameBody } from '../shared/rootSelector.ts';
 import { isRootSelector, isTokenValue } from '../shared/tokens.ts';
 import { matchesBody } from './bodyTokens.ts';
+import { underPrivate } from './pagePrivate.ts';
 import { SheetSignature } from './sheetSignature.ts';
 import { eachStyleRule, type Place, winnerOn } from './tokenCascade.ts';
 import { declaredBy, matchesRoot } from './tokenThemes.ts';
@@ -207,9 +208,11 @@ function declaredNow(doc: Document): Map<string, Declared[]> {
 
 /**
  * The tokens declared on part of the page that `el` is in, or is, each with what it comes to on `el`: what `var(--name)`
- * written on it would be, for its fields to be given. The nearest declaration of a name, as it is inherited.
+ * written on it would be, for its fields to be given. The nearest declaration of a name, as it is inherited. None for what is private: an
+ * unquoted value can be a person's name.
  */
 export function partsAround(el: Element, colorOf: (doc: Document, value: string) => string | null): PartToken[] {
+  if (underPrivate(el)) return [];
   const doc = el.ownerDocument;
   const around = elementsAround(el);
   const known = new Map<string, boolean>();

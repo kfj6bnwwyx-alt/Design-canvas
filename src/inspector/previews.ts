@@ -1,7 +1,9 @@
 import type { ShellMessage, StyleProp } from '../shared/protocol.ts';
 import type { AnchorRef } from './anchors.ts';
+import { BeneathPreviews } from './beneath.ts';
 import { nextFrame } from './frames.ts';
 import { Overrides } from './overrides.ts';
+import { type Placed, PlacePreviews } from './placePreviews.ts';
 import type { ElementRegistry } from './registry.ts';
 
 type SetStyle = Extract<ShellMessage, { type: 'set-style' }>;
@@ -16,6 +18,12 @@ const GIVE_UP_AFTER = 10_000;
  */
 export class Previews {
   private readonly overrides = new Overrides();
+  private readonly beneath = new BeneathPreviews(this.overrides);
+  private readonly places = new PlacePreviews(
+    this.overrides,
+    (msg) => this.registry.find(msg.id, msg),
+    (p) => this.onPlaced(p),
+  );
   /** Waiting for their element, each with its own deadline. */
   private pending: { msg: SetStyle; until: number }[] = [];
   /** Gave up (reported detached), but retried whenever the page changes: a modal may open later. */
@@ -42,9 +50,14 @@ export class Previews {
     /** Previews whose element never turned up, and ones that turned up after all (or were reset). */
     private readonly onDetached: (ids: string[]) => void = () => {},
     private readonly onAttached: (id: string) => void = () => {},
+    /** How many instances of a component a preview is on. */
+    private readonly onPlaced: (placed: Placed) => void = () => {},
   ) {}
 
   set(msg: SetStyle): void {
+    if (msg.alsoAt !== undefined) this.places.set(msg);
+    // A screen on another page has only the other instances to show: the element itself isn't looked for.
+    if (msg.elsewhere) return;
     if (msg.moved) this.startOver(msg);
     if (!this.apply(msg)) this.hold(msg);
     else if (msg.moved) {
@@ -64,6 +77,7 @@ export class Previews {
 
   /** Remove previews from one element (and anything queued for it), or from every element. */
   reset(id?: string, anchor?: AnchorRef): void {
+    this.places.reset(id);
     this.pending = id ? this.pending.filter((p) => p.msg.id !== id) : [];
     this.parked = id ? this.parked.filter((m) => m.id !== id) : [];
     this.moved = id ? this.moved.filter((m) => m.msg.id !== id) : [];
@@ -85,6 +99,11 @@ export class Previews {
     this.overrides.refresh();
   }
 
+  /** What the page itself has where another instance's edit is previewed on this element (beneath.ts). */
+  under(el: Element): ReturnType<BeneathPreviews['read']> {
+    return this.beneath.read(el);
+  }
+
   props(el: Element): StyleProp[] {
     return this.overrides.props(el);
   }
@@ -97,6 +116,11 @@ export class Previews {
   /** The element's inline style without these previews (a snapshot is of the page, not of them). */
   pageStyle(el: Element): string | null | undefined {
     return this.overrides.pageStyle(el);
+  }
+
+  /** Whether any of them is on this element. */
+  wears(el: Element): boolean {
+    return this.overrides.props(el).length > 0;
   }
 
   private apply(msg: SetStyle): boolean {

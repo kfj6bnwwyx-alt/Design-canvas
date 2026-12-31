@@ -1,4 +1,4 @@
-import type { View } from './viewport.ts';
+import type { View } from '../model/viewport.ts';
 
 /** What a held camera makes of a move: the view to take when asked for `want`, where the camera is at `now`. */
 export type Keep = (want: View, now: View) => View;

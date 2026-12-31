@@ -1,0 +1,9 @@
+{
+  "name": "canvas-fixture-components-plain",
+  "private": true,
+  "description": "A small React app on Vite without the canvas's source plugin, so an element is found by its classes and text (e2e/components.spec.ts).",
+  "dependencies": {
+    "react": "*",
+    "react-dom": "*"
+  }
+}

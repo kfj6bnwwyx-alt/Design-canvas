@@ -2,16 +2,30 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
-import { awaitingClaude, type CommentMessage, describeAnchor, type Thread } from '../../src/shared/comment.ts';
+import {
+  awaitingClaude,
+  type CommentAnchor,
+  type CommentMessage,
+  cameFromIssue,
+  describeAnchor,
+  isOutside,
+  outsiders,
+  requestIn,
+  type Thread,
+} from '../../src/shared/comment.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { samePage } from '../../src/shared/paths.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { threadHeld } from '../canvas/threadTakes.ts';
+import { LOOK_AT_THREAD } from '../claude/threadPrompt.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
+import { ISSUE_PLACE, MAX_PLACE, outsideForClaude, seenText, withoutMiddle } from '../comments/outside.ts';
 import type { EditTakes, Taker } from '../editTakes.ts';
-import { COMMENTS_NOTE } from './instructions.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
+import { THREADS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** Who wrote a message. It's only "you" if the canvas saw Claude write it: a file can say whatever it likes of itself. */
@@ -20,9 +34,34 @@ function whoSaid(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>): s
   return m.author.kind === 'claude' ? 'you' : m.author.name;
 }
 
+function messageForClaude(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>) {
+  return isOutside(m) ? outsideForClaude(m) : { from: whoSaid(m, store), body: m.body, at: m.createdAt };
+}
+
+/** A place read from an issue, as short as finding the element needs: its author could have put anything in it. */
+function anchorFrom(t: Thread): CommentAnchor {
+  const a = t.anchor;
+  if (!cameFromIssue(t) || a.kind === 'canvas' || a.kind === 'doc') return a;
+  const seen = (s: string) => seenText(s, MAX_PLACE);
+  if (a.kind === 'screen') return { ...a, page: seen(a.page) };
+  return { ...a, page: seen(a.page), selector: seen(a.selector), text: seen(a.text), html: seen(a.html) };
+}
+
+/** What a waiting thread with comments from outside asks for: the words of whoever is at the canvas, or the canvas's. */
+const askedOf = (t: Thread): string => requestIn(t)?.body ?? LOOK_AT_THREAD;
+
+/** The device it was left on. One an issue names is a device's name or nothing. */
+const breakpointOf = (t: Thread): string | undefined =>
+  !cameFromIssue(t) || DEVICE_NAMES.some((name) => name === t.breakpoint) ? t.breakpoint : undefined;
+
 /** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
 export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>) {
-  const a = t.anchor;
+  // Before a place from an issue is cut short, which could cut off what says it is private.
+  const on = t.anchor.kind === 'element' ? quietElement(t.anchor) : t.anchor;
+  const a = anchorFrom({ ...t, anchor: on });
+  const breakpoint = breakpointOf(t);
+  const waiting = awaitingClaude(t);
+  const { kept, leftOut } = withoutMiddle(t.messages, isOutside);
   const anchor =
     a.kind === 'element'
       ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
@@ -35,11 +74,16 @@ export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHer
     id: t.id,
     where: describeAnchor(a),
     anchor,
-    ...(t.breakpoint && { breakpoint: t.breakpoint }),
+    // What it is on was left out on purpose, being marked private.
+    ...(on.kind === 'element' && isPrivate(on) && { private: true as const }),
+    ...(cameFromIssue(t) && { placeFrom: ISSUE_PLACE }),
+    ...(breakpoint && { breakpoint }),
     resolved: t.resolved,
-    waitingForYou: awaitingClaude(t),
+    waitingForYou: waiting,
     ...(t.askedClaude && { askedBy: t.askedClaude.by }),
-    messages: t.messages.map((m) => ({ from: whoSaid(m, store), body: m.body, at: m.createdAt })),
+    ...(waiting && outsiders(t).length && { request: askedOf(t) }),
+    ...(leftOut && { outsideLeftOut: leftOut }),
+    messages: kept.map((m) => messageForClaude(m, store)),
   };
 }
 
@@ -71,6 +115,10 @@ export function registerCommentTools(
   registerSuggestEdits(ctx);
 }
 
+/** What to do where a suggestion can't be shown. Where nobody here asked for a change, the source is left alone. */
+const insteadOf = (t: Thread): string =>
+  outsiders(t).length && !requestIn(t) ? 'say what you suggest in a reply' : 'change the source and reply';
+
 const threadOutcome = (comments: ClaudeComments) => (result: Thread | string) =>
   typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
 
@@ -95,7 +143,12 @@ function registerListComments({ server, comments }: CommentToolsContext) {
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
         .filter((t) => !page || ('page' in t.anchor && samePage(t.anchor.page, page)))
         .filter((t) => !waiting || awaitingClaude(t));
-      return text({ note: COMMENTS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
+      const said = threads.map((t) => threadForClaude(t, comments));
+      return text({
+        note: THREADS_NOTE,
+        ...(said.some((t) => t.private) && { privateNote: PRIVATE_NOTE }),
+        threads: said,
+      });
     },
   );
 }
@@ -184,16 +237,15 @@ function registerSuggestEdits({ server, comments, suggest, setStatus, who, held 
       const no = held(id);
       if (no) return error(no);
       if (!t) return error(`No thread with id ${id}. Call list_comments for the current list.`);
-      if (t.anchor.kind !== 'element') {
-        return error(
-          'That thread is pinned to a screen or the canvas, not an element: change the source and reply instead.',
-        );
-      }
-      const { page, selector, text: elText, html } = t.anchor;
+      if (t.anchor.kind !== 'element')
+        return error(`That thread is pinned to a screen or the canvas, not an element: ${insteadOf(t)} instead.`);
+      // Blocks find nothing, so the element is looked for by what was recorded, which goes to its page and no further.
+      const kept = comments.pinnedTo?.(id);
+      const { page, selector, text: elText, html } = kept?.kind === 'element' ? kept : t.anchor;
       const result = await suggest({ thread: id, page, selector, text: elText, html, changes });
       // The note says what's now on the screen, so it only goes up if something is.
-      if (typeof result === 'string') return error(result);
-      if (result?.error) return error(result.error);
+      const why = typeof result === 'string' ? result : result?.error;
+      if (why) return error(`${why} You can ${insteadOf(t)} instead.`);
       setStatus({ text: 'Suggested edits', page });
       return outcome(await comments.reply(id, note, who()));
     },

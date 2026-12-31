@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import type { MenuEntry } from './contextMenu.ts';
 import { render, renderHook } from './testRender.ts';
@@ -76,7 +76,7 @@ describe('opening the menu', () => {
   it('selects what it is for when the shell opens it, but not when a screen does, until it is taken up', () => {
     const select = vi.fn();
     const note: CanvasItem = { kind: 'note', id: 'n' };
-    const { result } = renderHook(() => useContextMenu(select, note));
+    const { result } = renderHook(() => useContextMenu(select, note, vi.fn()));
     act(() => result.current.openMenu({ item: frame, x: 0, y: 0 }));
     expect(select).toHaveBeenLastCalledWith(frame);
     select.mockClear();
@@ -85,5 +85,13 @@ describe('opening the menu', () => {
     expect(result.current.menu?.before).toEqual(note);
     act(() => result.current.takeUpMenu());
     expect(select).toHaveBeenLastCalledWith(frame);
+  });
+
+  it('ends a glide of the board where it is, whoever asks, or its next frame would close the menu', () => {
+    const stop = vi.fn();
+    const { result } = renderHook(() => useContextMenu(vi.fn(), null, stop));
+    act(() => result.current.openMenu({ item: frame, x: 0, y: 0 }));
+    act(() => result.current.openMenu({ item: null, x: 0, y: 0, fromScreen: true }));
+    expect(stop).toHaveBeenCalledTimes(2);
   });
 });

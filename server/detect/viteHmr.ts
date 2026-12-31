@@ -27,7 +27,7 @@ export function returnedObjectAt(src: string): number | null {
 }
 
 /** `base` as the dev server uses it: a path that ends in `/`. Null when it's written as something we can't read. */
-function devBase(base: Lit | undefined): string | null {
+export function devBase(base: Lit | undefined): string | null {
   if (base === undefined) return '/';
   if (typeof base !== 'string') return null;
   if (base === '' || base.startsWith('.')) return '/';

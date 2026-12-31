@@ -1,9 +1,9 @@
 // The outline: a flat list of what's on the board, in the order it sits, to find things in and fly to. It lists; the
 // board stays the home. Shared by the shell and the published viewer, so it knows nothing of either's state.
 
+import { type Board, type CanvasItem, deviceOf, type FrameModel, frameLabel } from '../model/board.ts';
+import { markedText } from '../model/notes.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type Board, type CanvasItem, deviceOf, type FrameModel, frameLabel } from './board.ts';
-import { markedText } from './notes.ts';
 import type { Selection } from './selection.ts';
 
 export type OutlineKind = 'screen' | 'draft' | 'doc' | 'note' | 'heading';
@@ -14,6 +14,8 @@ export interface OutlineEntry {
   id: string;
   label: string;
   detail?: string;
+  /** Its place among the screens that read exactly as it does, from the second on; its label has it too. */
+  nth?: number;
 }
 
 /** What a document's title and pages are, by file name. A card whose file isn't here is shown by its file name. */
@@ -125,9 +127,16 @@ export function numberTwins(entries: OutlineEntry[]): OutlineEntry[] {
     if (!isScreen(e) || (total.get(twinKey(e)) ?? 0) < 2) return e;
     const nth = (seen.get(twinKey(e)) ?? 0) + 1;
     seen.set(twinKey(e), nth);
-    return nth === 1 ? e : { ...e, label: `${e.label} (${nth})` };
+    return nth === 1 ? e : { ...e, label: numbered(e.label, nth), nth };
   });
 }
+
+/** A name with its place among those that read alike, where it has one. */
+export const numbered = (name: string, nth?: number): string => (nth === undefined ? name : `${name} (${nth})`);
+
+/** Which screens of a board read as one before them, and each one's number: by the screen's id. */
+export const twinNumbers = (board: Board): Map<string, number> =>
+  new Map(outlineOf(board).flatMap((e) => (e.nth === undefined ? [] : [[e.id, e.nth] as const])));
 
 /** The entries whose label or detail has the query in it, ignoring case and the space around it. */
 export function filterOutline(entries: OutlineEntry[], query: string): OutlineEntry[] {

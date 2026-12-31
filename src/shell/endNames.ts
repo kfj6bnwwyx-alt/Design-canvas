@@ -1,11 +1,12 @@
 // What a line's end is on, in words, for its panel.
 
+import type { Board, ConnectorEnd, FrameModel } from '../model/board.ts';
+import { isAttached } from '../model/connectors.ts';
+import type { EndBoxes, EndName } from '../model/lineEnds.ts';
+import { END_NAMES } from '../model/lineEnds.ts';
+import { markedText } from '../model/notes.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { Board, ConnectorEnd, FrameModel } from './board.ts';
-import { isAttached } from './connectors.ts';
-import type { EndBoxes, EndName } from './lineEnds.ts';
-import { END_NAMES } from './lineEnds.ts';
-import { markedText } from './notes.ts';
+import { isMasked } from '../shared/privacy.ts';
 import { EMPTY_NOTE, noteLabel, type OutlineDocs } from './outline.ts';
 import { pageName } from './pageName.ts';
 
@@ -13,7 +14,7 @@ const MAX_TEXT = 28;
 
 /** An element by its text, or by its tag when it has none: `“Book a time”`, `a button`. */
 function elementName(text: string, html: string): string {
-  const said = text.trim().replace(/\s+/g, ' ');
+  const said = isMasked(text) ? '' : text.trim().replace(/\s+/g, ' ');
   if (said) return `“${said.length > MAX_TEXT ? `${said.slice(0, MAX_TEXT - 1).trimEnd()}…` : said}”`;
   const tag = /^<([\w-]+)/.exec(html)?.[1];
   return tag ? `<${tag}>` : 'An element';

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { DirectAnswer } from '../shared/directSwap.ts';
 import type { Edit, ElementEdit } from '../shared/edit.ts';
 import {
@@ -13,7 +14,6 @@ import {
   whyBlocked,
   writtenFailure,
 } from './directSwaps.ts';
-import type { TrackedEdit } from './edits.ts';
 
 const edit = (from = 'p-4', to = 'p-6', classes = 'card p-4'): ElementEdit => ({
   id: 'e1',

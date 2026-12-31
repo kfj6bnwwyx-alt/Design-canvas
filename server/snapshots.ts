@@ -12,7 +12,9 @@ import { isId } from '../src/shared/ids.ts';
 import { pageKey } from '../src/shared/paths.ts';
 import { coversPrivate, NO_PRIVATE_SETTING, type PrivateSetting } from '../src/shared/privateSelectors.ts';
 import {
+  isFaceRules,
   MAX_SNAPSHOT,
+  MAX_SNAPSHOT_FACES,
   MAX_SNAPSHOTS_COUNT,
   MAX_SNAPSHOTS_TOTAL,
   parseSnapshotInfo,
@@ -32,15 +34,22 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 import { mayKeep } from './pageStatuses.ts';
+import { leavesOutPrivate } from './privateHtml.ts';
 import { type Copy, keptCopy } from './sharpSnapshot.ts';
 import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from './snapshotPage.ts';
 
 /** A snapshot's file, in bytes: what came in was counted the same way (`snapshotBytes`). */
 const MAX_SNAPSHOT_FILE = MAX_SNAPSHOT;
-/** What a snapshot's notes can take: a path, two numbers and the selectors it left out. */
-const MAX_INFO_FILE = 48 * 1024;
+/** What a snapshot's notes can take: a path, two numbers, the selectors it left out and rules of fonts. */
+const MAX_INFO_FILE = 48 * 1024 + 2 * MAX_SNAPSHOT_FACES;
 /** How many files are read at once when the folder is first looked at. */
 const READ_AT_ONCE = 16;
+/**
+ * The rules a snapshot was written by (src/shared/privacy.ts), in its notes. One kept by older ones may hold what these
+ * leave out, so it goes, and the page is written again the next time a screen shows it. One more for each change that
+ * leaves out more.
+ */
+const RULES = 2;
 
 interface SnapshotOptions {
   /** Whether this canvas keeps them: not for a deployed site (under `--review` or not), nor with no app. */
@@ -59,6 +68,8 @@ interface SnapshotOptions {
 /** What's known of one snapshot on disk: its notes, if they read right, and its page's size. */
 interface Entry {
   info: SnapshotInfo | null;
+  /** The rules of its page's unused fonts, which only what is made of it is given. */
+  faces?: string;
   size: number;
 }
 
@@ -73,6 +84,9 @@ async function inBatches<T, R>(items: T[], use: (item: T) => Promise<R>): Promis
     out.push(...(await Promise.all(items.slice(i, i + READ_AT_ONCE).map(use))));
   return out;
 }
+
+/** A page that still has what is private in it: refused, and the person is told. */
+export class StillPrivate extends Error {}
 
 export class SnapshotFiles {
   readonly on: boolean;
@@ -141,7 +155,7 @@ export class SnapshotFiles {
     if (!this.on) throw new Error('This canvas keeps no snapshots.');
     if (!(await this.appUp())) throw new Error("The app isn't running, so what a page shows now isn't kept.");
     await this.leavesOutEnough(upload);
-    const { width, scrollY, leftOut, elements } = upload;
+    const { width, scrollY, leftOut, elements, faces } = upload;
     const page = pageKey(upload.page);
     const id = snapshotKey(page, width);
     const index = await this.entries();
@@ -161,9 +175,9 @@ export class SnapshotFiles {
     if (upload.sharp || copy.plain) info.sharp = true;
     await keepLocalFilesOutOfGit(this.root);
     await writeOwnFile(this.root, this.file(id, 'html'), copy.html);
-    await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify(info)}\n`);
+    await writeOwnFile(this.root, this.file(id, 'json'), `${JSON.stringify({ ...info, faces, rules: RULES })}\n`);
     const size = Buffer.byteLength(copy.html);
-    index.set(id, { info, size });
+    index.set(id, { info, size, ...(faces && { faces }) });
     await this.ownChange();
     await this.trim(index, id);
     return { ...info, size };
@@ -183,6 +197,8 @@ export class SnapshotFiles {
     if (problem) throw new Error(problem);
     if (!coversPrivate(upload.leftOut, selectors))
       throw new Error('This page was written out before the project named what to leave out, so it isn’t kept.');
+    if (!leavesOutPrivate(upload.html, selectors))
+      throw new StillPrivate('This page still has what it marks private in it, so it isn’t kept.');
   }
 
   /**
@@ -237,22 +253,26 @@ export class SnapshotFiles {
   private async readFolder(): Promise<Map<string, Entry>> {
     const names = await listOwnFolder(this.root, this.folder());
     const ids = [...new Set(names.map((n) => n.replace(/\.(html|json)$/, '')).filter(isId))];
-    const read = await inBatches(ids, async (id) => ({ id, info: await this.info(id), size: await this.size(id) }));
+    const read = await inBatches(ids, async (id) => ({ id, ...(await this.notes(id)), size: await this.size(id) }));
     const index = new Map<string, Entry>();
-    for (const { id, info, size } of read) {
-      if (info && size > 0) index.set(id, { info, size });
+    for (const { id, info, faces, size } of read) {
+      if (info && size > 0) index.set(id, { info, size, ...(faces && { faces }) });
       else await this.removeFiles(id);
     }
     return index;
   }
 
-  private async info(id: string): Promise<SnapshotInfo | null> {
+  private async notes(id: string): Promise<Pick<Entry, 'info' | 'faces'>> {
     try {
       const text = await readOwnFile(this.root, this.file(id, 'json'), MAX_INFO_FILE);
-      const info = text === null ? null : parseSnapshotInfo(JSON.parse(text));
-      return info?.id === id && snapshotKey(info.page, info.width) === id ? info : null;
+      const said: unknown = text === null ? null : JSON.parse(text);
+      const info = parseSnapshotInfo(said);
+      if (info?.id !== id || snapshotKey(info.page, info.width) !== id) return { info: null };
+      const { faces, rules } = said as { faces?: unknown; rules?: unknown };
+      if (rules !== RULES) return { info: null };
+      return { info, ...(isFaceRules(faces) && { faces }) };
     } catch {
-      return null;
+      return { info: null };
     }
   }
 
@@ -260,12 +280,13 @@ export class SnapshotFiles {
    * What `page` last showed, for making something from it: at this width if there's a snapshot of that, else at the
    * width of the newest one. Null when it has none, this canvas keeps none, or it's too large to read.
    */
-  async lastSeen(page: string, width: number): Promise<{ info: SnapshotInfo; html: string } | null> {
+  async lastSeen(page: string, width: number): Promise<{ info: SnapshotInfo; html: string; faces?: string } | null> {
     const own = pageKey(page);
     const ofPage = (await this.list()).filter((i) => i.page === own);
     const info = ofPage.find((i) => i.width === width) ?? ofPage[0];
     const html = info && (await this.read(info.id).catch(() => null));
-    return info && html ? { info, html } : null;
+    const faces = info && (await this.entries()).get(info.id)?.faces;
+    return info && html ? { info, html, ...(faces && { faces }) } : null;
   }
 
   /** A snapshot's page, or null if there's none (or this canvas keeps none). Throws `OwnFileTooLarge` for one too large to read. */

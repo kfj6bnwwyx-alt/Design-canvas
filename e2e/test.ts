@@ -2,7 +2,10 @@
 // flows click in. e2e/elementBar.spec.ts is the flow with it on (`test.use({ elementBar: 'on' })`). A context a flow makes
 // for itself calls `barOff`. `CANVAS_E2E_BAR=on` leaves it on everywhere, as people have it, to look for what it gets
 // in the way of: a flow that clicks under the bar, or uses the ask icon it stands in for, fails then.
-import { type BrowserContext, test as base } from '@playwright/test';
+//
+// What a flow asks of the canvas itself (`request.post('/__canvas/api/…')`) goes as the canvas's own page sends it, with
+// its Origin: nothing else may act there. To ask as another program would, with none, use `fetch`.
+import { type APIRequestContext, type BrowserContext, test as base } from '@playwright/test';
 
 export * from '@playwright/test';
 
@@ -22,7 +25,31 @@ export async function barOff(context: BrowserContext): Promise<void> {
   });
 }
 
+type Sent = Parameters<APIRequestContext['post']>[1];
+
+/** What a request to the canvas's API is sent with, as from its own page. MCP is no page's: it refuses an Origin. */
+function fromItsPage(url: string, sent: Sent, baseURL: string | undefined): Sent {
+  const { origin, pathname } = new URL(url, baseURL);
+  return pathname.startsWith('/__canvas/api/') ? { ...sent, headers: { origin, ...sent?.headers } } : sent;
+}
+
+/** Have what `request` posts, puts and deletes at a canvas come from that canvas's own page. */
+function asItsPage(request: APIRequestContext, baseURL: string | undefined): void {
+  for (const method of ['post', 'put', 'delete'] as const) {
+    const send = request[method].bind(request);
+    request[method] = (url, sent) => send(url, fromItsPage(url, sent, baseURL));
+  }
+}
+
 export const test = base.extend<{ elementBar: 'on' | 'off'; barSetting: undefined }>({
+  request: async ({ request, baseURL }, use) => {
+    asItsPage(request, baseURL);
+    await use(request);
+  },
+  context: async ({ context, baseURL }, use) => {
+    asItsPage(context.request, baseURL);
+    await use(context);
+  },
   elementBar: [BAR_ON ? 'on' : 'off', { option: true }],
   barSetting: [
     async ({ context, elementBar }, use) => {

@@ -2,10 +2,10 @@
 // whether it shows.
 
 import { useSyncExternalStore } from 'react';
+import { type Board, type FrameModel, sizeOf } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type Board, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import { tabScreenId } from './keptScreen.ts';
 import { screenName } from './names.ts';
 import { shownPart } from './outlineFly.ts';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
-import { buildRequest, canPick, choiceRoles, pickRole, planPick } from './options.ts';
+import type { FrameModel } from '../model/board.ts';
+import { buildRequest, canPick, choiceRoles, pickRole, pickTitle, planPick, redrawnAs } from './options.ts';
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -15,6 +15,36 @@ const draft = frame('d', '/__canvas-draft/plan');
 const a = frame('a', '/__canvas-draft/plan-a', { optionOf: 'd' });
 const b = frame('b', '/__canvas-draft/plan-b', { optionOf: 'd' });
 const ids = (fs: FrameModel[]) => fs.map((f) => f.id);
+
+describe('an option drawn again', () => {
+  const component = { id: 'src/B.tsx#B', name: 'B' };
+  const was = { optionOf: 's', component, adds: ['icon'] };
+  const redrawn = (said: Parameters<typeof redrawnAs>[1], had: Partial<FrameModel> = was, others: FrameModel[] = []) =>
+    redrawnAs('s', said, frame('o', '/__canvas-draft/o', had), others);
+  it('is of the component it was of, whether or not that is said again', () => {
+    expect(redrawn({})).toEqual(was);
+    expect(redrawn({}, { optionOf: 's' })).toEqual({ optionOf: 's', component: undefined, adds: undefined });
+    const other = { id: 'src/C.tsx#C', name: 'C' };
+    expect(redrawn({ component: other })).toMatchObject({ component: other });
+  });
+  it('adds what it says it adds, nothing where it says nothing is, and what it did where it doesn’t say', () => {
+    expect(redrawn({ adds: ['size'] }).adds).toEqual(['size']);
+    expect(redrawn({ adds: [] }).adds).toEqual([]);
+  });
+  it('drawn for another page is of that page’s component, or of none, and never of the one it was', () => {
+    const elsewhere = { ...was, optionOf: 'home' };
+    expect(redrawn({}, elsewhere)).toEqual({ optionOf: 's', component: undefined, adds: undefined });
+    const other = { id: 'src/C.tsx#C', name: 'C' };
+    expect(redrawn({ component: other, adds: ['size'] }, elsewhere)).toMatchObject({
+      component: other,
+      adds: ['size'],
+    });
+    const beside = frame('p', '/__canvas-draft/p', { optionOf: 's', component: other });
+    expect(redrawn({}, elsewhere, [beside])).toMatchObject({ component: other, adds: undefined });
+    // One it is drawn of again that never was an option.
+    expect(redrawn({}, {}, [beside])).toMatchObject({ component: other });
+  });
+});
 
 describe('canPick and pickRole', () => {
   it('opens a choice only when no run is working', () => {
@@ -44,6 +74,18 @@ describe('choiceRoles', () => {
   it('leaves out an option whose screen is gone', () => {
     expect(choiceRoles([a])).toEqual({});
   });
+});
+
+it('says that picking an option of a component changes it everywhere', () => {
+  expect(pickTitle('option', { component: { id: 'b', name: 'Button' } })).toContain(
+    'Button changed to look like this everywhere',
+  );
+  // The name bar may have no room for all of it.
+  expect(pickTitle('option', { component: { id: 'b', name: 'Button' }, adds: ['icon'] })).toContain(
+    'Adds a prop: icon',
+  );
+  expect(pickTitle('option', {})).toBe('Keep this one and remove the others');
+  expect(pickTitle('source', {})).toBe('Keep this as it is and remove the options');
 });
 
 describe('planPick', () => {
@@ -76,6 +118,29 @@ describe('planPick', () => {
     const plan = planPick([draft, a, b], 'd');
     expect(plan?.next).toBe('nothing');
     expect(ids(plan?.remove ?? [])).toEqual(['a', 'b']);
+  });
+
+  it('has no component to change where an option of a sheet has lost which one it is of', () => {
+    const s = frame('s', '/.canvas-sheet/Button.html?x=1');
+    const x = frame('x', '/__canvas-draft/x', { optionOf: 's' });
+    expect(planPick([s, x], 'x')).toMatchObject({ next: 'lost', remove: [] });
+    // The sheet itself can be kept all the same.
+    expect(planPick([s, x], 's')?.next).toBe('nothing');
+  });
+
+  it('changes the component where the option is of one, whatever it was drawn of', () => {
+    const component = { id: 'src/B.tsx#B', name: 'B' };
+    const sheet = frame('s', '/.canvas-sheet/B.html');
+    const x = frame('x', '/__canvas-draft/x', { optionOf: 's', component, adds: ['icon'] });
+    const y = frame('y', '/__canvas-draft/y', { optionOf: 's', component });
+    const plan = planPick([sheet, x, y], 'x');
+    expect(plan?.next).toBe('component');
+    // It stays, to compare with, until the person takes it off.
+    expect(ids(plan?.remove ?? [])).toEqual(['y']);
+    // *Keep this* on the sheet takes them all off and asks nothing.
+    expect(planPick([sheet, x, y], 's')).toMatchObject({ next: 'nothing', remove: [x, y] });
+    const ofDraft = { ...x, optionOf: 'd' };
+    expect(planPick([draft, ofDraft], 'x')?.next).toBe('component');
   });
 
   it('has nothing to do for a screen with no options', () => {

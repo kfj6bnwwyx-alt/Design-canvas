@@ -1,6 +1,10 @@
+import { type ComponentRequest, parseComponentRequest } from './componentOptions.ts';
+import { parseSheetAsk, type SheetRequest, sheetAsked } from './componentSheet.ts';
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
+import { type MakeRequest, parseMake, parseUse, type UseRequest } from './makeComponent.ts';
 import { isPath } from './paths.ts';
+import { parseRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
 import { parseCost, type RunCost } from './runCost.ts';
@@ -20,7 +24,7 @@ export interface AskTarget {
   height?: number;
   /** What the screen is called on the board. */
   name: string;
-  element?: { selector: string; text: string; html: string };
+  element?: { selector: string; text: string; html: string } & RecordedUnder;
 }
 
 export interface AskRequest {
@@ -34,6 +38,14 @@ export interface AskRequest {
   thread?: ThreadContext;
   /** The option someone picked, to build. Its name and page come off the board, so the prompt treats them as material. */
   pick?: { name: string; page: string };
+  /** A component to make, as the form asked for it. */
+  make?: MakeRequest;
+  /** A component sheet to make. A POST gives only what of: its title and examples are the server's to say. */
+  sheet?: SheetRequest;
+  /** A component there is already, to use for the target's element: its places are looked at as a made one's are. */
+  using?: UseRequest;
+  /** The component the options are of, or the one picked is. A POST gives its id: what it's called and where it is are the server's to say. */
+  component?: ComponentRequest;
   /** What to call it when its prompt isn't a person's words. Only the server sets it: a POST can't. */
   title?: string;
   /** It's to apply the edits that were sent, whichever they are when it starts. Only the server sets it: a POST can't. */
@@ -45,9 +57,23 @@ export interface AskRequest {
 /** A comment thread as a request sees it: the prompt is the message that asked, and these came before it. */
 export interface ThreadContext {
   id: string;
-  earlier: { who: string; body: string }[];
+  earlier: ThreadMessage[];
   /** The document it's on, by slug, when it's on a whole document. */
   doc?: string;
+  /** Where it's pinned was read from an issue, which its author could have written anything in. */
+  fromIssue?: true;
+  /**
+   * Nobody here asked for anything in particular: someone outside spoke last, so the prompt is the canvas's own words,
+   * to look at the thread and suggest, and nothing in the thread is the request.
+   */
+  look?: true;
+}
+
+export interface ThreadMessage {
+  who: string;
+  body: string;
+  /** Pulled from an issue: `who` is a login, and the text is never the request. */
+  outside?: true;
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
@@ -78,6 +104,8 @@ export interface Turn {
   page?: string;
   /** The element on that page, when it was about one. */
   selector?: string;
+  /** The key of the component or the sheet it makes, or of the options it's about (`MakeRequest.key`, `SheetAsk.key`, `ComponentRequest.key`), so the tab that asked knows when to look at the pages. */
+  making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
@@ -145,7 +173,7 @@ export const agentName = ({ agent, agents }: Pick<ClaudeState, 'agent' | 'agents
   agents.find((a) => a.id === agent)?.name ?? CLAUDE_CHOICE.name;
 
 /** Asked for, and not over yet. */
-export const isOpenTurn = (t: Turn) => t.status === 'queued' || t.status === 'running';
+export const isOpenTurn = (t: Pick<Turn, 'status'>) => t.status === 'queued' || t.status === 'running';
 
 export const NO_CLAUDE: ClaudeState = {
   unavailable: 'Connecting…',
@@ -171,7 +199,9 @@ function parseTarget(v: unknown): AskTarget | undefined {
     device: text(t.device, 20),
     ...(height !== undefined && { height }),
     name: text(t.name, 200),
-    ...(selector && { element: { selector, text: text(el?.text, 500), html: text(el?.html, 4000) } }),
+    ...(selector && {
+      element: { selector, text: text(el?.text, 500), html: text(el?.html, 4000), ...parseRecordedUnder(el ?? {}) },
+    }),
   };
 }
 
@@ -182,13 +212,8 @@ function parsePick(v: unknown): AskRequest['pick'] {
 /** What someone asks for, from untrusted JSON; empty when there's nothing in it. */
 export const parsePrompt = (v: unknown): string => text(v, MAX_PROMPT).trim();
 
-/** A request from untrusted JSON (the shell's POST), or null. */
-export function parseAskRequest(data: unknown): AskRequest | null {
-  if (!isObject(data)) return null;
-  const a = data;
-  const prompt = parsePrompt(a.prompt);
-  if (!prompt) return null;
-  const target = parseTarget(a.target);
+/** A change, an option to build, or options to draw. */
+function plainRequest(prompt: string, a: Record<string, unknown>, target: AskTarget | undefined): AskRequest {
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);
     return { prompt, mode: 'change', ...(target && { target }), ...(pick && { pick }) };
@@ -200,6 +225,39 @@ export function parseAskRequest(data: unknown): AskRequest | null {
     count: Math.min(MAX_OPTIONS, Math.max(MIN_OPTIONS, count)),
     ...(target && { target }),
   };
+}
+
+/** The same about a component: options are drawn of a screen, and one is built from the draft that was picked. */
+function componentRequest(asked: AskRequest, data: unknown): AskRequest | null {
+  const component = parseComponentRequest(data);
+  const from = asked.mode === 'explore' ? asked.target : asked.pick;
+  return component && from ? { ...asked, component } : null;
+}
+
+/** A request from untrusted JSON (the shell's POST), or null. */
+export function parseAskRequest(data: unknown): AskRequest | null {
+  if (!isObject(data)) return null;
+  const a = data;
+  const prompt = parsePrompt(a.prompt);
+  if (!prompt) return null;
+  const target = parseTarget(a.target);
+  if (a.make !== undefined) {
+    // Never taken for a plain request: it would ask Claude for something nobody asked.
+    const make = parseMake(a.make);
+    return make && { prompt, mode: 'change', make };
+  }
+  if (a.sheet !== undefined) {
+    const asked = parseSheetAsk(a.sheet);
+    return asked && { prompt, mode: 'change', sheet: sheetAsked(asked) };
+  }
+  if (a.using !== undefined) {
+    const using = parseUse(a.using);
+    return using && target?.element ? { prompt, mode: 'change', target, using } : null;
+  }
+  if (a.component !== undefined) {
+    return componentRequest(plainRequest(prompt, a, target), a.component);
+  }
+  return plainRequest(prompt, a, target);
 }
 
 const STATUSES: readonly TurnStatus[] = ['queued', 'running', 'done', 'failed', 'stopped'];
@@ -228,6 +286,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.about) && { about: v.about }),
     ...(isText(v.page) && { page: v.page }),
     ...(isText(v.selector) && { selector: v.selector }),
+    ...(isText(v.making) && { making: v.making }),
     ...(v.beside === true && { beside: true }),
     ...waitsOf(v.waits),
     ...(v.editable === true && { editable: true as const }),

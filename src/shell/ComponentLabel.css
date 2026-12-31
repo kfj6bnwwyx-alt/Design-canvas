@@ -1,0 +1,62 @@
+/* Purple marks components, so that blue still means selected. */
+.component-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-height: 29px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.component-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.component-label.is-component .component-title {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #2f2a42;
+  color: #b79cf5;
+}
+
+button.component-title {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.component-title:hover {
+  text-decoration: underline;
+}
+
+.slot-rows {
+  margin: 0;
+  padding: 0 12px 8px;
+  list-style: none;
+  font-size: var(--small);
+}
+
+.slot-rows li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 2px 0;
+}
+
+.slot-name {
+  font-family: var(--mono);
+}
+
+.slot-holds {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

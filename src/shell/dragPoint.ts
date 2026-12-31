@@ -1,5 +1,5 @@
+import type { View } from '../model/viewport.ts';
 import { viewMoved } from './clickSlop.ts';
-import type { View } from './viewport.ts';
 
 export interface ClientPoint {
   x: number;

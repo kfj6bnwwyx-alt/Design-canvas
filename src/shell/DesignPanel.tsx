@@ -26,6 +26,7 @@ interface DesignPanelProps extends Pick<SelectedItemProps, 'ready'> {
       | 'isDetached'
       | 'reanchor'
       | 'uncheckable'
+      | 'reachNotes'
       | 'routeNotes'
       | 'gone'
       | 'say'
@@ -83,6 +84,7 @@ export function DesignPanel({
       isDetached={edits.isDetached}
       reanchor={edits.reanchor}
       uncheckable={edits.uncheckable}
+      reachNotes={edits.reachNotes}
       routeNotes={edits.routeNotes}
       gone={edits.gone}
       onSay={edits.say}

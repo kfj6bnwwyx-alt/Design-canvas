@@ -1,17 +1,9 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from 'react';
-import type { EditPages } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
-import { mergeEdits, sameEdits } from './editsMerge.ts';
-import {
-  fetchEdits,
-  heldEdits,
-  holdEdits,
-  keptOf,
-  type ProjectEdits,
-  releaseHeldEdits,
-  sendEdits,
-  withHeld,
-} from './savedEdits.ts';
+import type { EditPages } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { mergeEdits, sameEdits } from '../model/editsMerge.ts';
+import { keptOf, withHeld } from '../model/savedEditsParse.ts';
+import { fetchEdits, heldEdits, holdEdits, type ProjectEdits, releaseHeldEdits, sendEdits } from './savedEdits.ts';
 import { useServerEvent } from './serverEvents.ts';
 import { useLatest } from './useLatest.ts';
 

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { whyNotHere } from '../model/drawnLanding.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { AgentMarkers } from './AgentPresence.tsx';
 import { cardHeights } from './cardHeights.ts';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
-import { whyNotHere } from './drawnLanding.ts';
 import type { Ready } from './ready.ts';
 import { Stage } from './Stage.tsx';
 import { tabStopScreen } from './screenTabStop.ts';
@@ -117,7 +117,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {
-        // Drawn first, so the field is there to hear it (useShell's copyName is the same).
+        // Drawn first, so the field is there to hear it (useBoardViewShell's copyName is the same).
         flushSync(() => view.panels.showRight('controls'));
         board.focusLabel();
       }}

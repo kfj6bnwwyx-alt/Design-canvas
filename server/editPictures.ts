@@ -1,4 +1,5 @@
 import type { Edit } from '../src/shared/edit.ts';
+import { NotCovered } from './privateCover.ts';
 import type { FoundRect } from './screenshot.ts';
 
 /** Where Claude reads an edit's picture, by reference: the edit carries this, not the picture. */
@@ -36,6 +37,8 @@ type TakePicture = (page: string, selector: string) => Promise<Buffer | null>;
 export class EditPictures {
   private readonly pictures = new Map<string, Buffer>();
   private queue: Promise<void> = Promise.resolve();
+  /** Why an edit has no picture, where that is for what is private on its page. */
+  private readonly whys = new Map<string, string>();
   private taker: TakePicture | null = null;
   private said = false;
 
@@ -52,9 +55,13 @@ export class EditPictures {
     return this.pictures.has(id);
   }
 
+  why(id: string): string | undefined {
+    return this.whys.get(id);
+  }
+
   /** The edit was sent (again): any picture of it is old, and a new one is taken in the background. */
   request(edit: Edit): void {
-    this.pictures.delete(edit.id);
+    this.drop(edit.id);
     const take = this.taker;
     // A token has no element to show.
     if (!take || !edit.element) return;
@@ -64,6 +71,7 @@ export class EditPictures {
 
   drop(id: string): void {
     this.pictures.delete(id);
+    this.whys.delete(id);
   }
 
   /** Resolves once every picture asked for so far has been taken or given up on (for tests). */
@@ -76,6 +84,7 @@ export class EditPictures {
       const png = await take(page, selector);
       if (png && png.length <= MAX_PICTURE_BYTES) this.keep(id, png);
     } catch (err) {
+      if (err instanceof NotCovered) this.whys.set(id, err.message);
       if (!this.said) console.error(`canvas: no pictures of edited elements: ${(err as Error).message}`);
       this.said = true;
     }

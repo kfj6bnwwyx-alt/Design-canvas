@@ -42,7 +42,16 @@ describe('a thread pulled from an issue', () => {
     anchor: header,
     resolved: false,
     createdAt: '2026-12-01T00:00:00Z',
-    messages: [{ id: 'gh-12', author: ana, body: 'b', createdAt: '2026-12-01T00:00:00Z' }],
+    messages: [
+      {
+        id: 'gh-12',
+        author: ana,
+        body: 'b',
+        createdAt: '2026-12-01T00:00:00Z',
+        from: 'issue' as const,
+        association: 'MEMBER' as const,
+      },
+    ],
     issue: { number: 12, url: 'https://github.com/acme/site/issues/12' },
   };
 

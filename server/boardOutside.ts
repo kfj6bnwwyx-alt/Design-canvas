@@ -2,8 +2,8 @@
 // (SPEC.md "Saved board"). The canvas keeps the text it last wrote or read; the file says the same, or it doesn't.
 
 import { isDeepStrictEqual } from 'node:util';
+import { BOARD_VERSION, isReadableVersion } from '../src/model/boardParse.ts';
 import { isObject } from '../src/shared/guards.ts';
-import { BOARD_VERSION, isReadableVersion } from '../src/shell/boardParse.ts';
 import { withoutStamp } from './boardStamp.ts';
 
 /** What a look at `board.json` found. */

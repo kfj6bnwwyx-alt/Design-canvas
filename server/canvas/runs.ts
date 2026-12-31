@@ -27,6 +27,8 @@ interface RunsWiring {
   sourceHere?: boolean;
   events: EventStream;
   claude: ClaudeOnCanvas;
+  /** What the project leaves out of what Claude is given of a page. */
+  leaveOut?: () => readonly string[];
   /** The canvas's port, known for certain once it's listening. */
   shellPort: () => number;
 }
@@ -97,6 +99,7 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     root: w.root,
     bin: w.claudeBin ?? 'claude',
     mcpUrl: () => `http://${LOOPBACK}:${w.shellPort()}${MCP_PATH}`,
+    leaveOut: w.leaveOut,
     disabled: whyNoRuns(w),
     others: deployedTo(w) ? [] : w.otherAgents,
     deployedTo: deployedTo(w),

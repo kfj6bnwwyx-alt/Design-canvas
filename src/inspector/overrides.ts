@@ -44,6 +44,33 @@ type Scoped = Map<string, string>;
 interface Entry {
   original: Saved;
   values: Scoped;
+  /**
+   * What the element shares with every instance of its component (placePreviews.ts): under its own values, and each
+   * edit's apart by its id, since several may be of one place. The one set last is on top.
+   */
+  shared: Map<string, Scoped>;
+}
+
+/** The element's own values, or the ones it shares by one edit. */
+export type Layer = 'own' | { shared: string };
+
+const layerOf = (entry: Entry, layer: Layer): Scoped | undefined =>
+  layer === 'own' ? entry.values : entry.shared.get(layer.shared);
+
+function putOn(entry: Entry, layer: Layer, key: string, value: string): void {
+  const scoped = layerOf(entry, layer) ?? new Map<string, string>();
+  scoped.set(key, value);
+  if (layer === 'own') return;
+  entry.shared.delete(layer.shared);
+  entry.shared.set(layer.shared, scoped);
+}
+
+/** Take one value of a layer away, or without a `key` all of it. */
+function takeOff(entry: Entry, layer: Layer, key?: string): void {
+  const scoped = layerOf(entry, layer);
+  if (key === undefined) scoped?.clear();
+  else scoped?.delete(key);
+  if (layer !== 'own' && !scoped?.size) entry.shared.delete(layer.shared);
 }
 
 /**
@@ -59,19 +86,20 @@ interface Entry {
 export class Overrides {
   private readonly entries = new Map<Element, Map<StyleProp, Entry>>();
 
-  set(el: Element, prop: StyleProp, value: string | null, media: string | null = null): void {
+  set(el: Element, prop: StyleProp, value: string | null, media: string | null = null, layer: Layer = 'own'): void {
     if (!(el instanceof HTMLElement || el instanceof SVGElement)) return;
     const key = media ?? '';
     const props = this.entries.get(el) ?? new Map<StyleProp, Entry>();
     const entry = props.get(prop) ?? {
       original: savedOf(el, prop),
       values: new Map(),
+      shared: new Map(),
     };
     keepUp(el, prop, entry);
-    if (value === null) entry.values.delete(key);
-    else entry.values.set(key, value);
+    if (value === null) takeOff(entry, layer, key);
+    else putOn(entry, layer, key, value);
 
-    if (entry.values.size) {
+    if (entry.values.size + entry.shared.size) {
       props.set(prop, entry);
       atOnce(within(el), () => resolve(el, prop, entry));
     } else if (props.delete(prop)) {
@@ -101,6 +129,11 @@ export class Overrides {
     return copy.getAttribute('style');
   }
 
+  /** The props an edit of another instance has a value for on this element. */
+  sharedProps(el: Element): StyleProp[] {
+    return [...(this.entries.get(el) ?? [])].filter(([, entry]) => entry.shared.size > 0).map(([prop]) => prop);
+  }
+
   /** Re-resolve scoped overrides against the current frame size. */
   refresh(): void {
     for (const [el, props] of this.entries) {
@@ -111,18 +144,31 @@ export class Overrides {
     }
   }
 
-  reset(el: Element): void {
+  /** Take one layer off the element: what the others have stays. */
+  reset(el: Element, layer: Layer = 'own'): void {
     const props = this.entries.get(el);
     if (!props) return;
     for (const [prop, entry] of props) {
+      if (!layerOf(entry, layer)?.size) continue;
       keepUp(el as HTMLElement, prop, entry);
-      atOnce(within(el), () => restore(el as HTMLElement, entry.original));
+      takeOff(entry, layer);
+      const isLeft = entry.values.size + entry.shared.size > 0;
+      atOnce(within(el), () =>
+        isLeft ? resolve(el as HTMLElement, prop, entry) : restore(el as HTMLElement, entry.original),
+      );
+      if (!isLeft) props.delete(prop);
     }
-    this.entries.delete(el);
+    if (!props.size) this.entries.delete(el);
   }
 
   resetAll(): void {
-    for (const el of [...this.entries.keys()]) this.reset(el);
+    for (const [el, props] of this.entries) {
+      for (const [prop, entry] of props) {
+        keepUp(el as HTMLElement, prop, entry);
+        restore(el as HTMLElement, entry.original);
+      }
+    }
+    this.entries.clear();
   }
 }
 
@@ -145,12 +191,24 @@ function keepUp(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): vo
   entry.original = { ...whole, sides: now };
 }
 
-function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
+/** The value a layer gives at this frame size: a matching scoped one, else the one for all widths. */
+function inForce(values: Scoped): string | undefined {
   let value: string | undefined;
-  for (const [media, v] of entry.values) {
+  for (const [media, v] of values) {
     if (media && matchMedia(media).matches) value = v;
   }
-  value ??= entry.values.get('');
+  return value ?? values.get('');
+}
+
+/** The value shared by the edit set last that gives one here. */
+function shownOf(shared: Entry['shared']): string | undefined {
+  let value: string | undefined;
+  for (const scoped of shared.values()) value = inForce(scoped) ?? value;
+  return value;
+}
+
+function resolve(el: HTMLElement | SVGElement, prop: StyleProp, entry: Entry): void {
+  const value = inForce(entry.values) ?? shownOf(entry.shared);
   if (value === undefined) restore(el, entry.original);
   else el.style.setProperty(prop, value, 'important');
 }

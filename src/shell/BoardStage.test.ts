@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement, createRef } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Board, FrameModel } from '../model/board.ts';
 import { BoardStage, type BoardStageProps } from './BoardStage.tsx';
-import type { Board, FrameModel } from './board.ts';
 import type { ClaudeDomain } from './domains.ts';
 import { PinRectStore } from './pins.ts';
 import { render } from './testRender.ts';
@@ -10,8 +10,8 @@ import { ViewStore } from './viewStore.ts';
 
 // A FrameView's render works out its label twice, for its name bar and its iframe's title: this counts them.
 const { frameRenders } = vi.hoisted(() => ({ frameRenders: { count: 0 } }));
-vi.mock('./board.ts', async (actual) => {
-  const board = await actual<typeof import('./board.ts')>();
+vi.mock('../model/board.ts', async (actual) => {
+  const board = await actual<typeof import('../model/board.ts')>();
   return {
     ...board,
     frameLabel: (frame: FrameModel) => {

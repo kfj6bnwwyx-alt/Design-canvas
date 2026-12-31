@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Heading } from './board.ts';
+import type { Heading } from '../model/board.ts';
 import {
   HEADING_SIZE_NAMES,
   HEADING_SIZES,
@@ -7,7 +7,7 @@ import {
   MAX_HEADING_SUB,
   MAX_HEADING_TEXT,
   oneLine,
-} from './headings.ts';
+} from '../model/headings.ts';
 
 interface HeadingProps {
   heading: Heading;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Board, FrameModel } from '../model/board.ts';
 import { draftPage } from '../shared/drafts.ts';
-import type { Board, FrameModel } from './board.ts';
-import { entryIdOf, filterOutline, itemOf, noteLabel, numberTwins, outlineOf } from './outline.ts';
+import { entryIdOf, filterOutline, itemOf, noteLabel, numberTwins, outlineOf, twinNumbers } from './outline.ts';
 
 const frame = (id: string, x: number, y: number, extra: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -121,6 +121,14 @@ describe('what an entry stands for', () => {
     expect(entryIdOf(null)).toBeNull();
     expect(entryIdOf({ kind: 'note', id: 'n' })).toBe('n');
     expect(entryIdOf({ kind: 'connector', id: 'c' })).toBeNull();
+  });
+});
+
+describe('twinNumbers', () => {
+  it('gives the number of each screen that reads as one before it, in the reading order', () => {
+    const at = (id: string, x: number, path: string) => ({ id, path, device: 'Laptop', x, y: 0 });
+    const frames = [at('b', 900, '/orders?status='), at('a', 0, '/orders?status='), at('c', 1800, '/other')];
+    expect([...twinNumbers({ frames, notes: [], connectors: [] })]).toEqual([['b', 2]]);
   });
 });
 

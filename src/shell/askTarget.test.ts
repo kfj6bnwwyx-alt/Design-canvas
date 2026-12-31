@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
 import { askIconSpot, askSpot, askTarget, pointerOnSelection } from './askTarget.ts';
-import type { Board } from './board.ts';
 import type { Selection } from './selection.ts';
 
 const board: Board = {

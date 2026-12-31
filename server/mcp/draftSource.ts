@@ -1,3 +1,4 @@
+import { sheetAt } from '../../src/shared/componentSheet.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import type { SnapshotInfo } from '../../src/shared/snapshots.ts';
@@ -19,11 +20,13 @@ export interface DraftInput {
 export interface PageSources {
   /** Whether this canvas keeps last-seen copies of pages at all (not for a deployed site, nor with no app). */
   keepsSnapshots: boolean;
-  lastSeen: (page: string, width: number) => Promise<{ info: SnapshotInfo; html: string } | null>;
+  lastSeen: (page: string, width: number) => Promise<{ info: SnapshotInfo; html: string; faces?: string } | null>;
   /** The canvas has no app at all (--no-app). */
   noApp: boolean;
   /** The page as the app serves it now, for one there's no saved copy of (pageFetch.ts). */
   readPage: (page: string) => Promise<PageRead>;
+  /** Has an open screen of the page say how it looks now, so that there is a saved copy; false where none could. */
+  fresh?: (page: string, width: number) => Promise<boolean>;
   /** A draft's own file. */
   readDraft: (slug: string) => Promise<string | null>;
 }
@@ -35,6 +38,10 @@ const NO_APP =
 const NOT_READ = (page: string, why: string) =>
   `There's no saved copy of ${page}, and it couldn't be read from the app: ${why}. Open it on the board while the app runs, ` +
   'or send the whole page as html.';
+/** What a sheet's page is as it's served: nothing, until its script has run. */
+const NO_SHEET = (page: string) =>
+  `There's no saved copy of ${page} yet, and no screen of it answered. It draws itself with a script, so what the app ` +
+  'serves is empty. Say so to the person, who can open it on the board and ask again. Draw no option.';
 const BOTH =
   'Give either html (a whole page) or from_page with selector and element_html (one element swapped into a page), not both.';
 const NEITHER = 'Give html (a whole page), or from_page with selector and element_html.';
@@ -56,10 +63,49 @@ function checked(i: DraftInput): { error: string } | null {
 interface Base {
   html: string;
   from: string;
+  /** The rules of its fonts that nothing on it uses yet. */
+  faces?: string;
   /** What couldn't be read of its look. */
   note?: string;
   /** How the page is named when the selector doesn't fit it. */
   where?: string;
+}
+
+/**
+ * How often an open sheet is asked for its copy, and how long is left between: a page still arriving declines, for five
+ * seconds at most, and a sheet has often only just been put on the board.
+ */
+const SHEET_ASKS = 6;
+const SHEET_PAUSE = 1500;
+
+/** What a screen last showed of a page, asking an open one to say it now where nothing was kept yet. */
+async function savedCopy(page: string, width: number, { lastSeen, fresh }: PageSources) {
+  const seen = await lastSeen(page, width);
+  if (seen || !fresh) return seen;
+  await fresh(page, width).catch(() => false);
+  return lastSeen(page, width);
+}
+
+/** A sheet as it is now: one kept from earlier may be of other code than the option is to be compared with. */
+async function sheetCopy(page: string, width: number, { lastSeen, fresh }: PageSources) {
+  let isFresh = false;
+  for (let i = 0; fresh && !isFresh && i < SHEET_ASKS; i++) {
+    if (i) await new Promise((r) => setTimeout(r, SHEET_PAUSE));
+    isFresh = await fresh(page, width).catch(() => false);
+  }
+  const seen = await lastSeen(page, width);
+  return seen && { ...seen, old: !isFresh };
+}
+
+const OLD = ', a copy kept from earlier: no open screen of it answered';
+
+/** The page as a screen has shown it, where there is a copy of that. */
+async function seenPage(page: string, width: number, src: PageSources): Promise<Base | null> {
+  if (!src.keepsSnapshots) return null;
+  const seen = sheetAt(page) === null ? await savedCopy(page, width, src) : await sheetCopy(page, width, src);
+  if (!seen) return null;
+  const from = `${page} as last seen at ${seen.info.width}px wide${'old' in seen && seen.old ? OLD : ''}`;
+  return { html: seen.html, from, faces: seen.faces };
 }
 
 /** The page to put one element into: a draft's file, what the screen last showed, or what the app serves. */
@@ -70,8 +116,9 @@ async function basePage(page: string, device: string | undefined, src: PageSourc
     return html === null ? { error: `There's no draft at ${page}.` } : { html, from: `the draft ${page}` };
   }
   if (src.noApp) return { error: NO_APP };
-  const seen = src.keepsSnapshots ? await src.lastSeen(page, deviceByName(device).width) : null;
-  if (seen) return { html: seen.html, from: `${page} as last seen at ${seen.info.width}px wide` };
+  const seen = await seenPage(page, deviceByName(device).width, src);
+  if (seen) return seen;
+  if (sheetAt(page) !== null) return { error: NO_SHEET(page) };
   const read = await src.readPage(page);
   if ('error' in read) return { error: NOT_READ(page, read.error) };
   return {
@@ -93,6 +140,7 @@ export async function draftSource(i: DraftInput, src: PageSources): Promise<Sour
     selector: i.selector as string,
     elementHtml: i.element_html as string,
     ...(i.css && { css: i.css }),
+    ...(base.faces && { faces: base.faces }),
     ...(base.where && { where: base.where }),
   });
   if ('error' in swapped) return swapped;

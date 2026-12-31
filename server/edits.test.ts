@@ -185,7 +185,7 @@ describe('the edits API', () => {
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
     fetch(base + route, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
+      headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...headers },
       body: JSON.stringify(body),
     });
 

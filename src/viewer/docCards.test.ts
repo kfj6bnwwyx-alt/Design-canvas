@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from '../shell/board.ts';
-import { boundsOf } from '../shell/boardLayout.ts';
-import { connectorLine } from '../shell/connectors.ts';
-import { DOC_HEIGHT } from '../shell/shapes.ts';
+import type { Board } from '../model/board.ts';
+import { boundsOf } from '../model/boardLayout.ts';
+import { connectorLine } from '../model/connectors.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
 import { docParts, docPreview } from './docCards.ts';
 
 const board: Board = {

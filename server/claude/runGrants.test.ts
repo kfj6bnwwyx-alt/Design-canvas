@@ -56,6 +56,25 @@ describe('grantFor', () => {
     }
   });
 
+  it('is never for a move, a delete or several files, wherever they go', () => {
+    const listed = (...changes: object[]) => grantFor('Edit', { changes }, root);
+    const edit = { kind: 'edit', path: 'src/a.ts' };
+    expect(listed(edit)?.key).toBe(grant('Edit', 'src/a.ts')?.key);
+    expect(listed({ ...edit, kind: 'move', to: 'src/b.ts' })).toBeNull();
+    expect(listed({ ...edit, kind: 'move', to: 'vite.config.ts' })).toBeNull();
+    expect(listed({ ...edit, kind: 'delete' })).toBeNull();
+    expect(listed(edit, { kind: 'edit', path: 'src/b.ts' })).toBeNull();
+    expect(grantFor('Edit', { file_path: 'src/a.ts', move_path: 'package.json' }, root)).toBeNull();
+    expect(grantFor('Bash', { command: 'ls', changes: [edit] }, root, true)).toBeNull();
+  });
+
+  it('never covers a file that is another too, or a dependency in another case', async () => {
+    await fs.writeFile(path.join(root, 'package.json'), '{}');
+    await fs.link(path.join(root, 'package.json'), path.join(root, 'src/data.ts'));
+    expect(grant('Edit', 'src/data.ts')).toBeNull();
+    expect(grant('Edit', 'Node_Modules/x/index.js')).toBeNull();
+  });
+
   it('never goes by way of a link', async () => {
     const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-grants-out-'));
     await fs.symlink(outside, path.join(root, 'src', 'out'));

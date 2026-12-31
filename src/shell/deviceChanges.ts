@@ -1,4 +1,4 @@
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 
 /**
  * The screens whose device is other than it last was, whatever changed it: a switch, or undo and redo of one. `seen`

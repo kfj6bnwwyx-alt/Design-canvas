@@ -10,6 +10,14 @@ describe('tabBeside', () => {
     expect(tabBeside('board', 'ArrowLeft')).toBe('comments');
   });
 
+  it('has Components between Controls and Comments where the project’s code is read', () => {
+    expect(tabBeside('controls', 'ArrowRight', true)).toBe('components');
+    expect(tabBeside('components', 'ArrowRight', true)).toBe('comments');
+    expect(tabBeside('comments', 'ArrowLeft', true)).toBe('components');
+    expect(tabBeside('controls', 'ArrowRight', false)).toBe('comments');
+    expect(tabBeside('components', 'ArrowRight', false)).toBeNull();
+  });
+
   it('is nothing for another key, or from no tab', () => {
     expect(tabBeside('board', 'ArrowDown')).toBeNull();
     expect(tabBeside(undefined, 'ArrowRight')).toBeNull();

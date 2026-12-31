@@ -40,7 +40,7 @@ async function linkedPackages(root: string): Promise<string[]> {
     const from = dir;
     const links = await Promise.all((await declared(dir)).map((name) => linkedFolder(from, name)));
     for (const link of links) {
-      if (!link || found.has(link) || !mayWatch(link, root) || found.size >= MAX_OUTSIDE) continue;
+      if (!link || found.has(link) || !mayWatch(link, root) || found.size > MAX_OUTSIDE) continue;
       found.add(link);
       queue.push(link);
     }
@@ -63,10 +63,12 @@ async function aliasedFolders(root: string): Promise<string[]> {
   return folders.filter((dir): dir is string => dir !== null && !dir.split(path.sep).includes('node_modules'));
 }
 
-/** The folders of code outside `root` that its pages may be made from, none inside another. */
-export async function outsideCode(root: string): Promise<string[]> {
+/** The folders of code outside `root` that its pages may be made from, none inside another. `onMore`: there are others. */
+export async function outsideCode(root: string, onMore?: () => void): Promise<string[]> {
   const real = await fs.realpath(root).catch(() => root);
-  const all = [...(await linkedPackages(real)), ...(await aliasedFolders(real))].filter((dir) => mayWatch(dir, real));
+  const linked = await linkedPackages(real);
+  const all = [...linked, ...(await aliasedFolders(real))].filter((dir) => mayWatch(dir, real));
   const apart = [...new Set(all)].filter((dir) => !all.some((other) => other !== dir && isWithin(dir, other)));
+  if (Math.max(linked.length, apart.length) > MAX_OUTSIDE) onMore?.();
   return apart.slice(0, MAX_OUTSIDE);
 }

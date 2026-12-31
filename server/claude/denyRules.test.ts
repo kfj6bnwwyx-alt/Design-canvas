@@ -129,6 +129,31 @@ describe('a rule for files', () => {
   });
 });
 
+describe('a rule for paths, for a change of more than one', () => {
+  const listed = (rule: string, ...changes: object[]) => refuses(rule, 'Edit', { changes });
+  const edit = { kind: 'edit', path: 'src/a.ts' };
+
+  it('is held to every file it names, both ends of a move among them', () => {
+    const rule = 'Edit(secrets.ts)';
+    expect(listed(rule, edit, { kind: 'move', path: 'src/b.ts', to: 'secrets.ts' })).toBe(true);
+    expect(listed(rule, { kind: 'move', path: 'secrets.ts', to: 'src/b.ts' })).toBe(true);
+    expect(listed(rule, edit, { kind: 'delete', path: 'secrets.ts' })).toBe(true);
+    expect(listed('Read(secrets.ts)', edit, { kind: 'delete', path: 'secrets.ts' })).toBe(true);
+    expect(refuses(rule, 'Edit', { file_path: 'src/a.ts', move_path: 'secrets.ts' })).toBe(true);
+    expect(refuses(rule, 'Bash', { command: 'ls', changes: [{ kind: 'delete', path: 'secrets.ts' }] })).toBe(true);
+    expect(listed(rule, edit, { kind: 'move', path: 'src/b.ts', to: 'src/c.ts' })).toBe(false);
+  });
+
+  it('refuses one that could reach a file it doesn’t name', async () => {
+    await fs.mkdir(path.join(root, 'config'));
+    const rule = 'Edit(config/keys.ts)';
+    expect(listed(rule, edit, { kind: 'other', path: null })).toBe(true);
+    expect(listed(rule, { kind: 'move', path: 'src/b.ts', to: null })).toBe(true);
+    expect(listed(rule, { kind: 'folder', path: 'src' })).toBe(true);
+    expect(listed(rule, { kind: 'move', path: 'config', to: 'src/config' })).toBe(true);
+  });
+});
+
 describe('a rule for a site', () => {
   it('refuses a fetch from it and under it, and a command’s request to reach it', () => {
     const rule = 'WebFetch(domain:evil.example)';

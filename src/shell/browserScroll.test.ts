@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { View } from '../model/viewport.ts';
 import { takeBrowserScroll } from './browserScroll.ts';
-import type { View } from './viewport.ts';
 
 describe('takeBrowserScroll', () => {
   it('makes the scroll a move of the camera and puts the stage back', () => {

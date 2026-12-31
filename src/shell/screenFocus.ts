@@ -85,6 +85,11 @@ export class ScreenPresses {
     for (const l of this.listeners) l();
   }
 
+  /** The screen left the board. Nobody pressed, so nobody is told: a menu open elsewhere stays. */
+  drop(frameId: string): void {
+    if (this.last?.frameId === frameId) this.last = null;
+  }
+
   /** Nothing is chosen by a press any more, as after Esc in a page. */
   forget(): void {
     if (!this.last) return;

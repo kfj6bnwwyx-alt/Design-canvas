@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { Board } from './board.ts';
-import type { Size } from './camera.ts';
+import type { Board } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import type { Layers } from './layers.ts';
 import { entryIdOf, itemOf, type OutlineDocs, type OutlineEntry, outlineOf } from './outline.ts';
 import { viewForEntry } from './outlineFly.ts';

@@ -374,7 +374,7 @@ describe('a project with no package.json', () => {
       const first = await start();
       const res = await fetch(first.base, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', origin: new URL(first.base).origin },
         body: JSON.stringify({ anchor: header, breakpoint: 'Mobile', body: 'Too tight' }),
       });
       expect(res.status).toBe(200);
@@ -416,7 +416,7 @@ describe('the comments API', () => {
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
     fetch(base + route, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
+      headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...headers },
       body: JSON.stringify(body),
     });
 
@@ -452,7 +452,7 @@ describe('the comments API', () => {
     const send = (route: string, body: unknown) =>
       fetch(editsApi + route, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', origin: new URL(base).origin },
         body: JSON.stringify(body),
       });
     const linked = (n: string) => ({

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { nudges } from './nudges.ts';
 import { NUDGE } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';

@@ -1,29 +1,32 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { shownByPreview } from '../model/addedCheck.ts';
+import { type Board, deviceOf, type FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
+import { isInSource, isOpen, isVerified, sendState } from '../model/editSending.ts';
+import type { Scope, TrackedEdit } from '../model/edits.ts';
+import { type Said, saidOutcome } from '../model/goneSay.ts';
+import { noteVerified, type SourceLedger } from '../model/sourceLedger.ts';
+import { themesEdited, tokenEdits } from '../model/tokenEdits.ts';
+import { addedWaitsForAScreen, NO_SCREEN_LOADED, NO_SCREEN_TO_CHECK, noScreenCanCheck } from '../model/tokenVerify.ts';
+import type { Device } from '../model/viewport.ts';
 import type { FileValue, ProjectContext } from '../shared/context.ts';
 import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { shownByPreview } from './addedCheck.ts';
-import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { departures } from './departures.ts';
 import { WAITS_FOR_DEPLOY } from './deployWait.ts';
 import { putBackIfWritten } from './directApi.ts';
-import type { EditPages } from './editPages.ts';
-import { isInSource, isVerified, sendState } from './editSending.ts';
-import type { Scope, TrackedEdit } from './edits.ts';
-import { type Said, saidOutcome } from './goneSay.ts';
 import { pageLoads } from './pageLoads.ts';
+import { placedInstances } from './placedInstances.ts';
+import { reachNotes } from './reachRow.ts';
 import { madeOn, notOnSiblings, type RouteNotes } from './routeSay.ts';
 import { scaleFor } from './scale.ts';
 import type { CssScale } from './scaleCore.ts';
 import { screenUse } from './screenUse.ts';
 import { siblingLines } from './siblingChecks.ts';
-import { noteVerified, type SourceLedger } from './sourceLedger.ts';
 import { styleChanges } from './styleChanges.ts';
-import { themesEdited, tokenEdits } from './tokenEdits.ts';
-import { addedWaitsForAScreen, NO_SCREEN_LOADED, NO_SCREEN_TO_CHECK, noScreenCanCheck } from './tokenVerify.ts';
 import { useClassProbes } from './useClassProbes.ts';
 import { type EditSendingApi, useEditSending } from './useEditSending.ts';
 import { type EditsApi, useEdits } from './useEdits.ts';
@@ -41,7 +44,6 @@ import { useUnshownTokens } from './useUnshownTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames, siblingsShowing } from './verify.ts';
-import type { Device } from './viewport.ts';
 
 type Measured = Extract<InspectorMessage, { type: 'measured' }>;
 
@@ -83,6 +85,8 @@ export interface EditingApi {
   tokens: TokensApi;
   /** Hand on a screen's reply to a read of its tokens. */
   onTokensRead: TokenReadsApi['answered'];
+  /** What the screens' pages said of their tokens, for one that leaves the board. */
+  tokenReads: Pick<TokenReadsApi, 'forget'>;
   /** Why an applied edit waits to be checked, in words for its row; null when nothing holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
   /** Whether an applied edit waits because its element is gone, so the person is asked. */
@@ -97,6 +101,8 @@ export interface EditingApi {
   changeRoute: RoutesApi['change'];
   /** What a row says of its element's param route; null when it's on none. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;
+  /** What a row says of how far its edit to a component goes. */
+  reachNotes: (t: TrackedEdit) => string[];
   /** What was read from the live page of what the source couldn't give, in words for the detection note. */
   probeNotes: string[];
   /** What edits are limited to, when they are. */
@@ -142,6 +148,7 @@ export function useEditing({
   const standing = {
     verified: (t: TrackedEdit) => isVerified(t, sentEdits.sent),
     inSource: (t: TrackedEdit) => isInSource(t, sentEdits.sent),
+    isOpen: (t: TrackedEdit) => isOpen(t, sentEdits.sent),
     unshown: (t: TrackedEdit) => shownByPreview(t, sentEdits.sent[t.edit.id], declared),
     isSent: (id: string) => id in sentEdits.sent,
   };
@@ -289,7 +296,10 @@ export function useEditing({
     fileValues: context?.fileValues ?? NO_VALUES,
     tokens,
     onTokensRead: reads.answered,
+    tokenReads: reads,
     uncheckable,
+    reachNotes: (t) =>
+      reachNotes(t, edits.edits, (e) => isInSource(e, sentEdits.sent), placedInstances.isCapped(t, frames)),
     generated: (t: TrackedEdit) => generatedWarning(t.edit, context),
     probeNotes: probes.notes,
     scope,

@@ -1,9 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { AddHeadingRequest } from '../../src/model/headingRequest.ts';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import type { BoardNotes } from '../../src/shared/boardNotes.ts';
+import type { OptionComponent } from '../../src/shared/componentOptions.ts';
+import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
-import type { AddHeadingRequest } from '../../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../../src/shared/lineCommands.ts';
 import type { NamedThing } from '../../src/shared/names.ts';
 import type { AddNoteRequest } from '../../src/shared/noteCommands.ts';
@@ -19,12 +21,14 @@ import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import type { Taker } from '../editTakes.ts';
+import { quietEvent } from '../privateElement.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
+import { type ListComponents, registerComponentTools } from './componentTools.ts';
 import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
-import { OUTSIDE, registerEditTools } from './editTools.ts';
+import { OUTSIDE, registerEditTools, type SentPictures } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
 import { registerStoryTools } from './storyTools.ts';
@@ -36,6 +40,8 @@ export interface McpOptions {
   taker?: Taker;
   /** The shell's current names for screens and elements, for resolve_name. */
   names?: () => NamedThing[];
+  /** What the project leaves out of what Claude is given of a page (`.canvas/private.json`), as it stands. */
+  leaveOut?: () => readonly string[];
   /** The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them. */
   boardNotes?: () => BoardNotes | null;
   /** Show a variant in the canvas; returns why it couldn't, or null. */
@@ -54,6 +60,10 @@ export interface McpOptions {
   addNote?: (r: AddNoteRequest) => Promise<Refusable>;
   /** Put a heading on the open canvas's board; says the heading's id, or why it couldn't. */
   addHeading?: (r: AddHeadingRequest) => Promise<Refusable>;
+  /** Which component an element is in, for an edit's context; absent where the canvas doesn't say. */
+  owner?: (el: ElementAsked) => Promise<Owner>;
+  /** The project's components, for list_components; absent where the canvas doesn't say. */
+  components?: ListComponents;
   /** The stories a Storybook target lists; none when the app isn't one (stories.ts). */
   stories?: () => Promise<Story[]>;
   /** Whether the app answers for a page. */
@@ -93,15 +103,17 @@ export interface McpOptions {
   /** The documents kept from Claude, whose comments the activity log isn't to repeat. */
   hiddenDocs?: () => Set<string>;
   /** Screens that aren't in the app yet. */
-  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots' | 'boardPages' | 'noApp' | 'readPage'>;
+  drafts?: Pick<DraftOptions, 'drafts' | 'promote' | 'snapshots' | 'boardPages' | 'noApp' | 'readPage' | 'fresh'>;
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */
-  pictures?: Pick<EditPictures, 'get' | 'has'>;
+  pictures?: Pick<EditPictures, 'get' | 'has'> & SentPictures;
   /** Set only for a run the canvas started, while it's going: its permission tool. */
   approvals?: RunApprovals;
   /** Makes a file the canvas would write for a run that run's own; false when another run has it. Only for a run. */
   claim?: (file: string) => boolean;
+  /** The component this run was asked for options of. */
+  component?: OptionComponent;
   /** It says it's a run the canvas started, going or not: it may not load a page with a query or hash. */
   run?: boolean;
 }
@@ -126,6 +138,7 @@ export function createMcpServer(
     pageExists = async () => true,
     catchAll = async () => false,
     stories = async () => [],
+    owner,
     routes,
     suggest = async () => 'Suggestions are not available.',
     setStatus = () => {},
@@ -140,17 +153,18 @@ export function createMcpServer(
     run = !!approvals,
     pictures,
     claim = () => true,
+    component,
     who = () => CLAUDE,
     taker = OUTSIDE,
   } = opts;
   // Held only for a run: a connected session has whatever its own person allows it.
   const whyNotKnown = (run && opts.whyNotKnown) || (async () => null);
   const server = new McpServer(
-    { name: 'canvas', version: '0.4.5' },
+    { name: 'canvas', version: '0.4.6' },
     // Logging is the permission tool's keep-alive.
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
-  registerEditTools(server, store, comments, setStatus, who, { pictures, taker });
+  registerEditTools(server, store, comments, setStatus, who, { pictures, taker, leaveOut: opts.leaveOut });
   registerBoardTools(server, store, {
     names,
     boardNotes,
@@ -173,14 +187,30 @@ export function createMcpServer(
     run,
   });
   registerStoryTools(server, stories, run);
+  if (opts.components) registerComponentTools(server, opts.components);
   if (drafts)
-    registerDraftTools(server, { ...drafts, addScreen, catchAll, routes, whyNotKnown, names, setStatus, run, claim });
+    registerDraftTools(server, {
+      ...drafts,
+      addScreen,
+      catchAll,
+      routes,
+      whyNotKnown,
+      names,
+      setStatus,
+      run,
+      claim,
+      component,
+    });
   if (docs) registerDocTools(server, { ...docs, setStatus });
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);
   const shown = activity && {
-    recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
+    recent: (n: number) =>
+      activity
+        .recent(n)
+        .filter((e) => !(e.doc && hiddenDocs().has(e.doc)))
+        .map((e) => quietEvent(e, opts.leaveOut?.())),
   };
-  registerResources(server, store, context, shown, pictures, stories);
+  registerResources(server, store, context, shown, pictures, stories, owner, opts.leaveOut);
   return server;
 }

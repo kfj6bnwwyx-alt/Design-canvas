@@ -3,7 +3,7 @@
 // chance, so one such growth is nothing and each one after another makes a staircase. Nothing is decided by it but a
 // question (screenWatch.ts): it is what makes a page worth asking, and what the answer to a move of ours is compared with.
 
-import type { Reading } from './fit.ts';
+import type { Reading } from '../model/fit.ts';
 
 // A growth this small is rounding.
 const TOLERANCE = 1;

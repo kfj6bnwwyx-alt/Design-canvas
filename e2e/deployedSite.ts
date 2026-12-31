@@ -14,6 +14,11 @@ import { expect, type Page, test } from './test.ts';
 const PRICING = `<!doctype html><html><head><title>Pricing</title><link rel="stylesheet" href="/pricing.css"></head>
 <body><h1 class="priced">Pricing</h1><p class="plan">Basic</p></body></html>`;
 
+/** A page that marks nothing itself: what is private on it is the project's to name (`.canvas/private.json`). */
+const PEOPLE = `<!doctype html><html><head><title>People</title><style>body{margin:300px 40px}</style></head><body>
+<h1 class="is-secret">zqc2 <b>zqc1</b></h1><p id="plain">Everyone</p>
+<p data-pii="zqc5pjattr" title="zqc3">zqc4 owes money</p></body></html>`;
+
 /** A page under a folder, which names everything it looks like beside itself. */
 const POST = `<!doctype html><html><head><title>A post</title><link rel="stylesheet" href="css/post.css">
 <style>.tile{width:40px;height:40px;background-image:url(img/b.svg)}</style></head>
@@ -38,6 +43,7 @@ const LOOKS: Record<string, [string, string | Buffer]> = {
   '/blog/fonts/face.ttf': ['font/ttf', readFileSync('fixtures/tailwind-html/fixture-font.ttf')],
   '/blog/img/a.svg': ['image/svg+xml', square(12)],
   '/blog/img/b.svg': ['image/svg+xml', square(14)],
+  '/people': ['text/html; charset=utf-8', PEOPLE],
   '/pricing': ['text/html; charset=utf-8', PRICING],
   '/pricing.css': [
     'text/css',
@@ -172,13 +178,13 @@ export async function waitsForDeploy(page: Page, site: DeployedSite, whenWaiting
   await expect(header(page)).toHaveCSS('padding-top', '14px');
 }
 
-/** A picture Claude asks for, over the canvas's own MCP server. */
-async function screenshot(baseURL: string | undefined) {
+/** What Claude is answered by one of its tools, over the canvas's own MCP server. */
+export async function askTool(baseURL: string | undefined, name: string, args: Record<string, unknown> = {}) {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const client = new Client({ name: 'e2e', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${baseURL}/__canvas/mcp`)));
-  const answer = await client.callTool({ name: 'screenshot_page', arguments: { page: '/' } });
+  const answer = await client.callTool({ name, arguments: args });
   await client.close();
   return answer;
 }
@@ -192,7 +198,7 @@ export async function pictureIsVisitors(page: Page, site: DeployedSite, baseURL:
   await inspectorStarted(page, 0);
   expect(site.cookies.at(-1)).toBe('session=signed-in');
   site.cookies = [];
-  expect((await screenshot(baseURL)).isError).toBeFalsy();
+  expect((await askTool(baseURL, 'screenshot_page', { page: '/' })).isError).toBeFalsy();
   expect(site.cookies).toEqual([undefined]);
   await page.reload();
   await inspectorStarted(page, 0);

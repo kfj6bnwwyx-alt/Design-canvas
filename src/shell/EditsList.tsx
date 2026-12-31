@@ -1,4 +1,9 @@
 import { useState, useSyncExternalStore } from 'react';
+import { needsSending, toPayload } from '../model/editSending.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { Said } from '../model/goneSay.ts';
+import { staleIds } from '../model/staleEdits.ts';
+import { type TakenBackNote, takenBackText } from '../model/takenBack.ts';
 import type { Edit } from '../shared/edit.ts';
 import { type EditHolds, holdOn } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
@@ -6,16 +11,12 @@ import { DirectSwitch } from './DirectNote.tsx';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
-import { needsSending, toPayload } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
-import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
+import { placedInstances } from './placedInstances.ts';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
 import { sendLabel } from './sendLabel.ts';
 import { boardClock } from './slowClock.ts';
-import { staleIds } from './staleEdits.ts';
-import { type TakenBackNote, takenBackText } from './takenBack.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { ReanchorApi } from './useReanchor.ts';
 
@@ -56,6 +57,8 @@ interface Props {
   reanchor: ReanchorApi;
   /** Why an applied edit waits to be checked, when something holds the check up. */
   uncheckable: (t: TrackedEdit) => string | null;
+  /** What a row says of how far its edit to a component goes. */
+  reachNotes: (t: TrackedEdit) => string[];
   /** What a row says of its element's param route. */
   routeNotes: (t: TrackedEdit) => RouteNotes | null;
   generated: (t: TrackedEdit) => string | null;
@@ -83,6 +86,7 @@ export function EditsList(props: Props) {
     isDetached,
     reanchor,
     uncheckable,
+    reachNotes,
     routeNotes,
     generated,
     gone,
@@ -94,6 +98,7 @@ export function EditsList(props: Props) {
   // Edits the server holds from an earlier page load: visible, so they can be withdrawn.
   const earlier = Object.values(sent).filter((e) => !edits.some((t) => t.edit.id === e.id));
   const agent = useAgentName();
+  useSyncExternalStore(placedInstances.subscribe, placedInstances.version);
   const now = useSyncExternalStore(boardClock.subscribe, boardClock.now);
   const stale = staleIds(sent, now, props.working, holds);
   const staleProps = { now, onResend, onWithdraw };
@@ -122,6 +127,7 @@ export function EditsList(props: Props) {
               reanchor={reanchor}
               uncheckable={uncheckable(t)}
               route={routeNotes(t)}
+              reach={reachNotes(t)}
               onSay={gone(t) ? (said) => onSay(t, said) : undefined}
               generated={generated(t)}
               direct={direct.rowOf(t)}

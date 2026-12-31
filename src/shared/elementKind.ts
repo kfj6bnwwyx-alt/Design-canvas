@@ -1,6 +1,6 @@
 // What kind of element a recorded opening tag is of: its tag and its classes, less those a framework toggles. Two
 // addresses of one param route show different records, so an element there is told by its selector and its kind, never
-// by its text (inspector/anchors.ts, and `findEdit` in shell/edits.ts).
+// by its text (inspector/anchors.ts, and `findEdit` in model/edits.ts).
 
 import { stableClassNames } from './stateClasses.ts';
 

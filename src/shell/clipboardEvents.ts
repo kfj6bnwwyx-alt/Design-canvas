@@ -3,8 +3,8 @@
 // only when the focus is on the board; in a field, or in a screen's page (whose events never come here), they stay
 // the field's and the page's.
 
+import type { CanvasItem } from '../model/board.ts';
 import { isTyping } from '../shared/input.ts';
-import type { CanvasItem } from './board.ts';
 import { boardClipboard, type Clip, canCopy } from './boardClipboard.ts';
 import { CLIP_TYPE, clipFromHtml, clipHtml, clipPayload, readClipPayload } from './clipTransfer.ts';
 

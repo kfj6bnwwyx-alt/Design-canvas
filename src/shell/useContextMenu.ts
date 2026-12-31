@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import type { MenuAt } from './contextMenu.ts';
 
 export interface ContextMenuApi {
@@ -17,12 +17,18 @@ export interface ContextMenuApi {
 }
 
 /** The right-click menu's state. What's in it is the board's actions (contextMenu.ts, BoardMenu.tsx). */
-export function useContextMenu(selectItem: (item: CanvasItem) => void, selected: CanvasItem | null): ContextMenuApi {
+export function useContextMenu(
+  selectItem: (item: CanvasItem) => void,
+  selected: CanvasItem | null,
+  /** Ends a glide of the board where it is: the menu closes when the board moves under it (ContextMenu.tsx). */
+  stopBoard: () => void,
+): ContextMenuApi {
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   return {
     menu,
     openMenu: (at) => {
+      stopBoard();
       if (at.item && !at.fromScreen) selectItem(at.item);
       setMenu(at.fromScreen ? { ...at, before: selected } : at);
     },

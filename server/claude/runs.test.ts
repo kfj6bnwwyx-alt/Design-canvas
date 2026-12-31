@@ -69,6 +69,20 @@ beforeEach(async () => {
 afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
 describe('ClaudeRuns', () => {
+  it('says which component a run was asked for options of, for as long as it goes', async () => {
+    await fakeClaude("say('ok'); await new Promise((r) => setTimeout(r, 300));");
+    const { r } = runs();
+    const component = { key: 'k', id: 'src/B.tsx#B', name: 'B', file: 'src/B.tsx', cells: [] };
+    const target = { page: '/.canvas-sheet/B.html', device: 'Laptop', name: 'B sheet' };
+    r.ask({ prompt: 'x', mode: 'explore', count: 2, target, component });
+    await vi.waitFor(() => expect(r.byToken('t1')).toBeDefined());
+    const by = r.byToken('t1')?.taker ?? { id: '', name: '' };
+    expect(r.componentOf(by)).toEqual({ id: component.id, name: 'B' });
+    expect(r.componentOf({ id: 'outside', name: 'x' })).toBeUndefined();
+    await settled(r);
+    expect(r.componentOf(by)).toBeUndefined();
+  });
+
   it('holds each run to the person’s own deny rules as they are when it starts, and says how many', async () => {
     const home = path.join(root, 'home');
     vi.stubEnv('CANVAS_CLAUDE_HOME', home);

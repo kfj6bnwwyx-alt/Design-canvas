@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { readIssueComment } from '../shared/issueComment.ts';
-import type { PublishedBoard, ScreenSource } from '../shared/published.ts';
-import type { FrameModel } from '../shell/board.ts';
+import type { ScreenSource } from '../shared/published.ts';
 import {
   boardAddress,
   draftOnCanvas,
@@ -134,6 +135,15 @@ describe('issueLink', () => {
       expect(back?.anchor).toEqual(d.anchor);
       expect(back?.breakpoint).toBe(f ? 'Mobile' : undefined);
     }
+  });
+
+  it('says which screen it was left on, since two can read alike', () => {
+    const d = draftOnScreen(frame, draft, frame.path, { x: 10, y: 10 }, null);
+    expect(readBack(issueLink(REPO, d, frame, 'https://b.test/', 2))?.screen).toBe(frame.id);
+    expect(issueCommentOf(d, frame, 'https://b.test/', 2).screen).toBe('Checkout (2)');
+    expect(readBack(issueLink(REPO, draftOnCanvas({ x: 0, y: 0 }), undefined, 'https://b.test/'))).not.toHaveProperty(
+      'screen',
+    );
   });
 
   it('names the screen, the element and the board in the issue', () => {

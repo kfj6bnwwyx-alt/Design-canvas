@@ -1,13 +1,13 @@
 import { useState } from 'react';
+import type { SendState } from '../model/editSending.ts';
 import { describeAnchor, type Thread } from '../shared/comment.ts';
 import type { EditHolds } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
-import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
 import { usePageName } from './pageName.ts';
 import { ThreadReply } from './ThreadReply.tsx';
-import { claudeState, linkedSummary, waitingHint, waitingText } from './threads.ts';
+import { claudeState, linkedSummary, outsideHint, waitingHint, waitingText } from './threads.ts';
 import { useBusyAction } from './useBusyAction.ts';
 import { useThreadHold } from './useThreadHold.ts';
 
@@ -165,7 +165,8 @@ function ClaudeRow({
         {state === 'answered' ? `Ask ${agent} again` : `Ask ${agent}`}
       </button>
       <span className="hint">
-        {state === 'answered' ? 'Or reply to follow up.' : `${agent} reads the thread and answers here.`}
+        {outsideHint(t, agent) ??
+          (state === 'answered' ? 'Or reply to follow up.' : `${agent} reads the thread and answers here.`)}
       </span>
     </p>
   );

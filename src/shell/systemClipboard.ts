@@ -4,7 +4,7 @@
 // where the API is missing or says no, the tab's own memory (boardClipboard.ts) is all there is, as it was before. The
 // clipboard is read only when the person clicks Paste, never otherwise, since a read can raise the browser's prompt.
 
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import { boardClipboard, type Clip, NOTHING_COPIED } from './boardClipboard.ts';
 import { type ClipRead, clipFromHtml, clipHtml, clipPayload, readClipPayload } from './clipTransfer.ts';
 

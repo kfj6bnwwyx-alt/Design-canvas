@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ctx } from './editFixtures.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
-import { recordToken } from './tokenEdits.ts';
+import { ctx } from '../model/editFixtures.ts';
+import { EDITS_VERSION, parseSavedEdits } from '../model/savedEditsParse.ts';
+import { recordToken } from '../model/tokenEdits.ts';
 import { tokenStep } from './tokenRows.ts';
 
 describe('a token edit in the project’s saved edits', () => {

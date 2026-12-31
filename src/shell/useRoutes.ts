@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type EditPages, editPagesFor } from '../model/editPages.ts';
 import { isObject } from '../shared/guards.ts';
 import { type KnownRoutes, NONE_READ } from '../shared/routePatterns.ts';
 import { knownFrom, type RouteChange, settingIn } from '../shared/routeSetting.ts';
-import { type EditPages, editPagesFor } from './editPages.ts';
 import { latestOnly } from './latestOnly.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { Trouble } from './useTrouble.ts';

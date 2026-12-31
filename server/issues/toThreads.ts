@@ -1,6 +1,14 @@
 // What `gh issue list --json number,title,body,author,createdAt,state,url,comments` gives, as comment threads.
 
-import { type CommentMessage, cleanBody, MAX_BODY, MAX_MESSAGES, type Thread } from '../../src/shared/comment.ts';
+import {
+  type Association,
+  type CommentMessage,
+  cleanBody,
+  MAX_BODY,
+  MAX_MESSAGES,
+  parseAssociation,
+  type Thread,
+} from '../../src/shared/comment.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { isId } from '../../src/shared/ids.ts';
 import { readIssueComment } from '../../src/shared/issueComment.ts';
@@ -10,6 +18,8 @@ interface GhComment {
   author: string;
   body: string;
   createdAt: string;
+  /** Its author's standing in the repository. `gh` gives it with each comment, and not for who opened the issue. */
+  association?: Association;
 }
 
 export interface GhIssue {
@@ -43,7 +53,9 @@ function login(v: unknown): string {
 
 function parseComment(v: unknown): GhComment | null {
   if (!isObject(v)) return null;
+  const association = parseAssociation(v.authorAssociation);
   return {
+    ...(association && { association }),
     id: text(v.id, 200),
     author: login(v.author),
     body: text(v.body, MAX_BODY * 2),
@@ -124,6 +136,7 @@ function messagesOf(issue: GhIssue, first: string): CommentMessage[] {
       author: { kind: 'person', name: issue.author },
       body: first,
       createdAt: issue.createdAt,
+      from: 'issue',
     },
   ];
   issue.comments.forEach((c, i) => {
@@ -134,6 +147,8 @@ function messagesOf(issue: GhIssue, first: string): CommentMessage[] {
         author: { kind: 'person', name: c.author },
         body,
         createdAt: c.createdAt,
+        from: 'issue',
+        ...(c.association && { association: c.association }),
       });
   });
   return out;
@@ -148,6 +163,8 @@ interface PulledThread {
   leftOut: number;
   /** The document's card, for a comment on one (renamedDocs.ts). */
   card?: string;
+  /** The id of the screen it was left on (savedPages.ts). */
+  screen?: string;
 }
 
 /** Whether an issue is one the canvas keeps: a block of ours in its body, and an address a thread can be matched by. */
@@ -174,6 +191,7 @@ export function issueToThread(issue: GhIssue): PulledThread | null {
   return {
     thread,
     ...(read.card && { card: read.card }),
+    ...(read.screen && { screen: read.screen }),
     leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0),
   };
 }

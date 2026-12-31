@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CHANNEL, type InspectorMessage, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
 import { type FrameOrigins, isFrameOrigin } from './frameOrigins.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
+import { type LeaveOutStore, leaveOutStore } from './leaveOutStore.ts';
 import { pageLoads } from './pageLoads.ts';
 import { needsLivePage, type RestingScreens, restingScreens } from './restingScreens.ts';
 import { SNAPSHOT_FROM, sentToSnapshot, takenFromLive, takenFromSnapshot } from './snapshotMessages.ts';
@@ -18,11 +19,16 @@ export interface Inspectors {
   welcome: (frameId: string) => void;
   /** The screen was sent to another page: what the page it's leaving says is stale, until the new one says hello. */
   leaving: (frameId: string) => void;
+  /** The screen left the board: its next page is a new one, not the one it was sent away from. */
+  forget: (frameId: string) => void;
 }
 
 /** How long a screen sent elsewhere ignores its old page, in ms: a page that never arrives (a download) mustn't mute it. */
 const LEAVING = 15_000;
 const isStale = (since: number | undefined) => since !== undefined && Date.now() - since < LEAVING;
+
+/** What goes to a page before it's known to have an inspector: the welcome, and what must be known before it. */
+const EARLY = new Set<ShellMessage['type']>(['welcome', 'leave-out']);
 
 /** Which frame a message came from. */
 function frameOf(frames: Map<string, HTMLIFrameElement>, source: MessageEventSource | null): string | undefined {
@@ -65,6 +71,8 @@ export function useInspectors(
   snapshots: SnapshotWindows = snapshotWindows,
   /** The screens at rest, which have no live page to hear a message: for tests, the page's own. */
   resting: RestingScreens = restingScreens,
+  /** What the project leaves out of what a page says of itself: for tests, the page's own. */
+  leftOut: LeaveOutStore = leaveOutStore,
 ): Inspectors {
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const handler = useLatest(onMessage);
@@ -91,9 +99,8 @@ export function useInspectors(
       const el = frames.current.get(frameId);
       // Until its inspector has said hello there's no page of ours to hear it, and a window that hasn't reached its page
       // yet is still the blank one, in the canvas's own origin: the browser would say so in the console. Only the welcome
-      // for a load goes ahead of that, to where the screen was sent.
-      const target =
-        el && (shown.current.get(frameId) ?? (msg.type === 'welcome' ? new URL(el.src).origin : undefined));
+      // for a load, and what goes with it, is sent ahead of that, to where the screen was sent.
+      const target = el && (shown.current.get(frameId) ?? (EARLY.has(msg.type) ? new URL(el.src).origin : undefined));
       if (!el || !target) {
         // A screen at rest has no page to take what reads or changes the page: it's woken, and told once it's live.
         if (needsLivePage(msg) && resting.showsSnapshot(frameId)) {
@@ -115,11 +122,33 @@ export function useInspectors(
     [sendToPage, sendToSnapshot],
   );
 
+  /** Answer a page: first what the project leaves out, so its inspector never describes anything without knowing. */
+  const answer = useCallback(
+    (say: (msg: ShellMessage) => void) => {
+      const selectors = leftOut.selectors();
+      if (selectors.length) say({ type: 'leave-out', selectors });
+      say({ type: 'welcome' });
+    },
+    [leftOut],
+  );
+
+  // Changed by hand: every page and snapshot there is, and any that comes is told as it's answered.
+  useEffect(
+    () =>
+      leftOut.subscribe(() => {
+        const msg: ShellMessage = { type: 'leave-out', selectors: leftOut.selectors() };
+        for (const id of shown.current.keys()) sendToPage(id, msg);
+        for (const id of snapshots.screens()) sendToSnapshot(id, msg);
+      }),
+    [leftOut, snapshots, sendToPage, sendToSnapshot],
+  );
+
   /** What a screen's snapshot says: heard from its own window only, whose origin is the sandbox's, "null". */
   const fromSnapshot = useCallback(
     (id: string, msg: InspectorMessage, source: MessageEventSource | null) => {
       if (msg.type === 'hello') {
-        snapshots.welcomed(id, source)?.contentWindow?.postMessage({ type: 'welcome', channel: CHANNEL }, '*');
+        const to = snapshots.welcomed(id, source)?.contentWindow;
+        answer((m) => to?.postMessage({ ...m, channel: CHANNEL }, '*'));
       } else if (msg.type === 'ready') {
         snapshots.ready(id, source, () => handler.current(id, msg, SNAPSHOT_FROM));
       } else if (!snapshots.isLoading(id, source) && snapshots.isWelcomed(id) && takenFromSnapshot(msg)) {
@@ -128,7 +157,7 @@ export function useInspectors(
         if (ENDS_PRESS.has(msg.type)) snapshots.pressDone(id);
       }
     },
-    [snapshots, handler],
+    [snapshots, handler, answer],
   );
 
   /** What a screen's page says, from the origin the browser says it came from. */
@@ -139,7 +168,7 @@ export function useInspectors(
         pageLoads.note(id);
         styleChanges.reset(id);
         shown.current.set(id, origin);
-        send(id, { type: 'welcome' });
+        answer((m) => send(id, m));
       } else if (
         !isStale(sentAway.current.get(id)) &&
         takenFromLive(msg, snapshots.isReading(id) && !snapshots.isHandingOver(id))
@@ -149,7 +178,7 @@ export function useInspectors(
         if (msg.type === 'ready') for (const queued of resting.take(id)) send(id, queued);
       }
     },
-    [handler, send, snapshots, resting],
+    [handler, send, answer, snapshots, resting],
   );
 
   useEffect(() => {
@@ -179,8 +208,12 @@ export function useInspectors(
     [snapshots],
   );
   const leaving = useCallback((frameId: string) => void sentAway.current.set(frameId, Date.now()), []);
-  const welcome = useCallback((frameId: string) => send(frameId, { type: 'welcome' }), [send]);
+  const forget = useCallback((frameId: string) => void sentAway.current.delete(frameId), []);
+  const welcome = useCallback((frameId: string) => answer((m) => send(frameId, m)), [answer, send]);
 
   // One object for the shell's lifetime: effects that depend on it must not re-run every render.
-  return useMemo(() => ({ register, send, iframe, welcome, leaving }), [register, send, iframe, welcome, leaving]);
+  return useMemo(
+    () => ({ register, send, iframe, welcome, leaving, forget }),
+    [register, send, iframe, welcome, leaving, forget],
+  );
 }

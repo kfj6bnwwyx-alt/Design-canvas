@@ -1,6 +1,6 @@
 import { type PointerEvent, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import { SCROLL_MARK, snapshotPage } from '../shared/snapshots.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import { mayLeaveFrameOut } from './farFrames.ts';
 import { followedScreens } from './followedScreens.ts';
 import type { FrameOrigins } from './frameOrigins.ts';

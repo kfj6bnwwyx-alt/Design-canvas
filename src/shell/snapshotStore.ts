@@ -4,11 +4,11 @@
 // the screens it told to keep snapshots are told to stop, and nothing they send is saved, since a page left open after
 // its dev server stopped shows a broken state, not the app; once it's back they're told to keep them again.
 
-import { badSelectorProblem, NO_PRIVATE_SETTING, type PrivateSetting } from '../shared/privateSelectors.ts';
+import { NO_PRIVATE_SETTING, type PrivateSetting } from '../shared/privateSelectors.ts';
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
-import { isSelectorHere } from '../shared/selectorHere.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
+import { checked } from './leaveOutStore.ts';
 import { sharpener, sharpKey } from './restingSharpen.ts';
 import { SnapshotChanges } from './snapshotChanges.ts';
 import { snapshotDelay } from './snapshotDelay.ts';
@@ -34,12 +34,6 @@ interface FrameSnapshot {
 }
 
 type Fetch = typeof fetch;
-
-/** The setting, with a selector the browser refuses (which the server can't tell) made the problem it is. */
-function checked(setting: PrivateSetting): PrivateSetting {
-  const bad = setting.selectors.find((s) => !isSelectorHere(s));
-  return bad === undefined || setting.problem ? setting : { selectors: [], problem: badSelectorProblem(bad) };
-}
 
 /** A snapshot on its way: what's sent, and what must not have changed meanwhile for it still to be sent. */
 interface Pending {
@@ -200,6 +194,10 @@ export class SnapshotStore {
   /** Why the project's setting of what to leave out can't be used, or null: nothing is kept meanwhile. */
   problem = (): string | null => (this.on ? this.leaveOut.problem : null);
 
+  /** Why the server wouldn't keep a page that still had what is private in it, for the person; null once it keeps one. */
+  refused = (): string | null => this.refusal;
+  private refusal: string | null = null;
+
   /** The project's setting changed: read it and the list again, which has lost what may hold what it now names. */
   settingChanged(): Promise<void> {
     return this.reread();
@@ -229,6 +227,15 @@ export class SnapshotStore {
     this.letGoIfUntrue(frameId);
   }
 
+  /** The screen left the board for good, as far as is known: brought back by undo, it starts as a new one would. */
+  forget(frameId: string): void {
+    this.screenGone(frameId);
+    clearTimeout(this.pumps.get(frameId));
+    this.asked.get(frameId)?.(false);
+    // Not `lives`, which only has to differ from what's still on its way.
+    for (const of of [this.pumps, this.lastSaved, this.firstKept, this.loads]) of.delete(frameId);
+  }
+
   /** End the hold of a snapshot that won't be sent now, so the screen's next needn't wait it out. */
   private letGoIfUntrue(frameId: string): void {
     const held = this.holding.get(frameId);
@@ -254,7 +261,7 @@ export class SnapshotStore {
     if (sharpener.zoomFor(frameId) > 1) this.changes.forget(page, width);
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
-    const { html, scrollY, leftOut, elements } = msg;
+    const { html, scrollY, leftOut, elements, faces } = msg;
     const sharp = sharpener.zoomFor(frameId) > 1 && { sharp: true };
     const body = JSON.stringify({
       page,
@@ -264,6 +271,7 @@ export class SnapshotStore {
       ...status,
       ...(leftOut && { leftOut }),
       elements,
+      faces,
       ...sharp,
     });
     const pending: Pending = {
@@ -392,7 +400,7 @@ export class SnapshotStore {
       headers: { 'content-type': 'application/json' },
       body,
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => this.answered(res, body))
       .then((body: unknown) => {
         const [info] = parseSnapshotList({ snapshots: [body] }).snapshots;
         if (!info) return false;
@@ -402,6 +410,18 @@ export class SnapshotStore {
         return true;
       })
       .catch(() => false);
+  }
+
+  /** What the server said to a snapshot. One it refuses for what is private in it is told, not only left out. */
+  private async answered(res: Response, sent: string): Promise<unknown> {
+    const before = this.refusal;
+    if (res.ok) this.refusal = null;
+    else if (res.status === 422) {
+      const { page } = JSON.parse(sent) as { page: string };
+      this.refusal = `No last-seen page is kept of ${page}: it still has what it marks private in it.`;
+    }
+    if (this.refusal !== before) this.changed();
+    return res.ok ? res.json() : null;
   }
 
   /** Whether the app answers, as the server says. Only while someone is looking and there's something to show. */

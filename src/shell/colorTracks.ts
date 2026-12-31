@@ -1,7 +1,7 @@
 // What each slider of the colour picker is drawn with: the colours it would give, and, for chroma, where a standard
 // screen stops.
 
-import { round } from './colorSpaces.ts';
+import { round } from '../model/colorSpaces.ts';
 import { fitted, type Oklch } from './oklch.ts';
 
 export type Part = 'l' | 'c' | 'h' | 'a';

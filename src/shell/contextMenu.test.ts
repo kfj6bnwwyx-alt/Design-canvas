@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import type { Board, FrameModel } from '../model/board.ts';
+import { FULL_BOARD, NO_ROOM } from '../model/duplicates.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import type { Board, FrameModel } from './board.ts';
 import {
   boardEntries,
   docEntries,
@@ -21,9 +23,7 @@ import {
   stepTo,
   withElement,
 } from './contextMenu.ts';
-import { FULL_BOARD, NO_ROOM } from './duplicates.ts';
 import { parseInspectorMessage } from './inspectorParse.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -230,6 +230,17 @@ describe('the other menus', () => {
     expect([act.copyName.mock.calls.length, act.askClaude.mock.calls.length]).toEqual([1, 1]);
     const unasked = withElement(buy, { copyName: vi.fn() }, own)[3];
     expect(unasked.kind === 'item' && unasked.disabled).toBe(true);
+  });
+
+  it('offers to make a component of the element, where the canvas can', () => {
+    const makeComponent = vi.fn();
+    const buy = { id: 'e1', tag: 'button', selector: '#buy', classes: 'btn', text: '', html: '<button>' };
+    const own: MenuEntry[] = [{ kind: 'item', label: 'Copy name', run: vi.fn() }];
+    const entries = withElement(buy, { copyName: vi.fn(), askClaude: vi.fn(), makeComponent }, own);
+    expect(labels(entries).slice(2, 6)).toEqual(['Copy name', 'Ask Claude', 'Make a component…', '—']);
+    choose(entries, 'Make a component…');
+    expect(makeComponent).toHaveBeenCalledTimes(1);
+    expect(labels(withElement(buy, { copyName: vi.fn(), askClaude: vi.fn() }, own))).not.toContain('Make a component…');
   });
 
   it("the board's adds things and fits the view", () => {

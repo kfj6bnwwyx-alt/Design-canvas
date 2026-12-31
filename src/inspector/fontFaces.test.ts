@@ -7,6 +7,7 @@ import {
   normalFace,
   sniffFont,
   sourceOrder,
+  unusedFaces,
   withinBudget,
 } from './fontFaces.ts';
 
@@ -84,4 +85,16 @@ it('keeps the last rule of each face in use and leaves out the rest', () => {
       new Set(['a']),
     ).leftOut.size,
   ).toBe(0);
+});
+
+it('takes for unused the faces that nothing on the page has loaded, the last rule of each', () => {
+  const at = (family: string, weight: string, key: string) => ({
+    key,
+    id: faceId({ family, weight, style: 'normal', range: '' }),
+  });
+  const faces = [at('Inter', '400', 'a'), at('Inter', '700', 'b'), at('Inter', '700', 'c'), at('Lora', '400', 'd')];
+  const loaded = new Set([faces[0].id]);
+  expect(unusedFaces(faces, loaded).map(({ key }) => key)).toEqual(['c', 'd']);
+  // A rule another of the same face overrides stands for nothing.
+  expect(unusedFaces([at('Inter', '400', 'x'), faces[0]], loaded)).toEqual([]);
 });

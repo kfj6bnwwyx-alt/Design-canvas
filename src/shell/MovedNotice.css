@@ -1,0 +1,66 @@
+/* What became of the places a component was put in (MovedNotice.tsx), one of the notices over the board. */
+
+.moved {
+  flex-wrap: wrap;
+  max-width: 420px;
+}
+
+.moved [role="status"] {
+  flex: 1;
+}
+
+.moved ul {
+  overflow-y: auto;
+  flex-basis: 100%;
+  /* Three and a half rows: the half says there are more. */
+  max-height: 150px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moved li button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 4px 6px;
+  color: var(--text);
+  background: var(--bg-input);
+  text-align: left;
+}
+
+.moved li button:hover {
+  background: var(--bg-hover);
+}
+
+.moved li + li {
+  margin-top: 4px;
+}
+
+.moved li b,
+.moved-page,
+.moved-what {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moved-page,
+.moved-what,
+.moved p {
+  color: var(--muted);
+}
+
+.moved-what {
+  grid-column: 1 / -1;
+}
+
+.moved p {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.4;
+}

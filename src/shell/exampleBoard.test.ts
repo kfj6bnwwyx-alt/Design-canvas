@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { parseBoard } from '../model/boardParse.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { parseBoard } from './boardParse.ts';
 import { outlineOf } from './outline.ts';
 import { stepsOf } from './steps.ts';
 

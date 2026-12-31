@@ -2,15 +2,22 @@
 // can post a message with the canvas's channel on it. Nothing past the shell's boundary should have to wonder.
 
 import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
+import { MOST_PREVIEWED } from '../shared/componentReach.ts';
+import { isSheetRead } from '../shared/componentSheet.ts';
+import { isContents } from '../shared/components.ts';
 import { CORNERS } from '../shared/corners.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
+import { isMatchList } from '../shared/makeComponent.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartList, isPartReport } from '../shared/partTokens.ts';
+import { isFontList } from '../shared/placeLook.ts';
+import { isRecordedUnder } from '../shared/privateSelectors.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
-import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { isFaceRules, MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { isSourcePlace } from '../shared/sourcePlace.ts';
 import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import {
   isMediaList,
@@ -77,11 +84,13 @@ const snapshot = shape({
   text: str,
   html: str,
   page: str,
+  leftOut: isRecordedUnder,
   styles: shape(Object.fromEntries(STYLE_PROPS.map((prop) => [prop, str]))),
   display: str,
   rect,
   ancestors: listOf(str),
   overridden: listOf(styleProp),
+  under: optional(someProps(str)),
   rootFontSize: optional(num),
   similar: num,
   likeness: optional(isLikeness),
@@ -90,6 +99,7 @@ const snapshot = shape({
   cornerTokens: optional(someNames(isTokenName, CORNERS)),
   unreadable: optional(isHostList),
   partTokens: optional(isPartList),
+  contents: optional(isContents),
 });
 const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
 const themeDeclaration = shape({
@@ -110,6 +120,15 @@ const liveToken = shape({
   mediaValues: optional(isMediaValues),
 });
 const resolved: Check = (v) => isObject(v) && (str(v.computed) || str(v.unresolved));
+
+const isTrue: Check = (v) => v === true;
+const measuredInstance = shape({
+  styles: someProps(str),
+  wanted: someProps(resolved),
+  usedIn: optional(isSourcePlace),
+  own: optional(isTrue),
+  like: optional(isTrue),
+});
 
 // Spelled out so a new action has to be added here: the type system can't check a string at run time.
 const ACTIONS: Record<Action, true> = {
@@ -180,6 +199,19 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
   described: { requestId: str, element: nullOr(snapshot) },
   candidates: { requestId: str, elements: listOf(snapshot) },
   measured: { requestId: str, found: bool, styles: someProps(str), wanted: someProps(resolved) },
+  'matches-read': {
+    requestId: str,
+    matches: isMatchList,
+    count: optional((v) => Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_MATCHES + 1),
+  },
+  'measured-at': {
+    requestId: str,
+    instances: (v) => Array.isArray(v) && v.length <= MAX_MATCHES && v.every(measuredInstance),
+    at: optional(isSourcePlace),
+    usedIn: optional(isSourcePlace),
+    more: optional(isTrue),
+    lost: optional(isTrue),
+  },
   'tokens-read': {
     requestId: str,
     tokens: (v) => Array.isArray(v) && v.length <= MAX_TOKENS && v.every(liveToken),
@@ -211,6 +243,38 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     capped: bool,
     settled: bool,
   },
+  'reach-counted': {
+    requestId: str,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    unsure: optional(bool),
+    capped: bool,
+    marked: bool,
+    settled: bool,
+    place: optional(
+      (v) =>
+        isObject(v) &&
+        (v.usedIn === undefined || isSourcePlace(v.usedIn)) &&
+        Number.isInteger(v.together) &&
+        (v.together as number) >= 0,
+    ),
+  },
+  placed: {
+    id: str,
+    place: isSourcePlace,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MOST_PREVIEWED,
+    capped: bool,
+    settled: bool,
+  },
+  'instances-found': {
+    requestId: str,
+    count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MATCHES,
+    unsure: optional(bool),
+    capped: bool,
+    marked: bool,
+    settled: bool,
+  },
+  'fonts-missing': { fonts: isFontList },
+  'sheet-cells': { sheet: isSheetRead },
   'motion-held': { held: bool },
   'modules-loaded': {
     url,
@@ -229,6 +293,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     status: optional(nullOr(httpStatus)),
     fresh: optional(bool),
     elements: optional(num),
+    faces: optional(isFaceRules),
   },
 };
 

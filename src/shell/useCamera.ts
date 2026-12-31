@@ -1,8 +1,8 @@
 import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from '../model/viewport.ts';
 import { takeBrowserScroll } from './browserScroll.ts';
 import { CameraSpring } from './camera.ts';
 import { CameraHold, type Keep } from './cameraHold.ts';
-import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from './viewport.ts';
 import { ViewStore } from './viewStore.ts';
 
 export interface CameraApi {
@@ -13,6 +13,8 @@ export interface CameraApi {
   /** Wheel, drag and pinch: immediate, and they take over from any animation. */
   setView: (update: (v: View) => View) => void;
   jumpTo: (to: View) => void;
+  /** End a running animation where it is. */
+  stop: () => void;
   animateTo: (to: View) => void;
   /** The view that fits `box`, or null before the viewport is laid out. */
   fitting: (box: Box | null, maxZoom: number, pad?: number) => View | null;
@@ -46,6 +48,7 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
   useEffect(() => () => spring.cancel(), [spring]);
   const holding = useMemo(() => new CameraHold(), []);
   const hold = useCallback((keep: Keep | null) => holding.set(keep), [holding]);
+  const stop = useCallback(() => spring.cancel(), [spring]);
   /** Where a running animation is heading, else the view. Read it before cancelling, which loses the target. */
   const heading = useCallback((): View => spring.target ?? store.get(), [spring, store]);
 
@@ -142,6 +145,7 @@ export function useCamera(viewport: RefObject<HTMLElement | null>, bottomInset: 
     heading,
     setView: userSetView,
     jumpTo,
+    stop,
     animateTo,
     fitting,
     zoomTo,

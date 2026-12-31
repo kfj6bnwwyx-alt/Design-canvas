@@ -1,12 +1,12 @@
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { pagesToOffer } from './addPages.ts';
+import { pagesToOffer } from '../model/addPages.ts';
+import type { FrameModel } from '../model/board.ts';
+import { type ScreenSize, typedHeight, typedPath } from '../model/newScreen.ts';
+import { DEVICES } from '../model/viewport.ts';
 import { useAgentName } from './agentName.ts';
-import type { FrameModel } from './board.ts';
-import { type ScreenSize, typedHeight, typedPath } from './newScreen.ts';
 import { useSeenPages } from './seenPages.ts';
 import { isSendKey } from './sendKey.ts';
 import { usePageSuggestions } from './usePageSuggestions.ts';
-import { DEVICES } from './viewport.ts';
 import './NewScreen.css';
 
 interface Props {

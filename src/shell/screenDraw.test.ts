@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { snapDrawn } from './drawnSize.ts';
+import { snapDrawn } from '../model/drawnSize.ts';
 import { screenDrawStore } from './screenDraw.ts';
 
 const drag = (w: number, h: number) => snapDrawn({ x: 0, y: 0 }, { x: w, y: h }, 1);

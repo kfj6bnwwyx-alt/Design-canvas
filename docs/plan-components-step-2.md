@@ -1,6 +1,6 @@
 # The Components view: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built.** Where it differs: the routes are `POST components/list`, `components/one` and `components/slots`; `slotsOf` runs on the server, which has the index; the inspector answers a page with no source marks with `marked: false` instead of saying nothing; *Go to one* waits for a resting screen before it asks; an empty slot reads *Nothing shown*; and a component whose root is another component says it can't be counted.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -55,17 +55,17 @@ export interface ComponentDetail extends ComponentInfo { about: string | null; p
 export function detailOf(root: string, index: ComponentIndex, id: string): Promise<ComponentDetail | null>;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Read: a destructured first argument, a type or interface in the same file, `&` between two of those, `cva` variants with their defaults, Vue’s `defineProps`, Svelte’s `export let` and `$props()`, Astro’s `Props`.
   - `'a' | 'b'` is a variant; `boolean` a state; `string` and `number` content; `ReactNode`, `ReactElement`, `children` and a `<slot>` a slot; a function or an object other.
   - A type from another file sets `unread`, and the props that were read stay. An `onClick` is under *Other props*.
   - Used values: `size="md"`, `size={'md'}`, `disabled` alone, `label={name}` as in code, a spread as in code for every prop. What is put between the tags is `children`: a component’s name, or text.
   - `about` is the comment straight above the component, with no `*`, `@param` or licence text, 300 characters at most.
   - `routeJsx.ts`’s own tests pass unchanged after the lift.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/components server/detect`
-- [ ] **Step 3: Implement.** `GET components` answers the list and `GET components/one?id=` the detail, both for the own page only. An `id` is looked up in the index and never used as a path.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: read what a component is made of`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/components server/detect`
+- [x] **Step 3: Implement.** `GET components` answers the list and `GET components/one?id=` the detail, both for the own page only. An `id` is looked up in the index and never used as a path.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: read what a component is made of`
 
 ---
 
@@ -80,17 +80,17 @@ export function detailOf(root: string, index: ComponentIndex, id: string): Promi
   - `ComponentsApi`: `list`, `query`, `open: ComponentDetail | null`, `show(id)`, `back()`, `loading`
   - `componentsList(list, query)`: by uses then name, matched on name and file
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Tab, arrows and `aria` as for the other tabs. A pick on the board still turns the panel to *Controls*. The tab isn’t there for a canvas with no project code.
   - The list says `14 files`, `1 file` or `No uses found`. An incomplete read says so in one line. None found says that.
   - The page shows only the parts there are, in the plan’s order. Over four slots shows the advice. A state is `on or off`.
   - *Copy name* gives `Button · src/ui/Button.tsx`. A file that is a page on the board goes to its screen; any other is text.
   - The label opens the component’s page. Back goes to the list where it was, with its search.
   - It reads again when the code changes, and keeps the place.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/shell`
-- [ ] **Step 3: Implement.** A token’s row goes to it in the Tokens list. *Ask Claude to describe it* is an ordinary request with a fixed prompt.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: a view of the project’s components`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/shell`
+- [x] **Step 3: Implement.** A token’s row goes to it in the Tokens list. *Ask Claude to describe it* is an ordinary request with a fixed prompt.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: a view of the project’s components`
 
 ---
 
@@ -104,15 +104,15 @@ export function detailOf(root: string, index: ComponentIndex, id: string): Promi
   - `go-to-instance` `{ requestId }`: selects the first shown one and brings it into view
 - An element is an instance when it's written in the component's lines, and going up from it no other such element is met before one written in a file that uses the component. Siblings that qualify under one parent are one.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - A button counts one. A Card in a Card two. A Card whose root is a Panel, with a heading and text of its own, one. Two roots side by side, one.
   - At most `MAX_MATCHES`, then `capped`. Open shadow roots are looked in. A change in the page counts again, as Show similar does.
   - No answer from a page with no source marks: the page of the component says `The canvas can’t count these here`, and *Outline them* turns on Show similar when one is selected.
   - None of these messages is in `viewMessages.ts`’s `READING`. A malformed ask is ignored.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run src/inspector src/shell/useInstances.test.ts`
-- [ ] **Step 3: Implement.** The outline is the similar marks’, in purple and with no ×. Wake resting screens through `wakeToTell`, two at a time.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: count and outline a component’s instances`
+- [x] **Step 2: See them fail.** Run: `npx vitest run src/inspector src/shell/useInstances.test.ts`
+- [x] **Step 3: Implement.** The outline is the similar marks’, in purple and with no ×. Wake resting screens through `wakeToTell`, two at a time.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: count and outline a component’s instances`
 
 ---
 
@@ -125,15 +125,15 @@ export function detailOf(root: string, index: ComponentIndex, id: string): Promi
   - `list_components` `{ query? }`: name, file, uses, parts; 50 at most, with a note when there are more
   - `slotsOf(detail, instance)`: each slot with a component's name, `text`, or `Empty`, or nothing where it can't be told
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - *Controls* shows slots only for a certain component that has some. What is in one is told from source marks: an element in the instance written in a using file, by the component whose lines hold it.
   - Which slot it is in can be told only when the component has one. With several, the rows say what the code usually puts there and not what this one has.
   - *Change…* and *Add…* open the ask box on the element with a sentence begun, and send nothing.
   - `list_components` works with no board open. Browser: open the tab, search, open Button, outline, go to one, then see Card’s slot holding a Button.
-- [ ] **Step 2: See them fail.** Run: `npx vitest run server/mcp src/shell server/docs.test.ts`
-- [ ] **Step 3: Implement.** Names from the project’s code go to Claude as data, as `storyTools.ts` gives them.
-- [ ] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
-- [ ] **Step 5: Commit** `feat: slots in Controls, and list_components`
+- [x] **Step 2: See them fail.** Run: `npx vitest run server/mcp src/shell server/docs.test.ts`
+- [x] **Step 3: Implement.** Names from the project’s code go to Claude as data, as `storyTools.ts` gives them.
+- [x] **Step 4: See them pass**, with `npm run typecheck` and `npm run lint`.
+- [x] **Step 5: Commit** `feat: slots in Controls, and list_components`
 
 ---
 
@@ -141,11 +141,11 @@ export function detailOf(root: string, index: ComponentIndex, id: string): Promi
 
 **Files:** `README.md`, `docs/index.html`, `SPEC.md`, `docs/gaps.md`, `CLAUDE.md`, the plan this belongs to, `scripts/publishDocs.test.ts`
 
-- [ ] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
-- [ ] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
-- [ ] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass.
-- [ ] **Step 4:** Look at it in the running canvas beside its drawing.
-- [ ] **Step 5: Commit** `docs: the components view`
+- [x] **Step 1:** Say what it does in `README.md` and `docs/index.html`, how it works in `SPEC.md` and `CLAUDE.md`, and its limits in `docs/gaps.md`.
+- [x] **Step 2:** Commit this file and its plan with the branch, listed in `scripts/publishDocs.test.ts`. Mark the step built in the plan.
+- [x] **Step 3:** Run lint, types, unit tests, then the browser suite, one after another. All pass.
+- [x] **Step 4:** Look at it in the running canvas beside its drawing.
+- [x] **Step 5: Commit** `docs: the components view`
 
 ## Order
 

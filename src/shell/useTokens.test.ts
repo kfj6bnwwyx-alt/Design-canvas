@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { recordChange, type TrackedEdit } from '../model/edits.ts';
+import { recordToken, type TokenChange } from '../model/tokenEdits.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { recordChange, type TrackedEdit } from './edits.ts';
 import { renderHook } from './testRender.ts';
-import { recordToken, type TokenChange } from './tokenEdits.ts';
 import { useTokens } from './useTokens.ts';
 
 const frame = { id: 'f1', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;

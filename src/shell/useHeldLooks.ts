@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
+import type { FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
-import type { TrackedEdit } from './edits.ts';
 import type { HeldChecks } from './heldChecks.ts';
 import { type Check, showingFrames } from './verify.ts';
 

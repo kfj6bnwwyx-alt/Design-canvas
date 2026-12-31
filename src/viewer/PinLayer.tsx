@@ -1,4 +1,4 @@
-import type { View } from '../shell/viewport.ts';
+import type { View } from '../model/viewport.ts';
 import type { PinSpot } from './pinSpots.ts';
 import '../shell/Comments.css';
 

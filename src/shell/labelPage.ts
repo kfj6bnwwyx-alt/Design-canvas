@@ -1,5 +1,5 @@
+import type { FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { FrameModel } from './board.ts';
 
 /**
  * The page shown beside a screen's name on the board: for a screen nobody named, whose name is only its device, so

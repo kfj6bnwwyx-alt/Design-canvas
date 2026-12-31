@@ -1,4 +1,5 @@
 import { isObject } from './guards.ts';
+import { isRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 
 // The activity log (docs/plan-comments.md "Activity log"): one event per change
 // of an edit's state or a comment thread, with who did it. Kept in
@@ -20,7 +21,7 @@ export type CommentActivity =
 export type ScreenActivity = 'ready' | 'unready';
 type ActivityKind = EditActivity | CommentActivity | ScreenActivity;
 
-export interface ActivityEvent {
+export interface ActivityEvent extends RecordedUnder {
   /** ISO time. */
   at: string;
   who: Actor;
@@ -56,7 +57,8 @@ export function parseActivity(v: unknown): ActivityEvent | null {
   if (!ACTORS.includes(v.who.kind) || !isText(v.who.name)) return null;
   const fields = [v.page, v.selector, v.text, v.changes];
   const optional = [v.edit, v.thread, v.screen, v.doc, v.agent, v.variant, v.detail];
-  if (!fields.every(isText) || !optional.every((o) => o === undefined || isText(o))) return null;
+  if (!isRecordedUnder(v.leftOut) || !fields.every(isText) || !optional.every((o) => o === undefined || isText(o)))
+    return null;
   return v as unknown as ActivityEvent;
 }
 

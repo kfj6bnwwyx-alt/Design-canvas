@@ -2,9 +2,10 @@
 // live, and anything else is a picture taken when publishing. Decided here from what's already been found out, so it's
 // tested without a network or a browser.
 
+import type { FrameModel } from '../../src/model/board.ts';
 import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
+import { publicPage } from '../../src/shared/privacy.ts';
 import { isPublicUrl } from '../../src/shared/published.ts';
-import type { FrameModel } from '../../src/shell/board.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 import { withoutAddresses, withoutCredentials } from './addresses.ts';
 import type { Landing } from './redirects.ts';
@@ -71,9 +72,9 @@ const targetUrl = (target: string, page: string): string => new URL(page, target
  * the dev server only by its path, since the board is public and the dev server's address is nobody's business.
  */
 function pictureOf(plan: { url: string; site?: true }): string {
-  if (plan.site) return withoutCredentials(plan.url);
+  if (plan.site) return publicPage(withoutCredentials(plan.url));
   const { pathname, search } = new URL(plan.url);
-  return `${pathname}${search} from the dev server`;
+  return `${publicPage(pathname + search)} from the dev server`;
 }
 
 /** Why no picture was taken, for the public board: with no address in the reason, which is often an error's message. */
@@ -94,7 +95,7 @@ function live(url: string, landed: Landing | undefined): Plan {
 function fromSite(url: string, facts: Facts): Plan {
   const framing = facts.framing.get(url);
   if (framing === 'allowed' && isPublicUrl(url)) return live(url, facts.landed?.get(url));
-  const shown = withoutCredentials(url);
+  const shown = publicPage(withoutCredentials(url));
   if (framing === 'refused') return capture({ url, site: true }, facts, `${shown} refuses to be shown in a frame. `);
   const why = typeof framing === 'object' ? withoutAddresses(framing.unreachable) : 'it wasn’t checked';
   return none(`${shown} didn’t answer (${why}).`);

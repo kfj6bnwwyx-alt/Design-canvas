@@ -1,9 +1,9 @@
 // A colour token written as a bare triplet (shadcn's `--primary: 222 47% 11%`), which a page turns into a colour with
 // `hsl(var(--primary))`: shown as the colour it makes and written back in the same form.
 
+import { lchToLab, linearToByte, rgbToHsl, rgbToLab, round } from '../model/colorSpaces.ts';
+import { parseColor } from '../model/colors.ts';
 import { isTriplet, type TripletFn } from '../shared/tripletColors.ts';
-import { lchToLab, linearToByte, rgbToHsl, rgbToLab, round } from './colorSpaces.ts';
-import { parseColor } from './colors.ts';
 import { fitted, linearOf, type Oklch } from './oklch.ts';
 
 const SPACE_ONLY: readonly TripletFn[] = ['lab', 'lch', 'hwb'];

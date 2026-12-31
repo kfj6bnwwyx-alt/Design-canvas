@@ -117,10 +117,11 @@ test('after a real right-click in a page, moving down to Delete and clicking it 
   const header = screen(page, 0).locator('.card-header');
   await header.click({ button: 'right', position: { x: 10, y: 5 } });
   await expect(menu(page, 'Screen')).toBeVisible();
+  // As anyone does: straight down the menu to Delete, and click. A person takes a moment to get there, and aims at where
+  // it is by then: the menu grows as it opens, so a row far down it isn't yet where it will be.
+  await page.waitForTimeout(300);
   const del = await item(page, 'Delete').boundingBox();
   if (!del) throw new Error('no Delete');
-  // As anyone does: straight down the menu to Delete, and click. A person takes a moment to get there.
-  await page.waitForTimeout(300);
   await page.mouse.move(del.x + 30, del.y + del.height / 2, { steps: 12 });
   await page.mouse.click(del.x + 30, del.y + del.height / 2);
   await expect(page.locator('.device')).toHaveCount(1);
@@ -349,7 +350,17 @@ test('Copy name and Ask Claude in a screen’s menu bring the controls back when
   await expect(page.getByLabel('Ask Claude', { exact: true })).toBeFocused();
 });
 
-test('right-clicking an element in a page offers Copy name and Ask Claude for it, above the screen’s own rows', async ({
+test('a menu opened while the board is still gliding stays open', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(page.locator('.app')).toHaveClass(/ui-hidden/);
+  // Sent straight into the glide: a click would first wait for the label to hold still.
+  await page.locator('.device-label').first().dispatchEvent('contextmenu');
+  await cameraSettled(page);
+  await expect(menu(page, 'Screen')).toBeVisible();
+});
+
+test('right-clicking an element in a page offers Copy name, Ask Claude and Make a component for it, above the screen’s own rows', async ({
   page,
   context,
 }) => {
@@ -371,6 +382,7 @@ test('right-clicking an element in a page offers Copy name and Ask Claude for it
   await expect(menu(page, 'Screen').getByRole('menuitem').locator('.menu-label')).toHaveText([
     'Copy name',
     'Ask Claude',
+    'Make a component…',
     'Duplicate',
     'Copy',
     'Paste',

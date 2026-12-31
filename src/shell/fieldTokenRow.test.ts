@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { ctx, el } from '../model/editFixtures.ts';
+import { recordChange } from '../model/edits.ts';
 import type { Change } from '../shared/edit.ts';
 import { EditRow } from './EditRow.tsx';
-import { ctx, el } from './editFixtures.ts';
-import { recordChange } from './edits.ts';
 import { render } from './testRender.ts';
 
 function rowFor(change: Change) {

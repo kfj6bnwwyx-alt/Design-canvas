@@ -3,6 +3,7 @@ import { type CodexNote, readCodexNote } from '../shared/codexNote.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import { type ProjectInfo, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
+import { leaveOutStore } from './leaveOutStore.ts';
 
 /** `/__canvas/api/config`, as served by server/canvas.ts. */
 interface CanvasConfig {
@@ -17,12 +18,17 @@ interface CanvasConfig {
   deployed?: boolean;
   noApp?: boolean;
   direct?: boolean;
+  componentsOn?: boolean;
+  codeHeard?: boolean;
+  canMarkSource?: boolean;
   /** Your name in comments (the project's git user name). */
   person?: string;
   notice?: string | null;
   /** More lines to tell, each one to dismiss. */
   notices?: unknown;
   codexNote?: unknown;
+  /** What the project leaves out of every copy of a page (leaveOutStore.ts). */
+  leaveOut?: unknown;
   /** Which project this is, for what's kept in browser storage, which every project on the same port shares. */
   project?: string;
 }
@@ -40,6 +46,12 @@ export interface ShellConfig {
   noApp: boolean;
   /** The canvas may write simple class swaps itself (not `--no-direct`, and the source is what the screens show). */
   direct: boolean;
+  /** The canvas says which component an element is in (the screens show the project's own source). */
+  componentsOn: boolean;
+  /** Every change to the project's code is heard of (`code-changed`). */
+  codeHeard: boolean;
+  /** The project's dev build could mark its elements with where they are written, if it had the plugin. */
+  canMarkSource: boolean;
   /** Your name, for @mentions. */
   me: string;
   project: ProjectInfo;
@@ -68,6 +80,9 @@ export function useCanvasConfig(): ShellConfig {
   const [deployed, setDeployed] = useState(false);
   const [noApp, setNoApp] = useState(false);
   const [direct, setDirect] = useState(false);
+  const [componentsOn, setComponentsOn] = useState(false);
+  const [codeHeard, setCodeHeard] = useState(false);
+  const [canMarkSource, setCanMarkSource] = useState(false);
   // Your name, for @mentions.
   const [me, setMe] = useState('');
   const [project, setProject] = useState<ProjectInfo>(UNKNOWN_PROJECT);
@@ -81,6 +96,8 @@ export function useCanvasConfig(): ShellConfig {
     fetch('/__canvas/api/config')
       .then((r) => r.json())
       .then((c: CanvasConfig) => {
+        // Before the origins, without which no page is answered.
+        leaveOutStore.take(c.leaveOut);
         setTarget(c.target);
         const on = (port: number) => `${location.protocol}//${location.hostname}:${port}`;
         setOrigins({ app: on(c.appPort), draft: on(c.draftPort) });
@@ -89,6 +106,9 @@ export function useCanvasConfig(): ShellConfig {
         setDeployed(!!c.deployed);
         setNoApp(!!c.noApp);
         setDirect(c.direct === true);
+        setComponentsOn(c.componentsOn === true);
+        setCodeHeard(c.codeHeard === true);
+        setCanMarkSource(c.canMarkSource === true);
         setMe(c.person ?? '');
         setNotice(c.notice ?? null);
         setNotices(textsOf(c.notices));
@@ -114,6 +134,9 @@ export function useCanvasConfig(): ShellConfig {
     deployed,
     noApp,
     direct,
+    componentsOn,
+    codeHeard,
+    canMarkSource,
     me,
     project,
     context,

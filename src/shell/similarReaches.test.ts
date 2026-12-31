@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
+import { editPagesFor } from '../model/editPages.ts';
 import type { Edit } from '../shared/edit.ts';
-import { editPagesFor } from './editPages.ts';
 import { SimilarReaches, withReach } from './similarReaches.ts';
 
 const reach = { count: 5, screens: 2 };

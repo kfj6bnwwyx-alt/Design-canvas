@@ -1,12 +1,17 @@
 import type { Corner } from '../shared/corners.ts';
 import { NAME_PROPS } from '../shared/elementMap.ts';
+import { quietClasses } from '../shared/privacy.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import { type ElementSnapshot, type NameProp, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { visibleShadow } from '../shared/shadow.ts';
 import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import { resolveColor } from './colorTokens.ts';
+import { contentsOf } from './contents.ts';
+import { normalize, saidText, trimmedHtml } from './elementMarkup.ts';
 import { inLayer } from './inLayer.ts';
+import { leavingOut, underPrivate } from './pagePrivate.ts';
 import { partsAround } from './partTokens.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
@@ -15,8 +20,6 @@ import { unreadableHosts } from './unreadableSheets.ts';
 import { real } from './unshadowed.ts';
 import { cornerTokensOf, fontTokenOf, MAX_RULES, usedTokens } from './usedTokens.ts';
 import { variantClassesSetting } from './variantSetting.ts';
-
-const HTML_LIMIT = 600;
 
 /**
  * `tokens: true` names the token each value comes from and describes what is like the element (`likeness`), which costs a walk of the page's rules and probes: only the
@@ -40,9 +43,10 @@ export function snapshot(
     id,
     tag: el.tagName.toLowerCase(),
     selector: selectorFor(el),
-    classes: classesOf(el),
-    text: clip(normalize(el.textContent ?? ''), ELEMENT_TEXT_LIMIT),
+    classes: underPrivate(el) ? quietClasses(classesOf(el)) : classesOf(el),
+    text: clip(normalize(saidText(el)), ELEMENT_TEXT_LIMIT),
     html: trimmedHtml(el),
+    ...recordedUnder({ leftOut: leavingOut() }),
     page: location.pathname + location.search + location.hash,
     ...writtenAt(el),
     styles,
@@ -58,7 +62,7 @@ export function snapshot(
     ...(Object.keys(setBy).length > 0 && { setBy }),
     ...(Object.keys(variantSet).length > 0 && { variantSet }),
     ...paintOf(el, cs),
-    ...(tokens && sheetFacts(el)),
+    ...(tokens && { ...sheetFacts(el), ...held(el) }),
   };
 }
 
@@ -97,6 +101,12 @@ function sheetFacts(el: Element): Pick<ElementSnapshot, 'cornerTokens' | 'fontTo
     ...(unreadable.length && { unreadable }),
     ...(partTokens.length && { partTokens }),
   };
+}
+
+/** What is in the element, for the slots of a component. */
+function held(el: Element): Pick<ElementSnapshot, 'contents'> {
+  const contents = contentsOf(el);
+  return contents ? { contents } : {};
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -146,7 +156,7 @@ export function similarCounter(): (el: Element) => number {
 export function label(el: Element): string {
   const cls = stableClassNames(classesOf(el)).slice(0, 2);
   // Read from the prototype: a form's field named `id` is what `form.id` gives (unshadowed.ts).
-  const id = real(el, 'id');
+  const id = underPrivate(el) ? '' : real(el, 'id');
   return real(el, 'tagName').toLowerCase() + (id ? `#${id}` : '') + cls.map((c) => `.${c}`).join('');
 }
 
@@ -182,10 +192,6 @@ function classesOf(el: Element): string {
 /** The classes without the ones a framework toggles, as one string: what makes two elements the same kind. */
 const stableClasses = (el: Element): string => stableClassNames(classesOf(el)).join(' ');
 
-function normalize(s: string): string {
-  return s.replace(/\s+/g, ' ').trim();
-}
-
 /** Find the element a `selectorFor()` selector names, descending through ` >>> ` shadow roots. */
 export function resolveSelector(selector: string): Element | null {
   let root: ParentNode = document;
@@ -200,25 +206,4 @@ export function resolveSelector(selector: string): Element | null {
     root = el.shadowRoot ?? el;
   }
   return el;
-}
-
-/** outerHTML with text clipped and children beyond the second level elided, and without the places `source` gives. */
-function trimmedHtml(el: Element): string {
-  const clone = el.cloneNode(true) as Element;
-  clone.querySelectorAll('*').forEach((c) => {
-    if (depthWithin(c, clone) >= 2 && c.children.length) c.innerHTML = '…';
-  });
-  for (const c of clone.querySelectorAll('svg *')) c.remove();
-  for (const c of [clone, ...clone.querySelectorAll(`[${SOURCE_ATTRIBUTE}]`)]) c.removeAttribute(SOURCE_ATTRIBUTE);
-  const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
-  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-    t.textContent = clip(normalize(t.textContent ?? ''), 80);
-  }
-  return clip(clone.outerHTML, HTML_LIMIT);
-}
-
-function depthWithin(node: Element, root: Element): number {
-  let d = 0;
-  for (let p = node.parentElement; p && p !== root; p = p.parentElement) d++;
-  return d;
 }

@@ -3,8 +3,8 @@
 // its own: the browser calls it "null", which any sandboxed page has, so the board goes by the window a message came
 // from (`snapshotWindows.ts`) and names it `SNAPSHOT_FROM` instead of an origin.
 
-import { isReadingMessage } from '../inspector/viewMessages.ts';
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
+import { isReadingMessage } from '../shared/viewMessages.ts';
 
 type Type = InspectorMessage['type'];
 
@@ -62,4 +62,5 @@ export const takenFromLive = (msg: InspectorMessage, snapshotReading: boolean): 
   !snapshotReading || !FROM_SNAPSHOT.has(msg.type);
 
 /** What goes to a snapshot's inspector: what it reads, nothing that would change a page. It's sent where no origin can be named. */
-export const sentToSnapshot = (msg: ShellMessage): boolean => isReadingMessage(msg) || msg.type === 'show-similar';
+export const sentToSnapshot = (msg: ShellMessage): boolean =>
+  isReadingMessage(msg) || msg.type === 'show-similar' || msg.type === 'leave-out';

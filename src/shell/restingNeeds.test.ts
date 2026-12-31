@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { type Needs, needsPageBecause, screensNeedingPage } from './restingNeeds.ts';
 
 const frame = (id: string, over: Partial<FrameModel> = {}): FrameModel => ({
@@ -42,6 +42,22 @@ describe('why a screen needs its live page', () => {
     const alone = frame('alone');
     const n = needs([src, variant, option, other, alone]);
     expect([...screensNeedingPage(n)].sort()).toEqual(['o', 'other', 'src', 'v']);
+  });
+
+  it('a change to a component, for the screens that have one or haven’t said', () => {
+    const t = {
+      group: '',
+      elementId: 'e1',
+      edit: {
+        element: { page: '/', source: 'src/B.tsx:5:5' },
+        componentReach: { name: 'B', file: 'src/B.tsx', line: 3, reach: 'every' },
+      },
+    } as unknown as Needs['edits'][number];
+    const frames = [frame('own'), frame('has', { path: '/b' }), frame('none', { path: '/c' })];
+    const hasNone = (_: unknown, f: FrameModel) => f.id !== 'has';
+    // The page it was made on always shows it.
+    expect([...screensNeedingPage(needs(frames, { edits: [t], hasNone }))]).toEqual(['own', 'has']);
+    expect(screensNeedingPage(needs(frames, { edits: [t] })).size).toBe(3);
   });
 
   it('an edit on its page, for the screens that show it', () => {

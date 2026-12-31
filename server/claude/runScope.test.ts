@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AskRequest } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
+import { sheetAsked } from '../../src/shared/componentSheet.ts';
 import type { Edit } from '../../src/shared/edit.ts';
-import { APPLY_EDITS, answerThread } from './prompt.ts';
+import { APPLY_EDITS } from './prompt.ts';
 import { overlaps, scopeOf } from './runScope.ts';
+import { answerThread } from './threadPrompt.ts';
 
 const target = (page: string) => ({ page, device: 'Laptop', name: page });
 const ask = (more: Partial<AskRequest> = {}): AskRequest => ({ prompt: 'x', mode: 'change', ...more });
@@ -35,6 +37,16 @@ describe('scopeOf', () => {
       new Set(['edits', 'page:/a', 'page:/b', 'tokens']),
     );
     expect(scopeOf(APPLY_EDITS, [])).toBe('whole');
+  });
+
+  it('is the whole project for a component to make, whatever is selected', () => {
+    const make = { key: 'k', name: 'Card', varies: [], replace: [{ page: '/', selector: '.a' }] };
+    expect(scopeOf(ask({ target: target('/'), make }), [on('/a')])).toBe('whole');
+  });
+
+  it('is the whole project for a sheet, whose page has every component', () => {
+    const sheet = { ...sheetAsked({ key: 'k', component: null }), title: 'Component sheet' };
+    expect(scopeOf(ask({ target: target('/'), sheet }), [on('/a')])).toBe('whole');
   });
 
   it('is everything for a request about nothing in particular, or one it knows nothing of', () => {

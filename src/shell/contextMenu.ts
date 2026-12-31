@@ -1,18 +1,17 @@
 // The board's right-click menu: what it's for, where it opens, and moving through it with keys. The entries reuse the
 // board's own actions (the panel's); this only says which apply to what was right-clicked.
 
+import { showsPage } from '../model/addPages.ts';
+import type { Board, CanvasItem, FrameModel } from '../model/board.ts';
+import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from '../model/duplicates.ts';
+import { inSizeSet } from '../model/sizeSets.ts';
+import type { Size, View } from '../model/viewport.ts';
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import { isTyping } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
-import { showsPage } from './addPages.ts';
-import type { Board, CanvasItem, FrameModel } from './board.ts';
-import type { Size } from './camera.ts';
-import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
 import { elementLabel, shownText } from './names.ts';
 import { type Selection, selectionBox } from './selection.ts';
-import { inSizeSet } from './sizeSets.ts';
-import type { View } from './viewport.ts';
 
 /** Where the menu is open, in window px, and what for: a thing on the board, or the board itself. */
 export interface MenuAt {
@@ -314,9 +313,11 @@ export interface ElementMenuActions {
   copyName: () => void;
   /** Absent when Claude can't be asked. */
   askClaude?: () => void;
+  /** Absent where the canvas can't make one of it. */
+  makeComponent?: () => void;
 }
 
-/** A screen's menu opened on an element of its page: the element's name and its two rows, then the menu as it is. */
+/** A screen's menu opened on an element of its page: the element's name and its own rows, then the menu as it is. */
 export function withElement(element: ClickedElement, act: ElementMenuActions, entries: MenuEntry[]): MenuEntry[] {
   const about = elementLabel(shownText(element), element.tag, element.classes);
   return [
@@ -324,6 +325,9 @@ export function withElement(element: ClickedElement, act: ElementMenuActions, en
     SEPARATOR,
     { kind: 'item', label: 'Copy name', about, run: act.copyName },
     { kind: 'item', label: 'Ask Claude', about, disabled: !act.askClaude, run: () => act.askClaude?.() },
+    ...(act.makeComponent
+      ? [{ kind: 'item' as const, label: 'Make a component…', about, run: act.makeComponent }]
+      : []),
     SEPARATOR,
     ...entries,
   ];

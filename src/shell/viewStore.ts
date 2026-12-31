@@ -1,4 +1,4 @@
-import type { View } from './viewport.ts';
+import type { View } from '../model/viewport.ts';
 
 /**
  * The camera's view, held apart from React's state. It changes every frame of a pan, and only what's drawn on the stage

@@ -261,6 +261,16 @@
   white-space: nowrap;
 }
 
+.thread-outside {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
 .thread-byline time {
   margin-left: auto;
   color: var(--faint);

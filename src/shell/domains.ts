@@ -2,6 +2,8 @@
 // plain object of what the board and the panel use, so nothing under them has to know the hooks. The fields are listed
 // one by one so a domain holds no more than its type says.
 
+import type { TrackedEdit } from '../model/edits.ts';
+import type { TakenBackNote } from '../model/takenBack.ts';
 import type { ActivityEvent } from '../shared/activity.ts';
 import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { AskTarget } from '../shared/claude.ts';
@@ -12,14 +14,12 @@ import type { ClickedElement } from '../shared/protocol.ts';
 import type { BlockedNotice } from './blocked.ts';
 import type { Inspectors } from './bridge.ts';
 import type { RenameDoc } from './docRenaming.ts';
-import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
 import { menuPicks } from './menuPicks.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { restingScreens } from './restingScreens.ts';
 import { selectEdit, selectIn } from './selectEdit.ts';
-import type { TakenBackNote } from './takenBack.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -28,14 +28,23 @@ import type { BoardCameraApi } from './useBoardCamera.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { ComponentOptionsApi } from './useComponentOptions.ts';
+import type { ReachSwitchModel } from './useComponentReach.ts';
+import type { ComponentSheetApi } from './useComponentSheet.ts';
+import type { ComponentsApi } from './useComponents.ts';
 import type { ContextMenuApi } from './useContextMenu.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { DocPlacingApi } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
+import type { InstancesApi } from './useInstances.ts';
 import type { useLayersTab } from './useLayersTab.ts';
+import type { MakeApi } from './useMakeComponent.ts';
+import type { MovedCheckApi } from './useMovedCheck.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
+import type { OptionCheckApi } from './useOptionCheck.ts';
 import type { OutlineApi } from './useOutline.ts';
+import type { OwnerAnswer } from './useOwner.ts';
 import type { PanelsApi } from './usePanels.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { SimilarApi } from './useSimilar.ts';
@@ -162,6 +171,14 @@ export interface SelectionDomain
   selected: SelectionApi['selection'];
   /** Outlining and counting what is like the selected element, in every screen. */
   similar: SimilarApi;
+  /** Where the selected element is written; null for no element, a draft's, or a canvas that doesn't say. */
+  owner: OwnerAnswer | null;
+  /** Show a component's page in the Components view. */
+  openComponent: (id: string) => void;
+  /** The selected element's switch between its component everywhere and this one; null where there's no certain one. */
+  reach: ReachSwitchModel | null;
+  /** Making a component of the selected element and those like it. */
+  make: MakeApi;
   /** Why Show similar went off, when its element went. */
   similarLetGo: SimilarLetGoApi;
   /** Select an edit's element in its screen's page, waking the screen first when it rests. */
@@ -196,6 +213,7 @@ export interface EditsDomain
       | 'scope'
       | 'scopeDevice'
       | 'uncheckable'
+      | 'reachNotes'
       | 'gone'
       | 'say'
       | 'generated'
@@ -257,6 +275,10 @@ export interface ClaudeDomain
   /** What asking would be about. */
   target: AskTarget | null;
   pickOption: (id: string) => Promise<void>;
+  /** Whether anything moved where Claude put a new component. */
+  moved: Pick<MovedCheckApi, 'notices' | 'goTo' | 'dismiss'>;
+  /** Whether a component came to look like the option picked for it. */
+  picked: Pick<OptionCheckApi, 'notices' | 'dismiss'> & { goTo: (screen: string, cell: string) => void };
 }
 
 /** The list of what's on the board, which flies to an item and selects it, and the documents it can place. */
@@ -272,6 +294,7 @@ export interface ShellDomains {
   edits: EditsDomain;
   comments: CommentsDomain;
   claude: ClaudeDomain;
+  components: ComponentsApi & { instances: InstancesApi; sheet: ComponentSheetApi; options: ComponentOptionsApi };
 }
 
 /** What the canvas learned of the project, with what it read from the live page added to the detection notes. */
@@ -415,6 +438,10 @@ export function selectionDomain(
   inspectors: Inspectors,
   similar: SimilarApi,
   similarLetGo: SimilarLetGoApi,
+  owner: OwnerAnswer | null,
+  openComponent: (id: string) => void,
+  reach: ReachSwitchModel | null,
+  make: MakeApi,
 ): SelectionDomain {
   const doors = {
     send: inspectors.send,
@@ -424,6 +451,10 @@ export function selectionDomain(
   return {
     similar,
     similarLetGo,
+    owner,
+    make,
+    openComponent,
+    reach,
     selected: selection.selection,
     canvasSel: selection.canvasSel,
     elementSel: selection.elementSel,
@@ -470,6 +501,7 @@ export function editsDomain(editing: EditingApi, ui: UiApi, direct: DirectSwapsA
     changeRoute: editing.changeRoute,
     routeNotes: editing.routeNotes,
     uncheckable: editing.uncheckable,
+    reachNotes: editing.reachNotes,
     gone: editing.gone,
     say: editing.say,
     generated: editing.generated,
@@ -519,7 +551,7 @@ export function commentsDomain(
 export function claudeDomain(
   claude: AskClaudeApi,
   ui: UiApi,
-  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption'>,
+  rest: Pick<ClaudeDomain, 'status' | 'sayings' | 'target' | 'pickOption' | 'moved' | 'picked'>,
 ): ClaudeDomain {
   return {
     ...rest,

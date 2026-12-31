@@ -4,11 +4,17 @@
 // the app are ignored.
 
 import type { ProbeAnswer, ProbeAsk } from './classProbe.ts';
+import type { SheetRead } from './componentSheet.ts';
+import type { Contents } from './components.ts';
 import type { ThemeSwitch } from './context.ts';
 import type { Corner } from './corners.ts';
 import type { TreeAnswer, TreeAsk } from './elementTree.ts';
 import type { Action, Wheel } from './input.ts';
+import type { InstancesAsk } from './instances.ts';
+import type { MatchRead, MatchRef } from './makeComponent.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
+import type { RecordedUnder } from './privateSelectors.ts';
+import type { ReachAsk, ReachPlace } from './reachCount.ts';
 import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
 
@@ -89,7 +95,7 @@ export type ResolvedValue = { computed: string } | { unresolved: string };
 /** An element as a right-click tells of it: what names it, and what finds it again. */
 export type ClickedElement = Pick<ElementSnapshot, 'id' | 'tag' | 'selector' | 'classes' | 'text' | 'shown' | 'html'>;
 
-export interface ElementSnapshot {
+export interface ElementSnapshot extends RecordedUnder {
   /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
   id: string;
   tag: string;
@@ -113,6 +119,8 @@ export interface ElementSnapshot {
   source?: string;
   /** How many elements of the document or shadow root `source` puts on the page, this one included. Beside `source` only. */
   fromSource?: number;
+  /** What is in it that was written elsewhere, on the selection's snapshot of an element that says where it is. */
+  contents?: Contents;
   /** For an element that doesn't say, where the nearest one around it that does is written. Never beside `source`. */
   sourceWithin?: string;
   /** In a dialog, a menu, a popover or a fixed box: something a click opens, that closes as it's drawn again. */
@@ -123,6 +131,11 @@ export interface ElementSnapshot {
   rect: Rect;
   /** Short labels from the root down to the parent, for the breadcrumb. */
   ancestors: string[];
+  /**
+   * The page's own values of the props another instance's edit is previewed on here (`alsoAt`), which `styles` has as
+   * previewed. The selection's snapshot only.
+   */
+  under?: Partial<Record<StyleProp, string>>;
   /** Props that currently carry a live override. */
   overridden: StyleProp[];
   /** The root element's computed font size in px: what one `rem` is here (the shell can't see it). */
@@ -308,6 +321,62 @@ export type InspectorMessage =
    * may be more to come.
    */
   | { type: 'similar-found'; requestId: string; count: number; variants?: number; capped: boolean; settled: boolean }
+  /**
+   * The answer to `read-matches`: each match read, or null for one asked about again that is gone. `count`: how many
+   * there are, where that is more than are read.
+   */
+  | { type: 'matches-read'; requestId: string; matches: (MatchRead | null)[]; count?: number }
+  /**
+   * The answer to `measure-at`: the other instances of a component's element, in the page's order. `own` marks one that
+   * another edit changes by itself, `like` one still of the kind the edit was made on, `usedIn` the nearest marked
+   * element around one that another file wrote. For the edited element itself, where it is here: where it is written
+   * now (`at`) and used. `more`: there are more than were measured. `lost`: the line moved, and which is theirs can't be told.
+   */
+  | {
+      type: 'measured-at';
+      requestId: string;
+      instances: {
+        styles: Partial<Record<StyleProp, string>>;
+        wanted: Partial<Record<StyleProp, ResolvedValue>>;
+        usedIn?: string;
+        own?: true;
+        like?: true;
+      }[];
+      at?: string;
+      usedIn?: string;
+      more?: true;
+      lost?: true;
+    }
+  /** The answer to `count-instances`, with where the element asked about is used, on the page that has it. */
+  | {
+      type: 'reach-counted';
+      requestId: string;
+      count: number;
+      unsure?: true;
+      capped: boolean;
+      marked: boolean;
+      settled: boolean;
+      place?: ReachPlace;
+    }
+  /** How many elements an edit's `alsoAt` found to preview on, said again when that changes; `settled` once the page arrived. */
+  | { type: 'placed'; id: string; place: string; count: number; capped: boolean; settled: boolean }
+  /**
+   * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
+   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
+   */
+  | {
+      type: 'instances-found';
+      requestId: string;
+      count: number;
+      unsure?: boolean;
+      capped: boolean;
+      marked: boolean;
+      settled: boolean;
+    }
+  /** The fonts a draft's words are to be in that didn't load, as `Inter 700`; said again when that changes (missingFonts.ts). */
+  | { type: 'fonts-missing'; fonts: string[] }
+  /** What a component sheet's page says of its cells, said again when that changes (sheetCells.ts). */
+  | { type: 'sheet-cells'; sheet: SheetRead }
   /** The × on a match's outline was pressed: the board leaves it out from here on. */
   | { type: 'similar-taken-out'; page: string; selector: string }
   /** Whether anything in the page is held still while the screen isn't in use (idleMotion.ts): only for its mark. */
@@ -328,6 +397,8 @@ export type InspectorMessage =
       fresh?: boolean;
       /** The project's selectors it was written leaving out (privateSelectors.ts). */
       leftOut?: string[];
+      /** The rules of the page's fonts that nothing on it uses (pageFonts.ts), for a draft made of the page. */
+      faces?: string;
     };
 
 export type ShellMessage =
@@ -336,6 +407,12 @@ export type ShellMessage =
       type: 'welcome' /** A published draft's, sent back with every message (src/viewer/draftTickets.ts). */;
       ticket?: string;
     }
+  /**
+   * What the project leaves out of every copy of a page beside what the page marks (`.canvas/private.json`,
+   * privateSelectors.ts): said before `welcome`, whatever the page and whether or not the board keeps snapshots, and
+   * again whenever it changes. `*` is everything, while the setting can't be read.
+   */
+  | { type: 'leave-out'; selectors: string[] }
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
@@ -366,12 +443,40 @@ export type ShellMessage =
       prop: StyleProp;
       value: string | null;
       media: string | null;
+      /**
+       * A source place (sourcePlace.ts): every element written there gets the value too, for as long as the edit is
+       * previewed. With `beside`, the component's lines, only those listed with the element; with `elsewhere`, the screen is on another page
+       * and the element itself isn't looked for.
+       */
+      alsoAt?: string;
+      beside?: { from: number; to: number };
+      elsewhere?: true;
     }
   /**
    * Remove overrides from one element, or from every element when `id` is
    * omitted. `selector` finds the element in a screen that never saw that id.
    */
   | { type: 'reset'; id?: string; selector?: string; text?: string; html?: string; sibling?: true }
+  /** Count the instances of the selected element's component; `at` is that element, on the page it was picked on. */
+  | { type: 'count-instances'; ask: ReachAsk; at?: { selector: string; text: string; html: string } }
+  /**
+   * Measure the other instances of a component's element: those written at `place` with that tag (measureAt.ts), less
+   * the element `not` anchors. `html` is the edited element's, for its kind; `owns` anchors those that another edit
+   * changes by itself; `range` is the component's lines now, for where the element's own moved.
+   */
+  | {
+      type: 'measure-at';
+      requestId: string;
+      place: string;
+      tag: string;
+      range?: { file: string; from: number; to: number };
+      html: string;
+      want: Partial<Record<StyleProp, string>>;
+      not?: { selector: string; text: string; html: string };
+      owns?: { selector: string; text: string; html: string }[];
+    }
+  /** Read what Show similar has here, with the selected element; or with `again`, those same ones as they are now. */
+  | { type: 'read-matches'; requestId: string; again?: MatchRef[] }
   | { type: 'select'; id: string }
   /**
    * Select the element an anchor finds, for a selection made on a screen's last-seen snapshot that the live page,
@@ -431,6 +536,10 @@ export type ShellMessage =
    * outlines off. What's sent is a description, not a selector, so a screen of any page can answer. Throwaway.
    */
   | { type: 'show-similar'; ask: { requestId: string; likeness: Likeness; except?: TakenOut[] } | null }
+  /** Count the instances of a component, outlining them if asked (answered with `instances-found`); null stops. */
+  | { type: 'show-instances'; ask: InstancesAsk | null }
+  /** Bring the first counted instance into view and select it. */
+  | { type: 'go-to-instance'; ask: InstancesAsk }
   /** Claude is working on this element: mark it, until told otherwise. */
   | { type: 'working'; selector: string | null }
   /**

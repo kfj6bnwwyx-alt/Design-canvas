@@ -4,10 +4,16 @@
 // is a duplicate (duplicates.ts) of the snapshot: an ordinary screen or note, at the pointer or beside the original. A
 // document card isn't copied, as it isn't duplicated (a board shows each document once).
 
-import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, type CanvasItem, type FrameModel, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
-import { MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
-import type { Size } from './camera.ts';
+import {
+  type Board,
+  type CanvasItem,
+  type FrameModel,
+  type Heading,
+  NOTE_SIZE,
+  type Note,
+  sizeOf,
+} from '../model/board.ts';
+import { MAX_HEADINGS, MAX_NOTES } from '../model/boardParse.ts';
 import {
   type Duplicate,
   FULL_BOARD,
@@ -17,8 +23,10 @@ import {
   headingCopy,
   NO_ROOM,
   noteCopy,
-} from './duplicates.ts';
-import type { Heights } from './shapes.ts';
+} from '../model/duplicates.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 
 type Sizes = Record<string, Size>;
 interface Point {

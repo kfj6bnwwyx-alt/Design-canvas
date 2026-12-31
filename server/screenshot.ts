@@ -1,9 +1,12 @@
 import fs from 'node:fs/promises';
 import type { Page } from 'playwright-core';
+import type { EmptyFields } from '../src/shared/privacy.ts';
 import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
+import { CAPTURE_GLOBAL, coveredShot } from './privateCover.ts';
 import { builtFiles } from './publish/built.ts';
 import { withStyle } from './publish/draftStyle.ts';
+import { toolEnv } from './tools.ts';
 import type { VisitorCookie } from './visitor.ts';
 
 const LOAD_TIMEOUT = 20_000;
@@ -12,7 +15,7 @@ const NO_BROWSER =
   'Screenshots need Google Chrome and the optional playwright-core package. Install them, or ask the user to look.';
 
 /** It loads whatever page it's sent to, unasked, so a bug in Chrome should stay in Chrome's sandbox. */
-export const BROWSER = { channel: 'chrome', chromiumSandbox: true };
+export const browserOptions = () => ({ channel: 'chrome', chromiumSandbox: true, env: toolEnv() });
 
 export interface Size {
   width: number;
@@ -55,6 +58,12 @@ interface Capture {
   found: (FoundRect | null)[];
   /** What `collect` reported, unchecked; missing when it wasn't asked for or failed. */
   elements?: unknown;
+  /** How many parts of the page are covered on the picture, being marked private or named by the project. */
+  covered?: number;
+  /** How many fields are drawn with nothing in them. */
+  fields?: number;
+  /** For each selector asked for, in order: whether its element is private. */
+  hidden?: boolean[];
   /** What the page's address answered with, such as 200 or 404; missing when the browser didn't say. */
   status?: number;
   /** Where the page ended, after any redirects: the address of the picture. */
@@ -80,10 +89,14 @@ export interface CaptureOptions {
   tokens?: TokenValue[];
   /** The mark that has the proxy lend this page no cookies of the person's. */
   visitor?: VisitorCookie;
+  /** What the project leaves out of every copy of a page (`.canvas/private.json`), beside what the page marks. */
+  leaveOut?: string[];
+  /** Which fields are drawn with nothing in them: a password's and a secret's, unless it says every one. */
+  fields?: EmptyFields;
 }
 
-/** How the canvas's pictures are taken of a site on another machine: as a visitor (visitor.ts). */
-type AsVisitor = Pick<CaptureOptions, 'visitor'>;
+/** How the canvas's pictures are taken: of a site on another machine as a visitor (visitor.ts), with what is private covered. */
+type AsSeenByOthers = Pick<CaptureOptions, 'visitor' | 'leaveOut'>;
 
 /** A browser nobody sees, kept open to take several pictures in turn. */
 export interface ScreenBrowser {
@@ -92,15 +105,12 @@ export interface ScreenBrowser {
   close(): Promise<void>;
 }
 
-/** What scripts/build.mjs calls the capture bundle's exports. */
-const CAPTURE_GLOBAL = '__canvasCapture';
-
 /**
  * The page's elements, by the capture bundle, run as a string rather than a function so tsx has nothing to wrap. It's
  * strict code run by `eval`, so its global stays inside this one run, and the page's own policy doesn't apply to it.
  */
-export const collectScript = (bundle: string, picture: Size): string =>
-  `${bundle}\n;${CAPTURE_GLOBAL}.collect(${Number(picture.width)}, ${Number(picture.height)})`;
+export const collectScript = (bundle: string, picture: Size, leaveOut: readonly string[] = []): string =>
+  `${bundle}\n;${CAPTURE_GLOBAL}.collect(${Number(picture.width)}, ${Number(picture.height)}, ${JSON.stringify(leaveOut)})`;
 
 /**
  * Put the token values on the page by the canvas's own preview (`TokenPreview`, in the capture bundle), so a picture
@@ -227,7 +237,7 @@ export async function launchScreenBrowser(): Promise<ScreenBrowser> {
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
-  const browser = await chromium.launch(BROWSER).catch(() => {
+  const browser = await chromium.launch(browserOptions()).catch(() => {
     throw new Error(NO_BROWSER);
   });
   return {
@@ -253,7 +263,7 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   const requests = lookAtRequests(page);
   await page.addInitScript(restScripts.watch);
   const answer = await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
-  const { find = [], collect, clip, css } = options;
+  const { find = [], collect, clip, css, leaveOut = [] } = options;
   if (css) await page.addStyleTag({ content: css });
   const height = clip?.height ?? viewport.height;
   await settle(page, requests, height);
@@ -264,12 +274,16 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   await page.evaluate(TO_TOP);
   const found = find.length ? await page.evaluate(findRects, find) : [];
   const around = options.ofElement ? pictureClip(found[0]) : null;
-  const png = await page.screenshot(around ? { fullPage: true, clip: around } : shotArea(options));
+  const area = around ? { fullPage: true, clip: around } : shotArea(options);
+  const shot = await coveredShot(page, { selectors: leaveOut, find, fields: options.fields }, () =>
+    page.screenshot(area),
+  );
   // After the picture, so nothing it does can show in it. Failing only means the picture can't be inspected.
   const elements = collect
-    ? await page.evaluate(collectScript(collect, clip ?? viewport)).catch(() => undefined)
+    ? await page.evaluate(collectScript(collect, clip ?? viewport, leaveOut)).catch(() => undefined)
     : undefined;
-  return { png, found, elements, status: answer?.status(), url: page.url() };
+  const { png, covered, fields, found: hidden } = shot;
+  return { png, found, covered, fields, hidden, elements, status: answer?.status(), url: page.url() };
 }
 
 /** A PNG of `url` at this size, in a browser opened for it alone, and where the page ended. */
@@ -278,12 +292,12 @@ export async function takeScreenshot(
   size: Size,
   fullPage: boolean,
   wear?: Wear,
-  as?: AsVisitor,
-): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number }> {
+  as?: AsSeenByOthers,
+): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number }> {
   const browser = await launchScreenBrowser();
   try {
-    const { png, url: endedAt, found } = await browser.capture(url, size, { fullPage, ...wear, ...as });
-    return { png, endedAt, notFound: missing(found) };
+    const { png, url: endedAt, found, covered = 0 } = await browser.capture(url, size, { fullPage, ...wear, ...as });
+    return { png, endedAt, notFound: missing(found), covered };
   } finally {
     await browser.close();
   }
@@ -306,7 +320,7 @@ export async function takeSavedPicture(
   const { chromium } = await import('playwright-core').catch(() => {
     throw new Error(NO_BROWSER);
   });
-  const browser = await chromium.launch(BROWSER).catch(() => {
+  const browser = await chromium.launch(browserOptions()).catch(() => {
     throw new Error(NO_BROWSER);
   });
   try {
@@ -361,7 +375,7 @@ export async function takeElementPicture(
   shared: Pick<ReturnType<typeof sharedScreenBrowser>, 'use'>,
   url: string,
   selector: string,
-  as?: AsVisitor,
+  as?: AsSeenByOthers,
 ): Promise<Buffer | null> {
   return shared.use(async (browser) => {
     const { png, found } = await browser.capture(url, ELEMENT_WINDOW, {

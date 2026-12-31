@@ -1,4 +1,5 @@
 import { CHANNEL, isEnvelope, type ShellMessage } from '../shared/protocol.ts';
+import { leaveOut } from './pagePrivate.ts';
 
 /**
  * Whether `origin` is the canvas shell: same host as this page, on the port
@@ -24,14 +25,19 @@ export function waitForShell(shellPort: string, onWelcome: (shellOrigin: string)
   waitForWelcome((origin) => isShellOrigin(origin, location.hostname, shellPort), onWelcome);
 }
 
-/** The same hello, for any rule about which origins may answer it: the canvas's port, or the boards a tag names. */
+/**
+ * The same hello, for any rule about which origins may answer it: the canvas's port, or the boards a tag names. What the
+ * project leaves out is said first, and taken before the page is described to anyone.
+ */
 export function waitForWelcome(
   accept: (origin: string) => boolean,
   onWelcome: (origin: string, ticket?: string) => void,
 ): void {
   const listen = (e: MessageEvent) => {
     if (e.source !== window.parent || !accept(e.origin)) return;
-    if (!isEnvelope<ShellMessage>(e.data) || e.data.type !== 'welcome') return;
+    if (!isEnvelope<ShellMessage>(e.data)) return;
+    if (e.data.type === 'leave-out') leaveOut(e.data.selectors);
+    if (e.data.type !== 'welcome') return;
     window.removeEventListener('message', listen);
     if (e.data.ticket) onWelcome(e.origin, e.data.ticket);
     else onWelcome(e.origin);

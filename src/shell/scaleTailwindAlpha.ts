@@ -1,6 +1,6 @@
 // A colour whose class names it (`bg-brand/50`) keeps the name when only the alpha changes: `bg-brand/30`, not `bg-[#1f6feb]/30`.
 
-import { parseColor, sameColorButAlpha } from './colors.ts';
+import { parseColor, sameColorButAlpha } from '../model/colors.ts';
 import type { Was } from './scaleCore.ts';
 
 /** What this needs of a project's Tailwind: whether a name is a palette colour, and how it writes an alpha. */

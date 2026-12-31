@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect } from 'react';
-import type { Board } from '../shell/board.ts';
+import type { Board } from '../model/board.ts';
+import { stepZoom } from '../model/viewport.ts';
 import { fitBoard } from '../shell/fitBoard.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
-import { stepZoom } from '../shell/viewport.ts';
 
 /** The view of the whole board, documents' cards at their guessed height and headings at their size on screen. */
 const fitAllOf = (camera: CameraApi, board: Board) => fitBoard(board, {}, (b) => camera.fitting(b, 1));

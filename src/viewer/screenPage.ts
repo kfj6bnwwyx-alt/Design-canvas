@@ -2,9 +2,9 @@
 // screen at its own address, but threads, pins and the issues that come back all name the page the canvas knows the
 // screen by (`/__canvas-draft/<slug>`, `/orders`), so what a page says about itself is put back into those terms.
 
+import type { FrameModel } from '../model/board.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ScreenSource } from '../shared/published.ts';
-import type { FrameModel } from '../shell/board.ts';
 
 /** A URL's path, query and hash: how the inspector names the page an element is on. */
 export function pathOf(url: string): string | null {

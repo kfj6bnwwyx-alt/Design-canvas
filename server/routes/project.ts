@@ -51,12 +51,7 @@ export function projectRoutes(o: RouteOptions): Route[] {
       ),
     ),
     // A Storybook target's stories, read fresh each time, so one just written is there.
-    at(api('stories'), (_req, res) =>
-      answer(
-        res,
-        o.stories().then((stories) => ({ stories })),
-      ),
-    ),
+    at(api('stories'), (_req, res) => answer(res, o.stories())),
     // Asked as the board opens and again as the code changes: which addresses are one param route, so one page for edits.
     at(api('routes'), (_req, res) => answer(res, o.routes())),
     // The switch on a screen's Route line: kept in the project's `.canvas/routes.json`.

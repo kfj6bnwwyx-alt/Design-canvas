@@ -1,6 +1,6 @@
+import { needsSending } from '../model/editSending.ts';
 import { useAgentName } from './agentName.ts';
 import type { EditsDomain } from './domains.ts';
-import { needsSending } from './editSending.ts';
 import { readyText, sendLabel } from './sendLabel.ts';
 
 interface Props {

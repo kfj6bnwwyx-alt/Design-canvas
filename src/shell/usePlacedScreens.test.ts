@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
-import { newScreens } from './boardArrange.ts';
-import type { Size } from './camera.ts';
+import type { Board, FrameModel } from '../model/board.ts';
+import { newScreens } from '../model/boardArrange.ts';
+import type { Size } from '../model/viewport.ts';
 import { renderHook } from './testRender.ts';
 import { usePlacedScreens } from './usePlacedScreens.ts';
 

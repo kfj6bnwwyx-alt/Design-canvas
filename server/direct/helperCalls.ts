@@ -3,6 +3,7 @@
 // among the classes, and the stretches where a class is given by a condition or worked out. Pure.
 
 import { type PlacedClass, placedClasses } from './classLiterals.ts';
+import { NO_METER } from './meter.ts';
 import { pastBraces, pastString, tagRound } from './tags.ts';
 
 /** A string that is a whole argument of a helper, with nothing worked out in it: always among the classes. */
@@ -126,11 +127,12 @@ function tagOfValue(text: string, at: number): string | null | undefined {
 }
 
 /** The helpers' calls in a text, those inside another being part of it. */
-function helperCalls(text: string): ClassCall[] {
+function helperCalls(text: string, step: () => void): ClassCall[] {
   const found: ClassCall[] = [];
   let past = 0;
   for (const { index: at } of text.matchAll(CALLS)) {
     if (at < past) continue;
+    step();
     const call = callAt(text, at);
     // What one that goes on may hold isn't gone through again for each call in it.
     past = call?.end ?? at + MAX_CALL;
@@ -144,12 +146,13 @@ function helperCalls(text: string): ClassCall[] {
 }
 
 /** The values bound to a class attribute that aren't one helper's call. */
-function boundValues(text: string, calls: ClassCall[]): ClassCall[] {
+function boundValues(text: string, calls: ClassCall[], step: () => void): ClassCall[] {
   const called = new Set(calls.filter((c) => c.tag !== undefined).map((c) => c.at));
   const found: ClassCall[] = [];
   let past = 0;
   for (const m of text.matchAll(BOUND)) {
     if (m.index < past) continue;
+    step();
     const open = m.index + m[0].length;
     const limit = Math.min(text.length, open + MAX_CALL);
     const end = text[open] === '{' ? pastBraces(text, open, limit) : pastString(text, open, limit);
@@ -162,7 +165,7 @@ function boundValues(text: string, calls: ClassCall[]): ClassCall[] {
 }
 
 /** Everything in a text that puts a class list together. */
-export function classCalls(text: string): ClassCall[] {
-  const calls = helperCalls(text);
-  return [...calls, ...boundValues(text, calls)];
+export function classCalls(text: string, step = NO_METER): ClassCall[] {
+  const calls = helperCalls(text, step);
+  return [...calls, ...boundValues(text, calls, step)];
 }

@@ -190,3 +190,21 @@ test('a target that isn’t a Storybook has no Component states', async ({ page 
   await expect(page.getByRole('menuitem', { name: 'Several pages…' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Component states…' })).toHaveCount(0);
 });
+
+test('a component’s sheet is its stories, a row under its heading, and Claude isn’t asked', async ({ page }) => {
+  await openBoard(page);
+  await page.getByRole('tab', { name: 'Components' }).click();
+  await page.getByRole('button', { name: /^Button ?Used in/ }).click();
+  const sheet = page.getByRole('region', { name: 'Sheet' });
+  await sheet.getByRole('button', { name: 'Show on a sheet' }).click();
+  await expect(screens(page)).toHaveCount(4);
+  await expect(headings(page)).toHaveText(['Forms/Button']);
+  await expect(named(page, 'Button / Disabled')).toHaveCount(1);
+  const claude = await page.request.get('/__canvas/api/claude').then((r) => r.json());
+  expect(claude.turns).toEqual([]);
+
+  await page.getByRole('button', { name: 'Back to the components' }).click();
+  await page.getByRole('button', { name: /^Card/ }).click();
+  await sheet.getByRole('button', { name: 'Show on a sheet' }).click();
+  await expect(page.getByRole('alert')).toContainText('Storybook has no story of Card.');
+});

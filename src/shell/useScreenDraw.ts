@@ -1,10 +1,10 @@
 import { type PointerEvent, type RefObject, useEffect } from 'react';
-import { snapDrawn } from './drawnSize.ts';
+import { snapDrawn } from '../model/drawnSize.ts';
+import type { Box, View } from '../model/viewport.ts';
 import { worldPointOf } from './linkPoints.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { screenDraw } from './screenDraw.ts';
 import { useLatest } from './useLatest.ts';
-import type { Box, View } from './viewport.ts';
 
 interface Options {
   viewport: RefObject<HTMLElement | null>;

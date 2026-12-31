@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { Board } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import { type AgentSaying, type AgentStatus, parseAgentSayings, parseAgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { clip } from '../shared/text.ts';
 import { besideAnother, markerAt, markersOf } from './agent.ts';
 import { useAgentName } from './agentName.ts';
-import type { Board } from './board.ts';
-import type { Size } from './camera.ts';
 import type { PinRectStore } from './pins.ts';
 import type { RunRow } from './runsView.ts';
 import { useServerEvent } from './serverEvents.ts';

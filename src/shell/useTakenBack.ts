@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { editName } from './EditRow.tsx';
-import type { TrackedEdit } from './edits.ts';
-import type { SourceLedger } from './sourceLedger.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { SourceLedger } from '../model/sourceLedger.ts';
 import {
   landedSends,
   putBackLanded,
@@ -9,7 +8,8 @@ import {
   type TakenBackNote,
   takenBackNotes,
   undoneSends,
-} from './takenBack.ts';
+} from '../model/takenBack.ts';
+import { editName } from './EditRow.tsx';
 import type { EditsApi } from './useEdits.ts';
 import type { SentEditsApi } from './useSentEdits.ts';
 

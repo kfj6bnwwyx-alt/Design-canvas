@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from '../../src/shell/board.ts';
+import type { Board } from '../../src/model/board.ts';
 import { describeLeftOut, withoutHidden, withoutHiddenItems } from './hidden.ts';
 import type { ProjectBoard } from './read.ts';
 
@@ -48,6 +48,7 @@ describe('withoutHidden', () => {
         ['open', 'Open'],
         ['secret', 'Secret'],
       ]),
+      leaveOut: [],
       notices: [],
     };
     expect([...withoutHidden(project).project.docs.keys()]).toEqual(['open']);

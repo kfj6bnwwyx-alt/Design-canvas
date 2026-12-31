@@ -1,6 +1,6 @@
 # The component sheet: implementation plan
 
-**Status: a plan to review. Nothing is built.**
+**Status: built, with what [the trial](plan-components-step-5-trial.md) found as requirements, below.** As built, and apart from the plan: `cellsOf` gives the cells and how many were left out, and a cell also has its component’s `id`, whether it stands for the component (`each`) and whether its props were all read (`unread`); a grid has the first variant’s values down and the states across and no third axis, so another variant, such as a size, is at its default or the value used most; the server, not the shell, chooses the cells of a request; one page has every sheet, told apart by `?show=`; and a project’s build must be shown to leave the page out, any doubt being a no.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -30,6 +30,14 @@
 - `StorySheet` and `storySheet.ts` already place a component’s stories in a row under its name.
 - Vite builds only the pages it’s told of, `index.html` by default, so another HTML file at the root is served in development and left out of a build. A project that lists every HTML file as an input would include it: Task 1 checks for that.
 - Hover and focus need a real pointer or keyboard, so they aren’t columns.
+
+## Required by the trial
+
+1. **The sheet’s own files are left out wherever components are read** (the list, owners, uses), so a page that shows every component never makes them all read as what may be pages.
+2. **The sheet doesn’t touch the app’s stored state.** Claude is told to use no provider that reads or writes storage or the network unless a component can’t draw without one, and that the page must write to no storage. A cell says when it needed a provider. What can’t be guaranteed is said in `README.md` and `docs/gaps.md`.
+3. **What draws outside its cell gets room in it.** Where it still doesn’t show, the cell says *Doesn’t show here* and why, and isn’t counted as showing.
+4. **Nothing takes the focus as the sheet opens.** The page takes it back and says which cell tried.
+5. **A component whose props can’t all be read is marked** on its cell and drawn only with what is known. It’s never offered as all its variants.
 
 ## Review Focus
 
@@ -92,7 +100,7 @@ export type SheetWay = 'stories' | 'page' | 'none';
 - Consumes: Task 2.
 - Produces:
   - `AskRequest.sheet?: { cells: SheetCell[]; title: string }`, parsed as untrusted
-  - Files `canvas-sheet.html` and `src/canvas-sheet.tsx`, each starting with a comment that names the canvas. `?show=Button` picks one component
+  - Files in `.canvas-sheet/`: `sheet.tsx`, `index.html` and one page for each component’s sheet (`Button.html`), each starting with a comment that names the canvas. (First built as `canvas-sheet.html` and `src/canvas-sheet.tsx` with `?show=Button`: a dynamic import or a glob over `src` shipped the script, and a run’s tools take no address with a query)
   - Each cell is `data-canvas-cell="Button/primary/disabled"`, with `data-canvas-cell-error` when it failed; `sheet-cells` `{ shown; failed: { cell; why }[] }` reports them
 
 - [ ] **Step 1: Write the failing tests**

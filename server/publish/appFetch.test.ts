@@ -38,11 +38,14 @@ describe('appFetcher', () => {
   });
 
   it('does not follow a redirect, which could lead anywhere', async () => {
-    expect(await fetchApp(`${origin}/redirect`, 'css')).toEqual({ why: 'the app sends it somewhere else' });
+    expect(await fetchApp(`${origin}/redirect`, 'css')).toEqual({
+      why: 'the app sends it somewhere else',
+      status: 302,
+    });
   });
 
   it('says what the app answered when it is not a file', async () => {
-    expect(await fetchApp(`${origin}/missing`, 'image')).toEqual({ why: 'the app answered 404' });
+    expect(await fetchApp(`${origin}/missing`, 'image')).toEqual({ why: 'the app answered 404', status: 404 });
   });
 
   it('stops at the most a file may be', async () => {

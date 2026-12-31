@@ -3,12 +3,14 @@
 // inspector found the element; a screen thread on every screen showing its
 // page; a canvas thread at its own spot.
 
+import { type Doc, type FrameModel, sizeOf } from '../model/board.ts';
+import type { PinRects } from '../model/lineEnds.ts';
+import type { Size } from '../model/viewport.ts';
 import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { samePage } from '../shared/paths.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
-import { type Doc, type FrameModel, sizeOf } from './board.ts';
-import type { Size } from './camera.ts';
 
 export interface PinSpot {
   thread: Thread;
@@ -25,9 +27,6 @@ export interface PlacedPins {
   /** Threads whose element no screen showing their page can find. */
   detached: Set<string>;
 }
-
-/** Per screen, per thread: where its element is, or null when that screen can't find it. */
-export type PinRects = Record<string, Record<string, PinRect | null>>;
 
 /**
  * The pins a screen's inspector should follow: element threads on its page.
@@ -64,7 +63,7 @@ export function clickedAnchor(
 ): CommentAnchor {
   if (!element) return { kind: 'screen', page: frame.path, offset: offsetIn({ x: 0, y: 0, ...size }, x, y) };
   const { page, selector, text, html, rect } = element;
-  return { kind: 'element', page, selector, text, html, offset: offsetIn(rect, x, y) };
+  return { kind: 'element', page, selector, text, html, ...recordedUnder(element), offset: offsetIn(rect, x, y) };
 }
 
 /** Which of a thread's pins to bring into view: the one on the active screen, if it's there. */

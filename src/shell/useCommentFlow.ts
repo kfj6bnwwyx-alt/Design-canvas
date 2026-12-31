@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import { type Connector, type Doc, deviceOf, type FrameModel, sizeOf } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import type { CommentAnchor } from '../shared/comment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { type Connector, type Doc, deviceOf, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Size } from './camera.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
 import { isOnHiddenDoc } from './docThreads.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';

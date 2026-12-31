@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../../src/model/board.ts';
 import type { CommentAnchor, Thread } from '../../src/shared/comment.ts';
 import type { ScreenSource } from '../../src/shared/published.ts';
-import type { FrameModel } from '../../src/shell/board.ts';
 import { elementsToFind, publishedPins } from './pins.ts';
 
 const thread = (id: string, anchor: CommentAnchor): Thread => ({

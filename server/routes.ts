@@ -5,13 +5,15 @@ import type { ProjectContext } from '../src/shared/context.ts';
 import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
-import type { Story } from '../src/shared/stories.ts';
+import type { StoryList } from '../src/shared/stories.ts';
 import type { TokenDeclaration } from '../src/shared/tokens.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
 import type { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import type { CommentStore } from './comments.ts';
+import type { ComponentReader } from './components/componentReader.ts';
+import type { ComponentSheets } from './components/sheets.ts';
 import type { RouteReport } from './detect/routes.ts';
 import type { DevServer } from './devServer.ts';
 import type { DocFiles } from './documents.ts';
@@ -25,12 +27,13 @@ import type { RouteSettingFile } from './routeSetting.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
 import { commentRoutes } from './routes/comments.ts';
+import { componentRoutes } from './routes/components.ts';
 import { directRoutes } from './routes/direct.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { projectImageRoutes } from './routes/projectImage.ts';
-import { api, at } from './routes/route.ts';
+import { answer, api, at, mayAct, type Route } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SaveChain } from './saveChain.ts';
@@ -38,9 +41,13 @@ import type { SnapshotFiles } from './snapshots.ts';
 import type { TrackedEditsFile } from './trackedEdits.ts';
 
 export interface RouteOptions {
-  config: () => unknown;
+  config: () => Promise<unknown>;
   /** The project's folder: its images are served to the documents that show them. */
   root: string;
+  /** Which component an element is in; null where this canvas doesn't say. */
+  components: ComponentReader | null;
+  /** Component sheets; null where components are. */
+  sheets: ComponentSheets | null;
   /** Whether this canvas has direct class swaps. */
   direct: boolean;
   events: EventStream;
@@ -66,7 +73,7 @@ export interface RouteOptions {
   /** Pages the project names itself: its sitemap's and its route files'. */
   pages: () => Promise<PageSuggestion[]>;
   /** The stories of a Storybook target; none for any other. */
-  stories: () => Promise<Story[]>;
+  stories: () => Promise<StoryList>;
   /** The project's own routes, as its files and code name them: no sitemap, nothing asked of the app. */
   routes: () => Promise<RouteReport & { setting: RouteSetting }>;
   /** What the person says of those routes. */
@@ -79,10 +86,10 @@ export interface RouteOptions {
   shell: Connect.NextHandleFunction;
 }
 
-/** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
-export function canvasRoutes(o: RouteOptions): http.RequestListener {
-  const routes = [
-    at(api('config'), (_req, res) => json(res, o.config())),
+/** Every route on the canvas's port. */
+export function routeList(o: RouteOptions): Route[] {
+  return [
+    at(api('config'), (_req, res) => answer(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
     ...appRoutes(o),
     ...claudeRoutes(o),
@@ -93,9 +100,17 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...commentRoutes(o),
     ...editRoutes(o),
     ...directRoutes(o),
+    ...componentRoutes(o),
     ...snapshotRoutes(o),
     ...mcpRoutes(o),
   ];
+}
+
+/** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
+export const canvasRoutes = (o: RouteOptions): http.RequestListener => answering(routeList(o), o.shell);
+
+/** Answers with these routes, and with `shell` for anything else under BASE. */
+export function answering(routes: Route[], shell: Connect.NextHandleFunction): http.RequestListener {
   return safely((req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -109,8 +124,10 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     }
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
+    // And every one that acts, added later or not: only the canvas's own page may, unless the route says who else.
+    if (!mayAct(req, route)) return json(res, { error: 'forbidden' }, 403);
     if (route) return route.handle(req, res);
     if (path.startsWith(api(''))) return json(res, { error: 'not found' }, 404);
-    return o.shell(req, res, () => res.writeHead(404).end());
+    return shell(req, res, () => res.writeHead(404).end());
   });
 }

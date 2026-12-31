@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { candidate, candidates, type Facts } from './restingCandidates.ts';
 
 const frame = (id: string, over: Partial<FrameModel> = {}): FrameModel => ({

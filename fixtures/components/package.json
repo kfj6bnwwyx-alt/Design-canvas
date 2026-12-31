@@ -1,0 +1,9 @@
+{
+  "name": "canvas-fixture-components",
+  "private": true,
+  "description": "A small React app on Vite with the canvas's source plugin, a router of its own with two pages and a few components (e2e/components.spec.ts).",
+  "dependencies": {
+    "react": "*",
+    "react-dom": "*"
+  }
+}

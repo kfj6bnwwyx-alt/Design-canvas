@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Board, defaultBoard } from './board.ts';
+import { type Board, defaultBoard } from '../model/board.ts';
 import { renderHook } from './testRender.ts';
 
 const store = vi.hoisted(() => ({

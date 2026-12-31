@@ -1,29 +1,38 @@
 import { flushSync } from 'react-dom';
+import { deviceOf, type FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { applyWheel } from '../model/viewport.ts';
 import type { Action } from '../shared/input.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ClickedElement, ElementSnapshot, InspectMode, InspectorMessage } from '../shared/protocol.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { classAnswers } from './classAnswers.ts';
 import { clickAgain } from './clickAgain.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import { departures } from './departures.ts';
-import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';
 import { type FramePointer, screenPointer } from './framePointer.ts';
 import { type FrameGate, screenGate } from './frameShortcuts.ts';
 import { type HeldScreens, heldScreens } from './heldScreens.ts';
+import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
+import { matchReads } from './matchReads.ts';
 import { menuPicks } from './menuPicks.ts';
+import { fontsMissing } from './missingFonts.ts';
+import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
-import { restingScreens } from './restingScreens.ts';
+import { placedInstances } from './placedInstances.ts';
+import { reachAnswered } from './reachStore.ts';
 import { letGoOnEscape, screenComments, screenKeys, screenPresses } from './screenFocus.ts';
 import { screenHover } from './screenHover.ts';
+import { tellScreen } from './screenLife.ts';
 import { type ScreenMenuGate, screenMenus } from './screenMenus.ts';
+import { moveOf } from './screenMoves.ts';
 import { selectionRects } from './selectionRect.ts';
+import { sheetReads } from './sheetReads.ts';
 import { similarCounts } from './similarCounts.ts';
 import { followAcrossLoad, followedPick, followReplaced } from './similarFollow.ts';
 import { linkMove, noSnapshotNote } from './snapshotLinks.ts';
@@ -41,7 +50,6 @@ import type { TextChange } from './useDraftText.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { applyWheel } from './viewport.ts';
 
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
 
@@ -138,6 +146,12 @@ function screenMenu(
   else ctx.openMenu({ item, x: box.left, y: box.top, fromScreen: true, byKey: true });
 }
 
+/** How many instances of a component an edit previews on in a screen's page. */
+function placedHeard(frameId: string, msg: Message<'placed'>, ctx: MessageContext): void {
+  const path = ctx.boards.board?.frames.find((f) => f.id === frameId)?.path;
+  if (path !== undefined) placedInstances.heard(frameId, path, msg);
+}
+
 /** The address a page says it is at: the screen shows that now, and undo doesn't count the move as a step. */
 function pageAddress(frameId: string, from: string | undefined, path: string, ctx: MessageContext): void {
   ctx.boards.updateFrame(frameId, { path });
@@ -170,11 +184,19 @@ function showSnapshotOf(frameId: string, from: string, to: string, ctx: MessageC
   const { origins } = ctx;
   if (!origins) return;
   snapshotStore.whenBack(() => {
+    const at = snapshotTrail.liveAt(frameId);
     const path = snapshotTrail.settle(frameId);
-    if (path === null) return;
-    const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
-    live?.contentWindow?.location.replace(frameUrl(origins, path));
+    if (path !== null) sendLivePage(frameId, at, frameUrl(origins, path), path);
   });
+}
+
+/** Sends a screen's live page, under its snapshot, to the page the screen now shows. */
+function sendLivePage(frameId: string, at: string | undefined, url: string, path: string): void {
+  const live = document.querySelector(`[data-canvas-item="frame:${frameId}"] > iframe`) as HTMLIFrameElement | null;
+  if (!live?.contentWindow) return;
+  // To the same document at a hash, the same one included, is a load with no hello to come.
+  if (moveOf(at, path) !== 'load') frameHearing.movingWithin(frameId);
+  live.contentWindow.location.replace(url);
 }
 
 /** Back on a screen's name bar: to the snapshot the last link followed was on, while the app is down. */
@@ -214,22 +236,17 @@ function pageReady(frameId: string, msg: Message<'ready'>, from: string, ctx: Me
   const carried = carryOver(selection.elementSel, frameId);
   // What Show similar looks from, found again on the new page: the selection is kept until it is.
   const again = followAcrossLoad(similarCounts, selection.elementSel, frameId);
-  // A page that's reloaded under the pointer never said it left.
-  ctx.setPointerOver(frameId, false, false);
-  // A new page has nothing being typed in it.
-  textHolds.forget(frameId);
-  // A new page holds nothing yet, and says so when it does.
-  (ctx.held ?? heldScreens).set(frameId, false);
-  status.pageLoaded(frameId, msg.title);
-  // A screen that was at rest has its live page again: the snapshot standing for it goes (restingScreens.ts).
-  restingScreens.pageLoaded(frameId);
-  frameHearing.heard(frameId);
-  boards.pageLoaded(frameId);
+  tellScreen('loaded', frameId, {
+    pointerLeft: (id) => ctx.setPointerOver(id, false, false),
+    status: { pageLoaded: (id) => status.pageLoaded(id, msg.title) },
+    sizes: boards,
+    pins: commentFlow,
+    working: ctx.working,
+    held: ctx.held,
+  });
   ctx.onPageReady?.(frameId);
   if (frame) inspectors.send(frameId, { type: 'pin-window', height: deviceOf(frame).height });
   inspectors.send(frameId, { type: 'fit-height' });
-  commentFlow.pageLoaded(frameId);
-  ctx.working.pageLoaded(frameId);
   if (!again) selection.elementGone(frameId);
   if (path) pageAddress(frameId, frame?.path, path, ctx);
   ctx.sendSettings(frameId);
@@ -551,6 +568,27 @@ export function handleInspectorMessage(
       break;
     case 'styles-changed':
       stylesChanged(frameId, msg);
+      break;
+    case 'matches-read':
+      matchReads.answered(msg);
+      break;
+    case 'measured-at':
+      otherReads.answered(msg);
+      break;
+    case 'reach-counted':
+      reachAnswered(frameId, msg);
+      break;
+    case 'placed':
+      placedHeard(frameId, msg, ctx);
+      break;
+    case 'fonts-missing':
+      fontsMissing(frameId, msg.fonts);
+      break;
+    case 'sheet-cells':
+      sheetReads.set(frameId, msg.sheet);
+      break;
+    case 'instances-found':
+      instanceCounts.answered(frameId, msg);
       break;
     case 'similar-found':
     case 'similar-taken-out':

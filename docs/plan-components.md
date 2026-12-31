@@ -1,6 +1,6 @@
 # Components: recognise them, browse them, edit the main one, make new ones
 
-**Status: a plan to review. Nothing is built.** Each step has its own task list.
+**Status: all six steps are built: the label, the Components view, editing everywhere or only here, making a component, the component sheet, and options of a component.** Each step has its own task list.
 
 **Goal:** A designer can tell a component from a one-off, see every component with its props and uses, change one everywhere on purpose, and turn a one-off into a component.
 
@@ -32,7 +32,7 @@ Six steps, each a branch and pull request of its own. Each has its task list: `p
 
 ## What the canvas knows today
 
-- **A component index**, by file name, 500 at most (`componentIndex` in `server/context.ts`). Only Claude sees it. An edit's likely components are guessed by matching class names to file names, which finds little in a Tailwind project.
+- **A component index**, by file name, 500 at most (`componentsByFileName` in `server/context.ts`). Only Claude sees it. An edit's likely components are guessed by matching class names to file names, which finds little in a Tailwind project.
 - **Where an element is written**, to the line, in a project with the optional Vite plugin (`data-canvas-source`). It covers React, Preact and Solid, not Next.js.
 - **Where a class list is written**, with no plugin (`server/direct/sourceSearch.ts`), when it's in one place only.
 - **What looks alike**, across every screen (*Show similar*).
@@ -132,7 +132,7 @@ This is the part that answers "can I edit the main component and have it change 
 
 **What the person sees**
 
-- With an element of a component selected, a switch: **Every Button** or **Only this one**. The first says how far it goes: *9 on the board, 14 files*.
+- With an element of a component selected, a switch: **Every Button** or **Only this one**. The first says how far it goes: *9 found on the board, 14 files*.
 - *Edit component* on its page selects one on the board with **Every** chosen. With none on the board, it offers to add a page that uses it.
 - With **Every**, all its instances on the board change as you edit, not only the one selected.
 - The edit's row says which was chosen.
@@ -182,7 +182,7 @@ The sticker sheet: the components themselves, laid out to look over.
 **How it works**
 
 - **With Storybook as the canvas's target**, the sheet is its stories, placed as *Component states…* places them today.
-- **In a Vite app**, Claude writes one page that draws the real components: `canvas-sheet.html` and its script, in the project. Vite serves it in development and leaves it out of a normal build. The person sees and approves the files like any change.
+- **In a Vite app**, Claude writes one page that draws the real components: a page and its script in a hidden folder, `.canvas-sheet/`, at the project's root. Vite serves it in development and leaves it out of a normal build. The person sees and approves the files like any change.
 - **Anywhere else** (Next.js among them) a page like that would ship with the app, so the canvas says a sheet needs Storybook.
 - The combinations come from step 2's variants and states: 40 cells at most, then only the ones really used.
 - Example content comes from a real use in the project. Where a component needs data or a provider, Claude adds the least that makes it show.

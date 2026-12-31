@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { renderHook } from '../shell/testRender.ts';
 import { ScreenRegistry } from './registry.ts';
 import { snapshot } from './testSnapshot.ts';

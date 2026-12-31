@@ -14,6 +14,7 @@ import {
   stringsOf,
 } from './classLiterals.ts';
 import { type ClassCall, classCalls } from './helperCalls.ts';
+import { NO_METER } from './meter.ts';
 import { isPhrase, startsWithText } from './ownText.ts';
 import { contentStart, fitsTag, ownTag, tagRound } from './tags.ts';
 
@@ -38,7 +39,8 @@ export function wantedOf(
     classes: element.classes.split(/\s+/).filter(Boolean),
     from,
     tag: ownTag(element.html),
-    phrase: isPhrase(text) ? text : null,
+    // One with something private in it is in blocks, which the source doesn't say.
+    phrase: isPhrase(text) && !text.includes('█') ? text : null,
     written: parseSourcePlace(element.source),
   };
 }
@@ -147,9 +149,13 @@ export class SourceLists {
   /** The stretches of calls that aren't always given, in order and none in another. */
   private readonly unsure: [number, number][];
 
-  constructor(readonly text: string) {
+  /** `step` is called before each place looked at, and may throw to end it. */
+  constructor(
+    readonly text: string,
+    private readonly step: () => void = NO_METER,
+  ) {
     this.literals = classLiterals(text);
-    this.calls = classCalls(text);
+    this.calls = classCalls(text, step);
     this.literalAt = new Map(this.literals.map((l) => [l.start, l]));
     this.callOf = new Map(this.calls.flatMap((call) => call.sure.map((s) => [s.start, call] as const)));
     this.unsure = joined(this.calls.flatMap((c) => c.unsure));
@@ -197,7 +203,10 @@ export class SourceLists {
     // With what is on either side, which is what a word ends at.
     return [...this.text.slice(from - 1, end + 1).matchAll(asWord(name))]
       .map((m) => from - 1 + m.index)
-      .flatMap((at) => stringRound(this.text, at, passes) ?? (this.isQuoted(at, from) ? [] : at));
+      .flatMap((at) => {
+        this.step();
+        return stringRound(this.text, at, passes) ?? (this.isQuoted(at, from) ? [] : at);
+      });
   }
 
   /** Whether a place is in a string that starts after `from`. */
@@ -211,18 +220,28 @@ export class SourceLists {
     const names = wanted.from.map(escaped).join('|');
     const binding = new RegExp(`(?<=\\s)(?:class:(?:${names})(?=[\\s=/>])|\\[class\\.(?:${names})\\])`, 'g');
     return [...this.text.matchAll(binding)]
-      .map((m) => ({ start: m.index, tag: tagRound(this.text, m.index)?.name ?? null }))
+      .map((m) => ({ start: m.index, tag: this.tagAt(m.index) }))
       .filter(({ tag }) => tag !== null && fitsTag(tag, wanted.tag));
+  }
+
+  private tagAt(at: number): string | null {
+    this.step();
+    return tagRound(this.text, at)?.name ?? null;
+  }
+
+  private tagOf(literal: ClassLiteral): string | null {
+    this.step();
+    return placeOf(this.text, literal).tag;
   }
 
   /** Strings with exactly the element's classes, an attribute's value or any other. */
   private whole({ classes, from }: Wanted): Candidate[] {
-    const starts = new Set(stringsOf(this.text, classes, from[0]));
+    const starts = new Set(stringsOf(this.text, classes, from[0], this.step));
     for (const l of this.literals) if (sameClasses(names(l.classes), classes)) starts.add(l.start);
     return [...starts].map((start) => {
       const literal = this.literalAt.get(start);
       if (!literal) return { kind: 'string', start, classes: null, tag: null };
-      return { kind: 'list', start, classes: literal.classes, tag: placeOf(this.text, literal).tag };
+      return { kind: 'list', start, classes: literal.classes, tag: this.tagOf(literal) };
     });
   }
 
@@ -237,6 +256,7 @@ export class SourceLists {
     for (const name of wanted.from) {
       const passes = (some: string[]) => some.includes(name) && some.every((c) => wanted.classes.includes(c));
       for (const m of this.text.matchAll(asWord(name))) {
+        this.step();
         const start = stringRound(this.text, m.index, passes);
         if (start !== null && !this.isJudged(start)) starts.add(start);
       }
@@ -244,16 +264,31 @@ export class SourceLists {
     return [...starts]
       .map((start): Candidate => {
         const literal = this.literalAt.get(start);
-        return { kind: 'part', start, classes: null, tag: literal && placeOf(this.text, literal).tag };
+        return { kind: 'part', start, classes: null, tag: literal && this.tagOf(literal) };
       })
       .filter(({ tag }) => typeof tag !== 'string' || fitsTag(tag, wanted.tag));
   }
 
   /** Whether the tag a place is on holds the element's text first; null when that can't be told. */
   saysPhrase({ start, tag }: Candidate, phrase: string): boolean | null {
+    this.step();
     const open = tag ? tagRound(this.text, this.attributeAt(start)) : null;
     const from = open && contentStart(this.text, open.end);
     return from ? startsWithText(this.text, from, phrase) : false;
+  }
+
+  /**
+   * Whether an element like the one looked for may get some of its classes from a place that works them out: from a
+   * helper or a named list, which any tag may be given, or from what is worked out on a tag like its own.
+   */
+  worksOut({ kind, start, tag }: Candidate, wanted: Wanted): boolean {
+    this.step();
+    if (kind === 'string' || kind === 'helper' || this.isJudged(start)) return true;
+    if (kind !== 'part' || typeof tag === 'string') return false;
+    const before = this.text.slice(Math.max(0, start - 80), start);
+    const attribute = /[\w:.@[\]-]+\s*=\s*["'{]?\s*["'`]$/.exec(before);
+    const on = attribute && tagRound(this.text, start - attribute[0].length);
+    return !!on && fitsTag(on.name, wanted.tag);
   }
 
   /** Whether a place is on the tag that opens at exactly this line and column. */

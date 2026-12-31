@@ -1,8 +1,10 @@
 import type { AskRequest } from '../../src/shared/claude.ts';
+import { quietAsk } from '../privateElement.ts';
 import { buildPrompt } from './prompt.ts';
 
 /** Whether a request's words are the person's own, typed to be asked: not a thread's, nor the canvas's for a send or a pick. */
-export const isOwnWords = (r: AskRequest | undefined): boolean => !!r && !r.thread && !r.edits && !r.pick && !r.title;
+export const isOwnWords = (r: AskRequest | undefined): boolean =>
+  !!r && !r.thread && !r.edits && !r.pick && !r.make && !r.using && !r.sheet && !r.component && !r.title;
 
 /** What's kept for requests while they wait, beyond the turn the panel shows. */
 export class RunQueue {
@@ -12,6 +14,9 @@ export class RunQueue {
   private readonly keys = new Map<string, string>();
   /** Each request not over yet, as it was asked, which is more than the panel shows. */
   private readonly requests = new Map<string, AskRequest>();
+
+  /** `leaveOut`: what the project leaves out of the element a request is about, as it stands when the run starts. */
+  constructor(private readonly leaveOut: () => readonly string[] = () => []) {}
 
   /** The turn waiting with this key, if one is. */
   waiting(once: string): string | undefined {
@@ -39,7 +44,7 @@ export class RunQueue {
   /** What it tells Claude. */
   promptFor(id: string): string | undefined {
     const request = this.requests.get(id);
-    return request && buildPrompt(request);
+    return request && buildPrompt(quietAsk(request, this.leaveOut()));
   }
 
   keyOf(id: string): string | undefined {

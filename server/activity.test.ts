@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { ActivityLog, CANVAS, CLAUDE } from './activity.ts';
@@ -18,6 +18,23 @@ const edit = (id: string, page = '/'): Edit => ({
 const ana = { kind: 'person' as const, name: 'Ana' };
 
 describe('ActivityLog', () => {
+  it('keeps what the element was recorded under, across a restart too', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-activity-'));
+    const log = new ActivityLog(root);
+    const element = { ...(edit('e1').element as NonNullable<Edit['element']>), leftOut: ['.who'] };
+    log.record('sent', { ...edit('e1'), element } as Edit, ana);
+    const anchor = { kind: 'element', offset: { x: 0, y: 0 }, ...element };
+    log.recordThread('commented', { id: 't1', anchor } as unknown as Thread, ana, 'Hm');
+    log.record('sent', edit('e2'), ana);
+    expect(log.recent().map((e) => e.leftOut)).toEqual([['.who'], ['.who'], undefined]);
+    await vi.waitFor(async () => {
+      const again = new ActivityLog(root);
+      await again.load();
+      expect(again.recent().map((e) => e.leftOut)).toEqual([['.who'], ['.who'], undefined]);
+    });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it('records which agent a thread was handed to, for asking and taking it back only', () => {
     const log = new ActivityLog(null);
     const thread = { id: 't1', anchor: { kind: 'canvas' } } as unknown as Thread;

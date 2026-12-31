@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasItem, FrameModel, Note } from './board.ts';
+import type { CanvasItem, FrameModel, Note } from '../model/board.ts';
 import { boardClipboard, type Clip } from './boardClipboard.ts';
 import { type ClipboardBoard, onCopy, onPaste } from './clipboardEvents.ts';
 import { CLIP_TYPE, clipPayload, OTHER_PROJECT } from './clipTransfer.ts';

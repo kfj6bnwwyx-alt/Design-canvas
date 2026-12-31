@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Connector, FrameModel } from '../model/board.ts';
 import type { CommentAnchor, Thread } from '../shared/comment.ts';
-import type { Connector, FrameModel } from './board.ts';
 import { FollowedScreens, screensFollowed } from './followedScreens.ts';
 
 const frame = (id: string, path: string): FrameModel => ({ id, path, device: 'Laptop', x: 0, y: 0 });

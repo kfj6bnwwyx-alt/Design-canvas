@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../../src/model/board.ts';
 import type { ScreenSource } from '../../src/shared/published.ts';
-import type { Board } from '../../src/shell/board.ts';
 import { endsToFind, publishedEnds } from './lineEnds.ts';
 
 const element = { page: '/cards', selector: 'main > button', text: 'Freeze', html: '<button>Freeze</button>' };

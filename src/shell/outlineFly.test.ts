@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import type { Box, View } from '../model/viewport.ts';
 import { fitBeside, OUTLINE_INSET, shownPart, viewForEntry, viewShowing } from './outlineFly.ts';
-import type { Box, View } from './viewport.ts';
 
 /** A stage 1000 wide with 40 px of padding, as `fitRect` would make it, never zoomed in past 1. */
 const fitTo = (box: Box): View => {

@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub, and steps 2 and 4 are built. The other steps are not.**
+**Status: step 1 is written and not yet run on GitHub, and steps 2, 3, 4, 5 and 6 are built. The other steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -20,11 +20,11 @@ Each is a branch of its own.
 |---|---|---|
 | 1. Checks on every change | Nothing tests a pull request. Lint won't start in the main folder | Before the easy install is released |
 | 2. Safe libraries | Three libraries inside the package have known problems | Before the easy install is released |
-| 3. Short instructions | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
+| 3. Short instructions (built) | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
 | 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
-| 5. Split `useShell` | One function calls 66 hooks | Before components step 2 |
-| 6. One list of what a screen forgets | Live state in 23 shared objects, each cleared in its own way | After 5 |
-| 7. Board rules in their own folder | The server imports from the interface's folder | Last, with no other branch open |
+| 5. Split `useShell` (built) | One function calls 66 hooks | Before components step 2 |
+| 6. One list of what a screen forgets (built) | Live state in 23 shared objects, each cleared in its own way | After 5 |
+| 7. Board rules in their own folder (built) | The server imports from the interface's folder | Last, with no other branch open |
 
 ## Two corrections to the review
 
@@ -107,21 +107,23 @@ The easy install's licence notices ([plan-install.md](plan-install.md), Task 3) 
 
 **Files:** Modify `CLAUDE.md`. Create `docs/code/*.md`, `scripts/claudeMd.test.ts`. Modify `scripts/publishDocs.ts` and its test, so `docs/code/` stays off the public site.
 
-- [ ] **Step 1: Write the failing test**
-  - `CLAUDE.md` is at most 12,000 characters. It's 146,553 today.
+- [x] **Step 1: Write the failing test**
+  - `CLAUDE.md` is at most 12,000 characters (14,000 as built). It's 146,553 today.
   - Every file under `docs/code/` is linked from it, and every link in it leads somewhere.
   - Every file name in backticks in `CLAUDE.md` and `docs/code/` exists. This also finds what has gone out of date.
-- [ ] **Step 2: See it fail.** Run: `npx vitest run scripts/claudeMd.test.ts`
-- [ ] **Step 3: Move the text.** `CLAUDE.md` keeps the principles, *Working in this repo*, the rules that must never be broken, and a map: one line for each area, saying when to read its file.
+- [x] **Step 2: See it fail.** Run: `npx vitest run scripts/claudeMd.test.ts`
+- [x] **Step 3: Move the text.** `CLAUDE.md` keeps the principles, *Working in this repo*, the rules that must never be broken, and a map: one line for each area, saying when to read its file.
   - The areas: board and camera; edits and verification; scales and frameworks; tokens; Claude and its runs; MCP tools; comments; documents and the editor; drafts; snapshots and resting screens; publishing and issues; review and deployed sites; files and safety; tests and ports.
   - The rules that stay whole are those worded *never*, *must* or *only*, such as who may cause a write to the source.
   - Text moves as it is first, in one commit. Shorten it in a second, so a reviewer can tell the two apart.
 - [ ] **Step 4:** A second agent, given only the old and new text, lists every rule in the old one that can't be found in the new. The list must end empty.
 - [ ] **Step 5:** Try it: ask a fresh session to plan a small change to the wheel's behaviour, and one to direct class swaps. Each must find and read the right file without being told.
-- [ ] **Step 6:** Add to *Working in this repo*: a feature's detail goes in its area's file, and `CLAUDE.md` changes only when a rule or the map does.
-- [ ] **Step 7: Commit** `docs: CLAUDE.md is rules and a map`
+- [x] **Step 6:** Add to *Working in this repo*: a feature's detail goes in its area's file, and `CLAUDE.md` changes only when a rule or the map does.
+- [x] **Step 7: Commit** `docs: CLAUDE.md is rules and a map`
 
 This waits for `tidy-panels` to merge, since that branch changes `CLAUDE.md` too.
+
+Built with these differences: the limit is 14,000 characters, not 12,000, because a true and complete set of binding rules didn't fit, and the test also holds a few words of each rule. Components came after this plan was written, so they have a file of their own, `docs/code/components.md`. The area files hold the old text as it was, not shortened, so that nothing is lost; what was shortened is what `CLAUDE.md` says. Steps 4 and 5 need a second agent and a fresh session and are still to do; a script checked instead that every sentence, backticked name and file path of the old text is in the new files.
 
 ---
 
@@ -175,6 +177,8 @@ Built with these differences: `PartBoundary` also takes `wrap` and `onClose`, an
 - [ ] **Step 5:** Run the browser suite, and compare `scripts/measureBoard.ts` before and after. No worse by more than 5%.
 - [ ] **Step 6: Commit** each area as `refactor: useShell hands the board to useBoardShell`, and so on
 
+Built with these differences. An area is more than one hook where one call would have moved its effects past another area's: undo needs the edits, which need the board, for one. So the order `shellOrder.test.ts` recorded first never changed. The board's last hook has a file of its own, `useBoardViewShell.ts`. What agents say they're doing is started in `useBoardShell`, not `useClaudeShell`, and proposals and pointing are called from `useShell.ts`, all to keep that order. Components, their options and sheets, which came after this plan, are in `useClaudeShell.ts`. `useShell` is 137 lines, in a file of 187.
+
 Don't make anything faster here. Whether the canvas redraws too much hasn't been measured, and it's a separate question.
 
 ---
@@ -193,16 +197,18 @@ export interface PerScreen { name: string; on: Partial<Record<ScreenMoment, (fra
 export function screenLife(parts: PerScreen[]): (moment: ScreenMoment, frameId: string) => void;
 ```
 
-- [ ] **Step 1:** List the 23 objects in a table in the test: what each holds, and what it does today at each moment. Mark those that hold nothing for a screen. Some differences are on purpose: a snapshot's trail outlives a load.
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 1:** List the 23 objects in a table in the test: what each holds, and what it does today at each moment. Mark those that hold nothing for a screen. Some differences are on purpose: a snapshot's trail outlives a load.
+- [x] **Step 2: Write the failing tests**
   - Every object that holds something for a screen is in the list. A new one that isn't fails the test, by looking for exported instances in `src/shell`.
   - After `removed`, none of them remembers that screen. Any that does today is a small leak: fix it and note it.
   - `loaded` and `leaving` do just what they do now, in the same order.
   - A screen removed and brought back by undo starts afresh.
-- [ ] **Step 3: See them fail.** Run: `npx vitest run src/shell/screenLife.test.ts`
-- [ ] **Step 4: Implement.** The objects stay where they are. Only who calls them changes: the calls spread over four files become one list, in order.
-- [ ] **Step 5: See them pass**, with the resting, snapshots and frames flows.
-- [ ] **Step 6: Commit** `refactor: one list of what is kept for a screen`
+- [x] **Step 3: See them fail.** Run: `npx vitest run src/shell/screenLife.test.ts`
+- [x] **Step 4: Implement.** The objects stay where they are. Only who calls them changes: the calls spread over four files become one list, in order.
+- [x] **Step 5: See them pass**, with the resting, snapshots and frames flows.
+- [x] **Step 6: Commit** `refactor: one list of what is kept for a screen`
+
+Built with these differences. The list has 33 parts, since more arrived after the plan was written, and seven of them are state in hooks, handed over by whoever tells the list (`tellScreen`). 28 of the 33 were never let go when a screen left the board, and the other five only in part. `removed` is told by the look in `useResting.ts` that finds a screen gone, so it covers undo and another tab's board as well as Delete; `useBoard.ts` no longer clears sizes itself. `screenActions.ts` is unchanged: a move within a page also ends a snapshot's way back, and only a screen sent elsewhere stops being heard, so neither is one of the three moments. The table of what each holds is in `screenLifeStores.test.ts`, with the stores that don't belong and why.
 
 ---
 
@@ -214,7 +220,7 @@ export function screenLife(parts: PerScreen[]): (moment: ScreenMoment, frameId: 
 
 `src/model/` holds what a board and an edit are, and the rules about them, with no React and no browser. `src/shared/` stays for what's sent between parts.
 
-- [ ] **Step 1: Write the failing test.** `layers.test.ts` reads every import and allows only these:
+- [x] **Step 1: Write the failing test.** `layers.test.ts` reads every import and allows only these:
 
 | Folder | May import from |
 |---|---|
@@ -225,12 +231,14 @@ export function screenLife(parts: PerScreen[]): (moment: ScreenMoment, frameId: 
 | `viewer` | `shared`, `model`, `shell` |
 
   Tests are left out. What breaks the rule today is listed in the test by name, and the list may only get shorter.
-- [ ] **Step 2: Split the four that touch the browser** (`savedEdits.ts`, `viewport.ts`, `headingMeasure.ts`, `fit.ts`): what needs the browser stays in `shell`. One commit each.
-- [ ] **Step 3: Move the rest** with `git mv`, in one commit that changes import paths and nothing else. A script does it, and is thrown away after. Start with `board.ts`, `boardParse.ts`, `edits.ts` and what they need; check whether some of the 31 can stay by moving one function instead.
-- [ ] **Step 4:** `shared/published.ts` and `shared/headingCommands.ts` import board rules today. Move the parts that do into `model`.
-- [ ] **Step 5:** `snapshotMessages.ts` and `boardWheel.ts` import from the inspector. Move what they use to `shared`.
-- [ ] **Step 6:** Run the whole check, and compare the built files' sizes: within 1%.
-- [ ] **Step 7: Commit** `refactor: the board's rules have a folder of their own`
+- [x] **Step 2: Split the four that touch the browser** (`savedEdits.ts`, `viewport.ts`, `headingMeasure.ts`, `fit.ts`): what needs the browser stays in `shell`. One commit each.
+- [x] **Step 3: Move the rest** with `git mv`, in one commit that changes import paths and nothing else. A script does it, and is thrown away after. Start with `board.ts`, `boardParse.ts`, `edits.ts` and what they need; check whether some of the 31 can stay by moving one function instead.
+- [x] **Step 4:** `shared/published.ts` and `shared/headingCommands.ts` import board rules today. Move the parts that do into `model`.
+- [x] **Step 5:** `snapshotMessages.ts` and `boardWheel.ts` import from the inspector. Move what they use to `shared`.
+- [x] **Step 6:** Run the whole check, and compare the built files' sizes: within 1%.
+- [x] **Step 7: Commit** `refactor: the board's rules have a folder of their own`
+
+As built: `src/model/` has every module that fits the rule today (77, not 31), and `viewport.ts` moved whole, since it no longer touches the browser. Its `Size` came from `camera.ts` and `PinRects` from `pins.ts`, both types. What a published board is lives in `src/model/publishedBoard.ts`, a heading's request in `headingRequest.ts`, reading saved edits back in `savedEditsParse.ts`; the browser's share is in `src/shell/fitStore.ts`, `savedEdits.ts` and `measureHeadings.ts`. `layers.test.ts` also compiles the folder with no browser's names.
 
 Do this on a day with no other branch open. It touches about 480 files, and any open branch would conflict.
 

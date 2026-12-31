@@ -3,11 +3,11 @@
 // about it. Waiting is not sent, or sent and not verified. A version not chosen is never worn, and a variant's edits
 // only once sent. A token's edit belongs to the board, so every page's picture wears it. Plain functions.
 
+import { type EditPages, NO_ROUTES } from '../../src/model/editPages.ts';
+import { sendState } from '../../src/model/editSending.ts';
+import { isTokenTracked, onPage, type TrackedEdit } from '../../src/model/edits.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { kindOf } from '../../src/shared/elementKind.ts';
-import { type EditPages, NO_ROUTES } from '../../src/shell/editPages.ts';
-import { sendState } from '../../src/shell/editSending.ts';
-import { isTokenTracked, onPage, type TrackedEdit } from '../../src/shell/edits.ts';
 import { styleOf } from '../publish/unsentCss.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 import { borrowedTokens } from '../unusedTokens.ts';
@@ -25,6 +25,8 @@ export interface Dress {
   sent: number;
   /** Edits of which some change has no safe rule. */
   leftOut: number;
+  /** Edits worn that go to every instance of a component: the picture has them on the one element. */
+  everywhere: number;
 }
 
 type SentOf = (id: string) => Edit | undefined;
@@ -81,6 +83,7 @@ export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string, pag
     shadow: all.shadow,
     find: worn.flatMap((t) => (t.edit.element ? [t.edit.element.selector] : [])),
     unsent,
+    everywhere: worn.filter((t) => t.edit.componentReach?.reach === 'every').length,
     sent: worn.length - unsent,
     leftOut: styles.filter(({ t, style }) => style.changes + style.shadowChanges < t.edit.changes.length).length,
   };
@@ -93,6 +96,10 @@ function missingParts(dress: Dress, notFound: number): string[] {
   const parts: string[] = [];
   if (notFound)
     parts.push(`${notFound} of them ${notFound === 1 ? 'was' : 'were'} on an element not found or not shown here`);
+  if (dress.everywhere)
+    parts.push(
+      `${dress.everywhere} ${dress.everywhere === 1 ? 'goes' : 'go'} to every instance of a component and ${dress.everywhere === 1 ? 'shows' : 'show'} only on the element ${dress.everywhere === 1 ? 'it was' : 'each was'} made on, where the board shows every one`,
+    );
   if (dress.leftOut) parts.push(`${dress.leftOut} had a change that couldn’t be written as CSS and is left out`);
   return parts;
 }
@@ -105,7 +112,7 @@ export function wearNote(dress: Dress, wear: boolean, notFound: number): string 
   if (!wear)
     return `${edits} waiting in the canvas ${count === 1 ? 'is' : 'are'} not in this picture: it is the page as served. Leave out edits: false to see them.`;
   const head = count
-    ? `This picture wears ${edits} waiting in the canvas (${dress.unsent} not sent to you, ${dress.sent} sent and not yet verified), as the person sees them. So it can't show whether the source has them: to check your own change, call again with edits: false.`
+    ? `This picture wears ${edits} waiting in the canvas (${dress.unsent} not sent to you, ${dress.sent} sent and not yet verified). So it can't show whether the source has them: to check your own change, call again with edits: false.`
     : 'Edits are waiting in the canvas that this picture doesn’t wear.';
   const rest = missingParts(dress, notFound);
   return rest.length ? `${head} ${rest.join('; ')}.` : head;

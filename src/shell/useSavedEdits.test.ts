@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatEditId, recordChange, type TrackedEdit } from '../model/edits.ts';
+import { EDITS_VERSION, withHeld } from '../model/savedEditsParse.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { TRACKED_REVISION } from '../shared/trackedEdits.ts';
-import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
-import { EDITS_VERSION, heldEdits, holdEdits, withHeld } from './savedEdits.ts';
+import { heldEdits, holdEdits } from './savedEdits.ts';
 import { renderHook } from './testRender.ts';
 import { useChanges } from './useChanges.ts';
 import { useSavedEdits } from './useSavedEdits.ts';

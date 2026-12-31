@@ -3,61 +3,10 @@
 // the markup's defaults can't be told apart from typing. A button's value is its label, and a checkbox, radio or
 // select shows a choice rather than text, so those stay as the page shows them; a `<button>`'s value isn't shown, so it
 // goes. Attributes named like a secret keep their name, so selectors on them still match, and lose their value, as do
-// framework state in attributes (`stateBlob`) and the query of an address in a `<meta>` (`metaContent`).
+// framework state in attributes, a one-time value in a link's query and the query of an address in a `<meta>`: those
+// rules are src/shared/privacy.ts's, the same for every copy of a page.
 
-/** Inputs whose value is their label. */
-const BUTTON_INPUTS = new Set(['submit', 'button', 'reset', 'image']);
-/**
- * Found anywhere in a name, lowercased with its separators taken out: HTML lowercases attribute names, so
- * `data-accessToken` arrives as `data-accesstoken`. Too long to sit inside an ordinary word by chance.
- */
-const SECRET_PARTS = [
-  'token',
-  'secret',
-  'passw',
-  'apikey',
-  'csrf',
-  'xsrf',
-  'nonce',
-  'jwt',
-  'privatekey',
-  'sessionid',
-  'sessionkey',
-  'authoriz',
-  'credential',
-  'bearer',
-  'accesskey',
-  'signature',
-  'email',
-];
-/** Only as whole words: `author` and `sessions` are ordinary. */
-const SECRET_WORDS = new Set(['auth', 'session', 'sid']);
-
-/** Whether a name is a secret's: `data-auth-token`, `data-csrftoken`, `data-jwt`, `api_key`, but not `data-author`. */
-export function secretName(name: string): boolean {
-  const lower = name.toLowerCase();
-  const joined = lower.replace(/[\s\-_:.]+/g, '');
-  if (SECRET_PARTS.some((part) => joined.includes(part))) return true;
-  return lower.split(/[\s\-_:.]+/).some((word) => SECRET_WORDS.has(word));
-}
-
-/** Past this, a JSON attribute is state a framework keeps, not something the page shows. */
-const MOST_STATE = 1000;
-
-/**
- * A framework's page state in an attribute: Inertia's `data-page` holds every prop the page got, a user's details
- * included, and other JSON past `MOST_STATE` is the same kind of thing. Nothing shows it, so a snapshot keeps none.
- */
-export function stateBlob(name: string, value: string): boolean {
-  const json = /^\s*[[{]/.test(value);
-  return json && (name.toLowerCase() === 'data-page' || value.length > MOST_STATE);
-}
-
-/** An address in a `<meta>` (`og:image`), whole or from the root, without its query, where a signed link keeps its signature. */
-export function metaContent(value: string): string {
-  if (!/^(https?:\/\/|\/)\S*$/i.test(value)) return value;
-  return value.replace(/[?#].*$/, '');
-}
+import { saysValue, valueLeftOut } from '../shared/privacy.ts';
 
 /** An element whose text is someone's typing: a textarea, or what's editable in place. */
 export function typedText(el: Element): boolean {
@@ -72,18 +21,20 @@ export function fieldState(el: Element, list: Map<string, string>): void {
     choose(list, 'selected', (el as HTMLOptionElement).selected);
     return;
   }
-  if (el.localName === 'button') list.delete('value');
+  if (valueLeftOut(el.localName, (name) => el.getAttribute(name))) forgetValue(el, list);
   if (el.localName !== 'input') return;
   const type = (el.getAttribute('type') ?? '').toLowerCase();
   if (type === 'checkbox' || type === 'radio') choose(list, 'checked', (el as HTMLInputElement).checked);
-  if (!BUTTON_INPUTS.has(type) || secretName(el.getAttribute('name') ?? '')) list.delete('value');
+}
+
+/** The value, and any `data-*` that says the same again (a framework's `data-initial`); a hidden field's all go. */
+function forgetValue(el: Element, list: Map<string, string>): void {
+  list.delete('value');
+  const again = saysValue((name) => el.getAttribute(name), (el as HTMLInputElement).value);
+  for (const [name, value] of list) if (again(name, value)) list.set(name, '');
 }
 
 function choose(list: Map<string, string>, name: string, on: boolean): void {
   if (on) list.set(name, '');
   else list.delete(name);
 }
-
-/** `<meta name="csrf-token" content="…">` and the like. */
-export const secretMeta = (el: Element) =>
-  ['name', 'property', 'http-equiv', 'itemprop'].some((a) => secretName(el.getAttribute(a) ?? ''));

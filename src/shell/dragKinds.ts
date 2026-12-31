@@ -1,7 +1,7 @@
 // What each kind of drag on the board draws while the pointer moves and commits when it's let go. useItemDrag.ts follows
 // the pointer; these say what it follows it to.
 
-import { type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from './board.ts';
+import { type CanvasItem, clampDocWidth, clampFrameHeight, type Doc, type FrameModel } from '../model/board.ts';
 import type { Change } from './itemDrag.ts';
 
 /** One kind of drag: what to draw at a pointer distance from where it began, and the one change made on release. */

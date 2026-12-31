@@ -1,5 +1,7 @@
-import { planSwap } from './boardLayout.ts';
+import { planSwap } from '../model/boardLayout.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import type { Inspectors } from './bridge.ts';
+import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { moveOf } from './screenMoves.ts';
 import { frameOfSelection } from './selection.ts';
@@ -8,7 +10,6 @@ import { textHolds } from './textHolds.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 export interface ScreenOptions {
   boards: Pick<BoardApi, 'board' | 'fitToPage' | 'removeFrames' | 'renameVariant' | 'resizeFrame' | 'updateFrame'>;
@@ -53,7 +54,11 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
     // The same address with a hash loads nothing; the page is asked to reload itself.
     if (move === 'reload') inspectors.send(frameId, { type: 'reload' });
     // Allowed across origins: the shell can send its frame elsewhere, though it can't read the frame.
-    else if (opts.origins) inspectors.iframe(frameId)?.contentWindow?.location.replace(frameUrl(opts.origins, path));
+    else if (opts.origins) {
+      const live = inspectors.iframe(frameId)?.contentWindow;
+      if (live && move === 'within') frameHearing.movingWithin(frameId);
+      live?.location.replace(frameUrl(opts.origins, path));
+    }
   };
 
   return {

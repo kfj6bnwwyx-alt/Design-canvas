@@ -2,7 +2,7 @@
 // copying, with its own feedback, and may only come to be drawn with the ask: so the ask is taken, once, rather than
 // heard as it happens.
 
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { type NamedThing, selectionName } from './names.ts';
 import type { Selection } from './selection.ts';
 

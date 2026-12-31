@@ -14,6 +14,9 @@ const NONE =
   "No stories were found: the app the canvas shows may not be a Storybook, or it hasn't finished starting. In a " +
   'Storybook that has just started, call again. Stories are only read from a Storybook running on this machine.';
 
+const unread = (why: string) =>
+  `The app the canvas shows couldn't be asked for its stories (${why}). That doesn't mean it has none. Call again.`;
+
 /** A run may not load a page with a query (pagePath.ts), which every story's page has. */
 const FOR_RUN =
   "A run on the board can't add or picture a story's page, since it has a ?. Don't strip the query: /iframe.html " +
@@ -132,6 +135,12 @@ export function registerStoryTools(server: McpServer, read: () => Promise<Story[
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ query }) => text(listedStories(await oncePerCall(read)(), query, run)),
+    async ({ query }) => {
+      try {
+        return text(listedStories(await read(), query, run));
+      } catch (e) {
+        return text({ components: [], note: unread(e instanceof Error ? e.message : 'no answer') });
+      }
+    },
   );
 }

@@ -1,13 +1,16 @@
 import type { ComponentProps } from 'react';
+import { sendState } from '../model/editSending.ts';
 import { CommentsPanel } from './CommentsPanel.tsx';
+import { ComponentsView } from './ComponentsView.tsx';
 import { openCount } from './commentsList.ts';
+import { componentPageProps } from './componentPageProps.ts';
 import { DesignPanel } from './DesignPanel.tsx';
 import type { CommentsDomain, EditsDomain, ShellDomains } from './domains.ts';
-import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
 import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';
 import { selectionKey } from './selection.ts';
+import { sheetScreen } from './sheetRun.ts';
 import './Panel.css';
 
 interface PanelProps extends Omit<ShellDomains, 'config'> {
@@ -53,8 +56,9 @@ function commentsProps(
   };
 }
 
-/** The right panel: the board's list, the element tree, Controls (properties, edits, activity) or Comments. */
-export function Panel({ shown, ready, view, board, selection, outline, edits, comments, claude }: PanelProps) {
+/** The right panel: the board's list, the element tree, Controls (properties, edits, activity), Components or Comments. */
+export function Panel(props: PanelProps) {
+  const { shown, ready, view, board, selection, outline, edits, comments, claude, components } = props;
   const showing = view.panels.view;
   // Closed, it stays mounted: what's asked of it as it opens (a name to copy, a label to write) finds it there.
   return (
@@ -63,9 +67,17 @@ export function Panel({ shown, ready, view, board, selection, outline, edits, co
       <PanelViews
         panels={view.panels}
         outline={outline}
+        components={components}
         openThreads={openCount(comments.threads)}
-        resetKey={selectionKey(selection.selected)}
+        resetKey={`${selectionKey(selection.selected)} ${components.openId ?? ''}`}
       >
+        {showing === 'components' && (
+          <ComponentsView
+            components={components}
+            sheetScreen={(path) => sheetScreen(ready.board.frames, path)?.id ?? null}
+            page={componentPageProps(ready, props)}
+          />
+        )}
         {showing === 'comments' && (
           <CommentsPanel {...commentsProps(ready, (slug) => board.docs.bySlug[slug]?.title, comments, edits)} />
         )}

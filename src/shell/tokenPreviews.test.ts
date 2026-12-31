@@ -1,12 +1,12 @@
 // What a token edit does in the screens: preview, take away and show again (editPreviews.ts, editOperations.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { ctx } from '../model/editFixtures.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx } from './editFixtures.ts';
 import { applyToken, type EditWork, replayIn, resetElement, resetEverything, restoreList } from './editOperations.ts';
 import { editPreviews } from './editPreviews.ts';
-import type { TrackedEdit } from './edits.ts';
 import { rawCss } from './scaleCore.ts';
 
 const frame = (id: string, path = '/', variantOf?: string): FrameModel =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { View } from '../model/viewport.ts';
 import { type PanelSeen, shiftedView, shiftFor, uncoveredView } from './panelShift.ts';
-import type { View } from './viewport.ts';
 
 const view: View = { x: 400, y: 50, z: 0.5 };
 /** The stage as it is once the panel has moved. */
