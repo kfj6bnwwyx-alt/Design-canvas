@@ -844,9 +844,11 @@ test('what draws over the page stays in its cell, nothing takes the focus or the
     );
     const sheet = screen(page, before);
     const cell = (name: string) => sheet.locator(`[data-canvas-cell="Button/${name}/default"]`);
-    const boxOf = (at: ReturnType<typeof cell>) => at.evaluate((el) => el.getBoundingClientRect().toJSON());
     // Over the whole of its cell, which was given room for it, and of nothing else.
-    const [over, cover] = [await boxOf(cell('over')), await boxOf(cell('over').locator('.cover'))];
+    // Both in one look, since the sheet may still be growing.
+    const [over, cover] = await cell('over').evaluate((el) =>
+      [el, el.querySelector('.cover') ?? document.body].map((at) => at.getBoundingClientRect().toJSON()),
+    );
     expect(over.height).toBeGreaterThanOrEqual(480);
     expect([cover.top, cover.bottom, cover.left]).toEqual([over.top, over.bottom, over.left]);
     await expect(sheet.locator('body > .cover')).toHaveCount(0);
