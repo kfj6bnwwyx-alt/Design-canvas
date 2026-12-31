@@ -452,6 +452,12 @@ async function pickShortTitle(page: Page) {
   await screenSettled(page, 0);
   await title(page).click();
   await expect(bar(page)).toBeVisible();
+  // The click takes the pause mark off the screen's name, a moment after the bar has come up lifted over the longer
+  // name. Waited out: a focus in the bar would hold it up there.
+  await expect(async () => {
+    const [over, name] = [await box(bar(page)), await box(page.locator('.device-label').first())];
+    expect(over.y + over.height).toBeGreaterThan(name.y);
+  }).toPass();
 }
 
 test('the bar follows its element as the page scrolls, and is gone while it is scrolled out', async ({ page }) => {
