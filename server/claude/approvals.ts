@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
-import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { DRAFT_FOLDER, fileSlug } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
 import { changesShown, fileShown, newText } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
@@ -39,16 +39,18 @@ export const MAX_DETAIL = 200_000;
 const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller pieces, each under ${MAX_DETAIL} characters.`;
 
 /**
- * Drafts aren't the project's source and can be undone, so a plain change of one, or a new one, needs no yes. Everything
- * else does: a draft moved or deleted, one changed along with anything else, one that is another file too (a hard link),
- * a path with `..` in it, and a link in the drafts folder that leads out of it, which a repository can bring with it.
+ * Drafts aren't the project's source and can be undone, so a plain change of one, or a new one, needs no yes. A draft is
+ * a page the canvas shows as one: `<slug>.html` in the drafts folder itself, by the name it's shown under (`fileSlug`).
+ * Everything else asks: any other file in that folder, which a tool that searches the whole project may run (Vitest does
+ * a test there), a draft moved or deleted, one changed along with anything else, one that is another file too (a hard
+ * link), a path with `..` in it, and a link, which the canvas shows as no draft and a repository can bring with it.
  */
 export function isDraftChange(tool: string, input: Input, root: string): boolean {
   const file = plainFile(tool, input);
   const real = file && realPath(path.resolve(root, file));
   if (!real || !isOrdinary(real)) return false;
-  const relative = path.relative(path.join(root, DRAFT_FOLDER), real);
-  return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+  const name = path.basename(real);
+  return real === path.join(root, DRAFT_FOLDER, name) && name === path.basename(file) && fileSlug(name) !== null;
 }
 
 /** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */

@@ -5,7 +5,7 @@
 
 import path from 'node:path';
 import { isObject } from '../../../src/shared/guards.ts';
-import type { FileChange } from '../../claude/fileChanges.ts';
+import { type FileChange, goesUp } from '../../claude/fileChanges.ts';
 import { anything, type Shape, type Unread, unreadIn, unreadShown } from '../knownShape.ts';
 import { EDIT_INPUT, EDITOR_WORDS, PLAIN_WORDS, unreadCall } from './known.ts';
 
@@ -75,12 +75,15 @@ function pathsIn(v: unknown, key = '', depth = 0): Named[] {
 
 const PLAIN_FIELDS = new Set(['type', 'path', 'oldText', 'newText', '_meta']);
 
-/** What happens to a diff's file. The protocol has only its texts, so anything more said of it is past telling. */
+/**
+ * What happens to a diff's file. The protocol has only its texts, so anything more said of it is past telling, and so is
+ * one with no new text, which could be the file's end.
+ */
 function kindOf(diff: Json): FileChange['kind'] {
   const said = isObject(diff._meta) ? (diff._meta.kind ?? null) : null;
   if (said === 'delete') return 'delete';
   const plain = said === null || PLAIN_WORDS.has(said);
-  if (!plain || Object.keys(diff).some((k) => !PLAIN_FIELDS.has(k))) return 'other';
+  if (!plain || typeof diff.newText !== 'string' || Object.keys(diff).some((k) => !PLAIN_FIELDS.has(k))) return 'other';
   return (diff.oldText ?? null) === null ? 'create' : 'edit';
 }
 
@@ -91,11 +94,17 @@ function diffChange(diff: Json): FileChange {
   return { kind: kindOf(diff), path: file, old_string: String(diff.oldText), new_string: text };
 }
 
-/** Each path once, whichever way it's written. */
+/**
+ * A path as something to tell it from others by, whichever way it's written. One with `..` in it is itself alone: a link
+ * before that can lead it to some other file than its letters say.
+ */
+const placeOf = (root: string, file: string) => (goesUp(file) ? file : path.resolve(root, file));
+
+/** Each path once. */
 function distinct(named: Named[], root: string, known: (string | null)[] = []): Named[] {
-  const seen = new Set(known.filter((p) => p !== null).map((p) => path.resolve(root, p)));
+  const seen = new Set(known.filter((p) => p !== null).map((p) => placeOf(root, p)));
   return named.filter((n) => {
-    const at = path.resolve(root, n.path);
+    const at = placeOf(root, n.path);
     return !seen.has(at) && !!seen.add(at);
   });
 }
@@ -111,7 +120,7 @@ export const filesNamed = (call: Json, root: string): string[] => distinct(named
 
 /** Which end of a move is which: by what the input calls them, else in the order they're named. */
 function moveIn(named: Named[], root: string): { from: string | null; to: string | null } {
-  const same = (a: string, b: string) => path.resolve(root, a) === path.resolve(root, b);
+  const same = (a: string, b: string) => placeOf(root, a) === placeOf(root, b);
   const to = named.find((n) => TO_KEY.test(n.key))?.path;
   const from = named.find((n) => FROM_KEY.test(n.key))?.path ?? named.find((n) => !to || !same(n.path, to))?.path;
   const next = named.find((n) => !from || !same(n.path, from))?.path;

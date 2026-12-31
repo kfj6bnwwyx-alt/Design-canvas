@@ -14,6 +14,29 @@ function oneRun(onChange = () => {}, timeout?: number, sandboxed = false) {
   return { approvals, run: approvals.of('r1', NO_RULES) };
 }
 
+/** Files that could be put in the drafts folder and aren't drafts: some are run by tools that search a whole project. */
+const NOT_DRAFTS = [
+  'x.test.ts',
+  'sub/y.spec.js',
+  'package.json',
+  'x.html.ts',
+  'x.html.html',
+  'x.HTML',
+  'X.html',
+  'x.htm',
+  'x',
+  'x.html.',
+  'x.html ',
+  ' x.html',
+  '*.html',
+  'x?.html',
+  '.x.html',
+  '.html',
+  '.removed/x.html',
+  'sub/x.html',
+  `${'a'.repeat(61)}.html`,
+];
+
 describe('isDraftChange', () => {
   it('is a file tool writing inside the drafts folder', () => {
     expect(isDraftChange('Edit', { file_path: '.canvas/drafts/a.html' }, ROOT)).toBe(true);
@@ -27,6 +50,13 @@ describe('isDraftChange', () => {
     expect(isDraftChange('Bash', { file_path: '.canvas/drafts/a.html' }, ROOT)).toBe(false);
     expect(isDraftChange('Edit', {}, ROOT)).toBe(false);
     expect(isDraftChange('Edit', { file_path: '.Canvas/Drafts/../../src/a.ts' }, ROOT)).toBe(false);
+  });
+
+  it('is a draft’s page only, not whatever else is in the drafts folder', () => {
+    for (const name of NOT_DRAFTS)
+      for (const tool of ['Write', 'Edit'])
+        expect(isDraftChange(tool, { file_path: `.canvas/drafts/${name}` }, ROOT), JSON.stringify(name)).toBe(false);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/new-pricing-2.html' }, ROOT)).toBe(true);
   });
 
   it('is not one that does more than change the draft', () => {
@@ -638,15 +668,19 @@ describe('links', () => {
     expect(isDraftChange('Write', { file_path: '.canvas/DRAFTS2/x.html' }, root)).toBe(false);
   });
 
-  it('nor a link in another case', async () => {
+  it('nor a link in another case, whether or not the disk takes it for the same: no draft has capitals', async () => {
     await fs.writeFile(path.join(root, 'source.ts'), 'x');
     await fs.symlink('../../source.ts', path.join(draftsDir(), 'out.html'));
-    const sameDisk = await fs.access(path.join(draftsDir(), 'OUT.html')).then(
-      () => true,
-      () => false,
-    );
-    // Where case counts it's a new draft, and nothing to do with the link.
-    expect(isDraftChange('Write', { file_path: '.canvas/drafts/OUT.html' }, root)).toBe(!sameDisk);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/OUT.html' }, root)).toBe(false);
+  });
+
+  it('nor a link to another draft, which the canvas shows as no draft', async () => {
+    await fs.writeFile(path.join(draftsDir(), 'x.html'), 'x');
+    await fs.symlink('x.html', path.join(draftsDir(), 'y.html'));
+    await fs.symlink('x.html', path.join(draftsDir(), 'y.test.ts'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/x.html' }, root)).toBe(true);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/y.html' }, root)).toBe(false);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/y.test.ts' }, root)).toBe(false);
   });
 
   it('still takes a new draft for a draft', () => {

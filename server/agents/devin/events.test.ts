@@ -27,6 +27,10 @@ describe('isCanvasTool', () => {
     expect(isCanvasTool({ name: 'mcp__canvas__set_status' })).toBe(true);
     const call = { toolCallId: 't', title: 'Say what it does', name: 'mcp__canvas__set_status', kind: 'other' };
     expect(isCanvasTool({ ...call, status: 'pending', rawInput: { text: 'Looking', page: '/' } })).toBe(true);
+    // Lists with nothing in them say no more than none.
+    expect(isCanvasTool({ ...call, content: [], locations: [] })).toBe(true);
+    expect(isCanvasTool({ ...call, content: [], locations: [{ path: 'a' }] })).toBe(false);
+    expect(isCanvasTool({ ...call, content: [null], locations: [] })).toBe(false);
   });
 
   it('is not one by its title, by a name no tool of the canvas has, or with anything that tool does not take', () => {

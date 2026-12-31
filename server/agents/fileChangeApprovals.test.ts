@@ -63,7 +63,15 @@ const PATCHES = [
   `+b\n\nMoved to: ${CONFIG}`,
 ];
 
+/** Files in the drafts folder that aren't drafts, one of which Vitest would run. */
+const NOT_DRAFTS = ['x.test.ts', 'package.json', 'sub/x.html', '.removed/x.html', '*.html', 'x.HTML'];
+
 describe('Codex', () => {
+  it.each(NOT_DRAFTS)('asks for a new file in the drafts folder that is no draft: %s', async (name) => {
+    const file = `.canvas/drafts/${name}`;
+    expect(await codex([{ path: file, kind: { type: 'add' } }])).toContain(file);
+  });
+
   it('asks nobody for a plain edit of one draft, or a new one', async () => {
     expect(await codex([{ path: DRAFT, kind: update() }])).toBeNull();
     expect(await codex([{ path: '.canvas/drafts/new.html', kind: { type: 'add' } }])).toBeNull();
@@ -184,6 +192,34 @@ describe('Devin', () => {
     const call = { kind: 'edit', content: [diff(DRAFT)], locations: places(DRAFT) };
     expect(await devin({ ...call, rawInput: { command: 'str_replace', path: DRAFT, old_str: 'a' } })).toBeNull();
     expect(await devin({ kind: 'edit', content: [diff('.canvas/drafts/new.html', { oldText: null })] })).toBeNull();
+  });
+
+  it.each(NOT_DRAFTS)('asks for a new file in the drafts folder that is no draft: %s', async (name) => {
+    const file = `.canvas/drafts/${name}`;
+    expect(await devin({ kind: 'edit', content: [diff(file, { oldText: null })] })).toContain(file);
+  });
+
+  it('asks where a path beside the diff goes up from a link, though by its letters it is the draft', async () => {
+    await fs.mkdir(at('src/deep'));
+    await fs.symlink(at('src/deep'), at('.canvas/drafts/dirlink'));
+    const file = '.canvas/drafts/dirlink/../x.html';
+    for (const more of [
+      { rawInput: { path: file } },
+      { rawInput: { file_path: file } },
+      { locations: [{ path: file }] },
+    ])
+      expect(await devin({ kind: 'edit', content: [diff(DRAFT)], ...more })).toContain(file);
+  });
+
+  it.each([{ newText: null }, { newText: undefined }, { oldText: null, newText: null }])(
+    'asks for a draft’s edit with no new text, which may be its end: %j',
+    async (texts) => {
+      expect(await devin({ kind: 'edit', content: [diff(DRAFT, texts)] })).toContain(`Unknown change: ${DRAFT}`);
+    },
+  );
+
+  it('asks nobody for a draft’s edit that empties it', async () => {
+    expect(await devin({ kind: 'edit', content: [diff(DRAFT, { newText: '' })] })).toBeNull();
   });
 
   const edit = () => ({ kind: 'edit', content: [diff(DRAFT)], locations: places(DRAFT) });

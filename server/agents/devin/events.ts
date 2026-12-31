@@ -34,6 +34,9 @@ const TAKEN = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash']);
 
 const CANVAS_NAME = /^mcp__canvas__(\w+)$/;
 
+/** Whether a list isn't there, or has nothing in it. */
+const isNone = (v: unknown) => (v ?? null) === null || (Array.isArray(v) && !v.length);
+
 /**
  * Whether a call is to one of the canvas's own tools. The protocol's `name` is the tool's; a title is words the model may
  * have written, so it never counts. Beyond the name, all of the call must be what that tool takes and nothing else.
@@ -44,7 +47,7 @@ export function isCanvasTool(call: Json): boolean {
     return false;
   const takes: Shape = Object.fromEntries(CANVAS_TOOL_FIELDS[tool].map((field) => [field, anything]));
   const { locations: places, content, ...rest } = call;
-  return (places ?? null) === null && (content ?? null) === null && !unreadCall(rest, takes).length;
+  return isNone(places) && isNone(content) && !unreadCall(rest, takes).length;
 }
 
 const FILE_KINDS = new Set(['edit', 'delete', 'move']);
