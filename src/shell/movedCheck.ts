@@ -75,6 +75,8 @@ function judge(before: MatchRead, after: MatchRead | null | Why): Verdict {
   if (after === null) return unchecked('gone');
   if (pageKey(after.page) !== pageKey(before.page)) return unchecked('page');
   if (!before.look || !after.look) return unchecked('unseen');
+  // Seen in one look and not in the other, it would be told as a change of the page's own.
+  if (before.look.unread === 'preview' || after.look.unread === 'preview') return unchecked('preview');
   const { what, unsure, onlyWords } = compareLooks(before.look, after.look);
   if (what.length) return { is: 'differ', what, onlyWords };
   if (unsure) return unchecked(unsure);
@@ -147,7 +149,9 @@ export function notesOf({ same, shifted, differ, why, onlyWords }: Moved): strin
   return [
     ...reasons,
     ...(onlyWords
-      ? [`Only words differ in ${onlyWords === differ.length ? 'these' : onlyWords}: that may be the page’s own data.`]
+      ? [
+          `Only words and the room they take differ in ${onlyWords === differ.length ? 'these' : onlyWords}: that may be the page’s own data.`,
+        ]
       : []),
     ...(same || shifted || differ.length
       ? [

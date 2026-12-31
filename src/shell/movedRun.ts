@@ -3,7 +3,7 @@
 // its time. A page that can't be made to have the new code isn't read: what it shows says nothing of the change.
 
 import { isObject, str } from '../shared/guards.ts';
-import { COMPONENT_NAME, isMatchList, type MatchRead, type MatchRef } from '../shared/makeComponent.ts';
+import { isComponentName, isMatchList, type MatchRead, type MatchRef } from '../shared/makeComponent.ts';
 import type { TakenOut } from '../shared/similar.ts';
 import { inTurns } from './inTurns.ts';
 import { isSettled, type Looked, type Moved, moved, movedOnBoard, type Why } from './movedCheck.ts';
@@ -221,8 +221,7 @@ const isScreen = (v: unknown): boolean =>
 const isLook = (v: unknown): v is MadeLook =>
   isObject(v) &&
   str(v.key) &&
-  str(v.name) &&
-  COMPONENT_NAME.test(v.name) &&
+  isComponentName(v.name) &&
   typeof v.sentAt === 'number' &&
   isFlag(v.waited) &&
   Array.isArray(v.asked) &&

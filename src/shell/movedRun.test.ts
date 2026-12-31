@@ -52,6 +52,12 @@ it('says nothing moved once every page has the code and looks as it did, twice r
   expect(d.read).toHaveBeenCalledTimes(2);
 });
 
+it('keeps a look by any name a component may have, not only one the form would give', () => {
+  const kept = (name: string) => parseLooks(JSON.stringify([look({ name })]));
+  for (const name of ['Order_Card', '$Card', 'orderCard']) expect(kept(name)).toHaveLength(1);
+  for (const name of ['Order Card', '', '1Card']) expect(kept(name)).toEqual([]);
+});
+
 it('compares nothing where the code never changed', async () => {
   expect(await run(look(), doors({ lastChange: () => 40_000 }))).toBeNull();
   expect(await run(look(), doors({ lastChange: () => null }))).toBeNull();

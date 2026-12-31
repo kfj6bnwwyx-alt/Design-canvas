@@ -6,19 +6,60 @@
 import { isObject } from './guards.ts';
 import { STYLE_PROPS } from './protocol.ts';
 
-/** What is compared of each element: what the panel knows, and a few more that show and it doesn't. */
+/**
+ * What is compared of each element: what the panel knows, and what else shows that no box, word or picture would tell
+ * of. It is a list: a style that isn't in it can change unseen (docs/gaps.md).
+ */
 export const LOOK_PROPS = [
   ...STYLE_PROPS,
+  'appearance',
+  'accent-color',
+  'backdrop-filter',
+  'background-blend-mode',
+  'background-clip',
   'background-image',
+  'background-position',
+  'background-repeat',
+  'background-size',
+  'border-image-source',
+  'clip-path',
   'fill',
+  'filter',
   'font-family',
   'font-style',
+  'font-variant',
   'letter-spacing',
+  'list-style-image',
+  'list-style-type',
+  'mask-image',
+  'mask-position',
+  'mask-repeat',
+  'mask-size',
+  'mix-blend-mode',
   'object-fit',
+  'object-position',
+  'outline-color',
+  'outline-style',
+  'outline-width',
+  'rotate',
+  'scale',
   'stroke',
+  'stroke-dasharray',
+  'stroke-width',
+  'text-decoration-color',
   'text-decoration-line',
+  'text-decoration-style',
+  'text-indent',
+  'text-overflow',
+  'text-shadow',
   'text-transform',
   'transform',
+  'white-space',
+  'word-spacing',
+  'z-index',
+  '-webkit-line-clamp',
+  '-webkit-text-fill-color',
+  '-webkit-text-stroke-width',
   // What a stylesheet draws before and after its words.
   '::before',
   '::after',
@@ -66,6 +107,9 @@ function digest(s: string): string {
 /** A value short enough to send that is still another where any of it is: its start, its length and its digest. */
 export const whole = (s: string): string =>
   s.length <= MAX_START ? s : `${s.slice(0, MAX_START)}… (${s.length}, ${digest(s)})`;
+
+/** As much of one as is there to be read, without what stands for the rest. */
+export const startOf = (s: string): string => (s.length <= MAX_START ? s : `${s.slice(0, MAX_START)}…`);
 
 const short = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_LOOK_VALUE;
 const listOf = (v: unknown, most: number, is: (one: unknown) => boolean): boolean =>

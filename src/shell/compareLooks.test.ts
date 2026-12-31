@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlaceLook } from '../shared/placeLook.ts';
+import { type PlaceLook, whole } from '../shared/placeLook.ts';
 import { compareLooks } from './compareLooks.ts';
 import { looks, styled } from './makeForm.testing.ts';
 
@@ -49,6 +49,21 @@ describe('compareLooks', () => {
     expect(got.what[0]).toMatch(/^words “….*two”, was “….*one”$/);
     expect(got.onlyWords).toBe(true);
     expect(compareLooks(at, styled({ ...at, words: 'x' }, { color: 'red' })).onlyWords).toBe(false);
+  });
+
+  it('never shows how a long text or value was shortened', () => {
+    const cut = (end: string) => whole(`${'word '.repeat(60)}${end}`);
+    const words = (s: string) => ({ ...at, words: s });
+    expect(compareLooks(words(cut('one')), words(cut('two'))).what).toEqual(['words further on']);
+    const near = (one: string) => whole(`${'word '.repeat(34)}${one}${' word'.repeat(60)}`);
+    const got = compareLooks(words(near('one')), words(near('two'))).what[0];
+    expect(got).toMatch(/two.*was.*one/);
+    expect(got).not.toMatch(/\(\d+, /);
+    const image = (end: string) => styled(at, { 'background-image': whole(`url(${'x'.repeat(300)}${end})`) });
+    expect(compareLooks(image('a'), image('b')).what).toEqual([
+      'background-image is another further on',
+      'p in it: background-image is another further on',
+    ]);
   });
 
   it('tells no more than a few', () => {

@@ -64,6 +64,18 @@ describe('moved', () => {
   });
 });
 
+it('checks nothing that wore a preview in either look, however different the two are', () => {
+  const tall = sized(A, { height: 90 });
+  const worn = (m: MatchRead) => ({ ...m, look: { ...(m.look ?? looks('')), unread: 'preview' as const } });
+  const cut = { ...A, look: { ...(A.look ?? looks('')), unread: 'long' as const } };
+  for (const [before, after] of [
+    [worn(A), tall],
+    [A, worn(tall)],
+    [cut, worn(tall)],
+  ])
+    expect(moved([before, B], [after, B])).toMatchObject({ same: 1, differ: [], unchecked: 1, why: { preview: 1 } });
+});
+
 describe('movedOnBoard', () => {
   const look = (frameId: string, before: MatchRead[], after: Looked['after']) => ({
     frameId,
@@ -120,7 +132,9 @@ describe('what is said', () => {
   });
 
   it('says that words alone may be the page’s own data', () => {
-    expect(notesOf({ ...none, differ: [row], onlyWords: 1 })[0]).toContain('the page’s own data');
+    expect(notesOf({ ...none, differ: [row], onlyWords: 1 })[0]).toBe(
+      'Only words and the room they take differ in these: that may be the page’s own data.',
+    );
     expect(notesOf({ ...none, differ: [row] }).join()).not.toContain('own data');
   });
 });

@@ -45,13 +45,27 @@ function saidByField(el: Element): string {
   return ` ${(real(el, 'localName') === 'input' && isButton && get('value')) || get('placeholder') || ''} `;
 }
 
+/** What is the colour of the words unless a page gives it one: told as that, so that one change is told once. */
+const FOLLOWS = new Set<string>(['outline-color', 'text-decoration-color', '-webkit-text-fill-color']);
+
+/** One of `LOOK_PROPS` of an element. */
+function lookValue(el: Element, cs: CSSStyleDeclaration, prop: string): string {
+  if (prop.startsWith('::')) return drawnBy(el, prop);
+  const value = styleValue(cs, prop as NameProp);
+  return FOLLOWS.has(prop) && value === cs.color ? 'currentcolor' : value;
+}
+
+const DRAWN_HOW =
+  'color background-color background-image background-size background-position width height display opacity transform border-width border-style border-color border-radius box-shadow filter mask-image font-size font-family font-weight'.split(
+    ' ',
+  );
+
 /** What a stylesheet draws before or after an element's words: `none`, or what and how. */
 function drawnBy(el: Element, pseudo: string): string {
   const cs = getComputedStyle(el, pseudo);
   const what = cs.getPropertyValue('content');
   if (!what || what === 'none' || what === 'normal') return 'none';
-  const how = ['color', 'background-color', 'background-image', 'width', 'height'];
-  return [what, ...how.map((prop) => cs.getPropertyValue(prop))].join(' ');
+  return [what, ...DRAWN_HOW.map((prop) => cs.getPropertyValue(prop))].join(' ');
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;
@@ -79,8 +93,7 @@ class LookReader {
 
   read(): PlaceLook {
     this.visit(this.root, 0, 0, 0);
-    for (let up = real(this.root, 'parentElement'); up; up = real(up, 'parentElement'))
-      if (this.wears(up)) this.miss('preview');
+    if (this.isPreviewed()) this.unread = 'preview';
     const { elements, pictures, links, unread } = this;
     return {
       elements,
@@ -90,6 +103,15 @@ class LookReader {
       links,
       ...(unread && { unread }),
     };
+  }
+
+  /**
+   * Whether an edit's preview is on it, on what it is in, or on anything in it, read or not. It comes before any other
+   * reason: what else is seen to differ is so whatever wasn't read, but not where a preview was in one look alone.
+   */
+  private isPreviewed(): boolean {
+    for (let up: Element | null = this.root; up; up = real(up, 'parentElement')) if (this.wears(up)) return true;
+    return [...real(this.root, 'querySelectorAll')('*')].some(this.wears);
   }
 
   private miss(why: Unread): void {
@@ -109,7 +131,6 @@ class LookReader {
       box: this.boxOf(el, left, top),
       style: this.styleOf(el, cs),
     });
-    if (this.wears(el)) this.miss('preview');
     if (this.isShut(el)) return;
     this.addAddresses(el);
     if (FIELDS.has(real(el, 'localName'))) this.addWords(saidByField(el));
@@ -166,9 +187,7 @@ class LookReader {
   }
 
   private styleOf(el: Element, cs: CSSStyleDeclaration): number {
-    const key = JSON.stringify(
-      LOOK_PROPS.map((prop) => whole(prop.startsWith('::') ? drawnBy(el, prop) : styleValue(cs, prop as NameProp))),
-    );
+    const key = JSON.stringify(LOOK_PROPS.map((prop) => whole(lookValue(el, cs, prop))));
     const had = this.styles.get(key) ?? this.styles.size;
     this.styles.set(key, had);
     return had;

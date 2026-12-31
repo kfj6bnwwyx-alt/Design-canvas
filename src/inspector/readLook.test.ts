@@ -57,6 +57,42 @@ describe('what is inside', () => {
     expect(between(at('font-weight: 700'), at('font-weight: 700'))).toEqual(SAME);
   });
 
+  it('sees each style that shows though no box, word or colour is another', () => {
+    const at = (style: string) => `<div class="m"><p style="${style}">A</p></div>`;
+    for (const [prop, before, after] of [
+      ['backdrop-filter', 'blur(4px)', 'none'],
+      ['background-blend-mode', 'multiply', 'normal'],
+      ['background-clip', 'text', 'border-box'],
+      ['background-position', '10px 10px', '0px 0px'],
+      ['background-repeat', 'no-repeat', 'repeat'],
+      ['background-size', 'cover', 'auto'],
+      ['clip-path', 'circle(50%)', 'none'],
+      ['filter', 'blur(4px)', 'none'],
+      ['list-style-type', 'disc', 'none'],
+      ['mask-image', 'linear-gradient(red, blue)', 'none'],
+      ['mask-size', 'cover', 'auto'],
+      ['mix-blend-mode', 'multiply', 'normal'],
+      ['object-fit', 'cover', 'fill'],
+      ['object-position', '0px 0px', '50% 50%'],
+      ['outline-style', 'solid', 'none'],
+      ['rotate', '180deg', 'none'],
+      ['text-overflow', 'ellipsis', 'clip'],
+      ['text-shadow', '1px 1px red', 'none'],
+      ['transform', 'rotate(180deg)', 'none'],
+      ['white-space', 'nowrap', 'normal'],
+      ['z-index', '2', '1'],
+    ])
+      expect(between(at(`${prop}: ${before}`), at(`${prop}: ${after}`)).what, prop).toEqual([
+        `p in it: ${prop} ${after}, was ${before}`,
+      ]);
+  });
+
+  it('says a colour once, where others only follow it', () => {
+    const at = (color: string) =>
+      `<div class="m"><p style="color: ${color}; outline-color: ${color}; text-decoration-color: ${color}">A</p></div>`;
+    expect(between(at('red'), at('blue')).what).toEqual(['p in it: color blue, was red']);
+  });
+
   it('compares pictures, drawings and links whole', () => {
     const img = (src: string) => `<div class="m"><img src="${src}"></div>`;
     const long = `data:image/png;base64,${'A'.repeat(400)}`;
@@ -103,6 +139,16 @@ describe('what could not all be read', () => {
     const html = '<main><div class="m"><p>x</p></div></main><footer></footer>';
     for (const tag of ['main', 'div', 'p']) expect(look(html, (el) => el.localName === tag).unread).toBe('preview');
     expect(look(html, (el) => el.localName === 'footer').unread).toBeUndefined();
+  });
+
+  it('says a preview before any other reason, wherever in it that is: only a preview makes a difference untrue', () => {
+    const wears = (el: Element) => el.localName === 'b';
+    for (const html of [
+      '<div class="m"><p data-private>x</p><b>y</b></div>',
+      '<div class="m"><p data-private>x<b>y</b></p></div>',
+      `<div class="m">${'<i>x</i>'.repeat(400)}<b>y</b></div>`,
+    ])
+      expect(look(html, wears).unread).toBe('preview');
   });
 });
 

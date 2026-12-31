@@ -2,7 +2,7 @@
 // pieces of two pages: nothing here goes by where they were read. What can't be compared is said to be so, and is never
 // taken for the same. Pure.
 
-import { LOOK_PROPS, type PlaceLook, type Unread } from '../shared/placeLook.ts';
+import { LOOK_PROPS, type PlaceLook, startOf, type Unread } from '../shared/placeLook.ts';
 import { clip, plural } from '../shared/text.ts';
 
 export interface Compared {
@@ -34,6 +34,12 @@ function sameStyle(a: string, b: string): boolean {
 /** Its width and height are its box's, compared there. */
 const PROPS = LOOK_PROPS.map((prop, i) => ({ prop, i })).filter(({ prop }) => prop !== 'width' && prop !== 'height');
 
+/** One style that differs, by its values where they part before the end of what was kept of them. */
+function styleApart(prop: string, was: string, is: string): string {
+  const [before, after] = [startOf(was), startOf(is)];
+  return before === after ? `${prop} is another further on` : `${prop} ${after}, was ${before}`;
+}
+
 /** What is different of one element's styles, each two sets of values compared once however many have them. */
 function stylesApart(before: PlaceLook, after: PlaceLook): (i: number) => string[] {
   const known = new Map<string, string[]>();
@@ -42,8 +48,8 @@ function stylesApart(before: PlaceLook, after: PlaceLook): (i: number) => string
     const key = `${was}|${is}`;
     const what =
       known.get(key) ??
-      PROPS.filter(({ i: at }) => !sameStyle(before.styles[was][at], after.styles[is][at])).map(
-        ({ prop, i: at }) => `${prop} ${after.styles[is][at]}, was ${before.styles[was][at]}`,
+      PROPS.filter(({ i: at }) => !sameStyle(before.styles[was][at], after.styles[is][at])).map(({ prop, i: at }) =>
+        styleApart(prop, before.styles[was][at], after.styles[is][at]),
       );
     known.set(key, what);
     return what;
@@ -51,7 +57,9 @@ function stylesApart(before: PlaceLook, after: PlaceLook): (i: number) => string
 }
 
 /** The words where they part, since two long texts may start alike. */
-function wordsApart(is: string, was: string): string {
+function wordsApart(before: PlaceLook, after: PlaceLook): string {
+  const [was, is] = [startOf(before.words), startOf(after.words)];
+  if (was === is) return 'words further on';
   let at = 0;
   while (at < is.length && is[at] === was[at]) at++;
   const from = at < MOST_WORDS - 10 ? 0 : at - 10;
@@ -99,7 +107,7 @@ function told(all: string[]): string[] {
 export function compareLooks(before: PlaceLook, after: PlaceLook): Compared {
   const isAlike = isBuiltAlike(before, after);
   const styles = stylesApart(before, after);
-  const words = before.words === after.words ? [] : [wordsApart(after.words, before.words)];
+  const words = before.words === after.words ? [] : [wordsApart(before, after)];
   const media = [
     ...(before.pictures.join('\n') === after.pictures.join('\n') ? [] : ['a picture in it']),
     ...(before.links.join('\n') === after.links.join('\n') ? [] : ['a link in it']),
