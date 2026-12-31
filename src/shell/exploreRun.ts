@@ -1,13 +1,13 @@
 // Asking for options of a component (SPEC.md "Options of a component"): of its sheet, which goes on the board first, or
 // of the selected one where there can be no sheet. Everything it does goes through `ExploreDoors`.
 
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import type { AskTarget } from '../shared/claude.ts';
 import { DEFAULT_WISH } from '../shared/componentOptions.ts';
 import { isWhole, type SheetPlan } from '../shared/componentSheet.ts';
 import type { Owner } from '../shared/components.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { NO_ROOM, type SheetDoors, type SheetTarget, sheetScreen } from './sheetRun.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 type Component = NonNullable<SheetTarget>;
 

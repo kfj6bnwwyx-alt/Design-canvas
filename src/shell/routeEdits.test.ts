@@ -1,7 +1,7 @@
 // Edits across the addresses of one param route, over a plain list and what each screen was told.
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { ElementSnapshot, ShellMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el as fixture, same } from './editFixtures.ts';
 import {

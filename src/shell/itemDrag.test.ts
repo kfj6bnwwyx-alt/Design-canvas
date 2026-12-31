@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import { itemDragStore, movedBetween, movedOnBoard, sizedOnBoard, sizesWithout } from './itemDrag.ts';
 
 const frame = (id: string, x: number, more: Partial<FrameModel> = {}): FrameModel => ({

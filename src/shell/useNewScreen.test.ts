@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import { screenDraw } from './screenDraw.ts';
 import { renderHook } from './testRender.ts';
 import { DRAFT_NOT_MADE, type NewScreenOptions, useNewScreen } from './useNewScreen.ts';

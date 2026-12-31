@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { heldBoardWins } from '../shell/boardStore.ts';
 import {
   type Board,
   defaultBoard,
@@ -12,7 +13,6 @@ import {
 import { copyOfFrame, screenOnPage, variantOfFrame } from './boardChanges.ts';
 import { boundsOf, knownHeight, placeFrame, planSwap } from './boardLayout.ts';
 import { BOARD_VERSION, parseBoard } from './boardParse.ts';
-import { heldBoardWins } from './boardStore.ts';
 import { boxesOverlap, itemBoxes, noteBox } from './freeSpace.ts';
 import { DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { Board } from './board.ts';
 import { frameOfSelection, selectionBox, stillDrawn } from './selection.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const board: Board = {
   frames: [{ id: 'f', path: '/', device: 'Laptop', x: 100, y: 200 }],

@@ -1,12 +1,12 @@
 // Asking the screen for its element tree while the Layers tab shows, and what is kept between readings (treeState.ts
 // decides what becomes of it). One question counts at a time: the newest. It is all view state, never saved.
 
+import type { Box } from '../model/viewport.ts';
 import { MAX_TREE_OPEN, MAX_TREE_QUERY, type TreeAnswer, type TreeAsk, type TreeRow } from '../shared/elementTree.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
 import { ReadPacer } from './readPacer.ts';
 import type { RestingScreens } from './restingScreens.ts';
 import { openToSend, sameRows, settledAnswer, type TreeView } from './treeState.ts';
-import type { Box } from './viewport.ts';
 
 /** A screen that doesn't answer in this long is said not to be answering. */
 const SILENT_AFTER = 2000;

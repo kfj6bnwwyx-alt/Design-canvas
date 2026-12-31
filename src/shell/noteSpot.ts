@@ -1,11 +1,11 @@
 // Where a new note goes: where it's wanted, or the nearest spot not on top of another note or a card. A note may sit on
 // a screen (that's what people use them for), but a second one at the same place would hide the first.
 
-import { type Board, NOTE_SIZE, type Note } from './board.ts';
-import { boxesOverlap, noteBox } from './freeSpace.ts';
-import { headingBox } from './headings.ts';
-import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Box } from './viewport.ts';
+import { type Board, NOTE_SIZE, type Note } from '../model/board.ts';
+import { boxesOverlap, noteBox } from '../model/freeSpace.ts';
+import { headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT, type Heights } from '../model/shapes.ts';
+import type { Box } from '../model/viewport.ts';
 
 /** How far apart the spots tried are, on screen: the same step at any zoom. In world px it is bounded, so far out the
  * step is no finer than a note and zoomed in no coarser than a note's height. */

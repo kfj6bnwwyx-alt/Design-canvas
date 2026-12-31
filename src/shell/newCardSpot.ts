@@ -1,11 +1,11 @@
 // Where a new note or document card goes: where it's wanted when that is clear of every screen (and its edge), note and
 // card, else the nearest free place, as a duplicate or a paste does (freeSpace.ts, `freeAt`).
 
-import { type Board, NOTE_SIZE, type Note, sizeOf } from './board.ts';
-import { boxesOverlap, freeAt, itemBoxes, noteBox } from './freeSpace.ts';
-import { type HeadingAlign, headingBox } from './headings.ts';
-import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Box, Size } from './viewport.ts';
+import { type Board, NOTE_SIZE, type Note, sizeOf } from '../model/board.ts';
+import { boxesOverlap, freeAt, itemBoxes, noteBox } from '../model/freeSpace.ts';
+import { type HeadingAlign, headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT, type Heights } from '../model/shapes.ts';
+import type { Box, Size } from '../model/viewport.ts';
 
 const inside = (inner: Box, outer: Box) =>
   inner.x >= outer.x &&

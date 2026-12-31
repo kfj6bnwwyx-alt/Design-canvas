@@ -1,7 +1,7 @@
+import { type Board, frameLabel } from '../model/board.ts';
+import { type Box, LABEL_SPACE, type View } from '../model/viewport.ts';
 import type { AskTarget } from '../shared/claude.ts';
-import { type Board, frameLabel } from './board.ts';
 import type { Selection } from './selection.ts';
-import { type Box, LABEL_SPACE, type View } from './viewport.ts';
 
 /** What a request made now would be about: the selected screen or element. Other things on the board aren't asked about. */
 export function askTarget(selection: Selection | null, board: Pick<Board, 'frames'>): AskTarget | null {

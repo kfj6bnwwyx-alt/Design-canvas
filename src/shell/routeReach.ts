@@ -1,9 +1,9 @@
 // What Claude is told of an edit on a param route (SPEC.md, section 5): the route, and the other addresses of it on the
 // board where the element was found, so that it changes the route's component and never one record's page.
 
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
 import { MAX_ALSO_ON } from '../shared/routePatterns.ts';
-import type { FrameModel } from './board.ts';
 import type { EditPages } from './editPages.ts';
 
 /** A screen on another address of an edit's route, to be asked whether it has the element. */

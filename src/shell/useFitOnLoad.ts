@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import type { Size, View } from '../model/viewport.ts';
 import { fitBoard } from './fitBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
-import type { Size, View } from './viewport.ts';
 
 const sameView = (a: View, b: View) => a.x === b.x && a.y === b.y && a.z === b.z;
 

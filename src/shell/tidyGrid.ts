@@ -2,11 +2,11 @@
 // is a unit that stays together in one row. A component's stories are one too, in a row of their own below the pages,
 // whatever their sizes: a size set is one page, so it stays whole there.
 
+import { FRAME_GAP, type FrameModel, sizeOf } from '../model/board.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import { componentKey } from '../shared/stories.ts';
-import { FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
 import { type Arranged, type Laid, ridersPlaced, rowTops, withRiderBoxes } from './boardArrange.ts';
 import type { Rider } from './headingRiders.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** How wide a row of tidied screens may get before the next screen starts a new one. */
 const TIDY_ROW_WIDTH = 6000;

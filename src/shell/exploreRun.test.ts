@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { AskRequest, AskTarget } from '../shared/claude.ts';
 import { DEFAULT_WISH } from '../shared/componentOptions.ts';
 import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
 import type { Owner } from '../shared/components.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import type { FrameModel } from './board.ts';
 import { type ExploreDoors, exploreOptions } from './exploreRun.ts';
 
 const BUTTON = { id: 'src/ui/Button.tsx#Button', name: 'Button', file: 'src/ui/Button.tsx' };

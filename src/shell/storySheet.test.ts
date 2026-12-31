@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { type Board, type FrameModel, type Heading, sizeOf } from '../model/board.ts';
+import { MAX_HEADINGS } from '../model/boardParse.ts';
+import { boxesOverlap } from '../model/freeSpace.ts';
+import { headingBox, MAX_HEADING_TEXT, NAME_ROOM } from '../model/headings.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { storyPath } from '../shared/stories.ts';
-import { type Board, type FrameModel, type Heading, sizeOf } from './board.ts';
 import { arrangedBoard, tidiedBoard } from './boardMaking.ts';
-import { MAX_HEADINGS } from './boardParse.ts';
-import { boxesOverlap } from './freeSpace.ts';
-import { headingBox, MAX_HEADING_TEXT, NAME_ROOM } from './headings.ts';
 import { placedGroup, reflowPlaced, withMoves } from './placed.ts';
 import { headingRoom, type StoryScreen, storySheet, withStorySheet } from './storySheet.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const story = (component: string, state: string, device = 'Laptop', title = `Forms/${component}`): StoryScreen => ({
   path: storyPath(`forms-${component}--${state}`),

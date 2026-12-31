@@ -4,7 +4,7 @@ import { expect, type Page, test } from './test.ts';
 clearBoardBeforeEach();
 
 // A screen with no height of its own follows its page. A page that grows or shrinks by itself must not be taken for one
-// that sizes itself to the window (src/shell/fit.ts), however many screens the board has, and one whose layout never
+// that sizes itself to the window (src/model/fit.ts), however many screens the board has, and one whose layout never
 // rests is still measured (src/inspector/contentHeight.ts).
 
 const drawn = (page: Page) =>

@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import type { Size } from './viewport.ts';
+import type { Size } from '../model/viewport.ts';
 
 /**
  * How big an element is and how much room its parent has, for placing it inside. Measured every render: what it holds

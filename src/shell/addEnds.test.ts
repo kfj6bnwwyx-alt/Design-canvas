@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { addEnd, twinNotice, twinsOf } from './addEnds.ts';
-import type { FrameModel } from './board.ts';
 
 const frame = (id: string, path: string, extra: Partial<FrameModel> = {}): FrameModel =>
   ({ id, path, device: 'Laptop', x: 0, y: 0, ...extra }) as FrameModel;

@@ -1,5 +1,4 @@
 import { type ReactNode, type RefObject, useState } from 'react';
-import type { DocInfo } from '../shared/docs.ts';
 import {
   type Board,
   type CanvasItem,
@@ -9,7 +8,11 @@ import {
   type Heading,
   type Note,
   sizeOf,
-} from './board.ts';
+} from '../model/board.ts';
+import type { Stands } from '../model/headingStand.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { Box, Size, View } from '../model/viewport.ts';
+import type { DocInfo } from '../shared/docs.ts';
 import { CardBoundary } from './CardBoundary.tsx';
 import { Connectors } from './Connectors.tsx';
 import { cardHeights } from './cardHeights.ts';
@@ -20,14 +23,12 @@ import { FrameEdge } from './FrameEdge.tsx';
 import { type FrameEvents, FrameView } from './FrameView.tsx';
 import { letGoOfButton, letGoOfField } from './fieldFocus.ts';
 import { HeadingCard, type HeadingEvents } from './HeadingCard.tsx';
-import type { Stands } from './headingStand.ts';
 import type { Yields } from './headingYield.ts';
 import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { StageGrid } from './StageGrid.tsx';
-import type { Heights } from './shapes.ts';
 import { stageClass } from './stageClass.ts';
 import { useHeadingYields } from './useHeadingYields.ts';
 import { useItemDrag } from './useItemDrag.ts';
@@ -36,7 +37,6 @@ import { useScreenDraw } from './useScreenDraw.ts';
 import { useStableEvents } from './useStableEvents.ts';
 import { useStagePan } from './useStagePan.ts';
 import { useZoomStyle } from './useZoomStyle.ts';
-import type { Box, Size, View } from './viewport.ts';
 import { boardSheets } from './zoomStyle.ts';
 import './Stage.css';
 import type { FrameOrigins } from './frameOrigins.ts';

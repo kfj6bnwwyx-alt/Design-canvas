@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import type { Box, View } from '../model/viewport.ts';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { askPrefill } from './askPrefill.ts';
@@ -18,7 +19,6 @@ import { RunPicker } from './RunPicker.tsx';
 import { isSendKey } from './sendKey.ts';
 import { useLatest } from './useLatest.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
-import type { Box, View } from './viewport.ts';
 import './Claude.css';
 import { useAgentName } from './agentName.ts';
 

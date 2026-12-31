@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import type { MenuEntry } from './contextMenu.ts';
 import { render, renderHook } from './testRender.ts';

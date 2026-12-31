@@ -1,7 +1,7 @@
 // The camera for stepping through a board: how one screen's box is shown on the stage, and how far it can be moved.
 // Boxes are in world px; views and areas are in stage px.
 
-import { type Box, MIN_ZOOM, type View } from './viewport.ts';
+import { type Box, MIN_ZOOM, type View } from '../model/viewport.ts';
 
 /** The part of the stage the screen may use, in stage px. */
 export interface Area {

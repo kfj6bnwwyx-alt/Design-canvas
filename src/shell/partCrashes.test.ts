@@ -2,9 +2,9 @@
 // A part that throws, in the places it's mounted: what a person has half done elsewhere must still be there.
 import { act, createElement, createRef, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Board, FrameModel, Note } from '../model/board.ts';
 import type { Approval, Turn } from '../shared/claude.ts';
 import { BoardStage, type BoardStageProps } from './BoardStage.tsx';
-import type { Board, FrameModel, Note } from './board.ts';
 import { ClaudePanel } from './ClaudePanel.tsx';
 import { claudeDraft } from './claudeDraft.ts';
 import type { ClaudeDomain, OutlineDomain } from './domains.ts';

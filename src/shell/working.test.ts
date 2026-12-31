@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { Turn } from '../shared/claude.ts';
-import type { FrameModel } from './board.ts';
 import { workingOn, workingScreens } from './working.ts';
 
 const turn = (over: Partial<Turn>): Turn => ({ id: 't', prompt: 'x', status: 'running', parts: [], ...over });

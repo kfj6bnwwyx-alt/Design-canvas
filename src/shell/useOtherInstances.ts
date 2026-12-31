@@ -2,8 +2,8 @@
 // looked at once the element the change was made on is found to have it.
 
 import { type RefObject, useEffect, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { askComponent } from './componentsAsk.ts';

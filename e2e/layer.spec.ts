@@ -5,7 +5,7 @@ clearBoardBeforeEach();
 
 // A screen is as tall as its page, so a short page on a laptop's screen is a short window; a modal sized in window
 // units is the device's size, and centred in the short window it is cut off at the top and the bottom. So a screen
-// shows the device's height while a dialog is open over its page (src/inspector/pageLayer.ts, src/shell/fit.ts).
+// shows the device's height while a dialog is open over its page (src/inspector/pageLayer.ts, src/model/fit.ts).
 
 const LAPTOP_HEIGHT = 800;
 

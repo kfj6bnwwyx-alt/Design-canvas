@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { MIN_ZOOM } from '../model/viewport.ts';
 import { hasOutlineRoom, hasRoom, heldView, holeOf, OwnMoves, stepArea, viewOfStep } from './stepView.ts';
-import { MIN_ZOOM } from './viewport.ts';
 
 const wide = { left: 264, top: 24, width: 912, height: 796 }; // stepArea({ width: 1200, height: 900 })
 

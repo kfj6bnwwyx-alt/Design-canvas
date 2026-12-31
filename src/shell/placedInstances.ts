@@ -1,9 +1,9 @@
 // What each screen said of the instances an edit to a component previews on: whether it has any, so that one with none
 // may rest and isn't woken, and whether there are more than are previewed. View state, for the page a screen is on.
 
+import type { FrameModel } from '../model/board.ts';
 import { reachPlace } from '../shared/componentReach.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
 
 type Placed = Extract<InspectorMessage, { type: 'placed' }>;

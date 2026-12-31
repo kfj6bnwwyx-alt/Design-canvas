@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLOCK_LIMIT } from '../../scripts/cpuTime.ts';
-import type { Board } from './board.ts';
-import { boxesOverlap, noteBox } from './freeSpace.ts';
+import type { Board } from '../model/board.ts';
+import { boxesOverlap, noteBox } from '../model/freeSpace.ts';
 import { freeNoteSpot } from './noteSpot.ts';
 
 // CPU-bound with nothing to wait for: the clock's limit would only fail it on a busy machine (see NO_CLOCK_LIMIT).

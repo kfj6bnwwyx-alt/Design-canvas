@@ -1,3 +1,4 @@
+import type { Box, View } from '../model/viewport.ts';
 import { tagGoesBelow } from '../shared/tagPlace.ts';
 import type { BarAsk } from './AskBar.tsx';
 import { BarFields } from './BarFields.tsx';
@@ -13,7 +14,6 @@ import { useBarSpot, useNameSize } from './useBarSpot.ts';
 import { useDoubleClickTime } from './useDoubleClickTime.ts';
 import type { PanelsApi } from './usePanels.ts';
 import { useTokenChoices } from './useTokenChoices.ts';
-import type { Box, View } from './viewport.ts';
 import './ElementBar.css';
 
 interface Props {

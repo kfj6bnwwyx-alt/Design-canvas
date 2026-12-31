@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 import { unhiddenIds } from './unhidden.ts';
 
 const note = (id: string, hidden = false) => ({ id, x: 0, y: 0, runs: [], ...(hidden && { hiddenFromAI: true }) });

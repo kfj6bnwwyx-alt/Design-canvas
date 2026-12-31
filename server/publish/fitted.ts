@@ -1,7 +1,7 @@
 // A published screen is drawn as tall as its page measured on the canvas (`.canvas/fits.json`), not as its device is.
 
-import type { Board } from '../../src/shell/board.ts';
-import type { Fits } from '../../src/shell/fit.ts';
+import type { Board } from '../../src/model/board.ts';
+import type { Fits } from '../../src/model/fit.ts';
 
 /**
  * The board with each screen that follows its page given the height its page measured, so every size the publisher and

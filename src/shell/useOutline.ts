@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import type { Layers } from './layers.ts';
 import { entryIdOf, itemOf, type OutlineDocs, type OutlineEntry, outlineOf } from './outline.ts';
 import { viewForEntry } from './outlineFly.ts';
 import type { Selection } from './selection.ts';
 import type { CameraApi } from './useCamera.ts';
-import type { Size } from './viewport.ts';
 
 /** The layer an entry is on, when it can be hidden: picking something hidden shows it, since the board has to draw it. */
 const LAYER_OF: Partial<Record<OutlineEntry['kind'], keyof Layers>> = { note: 'notes', doc: 'docs' };

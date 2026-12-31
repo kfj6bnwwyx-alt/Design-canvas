@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Board, NOTE_SIZE } from './board.ts';
+import { type Board, NOTE_SIZE } from '../model/board.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { duplicateBox } from './duplicateBox.ts';
-import { noteBox } from './freeSpace.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const frame = { id: 'f1', path: '/', device: 'Laptop', x: 0, y: 0 };
 const board = { frames: [frame], notes: [], connectors: [] } as unknown as Board;

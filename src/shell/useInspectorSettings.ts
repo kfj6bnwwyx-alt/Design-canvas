@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { InspectMode } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 
 /** The mode, theme and motion every screen shares. Returns how to tell a screen that has just loaded. */

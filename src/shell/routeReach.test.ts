@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
 import { isEdit } from '../shared/editParse.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { editPagesFor, NO_ROUTES } from './editPages.ts';

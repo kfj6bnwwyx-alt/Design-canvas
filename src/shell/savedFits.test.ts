@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Fits } from './fit.ts';
+import type { Fits } from '../model/fit.ts';
 import { fetchFits, fitsOfScreens, sendFits, withSavedFits } from './savedFits.ts';
 
 afterEach(() => vi.unstubAllGlobals());

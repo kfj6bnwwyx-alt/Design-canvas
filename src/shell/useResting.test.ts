@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import type { Facts } from './restingCandidates.ts';
 import { restingScreens } from './restingScreens.ts';

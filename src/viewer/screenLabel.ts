@@ -1,8 +1,8 @@
 // What a screen's label shows: its name, the page it's on, and small tags, as the shell's name bar does.
 
+import { type FrameModel, frameLabel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import type { ScreenSource } from '../shared/published.ts';
-import { type FrameModel, frameLabel } from '../shell/board.ts';
 
 export interface ScreenLabel {
   name: string;

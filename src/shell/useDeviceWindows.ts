@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { deviceOf, type FrameModel } from './board.ts';
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import type { Inspectors } from './bridge.ts';
 import { deviceChanges } from './deviceChanges.ts';
 

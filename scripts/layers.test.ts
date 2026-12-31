@@ -16,52 +16,27 @@ const MAY: Record<string, readonly string[]> = {
 
 /** What breaks that today, as `file -> file`. It may only get shorter. */
 const KNOWN: string[] = [
-  'server/boardOutside.ts -> src/shell/boardParse.ts',
-  'server/boardSides.ts -> src/shell/board.ts',
-  'server/boardSides.ts -> src/shell/boardParse.ts',
-  'server/boardSides.ts -> src/shell/resolveMerge.ts',
-  'server/canvas/mcpEndpoint.ts -> src/shell/boardParse.ts',
   'server/canvas/mcpEndpoint.ts -> src/shell/editPages.ts',
   'server/canvas/mcpEndpoint.ts -> src/shell/savedEditsParse.ts',
   'server/detect/compiledBootstrap.ts -> src/shell/colors.ts',
-  'server/draftTidy.ts -> src/shell/boardParse.ts',
-  'server/issues/renamedDocs.ts -> src/shell/boardParse.ts',
-  'server/mcp/headingTools.ts -> src/shell/headings.ts',
   'server/mcp/waitingEdits.ts -> src/shell/editPages.ts',
   'server/mcp/waitingEdits.ts -> src/shell/editSending.ts',
   'server/mcp/waitingEdits.ts -> src/shell/edits.ts',
-  'server/publish/assemble.ts -> src/shell/board.ts',
-  'server/publish/assemble.ts -> src/shell/boardParse.ts',
-  'server/publish/fitted.ts -> src/shell/board.ts',
-  'server/publish/fitted.ts -> src/shell/fit.ts',
-  'server/publish/hidden.ts -> src/shell/board.ts',
-  'server/publish/hidden.ts -> src/shell/connectors.ts',
-  'server/publish/index.ts -> src/shell/board.ts',
-  'server/publish/lineEnds.ts -> src/shell/board.ts',
-  'server/publish/lineEnds.ts -> src/shell/lineEnds.ts',
-  'server/publish/pins.ts -> src/shell/board.ts',
-  'server/publish/read.ts -> src/shell/board.ts',
-  'server/publish/read.ts -> src/shell/boardParse.ts',
-  'server/publish/read.ts -> src/shell/fit.ts',
-  'server/publish/read.ts -> src/shell/fitsParse.ts',
-  'server/publish/sources.ts -> src/shell/board.ts',
-  'server/publish/summary.ts -> src/shell/board.ts',
-  'server/publish/unsent.ts -> src/shell/board.ts',
   'server/publish/unsent.ts -> src/shell/edits.ts',
   'server/publish/unsent.ts -> src/shell/savedEditsParse.ts',
-  'server/publish/unsentCss.ts -> src/shell/board.ts',
   'server/publish/unsentCss.ts -> src/shell/edits.ts',
-  'server/routes/board.ts -> src/shell/boardParse.ts',
-  'server/routes/board.ts -> src/shell/fitsParse.ts',
   'server/unusedTokens.ts -> src/shell/addedCheck.ts',
   'server/unusedTokens.ts -> src/shell/edits.ts',
   'server/unusedTokens.ts -> src/shell/tokenEdits.ts',
-  'src/shared/headingCommands.ts -> src/shell/headings.ts',
-  'src/shared/published.ts -> src/shell/board.ts',
-  'src/shared/published.ts -> src/shell/boardParse.ts',
+  'src/shared/headingCommands.ts -> src/model/headings.ts',
+  'src/shared/published.ts -> src/model/board.ts',
+  'src/shared/published.ts -> src/model/boardParse.ts',
   'src/shell/boardWheel.ts -> src/inspector/scroll.ts',
   'src/shell/snapshotMessages.ts -> src/inspector/viewMessages.ts',
 ];
+
+/** Names only a browser has are unknown to the compiler here; this one is in every runtime. */
+const EVERYWHERE = new Set(['URL']);
 
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'server'], {
   encoding: 'utf8',
@@ -96,6 +71,24 @@ function breaks(file: string, code: string): string[] {
   });
 }
 
+/** What the compiler, told of no browser, can't make sense of in `src/model/`. */
+function browserNames(): string[] {
+  const model = files.filter((file) => folderOf(file) === 'model');
+  const flags = '--ignoreConfig --noEmit --strict --skipLibCheck --allowImportingTsExtensions --pretty false';
+  const how = '--target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023';
+  let said = '';
+  try {
+    execFileSync('node_modules/.bin/tsc', [...flags.split(' '), ...how.split(' '), ...model], { encoding: 'utf8' });
+  } catch (error) {
+    said = (error as { stdout?: string }).stdout || String(error);
+  }
+  // `src/shared/` is compiled along with it, and may use the browser.
+  return said
+    .split('\n')
+    .filter((line) => line.trim() && !/^(?:src\/shared\/|\s)/.test(line))
+    .filter((line) => !EVERYWHERE.has(/Cannot find name '(\w+)'/.exec(line)?.[1] ?? ''));
+}
+
 describe('the folders', () => {
   it('import only from those they may', () => {
     const found = files.filter((file) => folderOf(file) in MAY).flatMap((f) => breaks(f, fs.readFileSync(f, 'utf8')));
@@ -116,5 +109,12 @@ describe('the folders', () => {
     for (const way of ways) expect(breaks('src/model/x.ts', way), way).toEqual(['src/model/x.ts -> src/shell/a.ts']);
     expect(breaks('src/model/x.ts', "import { useState } from 'react';")).toEqual(['src/model/x.ts -> react']);
     expect(breaks('src/shell/x.ts', "import '../model/a.ts'; import 'react';")).toEqual([]);
+  });
+});
+
+describe('src/model/', () => {
+  // The compiler starts slowly on a machine doing much else.
+  it('uses nothing only a browser has', { timeout: 60_000 }, () => {
+    expect(browserNames()).toEqual([]);
   });
 });

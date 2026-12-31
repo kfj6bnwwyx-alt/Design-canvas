@@ -1,7 +1,7 @@
 // The fitted heights (fit.ts) in browser storage, where they stop a screen jumping on every reload.
 
-import type { Fits } from './fit.ts';
-import { parseFitMap } from './fitsParse.ts';
+import type { Fits } from '../model/fit.ts';
+import { parseFitMap } from '../model/fitsParse.ts';
 
 // v2: heights measured with window units pinned; pages marked unfittable before that deserve another try.
 const storageKey = (target: string) => `canvas:fits:v2:${target}`;

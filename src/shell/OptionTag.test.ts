@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
-import { readFrame } from './boardParse.ts';
+import type { FrameModel } from '../model/board.ts';
+import { readFrame } from '../model/boardParse.ts';
 import { OptionTag } from './OptionTag.tsx';
 import { render } from './testRender.ts';
 

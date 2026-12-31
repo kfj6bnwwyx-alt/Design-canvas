@@ -1,12 +1,12 @@
 // The small bar at a selected element: which fields it has, what its space reads as, and where it goes on the board.
 
+import type { Box, View } from '../model/viewport.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { TAG_ABOVE, TAG_BELOW, TAG_HEIGHT } from '../shared/tagPlace.ts';
 import { parseField, showField } from './fieldValue.ts';
 import type { MenuSide } from './menuSpot.ts';
 import type { Tool } from './Stage.tsx';
 import type { ElementSelection, Selection } from './selection.ts';
-import type { Box, View } from './viewport.ts';
 
 export type BarField = 'font-size' | 'font-weight' | 'color' | 'background-color' | 'border-radius' | 'space';
 

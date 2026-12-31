@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clampDocWidth, clampFrameHeight } from './board.ts';
+import { clampDocWidth, clampFrameHeight } from '../model/board.ts';
 import { heightDrag, moveDrag, widthDrag } from './dragKinds.ts';
 
 describe('moveDrag', () => {

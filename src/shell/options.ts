@@ -1,12 +1,12 @@
 // Options to choose between: screens Claude drew for another screen (`optionOf`) and variants of it (`variant.of`).
 // Picking one keeps it and removes the rest.
 
+import { type FrameModel, frameLabel } from '../model/board.ts';
+import type { OptionMark } from '../model/boardChanges.ts';
 import type { AskRequest } from '../shared/claude.ts';
 import { addsText } from '../shared/componentOptions.ts';
 import { sheetAt } from '../shared/componentSheet.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type FrameModel, frameLabel } from './board.ts';
-import type { OptionMark } from './boardChanges.ts';
 
 const sourceId = (f: FrameModel) => f.optionOf ?? f.variant?.of;
 

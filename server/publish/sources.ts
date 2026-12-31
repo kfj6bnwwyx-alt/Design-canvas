@@ -2,9 +2,9 @@
 // live, and anything else is a picture taken when publishing. Decided here from what's already been found out, so it's
 // tested without a network or a browser.
 
+import type { FrameModel } from '../../src/model/board.ts';
 import { DRAFT_BASE, draftSlug } from '../../src/shared/drafts.ts';
 import { isPublicUrl } from '../../src/shared/published.ts';
-import type { FrameModel } from '../../src/shell/board.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 import { withoutAddresses, withoutCredentials } from './addresses.ts';
 import type { Landing } from './redirects.ts';

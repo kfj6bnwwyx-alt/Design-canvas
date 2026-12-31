@@ -3,7 +3,7 @@
 // second, by the same amount per pixel. A page that grows by itself doesn't give anything back, and one that doesn't
 // care does neither. So the answer needs both edges.
 
-import type { Reading } from './fit.ts';
+import type { Reading } from '../model/fit.ts';
 import { MAX_RATIO, MIN_RATIO } from './stairs.ts';
 
 /** A change this small is rounding. */

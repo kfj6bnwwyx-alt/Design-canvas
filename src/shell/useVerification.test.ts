@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';

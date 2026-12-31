@@ -4,8 +4,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { reachPlace } from '../shared/componentReach.ts';
-import type { FrameModel } from './board.ts';
 import { clickAgain } from './clickAgain.ts';
 import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
@@ -97,16 +97,18 @@ const KEPT_PRIVATE: Record<string, string> = {
   'styleChanges.waiting': 'by request',
 };
 
-/** What `pattern` finds in the shell's modules, each with its file's name. */
+/** What `pattern` finds in the shell's modules and the board's rules, each with its file's name. */
 const inModules = (pattern: RegExp): { file: string; name: string }[] =>
-  readdirSync(import.meta.dirname)
-    .filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))
-    .flatMap((f) =>
-      [...readFileSync(join(import.meta.dirname, f), 'utf8').matchAll(pattern)].map(([, name]) => ({
-        file: f.replace(/\.tsx?$/, ''),
-        name,
-      })),
-    );
+  ['.', '../model'].flatMap((folder) =>
+    readdirSync(join(import.meta.dirname, folder))
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))
+      .flatMap((f) =>
+        [...readFileSync(join(import.meta.dirname, folder, f), 'utf8').matchAll(pattern)].map(([, name]) => ({
+          file: f.replace(/\.tsx?$/, ''),
+          name,
+        })),
+      ),
+  );
 
 /**
  * The objects the shell's modules export: `export const name = new Store()`, `= makeStore()` or `= { … }`. Read from the

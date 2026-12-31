@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
+import { DEVICES } from '../model/viewport.ts';
 import { type NewScreen, pagesToOffer, screensToAdd, withAsked } from './addPages.ts';
-import type { FrameModel } from './board.ts';
 import { useSeenPages } from './seenPages.ts';
 import { usePageSuggestions } from './usePageSuggestions.ts';
-import { DEVICES } from './viewport.ts';
 
 const toggled = (list: string[], item: string) =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item];

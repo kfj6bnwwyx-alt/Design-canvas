@@ -1,5 +1,5 @@
+import { clampDocWidth, type Doc } from '../model/board.ts';
 import { type DocInfo, docFile } from '../shared/docs.ts';
-import { clampDocWidth, type Doc } from './board.ts';
 import { NumberField } from './NumberField.tsx';
 import { useDragSize } from './useItemDragView.ts';
 

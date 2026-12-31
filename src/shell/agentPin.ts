@@ -2,11 +2,11 @@
 // reports its box with the pins (`track-pins`), so the marker can sit on it, and a screen that can't find it is
 // worked on as a whole.
 
+import type { FrameModel } from '../model/board.ts';
+import { boxOn, type PinRects, shownPart } from '../model/lineEnds.ts';
+import type { Shape } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
 import type { PinRef } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
-import { boxOn, type PinRects, shownPart } from './lineEnds.ts';
-import type { Shape } from './shapes.ts';
-import type { Size } from './viewport.ts';
 
 /** What the element is followed as: no thread's id, which has no colon, and no line's end, which ends in one. */
 export const AGENT_PIN = 'agent:marker';

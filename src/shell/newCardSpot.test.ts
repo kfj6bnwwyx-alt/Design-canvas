@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Board, NOTE_SIZE } from './board.ts';
-import { boxesOverlap, itemBoxes, noteBox } from './freeSpace.ts';
+import { type Board, NOTE_SIZE } from '../model/board.ts';
+import { boxesOverlap, itemBoxes, noteBox } from '../model/freeSpace.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
 import { freeDocAt, freeNoteAt } from './newCardSpot.ts';
-import { DOC_HEIGHT } from './shapes.ts';
 
 const sizes = { s1: { width: 1280, height: 800 } };
 const board = {

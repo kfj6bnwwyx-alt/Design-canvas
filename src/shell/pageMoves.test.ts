@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
-import { type History, startHistory } from './history.ts';
+import type { Board } from '../model/board.ts';
+import { type History, startHistory } from '../model/history.ts';
 import { type PagedStep, pageMoved } from './pageMoves.ts';
 
 const frame = (id: string, path: string) => ({ id, path, device: 'Laptop', x: 0, y: 0 });

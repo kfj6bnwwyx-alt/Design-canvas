@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
-import type { Fits } from './fit.ts';
-import { savedFitsText } from './fitsParse.ts';
+import type { Fits } from '../model/fit.ts';
+import { savedFitsText } from '../model/fitsParse.ts';
 import { fetchFits, fitsOfScreens, sendFits, withSavedFits } from './savedFits.ts';
 
 /** Measurements come in bursts as pages load: the project's file is written once they've settled. */

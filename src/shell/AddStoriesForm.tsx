@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
+import { DEVICES } from '../model/viewport.ts';
 import type { Story } from '../shared/stories.ts';
-import type { FrameModel } from './board.ts';
 import {
   addLabel,
   groupCheck,
@@ -11,7 +12,6 @@ import {
   storyScreens,
 } from './storyPicking.ts';
 import type { StoryScreen } from './storySheet.ts';
-import { DEVICES } from './viewport.ts';
 
 const toggled = <T,>(list: ReadonlySet<T>, item: T) => {
   const next = new Set(list);

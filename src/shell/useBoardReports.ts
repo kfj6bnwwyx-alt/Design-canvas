@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react';
+import type { Board } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import type { DocInfo } from '../shared/docs.ts';
 import type { NamedThing } from '../shared/names.ts';
-import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
 import { withHeights } from './names.ts';
-import type { Size } from './viewport.ts';
 
 const REPORT_DELAY = 300;
 

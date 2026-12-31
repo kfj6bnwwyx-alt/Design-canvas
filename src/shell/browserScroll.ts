@@ -1,4 +1,4 @@
-import type { View } from './viewport.ts';
+import type { View } from '../model/viewport.ts';
 
 /** The part of the stage this reads and writes. */
 export type Scrolled = Pick<HTMLElement, 'scrollLeft' | 'scrollTop'>;

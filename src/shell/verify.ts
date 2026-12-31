@@ -1,9 +1,10 @@
 // Checking that an applied edit really landed (SPEC.md section 6): which
 // screens can show it, and whether the measured styles match.
 
+import type { FrameModel } from '../model/board.ts';
+import { deviceByName } from '../model/viewport.ts';
 import type { Change } from '../shared/edit.ts';
 import type { ResolvedValue, StyleProp } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import { sameColor } from './colors.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { changeKey, onPage, type TrackedEdit } from './edits.ts';
@@ -12,7 +13,6 @@ import { px } from './scaleCore.ts';
 import { sameShadow } from './shadows.ts';
 import { type Compare, normalValue, PROPS } from './styleProps.ts';
 import { type Shadowed, shadowedEverywhere } from './variantOverride.ts';
-import { deviceByName } from './viewport.ts';
 
 /** The props one screen must show, and the values they should have. */
 export interface Check {

@@ -1,10 +1,10 @@
 // The matches Show similar has on the board, read from each screen's page for the form that makes a component of them.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { MAX_READ_MATCHES, type MatchRead } from '../shared/makeComponent.ts';
 import { pageKey } from '../shared/paths.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { type MatchRow, matchKey, matchRows } from './makeForm.ts';
 import { MatchReader } from './matchReader.ts';

@@ -1,7 +1,7 @@
 import { type MouseEvent, memo, type ReactNode } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
-import type { FrameModel } from '../shell/board.ts';
 import { savedText } from './dateText.ts';
 import { PictureLayer } from './PictureLayer.tsx';
 import { pictureScale, type Size, screenSpot } from './pictureSpot.ts';

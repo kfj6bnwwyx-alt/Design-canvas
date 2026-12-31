@@ -1,8 +1,8 @@
 // Where a screen Claude added ended up when its page sent it elsewhere (a redirect), and who else shows that address.
 // A board can then hold two screens of one page at one size, the second named "Laptop (2)", which is worth saying.
 
+import type { FrameModel } from '../model/board.ts';
 import { samePage } from '../shared/paths.ts';
-import type { FrameModel } from './board.ts';
 
 export interface AddEnd {
   /** The address the screen is at now, which isn't the one it was asked for. */

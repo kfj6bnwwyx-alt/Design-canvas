@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { deviceChanges } from './deviceChanges.ts';
 
 const frame = (id: string, device: string): FrameModel => ({ id, path: '/', device, x: 0, y: 0 });

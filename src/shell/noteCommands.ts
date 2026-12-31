@@ -1,14 +1,14 @@
 // Where a note Claude adds is wanted: beside the screen, note or document card it's about (to its right, or below it),
 // or in the middle of what the person is looking at. The nearest free spot to that (noteSpot.ts) is where it lands.
 
+import { type Board, NOTE_SIZE, sizeOf } from '../model/board.ts';
+import { MAX_COORD } from '../model/boardParse.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { DOC_HEIGHT, type Heights } from '../model/shapes.ts';
+import type { Box, Size } from '../model/viewport.ts';
 import type { PointRequest } from '../shared/lineCommands.ts';
 import type { AddNoteRequest, NoteNear, NoteSide } from '../shared/noteCommands.ts';
-import { type Board, NOTE_SIZE, sizeOf } from './board.ts';
-import { MAX_COORD } from './boardParse.ts';
-import { noteBox } from './freeSpace.ts';
 import { type Found, isError, pointFor, screenFor } from './lineCommands.ts';
-import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Box, Size } from './viewport.ts';
 
 type Point = { x: number; y: number };
 

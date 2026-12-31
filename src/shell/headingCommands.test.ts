@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
+import { headingBox } from '../model/headings.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { parseBoardNotes } from '../shared/boardNotes.ts';
 import { parseAddHeading } from '../shared/headingCommands.ts';
-import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
 import { wantedHeadingSpot } from './headingCommands.ts';
-import { headingBox } from './headings.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const board: Board = {
   frames: [{ id: 'f', path: '/pricing', device: 'Laptop', x: 1000, y: 500 }],

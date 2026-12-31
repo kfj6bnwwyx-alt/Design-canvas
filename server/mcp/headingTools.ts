@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { HEADING_SIZES, MAX_HEADING_SUB, MAX_HEADING_TEXT } from '../../src/model/headings.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { HEADING_SIDES, NEAR_AND_POINT } from '../../src/shared/headingCommands.ts';
 import { MAX_POINT_OFFSET } from '../../src/shared/lineCommands.ts';
-import { HEADING_SIZES, MAX_HEADING_SUB, MAX_HEADING_TEXT } from '../../src/shell/headings.ts';
 import { pagePath } from './pagePath.ts';
 import { error, outcomeOf } from './replies.ts';
 import type { McpOptions } from './server.ts';

@@ -1,10 +1,10 @@
 // Reading the other instances of a component in the screens: before Claude applies a change to one use, so that what
 // else changed can be told, and after the check of any change to a component (otherInstances.ts says what it comes to).
 
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import { reachPlace } from '../shared/componentReach.ts';
 import { type ComponentDetail, tagsWritten } from '../shared/components.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { onPage, type TrackedEdit } from './edits.ts';
 import {

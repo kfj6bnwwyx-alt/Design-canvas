@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import { endAtPoint, spotAtPoint, worldPointOf } from './linkPoints.ts';
 
 const frame: FrameModel = { id: 'a', path: '/', device: 'Desktop', x: 100, y: 100 };

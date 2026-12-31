@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { samePage } from '../shared/paths.ts';
-import type { FrameModel } from './board.ts';
 
 type Named = Pick<FrameModel, 'path' | 'name' | 'variant'>;
 

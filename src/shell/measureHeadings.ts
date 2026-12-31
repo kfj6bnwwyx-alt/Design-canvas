@@ -1,7 +1,7 @@
 // Measures a heading's text with a canvas, in the board's font at the heading's weight and letter spacing, for
 // `headingMeasure.ts`, which is told of it as the canvas and the published viewer start.
 
-import type { HeadingLine } from './headingMeasure.ts';
+import type { HeadingLine } from '../model/headingMeasure.ts';
 
 const SIZE = 100;
 let context: CanvasRenderingContext2D | null | undefined;

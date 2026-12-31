@@ -3,11 +3,11 @@
 // is read, through the parsers a saved board goes through, and only while the person pressed the key: the browser's
 // `copy` and `paste` events give it, so nothing asks for permission and nothing reads the clipboard by itself.
 
+import type { Heading, Note } from '../model/board.ts';
+import { readFrame, readHeading, readNote } from '../model/boardParse.ts';
+import type { Size } from '../model/viewport.ts';
 import { isObject } from '../shared/guards.ts';
-import type { Heading, Note } from './board.ts';
 import type { Clip } from './boardClipboard.ts';
-import { readFrame, readHeading, readNote } from './boardParse.ts';
-import type { Size } from './viewport.ts';
 
 /** The format in the system clipboard that only the canvas writes and reads. */
 export const CLIP_TYPE = 'application/x-canvas-clip';

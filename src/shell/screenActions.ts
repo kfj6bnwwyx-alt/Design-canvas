@@ -1,4 +1,5 @@
-import { planSwap } from './boardLayout.ts';
+import { planSwap } from '../model/boardLayout.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import type { Inspectors } from './bridge.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { moveOf } from './screenMoves.ts';
@@ -8,7 +9,6 @@ import { textHolds } from './textHolds.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 export interface ScreenOptions {
   boards: Pick<BoardApi, 'board' | 'fitToPage' | 'removeFrames' | 'renameVariant' | 'resizeFrame' | 'updateFrame'>;

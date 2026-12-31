@@ -1,16 +1,16 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import type { FrameModel } from '../model/board.ts';
+import type { Point } from '../model/shapes.ts';
+import type { View } from '../model/viewport.ts';
 import { askSpot } from './askTarget.ts';
-import type { FrameModel } from './board.ts';
 import { chooserSpot } from './chooserSpot.ts';
 import type { Drawn } from './drawnSize.ts';
 import { NewScreenForm } from './NewScreenForm.tsx';
 import { floating, PartBoundary } from './PartBoundary.tsx';
 import { screenDraw } from './screenDraw.ts';
-import type { Point } from './shapes.ts';
 import { useMeasuredHeight } from './useMeasuredHeight.ts';
 import type { NewScreenApi } from './useNewScreen.ts';
 import { useOutsideClose } from './useOutsideClose.ts';
-import type { View } from './viewport.ts';
 
 /** `.new-screen` and its box round it (NewScreen.css). */
 const FORM_WIDTH = 298;

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Board, CanvasItem, Doc, FrameModel } from '../model/board.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
+import type { Box, View } from '../model/viewport.ts';
 import { type DocInfo, docInfo } from '../shared/docs.ts';
-import type { Board, CanvasItem, Doc, FrameModel } from './board.ts';
 import { type AddingOptions, boardAdding, DOC_COPY_NOT_PLACED, DOC_NOT_COPIED, DOC_NOT_MADE } from './boardAdding.ts';
 import { boardClipboard, type Clip } from './boardClipboard.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Duplicate } from './duplicates.ts';
 import { type ScreenOptions, screenActions } from './screenActions.ts';
-import { DOC_HEIGHT } from './shapes.ts';
-import type { Box, View } from './viewport.ts';
 
 const frame = (id: string, path = '/', more: Partial<FrameModel> = {}): FrameModel => ({
   id,

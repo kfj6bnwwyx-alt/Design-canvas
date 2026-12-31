@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import type { Inspectors } from './bridge.ts';
 import { renderHook } from './testRender.ts';
 import { useTokenReads } from './useTokenReads.ts';

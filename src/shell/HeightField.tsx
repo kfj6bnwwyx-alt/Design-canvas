@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { HeightSource } from './fit.ts';
+import type { HeightSource } from '../model/fit.ts';
 
 /** A screen's height: following its page unless someone types one in. */
 export function HeightField({

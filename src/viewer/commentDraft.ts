@@ -1,12 +1,12 @@
 // A comment started on a published board: where it's anchored, made as the canvas makes one (shell/pins.ts), and the
 // link that takes it to the project's GitHub issues, where `canvas issues` reads it back as a thread.
 
+import { type Doc, deviceOf, type FrameModel, frameLabel } from '../model/board.ts';
 import type { CommentAnchor } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { type IssueComment, issueUrl } from '../shared/issueComment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { type PublishedBoard, type ScreenSource, screenSize } from '../shared/published.ts';
-import { type Doc, deviceOf, type FrameModel, frameLabel } from '../shell/board.ts';
 import { elementName } from '../shell/names.ts';
 import { clickedAnchor } from '../shell/pins.ts';
 import { pictureScale, toPicture } from './pictureSpot.ts';

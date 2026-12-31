@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { fitsAfter, fullHeightOf, heightSourceOf, shownLayersOf, without } from './frameSizeParts.ts';
 
 const frame = (extra: Partial<FrameModel> = {}): FrameModel => ({

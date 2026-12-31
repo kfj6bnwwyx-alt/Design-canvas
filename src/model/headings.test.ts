@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { movedOnBoard } from '../shell/itemDrag.ts';
 import type { Board } from './board.ts';
 import { headingsOf, newHeading, withHeading, withHeadingPatched, withoutItem } from './boardChanges.ts';
 import { BOARD_VERSION, boardText, MAX_HEADINGS, parseBoard } from './boardParse.ts';
@@ -13,7 +14,6 @@ import {
   SUB_FLOOR,
   subFont,
 } from './headings.ts';
-import { movedOnBoard } from './itemDrag.ts';
 
 const frame = { id: 'f_one', path: '/', device: 'Desktop', x: 0, y: 0 };
 const read = (headings: unknown[], more: object = {}) =>

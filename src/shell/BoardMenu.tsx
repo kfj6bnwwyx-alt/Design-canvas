@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
+import type { CanvasItem, FrameModel } from '../model/board.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
-import type { CanvasItem, FrameModel } from './board.ts';
 import { boardClipboard, type Clip, whyNotPasted } from './boardClipboard.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import {

@@ -2,8 +2,8 @@
 // Verification across the addresses of one param route: each screen answers for its own page.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { editPagesFor, NO_ROUTES } from './editPages.ts';

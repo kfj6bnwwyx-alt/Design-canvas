@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { storyPath } from '../shared/stories.ts';
-import type { FrameModel } from './board.ts';
 import { arrangeScreens, newScreens, screensToRemove } from './boardArrange.ts';
 
 let n = 0;

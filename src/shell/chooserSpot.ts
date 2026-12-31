@@ -1,5 +1,5 @@
+import type { Box, View } from '../model/viewport.ts';
 import { askSpot } from './askTarget.ts';
-import type { Box, View } from './viewport.ts';
 
 const PAD = 12;
 /** Kept clear of the floating toolbar along the bottom. */

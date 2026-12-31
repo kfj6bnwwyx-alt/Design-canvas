@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Board } from '../model/board.ts';
 import type { DocInfo } from '../shared/docs.ts';
-import type { Board } from './board.ts';
 import { docRenamer, followRename, RECREATE_FAILED, RENAME_FAILED } from './docRenaming.ts';
 import type { Snapshot } from './useUndo.ts';
 

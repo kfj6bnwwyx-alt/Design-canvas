@@ -1,7 +1,7 @@
 // A token's edit on the server: kept, sent to Claude and logged like any other, with no element to show or write.
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../src/model/board.ts';
 import type { Edit } from '../src/shared/edit.ts';
-import type { FrameModel } from '../src/shell/board.ts';
 import type { TrackedEdit } from '../src/shell/edits.ts';
 import { ActivityLog } from './activity.ts';
 import { EditPictures } from './editPictures.ts';

@@ -1,7 +1,7 @@
 import { type CSSProperties, useSyncExternalStore } from 'react';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import { itemDrag, type Point } from './itemDrag.ts';
-import type { Size } from './viewport.ts';
 
 /** The board as it's drawn, with what's being dragged where it is now (itemDrag.ts): for what follows it. */
 export function useShownBoard(board: Board): Board;

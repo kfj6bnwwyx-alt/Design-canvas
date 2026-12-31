@@ -1,14 +1,14 @@
 // A page shown at several sizes together: screens that came from "Show at other sizes", with the one they came from,
 // share a `sizeSet` id. Dragging one moves them all (unless Alt is held), and each can be detached or deleted alone.
 
+import { type Board, type FrameModel, newId, sizeOf } from '../model/board.ts';
+import { withFrameChanged } from '../model/boardChanges.ts';
+import { MAX_COORD } from '../model/boardParse.ts';
+import { freeRow } from '../model/freeSpace.ts';
+import type { Heights } from '../model/shapes.ts';
+import { deviceByName, type Size } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, type FrameModel, newId, sizeOf } from './board.ts';
-import { withFrameChanged } from './boardChanges.ts';
-import { MAX_COORD } from './boardParse.ts';
 import { FULL_BOARD, fitsAt, NO_ROOM } from './duplicates.ts';
-import { freeRow } from './freeSpace.ts';
-import type { Heights } from './shapes.ts';
-import { deviceByName, type Size } from './viewport.ts';
 
 type Sizes = Record<string, Size>;
 

@@ -1,11 +1,11 @@
 // What a line's end is on, in words, for its panel.
 
+import type { Board, ConnectorEnd, FrameModel } from '../model/board.ts';
+import { isAttached } from '../model/connectors.ts';
+import type { EndBoxes, EndName } from '../model/lineEnds.ts';
+import { END_NAMES } from '../model/lineEnds.ts';
+import { markedText } from '../model/notes.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { Board, ConnectorEnd, FrameModel } from './board.ts';
-import { isAttached } from './connectors.ts';
-import type { EndBoxes, EndName } from './lineEnds.ts';
-import { END_NAMES } from './lineEnds.ts';
-import { markedText } from './notes.ts';
 import { EMPTY_NOTE, noteLabel, type OutlineDocs } from './outline.ts';
 import { pageName } from './pageName.ts';
 

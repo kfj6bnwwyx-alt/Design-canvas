@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, FrameModel, Heading } from './board.ts';
+import type { Board, FrameModel, Heading } from '../model/board.ts';
+import { boxesOverlap } from '../model/freeSpace.ts';
+import { headingBox } from '../model/headings.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { arrangedBoard, tidiedBoard } from './boardMaking.ts';
-import { boxesOverlap } from './freeSpace.ts';
 import { ridersOf } from './headingRiders.ts';
-import { headingBox } from './headings.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const W = 1000;
 const H = 600;

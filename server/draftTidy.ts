@@ -9,8 +9,8 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { parseBoard } from '../src/model/boardParse.ts';
 import { DRAFT_BASE, DRAFT_FOLDER, draftSlug } from '../src/shared/drafts.ts';
-import { parseBoard } from '../src/shell/boardParse.ts';
 import { linkedDrafts, mentionedDrafts } from './draftLinks.ts';
 import { moveDraftAside } from './draftRemoved.ts';
 import { canvasFile, listOwnFolder, readOwnFile } from './ownFile.ts';

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { TakenOut } from '../shared/similar.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditPages } from './editPages.ts';
 import { restingScreens } from './restingScreens.ts';

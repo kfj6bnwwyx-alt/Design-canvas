@@ -1,7 +1,8 @@
 // What putting a component sheet on the board is given of the shell.
 
+import type { FrameModel } from '../model/board.ts';
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import { askTarget } from './askTarget.ts';
-import type { FrameModel } from './board.ts';
 import type { AddingActions } from './boardAdding.ts';
 import { askSheet, askSheetWay } from './componentsAsk.ts';
 import type { ExploreDoors } from './exploreRun.ts';
@@ -14,7 +15,6 @@ import { type SheetDoors, sheetScreen } from './sheetRun.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import { askStoriesOrNot } from './useStories.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 interface Parts {
   frames: FrameModel[];

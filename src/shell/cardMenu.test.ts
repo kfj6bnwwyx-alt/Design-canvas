@@ -2,9 +2,9 @@
 // A note that can't be drawn is still a note on the board: it can be right-clicked and deleted.
 import { act, createElement, createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Board, CanvasItem } from '../model/board.ts';
 import { BoardMenu } from './BoardMenu.tsx';
 import { BoardStage, type BoardStageProps } from './BoardStage.tsx';
-import type { Board, CanvasItem } from './board.ts';
 import type { ClaudeDomain } from './domains.ts';
 import { PinRectStore } from './pins.ts';
 import { render } from './testRender.ts';

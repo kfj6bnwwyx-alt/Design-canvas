@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { NOTE_ANGLE, NOTE_SIZE, type Note } from '../shell/board.ts';
+import { NOTE_ANGLE, NOTE_SIZE, type Note } from '../model/board.ts';
 
 interface Props {
   note: Note;

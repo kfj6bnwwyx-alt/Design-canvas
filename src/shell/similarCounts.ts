@@ -2,10 +2,10 @@
 // view state: never saved, no step of undo's, and nothing of it is on a published board. One for the page, like
 // `restingScreens`. When a screen at rest is woken to be counted is similarWaking.ts.
 
+import type { FrameModel } from '../model/board.ts';
 import { pageKey } from '../shared/paths.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { boundedReach, type Likeness, type SimilarReach, type TakenOut } from '../shared/similar.ts';
-import type { FrameModel } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 

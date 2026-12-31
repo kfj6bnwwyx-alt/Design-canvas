@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
+import { clampFrameHeight, type FrameModel, sizeOf } from '../model/board.ts';
+import { type Fits, type HeightSource, layeredScreens, type Reading, withFits } from '../model/fit.ts';
+import { deviceByName, type Size } from '../model/viewport.ts';
 import { SizeSpring } from './camera.ts';
-import { type Fits, type HeightSource, layeredScreens, type Reading, withFits } from './fit.ts';
 import { loadFits, saveFits } from './fitStore.ts';
 import { fitsAfter, fullHeightOf, heightSourceOf, shownLayersOf, without } from './frameSizeParts.ts';
 import { heldScreens } from './heldScreens.ts';
@@ -13,7 +14,6 @@ import { snapshotStore } from './snapshotStore.ts';
 import { outdatedSprings } from './springDevices.ts';
 import { useLatest } from './useLatest.ts';
 import { useSavedFits } from './useSavedFits.ts';
-import { deviceByName, type Size } from './viewport.ts';
 import { WatchBook } from './watchBook.ts';
 
 /** When someone last pressed in a screen, by the clock `Date.now` gives; undefined if they never have. */

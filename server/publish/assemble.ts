@@ -1,5 +1,7 @@
 // The published board and the files that are the board's own, from the plan for each screen and the pictures taken.
 
+import type { Board, FrameModel } from '../../src/model/board.ts';
+import { BOARD_VERSION } from '../../src/model/boardParse.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { docTitle, parseDoc, withoutOtherFrontmatter } from '../../src/shared/docs.ts';
 import { packMap } from '../../src/shared/elementMap.ts';
@@ -13,8 +15,6 @@ import {
   type ScreenSource,
   screenSize,
 } from '../../src/shared/published.ts';
-import type { Board, FrameModel } from '../../src/shell/board.ts';
-import { BOARD_VERSION } from '../../src/shell/boardParse.ts';
 import type { CaptureResult } from './capture.ts';
 import { publishedDraft } from './draftPage.ts';
 import type { DocImages } from './images.ts';

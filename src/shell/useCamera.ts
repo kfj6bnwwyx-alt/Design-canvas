@@ -1,8 +1,8 @@
 import { type RefObject, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from '../model/viewport.ts';
 import { takeBrowserScroll } from './browserScroll.ts';
 import { CameraSpring } from './camera.ts';
 import { CameraHold, type Keep } from './cameraHold.ts';
-import { type Box, bringInto, fitRect, type Insets, safeWorld, type View, zoomAt } from './viewport.ts';
 import { ViewStore } from './viewStore.ts';
 
 export interface CameraApi {

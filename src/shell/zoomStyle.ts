@@ -4,7 +4,6 @@
 // again every frame. Names and tags are drawn at their own size and scaled back by the zoom, so a zoom moves them
 // without laying them out beyond the width they may take.
 
-import { letterSpacing, type TrackingTable } from './fontTracking.ts';
 import {
   DRAWN_LINE,
   HEADING_SIZES,
@@ -16,7 +15,8 @@ import {
   SUB_GAP,
   SUB_RATIO,
   subFont,
-} from './headings.ts';
+} from '../model/headings.ts';
+import { letterSpacing, type TrackingTable } from './fontTracking.ts';
 import { yieldRules } from './headingYield.ts';
 
 /** The rules, in sheets written apart, so a sheet whose text a zoom doesn't change isn't styled again. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { Board } from './board.ts';
 import { endOnElement, pointFor, thingFor } from './lineCommands.ts';
 
 const board: Board = {

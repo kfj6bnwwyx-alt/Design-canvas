@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import { whyNotHere } from './drawnLanding.ts';
 import { drawnBeside, typedHeight, typedPath } from './newScreen.ts';
 

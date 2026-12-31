@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import { deviceOf, type FrameModel } from './board.ts';
+import { deviceOf, type FrameModel } from '../model/board.ts';
+import type { Size, View } from '../model/viewport.ts';
 import { codeChanges } from './codeChanges.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
@@ -22,7 +23,6 @@ import { screensToCount } from './similarWaking.ts';
 import { snapshotStore } from './snapshotStore.ts';
 import { useLatest } from './useLatest.ts';
 import { VerifiedClock } from './verifiedClock.ts';
-import type { Size, View } from './viewport.ts';
 
 /** How often the board looks again at which screens may rest, in ms. Waking doesn't wait for it. */
 const LOOK_EVERY = 2000;

@@ -2,8 +2,8 @@
 // who have only its address. `canvas publish` writes this shape to `board.json`, and the viewer, which trusts
 // nothing it fetches, reads it back through `parsePublished`.
 
-import { type Board, deviceOf } from '../shell/board.ts';
-import { parseBoard } from '../shell/boardParse.ts';
+import { type Board, deviceOf } from '../model/board.ts';
+import { parseBoard } from '../model/boardParse.ts';
 import { parseThread, type Thread } from './comment.ts';
 import { docTitle, isDocSlug, MAX_DOC, MAX_DOCS, parseDoc } from './docs.ts';
 import { isObject } from './guards.ts';

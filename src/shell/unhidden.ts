@@ -1,8 +1,8 @@
 // Which cards and notes this tab un-hid from Claude, for the server to tell a deliberate un-hide from a tab that never
 // heard of the hide (`keepSavedHidden`, SPEC.md phase 9). Only what the board this tab built on had hidden can be named.
 
-import type { Board } from './board.ts';
-import { docsOf } from './boardChanges.ts';
+import type { Board } from '../model/board.ts';
+import { docsOf } from '../model/boardChanges.ts';
 
 const KEPT = 200;
 

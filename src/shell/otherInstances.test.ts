@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { DEVICES } from '../model/viewport.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
 import { differing, expectedOn, type Instance, judged, movesOf, saidOfEvery } from './otherInstances.ts';
-import { DEVICES } from './viewport.ts';
 
 const PLACE = 'src/Button.tsx:5:5';
 const phone = DEVICES[3];

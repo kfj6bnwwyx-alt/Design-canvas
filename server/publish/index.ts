@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/model/board.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { PUBLISHED_INSPECTOR, screenSize } from '../../src/shared/published.ts';
-import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/shell/board.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
 import type { AppFetch } from './appFetch.ts';
 import { assemble, type Published } from './assemble.ts';

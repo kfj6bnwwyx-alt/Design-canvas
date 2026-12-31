@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { type Board, FRAME_GAP, type FrameModel } from '../model/board.ts';
+import { BOARD_VERSION, MAX_COORD, parseBoard } from '../model/boardParse.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, FRAME_GAP, type FrameModel } from './board.ts';
-import { BOARD_VERSION, MAX_COORD, parseBoard } from './boardParse.ts';
 import { NO_ROOM } from './duplicates.ts';
 import { inSizeSet, setMembers, sizeRow, whyNoSizes, withDetached, withFrameMoved, withSizeRow } from './sizeSets.ts';
 

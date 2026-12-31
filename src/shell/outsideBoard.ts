@@ -1,7 +1,7 @@
 // A board file changed by something other than this canvas (a git pull, an edit by hand) reaches the open tab.
 
-import type { Board } from './board.ts';
-import type { History } from './history.ts';
+import type { Board } from '../model/board.ts';
+import type { History } from '../model/history.ts';
 
 /** What a tab does with the board the server now holds: take it, ask the person, or nothing. */
 type OutsideAction = 'adopt' | 'ask' | 'ignore';

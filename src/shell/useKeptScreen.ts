@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { keptAfterGone, stillKept } from './keptScreen.ts';
 import type { SelectionApi } from './useSelection.ts';
 

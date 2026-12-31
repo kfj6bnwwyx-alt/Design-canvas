@@ -1,10 +1,10 @@
 // Fitting the whole board with headings counted at the size they are drawn at (fitWithHeadings.ts).
 
-import type { Board } from './board.ts';
-import { boundsOf } from './boardLayout.ts';
+import type { Board } from '../model/board.ts';
+import { boundsOf } from '../model/boardLayout.ts';
+import type { Heights } from '../model/shapes.ts';
+import type { Box, Size, View } from '../model/viewport.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
-import type { Heights } from './shapes.ts';
-import type { Box, Size, View } from './viewport.ts';
 
 /** The view that fits the whole board, headings and all, or null before there is a viewport or a board. */
 export function fitBoard(

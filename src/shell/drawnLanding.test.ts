@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
-import { MAX_COORD } from './boardParse.ts';
+import type { Board, FrameModel } from '../model/board.ts';
+import { MAX_COORD } from '../model/boardParse.ts';
 import { drawnFrame, OFF_BOARD, whyNotHere } from './drawnLanding.ts';
 import { FULL_BOARD } from './duplicates.ts';
 

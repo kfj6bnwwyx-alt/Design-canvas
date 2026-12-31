@@ -1,7 +1,7 @@
 import { useRef } from 'react';
+import { type FrameModel, frameLabel } from '../model/board.ts';
 import type { AskRequest } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type FrameModel, frameLabel } from './board.ts';
 import { buildRequest, canPick, type PickPlan, planPick } from './options.ts';
 
 interface Options {

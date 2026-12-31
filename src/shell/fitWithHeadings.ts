@@ -3,8 +3,8 @@
 // grows leftward out of the window). The box depends on the zoom the fit gives, so the fit is made again at that zoom
 // until it settles.
 
-import type { Box, View } from './viewport.ts';
-import { MIN_ZOOM } from './viewport.ts';
+import type { Box, View } from '../model/viewport.ts';
+import { MIN_ZOOM } from '../model/viewport.ts';
 
 /** The most times the fit is made again. */
 export const FIT_ROUNDS = 8;

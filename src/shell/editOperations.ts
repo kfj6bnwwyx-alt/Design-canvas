@@ -1,6 +1,7 @@
 // What the edits list can do, each step in order: tell the screens what to preview or drop, and change the list.
+
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { setStyleMessage, valuesFor } from './editMessages.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';

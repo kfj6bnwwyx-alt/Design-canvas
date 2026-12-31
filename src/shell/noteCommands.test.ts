@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Board, NOTE_SIZE } from './board.ts';
-import { noteBox } from './freeSpace.ts';
+import { type Board, NOTE_SIZE } from '../model/board.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
 import { freeNoteAt } from './newCardSpot.ts';
 import { placedAt, wantedSpot } from './noteCommands.ts';
-import { DOC_HEIGHT } from './shapes.ts';
 
 const board: Board = {
   frames: [{ id: 'f1', path: '/orders', device: 'Laptop', x: 100, y: 40 }],

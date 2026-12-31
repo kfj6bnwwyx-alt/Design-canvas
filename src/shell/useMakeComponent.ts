@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { type FrameModel, newId } from '../model/board.ts';
 import type { AskRequest } from '../shared/claude.ts';
 import type { ComponentNames, MadeBy } from '../shared/components.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { askTarget } from './askTarget.ts';
-import { type FrameModel, newId } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { alikeOf, labelFor } from './componentLabel.ts';
 import { askMadeBy, askNames } from './componentsAsk.ts';

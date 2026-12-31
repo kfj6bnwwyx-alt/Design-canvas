@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from '../../src/shell/board.ts';
+import type { FrameModel } from '../../src/model/board.ts';
 import { describePlan, type Facts, NO_ADDRESS, needsCapture, planScreen, siteAddresses, siteUrl } from './sources.ts';
 
 const frame = (path: string): FrameModel => ({ id: 'f_one', path, device: 'Laptop', x: 0, y: 0 });

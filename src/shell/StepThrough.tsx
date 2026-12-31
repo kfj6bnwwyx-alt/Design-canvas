@@ -2,6 +2,7 @@
 // the shell and the published viewer, so it takes plain props.
 
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import type { Box } from '../model/viewport.ts';
 import { normalizeWheel } from '../shared/input.ts';
 import { keepTabIn } from './focusTrap.ts';
 import { useKeepFocus } from './keepFocus.ts';
@@ -12,7 +13,6 @@ import { holeOf } from './stepView.ts';
 import { useView } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
 import type { StepApi } from './useStepThrough.ts';
-import type { Box } from './viewport.ts';
 import type { ViewStore } from './viewStore.ts';
 import './StepThrough.css';
 

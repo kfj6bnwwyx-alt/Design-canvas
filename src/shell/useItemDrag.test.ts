@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { PointerEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 import { renderHook } from './testRender.ts';
 import { useItemDrag } from './useItemDrag.ts';
 

@@ -1,4 +1,4 @@
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 
 /** What the shell can't draw without. */

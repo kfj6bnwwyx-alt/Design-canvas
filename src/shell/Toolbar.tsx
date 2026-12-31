@@ -1,11 +1,11 @@
 import type { KeyboardEvent, Ref } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { ThemeSwitch } from '../shared/context.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { nextRadio } from '../shared/radioArrows.ts';
 import { AddMenu } from './AddMenu.tsx';
 import type { NewScreen } from './addPages.ts';
-import type { FrameModel } from './board.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import {
   CommentIcon,

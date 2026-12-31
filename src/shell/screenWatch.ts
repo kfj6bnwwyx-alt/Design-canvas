@@ -20,8 +20,8 @@
 // page as ever, and is held where it stands only when it has never been asked and climbs a staircase with no one
 // pressing a key or a button, until it is let go.
 
-import { clampFrameHeight } from './board.ts';
-import { MAX_FOLLOWED_HEIGHT, type Reading } from './fit.ts';
+import { clampFrameHeight } from '../model/board.ts';
+import { MAX_FOLLOWED_HEIGHT, type Reading } from '../model/fit.ts';
 import { Stairs } from './stairs.ts';
 import { answersWindow, FOLLOWED_RANGE, givenBack, HELD_RANGE, type Probe, TOLERANCE } from './windowQuestion.ts';
 

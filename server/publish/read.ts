@@ -1,12 +1,12 @@
 import path from 'node:path';
+import type { Board } from '../../src/model/board.ts';
+import { parseBoard } from '../../src/model/boardParse.ts';
+import type { Fits } from '../../src/model/fit.ts';
+import { MAX_FITS_BYTES, parseSavedFits } from '../../src/model/fitsParse.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { docFile, MAX_DOC } from '../../src/shared/docs.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import { MAX_PUBLISHED_DOCS_TEXT } from '../../src/shared/published.ts';
-import type { Board } from '../../src/shell/board.ts';
-import { parseBoard } from '../../src/shell/boardParse.ts';
-import type { Fits } from '../../src/shell/fit.ts';
-import { MAX_FITS_BYTES, parseSavedFits } from '../../src/shell/fitsParse.ts';
 import { parseComments } from '../comments/format.ts';
 import { DraftFiles } from '../drafts.ts';
 import { canvasFile, isFileError, OwnFileTooLarge, readOwnFile } from '../ownFile.ts';

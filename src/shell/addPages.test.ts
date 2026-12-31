@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { draftPage } from '../shared/drafts.ts';
 import { newScreenName, otherSizes, pagesToOffer, screensToAdd } from './addPages.ts';
-import type { FrameModel } from './board.ts';
 
 const screen = (path: string, device: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id: `${path}:${device}`,

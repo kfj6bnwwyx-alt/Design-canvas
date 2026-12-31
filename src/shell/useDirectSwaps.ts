@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import { type DirectAnswer, swapsOf } from '../shared/directSwap.ts';
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { findDirect, writeDirect } from './directApi.ts';
 import { loadDirect, saveDirect } from './directSetting.ts';

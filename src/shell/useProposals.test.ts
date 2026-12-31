@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
 import { renderHook } from './testRender.ts';

@@ -1,7 +1,7 @@
 import { memo, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { Heading } from './board.ts';
-import { standVars } from './headingStand.ts';
-import { MAX_HEADING_TEXT, oneLine } from './headings.ts';
+import type { Heading } from '../model/board.ts';
+import { standVars } from '../model/headingStand.ts';
+import { MAX_HEADING_TEXT, oneLine } from '../model/headings.ts';
 import { dragStyle, useDragPlace } from './useItemDragView.ts';
 import './Headings.css';
 

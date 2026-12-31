@@ -5,7 +5,6 @@
 // `parseDocCard` drops a second card for the same file). So its card is made here (`docCopy`) only once the server has
 // made that file, and ⌘D and the clipboard, which put a copy down at once, leave documents alone.
 
-import { MAX_SCREENS } from '../shared/proposal.ts';
 import {
   type Board,
   type CanvasItem,
@@ -16,12 +15,13 @@ import {
   type Note,
   newId,
   sizeOf,
-} from './board.ts';
-import { MAX_BOARD_DOCS, MAX_COORD, MAX_HEADINGS, MAX_NOTES } from './boardParse.ts';
-import { freeAt, type NearRequest, nearestFree } from './freeSpace.ts';
-import { headingBox } from './headings.ts';
-import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import type { Size } from './viewport.ts';
+} from '../model/board.ts';
+import { MAX_BOARD_DOCS, MAX_COORD, MAX_HEADINGS, MAX_NOTES } from '../model/boardParse.ts';
+import { freeAt, type NearRequest, nearestFree } from '../model/freeSpace.ts';
+import { headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT, type Heights } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
+import { MAX_SCREENS } from '../shared/proposal.ts';
 
 type Sizes = Record<string, Size>;
 

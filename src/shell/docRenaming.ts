@@ -2,8 +2,8 @@
 // board that names it follows, including undo's history.
 
 import { useCallback, useEffect } from 'react';
+import { withDocRenamed } from '../model/boardChanges.ts';
 import type { DocInfo } from '../shared/docs.ts';
-import { withDocRenamed } from './boardChanges.ts';
 import { createDocWith, renameDocFile } from './docFiles.ts';
 import { useLatest } from './useLatest.ts';
 import type { Snapshot } from './useUndo.ts';

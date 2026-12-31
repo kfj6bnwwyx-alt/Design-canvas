@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { parseAgentSayings, parseAgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { besideAnother, markerAt, markersOf } from './agent.ts';
-import type { FrameModel } from './board.ts';
 
 const frames: FrameModel[] = [
   { id: 'v', path: '/orders', device: 'Laptop', x: 0, y: 0, variant: { name: 'A', of: 'o' } },

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { type Board, FRAME_GAP, type FrameModel, NOTE_SIZE } from '../model/board.ts';
+import { BOARD_VERSION, MAX_BOARD_DOCS, MAX_COORD, MAX_NOTES, parseBoard } from '../model/boardParse.ts';
+import { boxesOverlap, clearOfOthers, freeRow, itemBoxes, noteBox } from '../model/freeSpace.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import { type Board, FRAME_GAP, type FrameModel, NOTE_SIZE } from './board.ts';
-import { BOARD_VERSION, MAX_BOARD_DOCS, MAX_COORD, MAX_NOTES, parseBoard } from './boardParse.ts';
 import {
   docCopy,
   duplicateOf,
@@ -13,8 +15,6 @@ import {
   whyNotDuplicated,
   withDuplicate,
 } from './duplicates.ts';
-import { boxesOverlap, clearOfOthers, freeRow, itemBoxes, noteBox } from './freeSpace.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, more: Partial<FrameModel> = {}): FrameModel => ({
   id,

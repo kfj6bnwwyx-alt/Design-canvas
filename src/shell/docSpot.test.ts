@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 import { docSpot, screensAbout } from './docSpot.ts';
 
 const board = (over: Partial<Board> = {}): Board => ({

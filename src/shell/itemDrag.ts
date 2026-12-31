@@ -3,10 +3,10 @@
 // on release: one save and one step to undo, and nothing else in the shell draws again on every move of the pointer.
 // Each drag has a key of its own, so two pointers can drag two things at once; undo or Esc mid-drag cancels them all.
 
-import type { Board, CanvasItem } from './board.ts';
-import { withDocPatched, withHeadingPatched, withNotePatched } from './boardChanges.ts';
+import type { Board, CanvasItem } from '../model/board.ts';
+import { withDocPatched, withHeadingPatched, withNotePatched } from '../model/boardChanges.ts';
+import type { Size } from '../model/viewport.ts';
 import { withFrameMoved } from './sizeSets.ts';
-import type { Size } from './viewport.ts';
 
 /** Where the dragged thing is now; `alone`: a screen leaving its size set behind. */
 export interface Moving {

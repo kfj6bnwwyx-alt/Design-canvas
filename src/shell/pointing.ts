@@ -1,11 +1,11 @@
 // The board pointing at an element in a screen with the end of a line: what the screen says is there, asked one
 // question at a time, and what end that makes.
 
+import type { AttachedEnd, FrameModel } from '../model/board.ts';
+import { boxOn, shownPart } from '../model/lineEnds.ts';
+import type { Point, Shape } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { AttachedEnd, FrameModel } from './board.ts';
-import { boxOn, shownPart } from './lineEnds.ts';
-import type { Point, Shape } from './shapes.ts';
-import type { Size } from './viewport.ts';
 
 /** A point of a screen's page, in its client px. */
 export interface Spot {

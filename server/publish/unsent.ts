@@ -1,6 +1,6 @@
 // `canvas publish --unsent-edits`: reading the edits not yet sent, and dressing the screens that can wear them.
 
-import type { Board } from '../../src/shell/board.ts';
+import type { Board } from '../../src/model/board.ts';
 import type { TrackedEdit } from '../../src/shell/edits.ts';
 import { parseSavedEdits } from '../../src/shell/savedEditsParse.ts';
 import { parseEdits } from '../edits.ts';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultBoard } from './board.ts';
-import { startHistory } from './history.ts';
+import { defaultBoard } from '../model/board.ts';
+import { startHistory } from '../model/history.ts';
 import { changedBy, changedStamp, outsideAction, startedAt } from './outsideBoard.ts';
 
 const board = defaultBoard('http://localhost:3000');

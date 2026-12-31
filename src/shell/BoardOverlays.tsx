@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { View } from '../model/viewport.ts';
 import { withCodexNote } from '../shared/codexNote.ts';
 import { AgentStatusLine } from './AgentPresence.tsx';
 import { AppDownNotice } from './AppDownNotice.tsx';
@@ -35,7 +36,6 @@ import type { ComponentSheetApi } from './useComponentSheet.ts';
 import { useDismissable } from './useDismissed.ts';
 import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 import { useLatest } from './useLatest.ts';
-import type { View } from './viewport.ts';
 
 interface PinsProps {
   /** The board, whose screens the pins are on. */

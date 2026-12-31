@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board, FrameModel } from './board.ts';
+import type { Board, FrameModel } from '../model/board.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { readyOf } from './ready.ts';
 

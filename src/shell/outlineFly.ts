@@ -2,11 +2,11 @@
 // only keeps the item clear of what covers the board's left edge: the published viewer's outline. The canvas's own
 // panels stand beside the board, so there nothing does.
 
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import type { Box, Size, View } from '../model/viewport.ts';
 import { fitWithHeadings } from './fitWithHeadings.ts';
 import { itemOf, type OutlineEntry } from './outline.ts';
 import { selectionBox } from './selection.ts';
-import type { Box, Size, View } from './viewport.ts';
 
 /** How much of the board's left the published viewer's outline covers, in px: its width and the gap on either side. */
 export const OUTLINE_INSET = 276;

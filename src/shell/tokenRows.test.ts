@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { ctx } from './editFixtures.ts';
 import { recordToken } from './tokenEdits.ts';
 import {

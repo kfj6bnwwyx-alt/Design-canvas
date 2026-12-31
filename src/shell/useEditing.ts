@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { type Board, deviceOf, type FrameModel } from '../model/board.ts';
+import type { Device } from '../model/viewport.ts';
 import type { FileValue, ProjectContext } from '../shared/context.ts';
 import { generatedWarning } from '../shared/looksGenerated.ts';
 import type { ProjectInfo } from '../shared/project.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { shownByPreview } from './addedCheck.ts';
-import { type Board, deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { departures } from './departures.ts';
@@ -43,7 +44,6 @@ import { useUnshownTokens } from './useUnshownTokens.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SCREEN_SHOWS_BASE, shadowedBy, unshowable } from './variantOverride.ts';
 import { showingFrames, siblingsShowing } from './verify.ts';
-import type { Device } from './viewport.ts';
 
 type Measured = Extract<InspectorMessage, { type: 'measured' }>;
 

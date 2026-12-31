@@ -1,17 +1,17 @@
 // The board's right-click menu: what it's for, where it opens, and moving through it with keys. The entries reuse the
 // board's own actions (the panel's); this only says which apply to what was right-clicked.
 
+import type { Board, CanvasItem, FrameModel } from '../model/board.ts';
+import type { Size, View } from '../model/viewport.ts';
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import { isTyping } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { ClickedElement } from '../shared/protocol.ts';
 import { showsPage } from './addPages.ts';
-import type { Board, CanvasItem, FrameModel } from './board.ts';
 import { FULL_BOARD, FULL_DOCS, FULL_HEADINGS, FULL_NOTES } from './duplicates.ts';
 import { elementLabel, shownText } from './names.ts';
 import { type Selection, selectionBox } from './selection.ts';
 import { inSizeSet } from './sizeSets.ts';
-import type { Size, View } from './viewport.ts';
 
 /** Where the menu is open, in window px, and what for: a thing on the board, or the board itself. */
 export interface MenuAt {

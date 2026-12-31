@@ -1,9 +1,9 @@
 // What Claude's draw_line asks for, found on the board: the thing each end is on, or why there's none.
 
+import { type AttachedEnd, type Board, deviceOf, type FrameModel } from '../model/board.ts';
 import type { LineEndRequest, PointRequest } from '../shared/lineCommands.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { type AttachedEnd, type Board, deviceOf, type FrameModel } from './board.ts';
 
 export type Found<T> = T | { error: string };
 export const isError = <T extends object>(found: Found<T>): found is { error: string } => 'error' in found;

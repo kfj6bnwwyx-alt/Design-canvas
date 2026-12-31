@@ -1,18 +1,18 @@
+import type { FrameModel } from '../model/board.ts';
+import type { Point } from '../model/shapes.ts';
+import { type Box, DEFAULT_DEVICE } from '../model/viewport.ts';
 import type { AskRequest } from '../shared/claude.ts';
 import { draftPage } from '../shared/drafts.ts';
 import { newScreenName } from './addPages.ts';
-import type { FrameModel } from './board.ts';
 import { cardHeights } from './cardHeights.ts';
 import { drawnFrame, whyNotHere } from './drawnLanding.ts';
 import { type Drawn, drawnFrom } from './drawnSize.ts';
 import { drawnBeside, type ScreenSize } from './newScreen.ts';
 import type { Tool } from './Stage.tsx';
 import { screenDraw } from './screenDraw.ts';
-import type { Point } from './shapes.ts';
 import type { BoardApi } from './useBoard.ts';
 import { useLatest } from './useLatest.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { type Box, DEFAULT_DEVICE } from './viewport.ts';
 
 export const DRAFT_NOT_MADE = "Couldn't make a new draft. The canvas didn't save one, so nothing was added.";
 

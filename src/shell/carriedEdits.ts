@@ -1,10 +1,10 @@
 // What another browser changed in the edits, put into every step of this tab's undo history (as carriedChange.ts does
 // for the board): undo and redo take back this tab's own changes, and never send the other's away.
 
+import type { History } from '../model/history.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { mergeEdits, sameEdits } from './editsMerge.ts';
-import type { History } from './history.ts';
 
 /** A list with another browser's changes merged in, numbered so each is taken once. */
 export interface EditsCarried {

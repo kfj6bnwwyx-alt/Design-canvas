@@ -2,8 +2,8 @@
 // each screen's page measured, so a new browser starts with them and a published board draws each screen as tall as it
 // was here. Browser storage stays the quick copy (fit.ts).
 
-import type { Fits } from './fit.ts';
-import { parseSavedFits } from './fitsParse.ts';
+import type { Fits } from '../model/fit.ts';
+import { parseSavedFits } from '../model/fitsParse.ts';
 
 const FITS_API = '/__canvas/api/fits';
 

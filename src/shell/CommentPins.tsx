@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import type { Doc, FrameModel } from '../model/board.ts';
+import type { Size, View } from '../model/viewport.ts';
 import type { Thread } from '../shared/comment.ts';
-import type { Doc, FrameModel } from './board.ts';
 import { CommentCard } from './CommentCard.tsx';
 import { CommentForm } from './CommentForm.tsx';
 import { type PinRectStore, placePins } from './pins.ts';
 import { screenComments } from './screenFocus.ts';
-import type { Size, View } from './viewport.ts';
 import './Comments.css';
 
 interface Props {

@@ -1,9 +1,9 @@
 // The words and order of the Components view (SPEC.md "The Components view"). Pure.
 
+import type { FrameModel } from '../model/board.ts';
 import type { ComponentDetail, ListedComponent, Part, PartKind } from '../shared/components.ts';
 import { samePage } from '../shared/paths.ts';
 import { isRoutePattern, routeAt } from '../shared/routePatterns.ts';
-import type { FrameModel } from './board.ts';
 
 /** The most used first, then by name; those whose name or file has what was typed. */
 export function componentsList(list: ListedComponent[], query: string): ListedComponent[] {

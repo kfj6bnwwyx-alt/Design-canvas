@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { PartReport } from '../shared/partTokens.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { without } from './frameSizeParts.ts';
 import { NO_PARTS } from './partRows.ts';

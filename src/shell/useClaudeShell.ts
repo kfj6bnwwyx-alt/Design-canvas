@@ -1,5 +1,5 @@
 import { type RefObject, useMemo, useRef } from 'react';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { isVerified } from './editSending.ts';
 import { checkDoors, goToMoved, hearsCode } from './movedDoors.ts';
 import { cellRef } from './optionRun.ts';

@@ -3,9 +3,9 @@
 // (farFrames.ts), since that is what says where the pin or the line's end sits. A comment on a screen or on the board
 // is placed from the board alone.
 
+import type { Connector, FrameModel } from '../model/board.ts';
+import { endRefsFor } from '../model/lineEnds.ts';
 import type { Thread } from '../shared/comment.ts';
-import type { Connector, FrameModel } from './board.ts';
-import { endRefsFor } from './lineEnds.ts';
 import { pinRefsFor } from './pins.ts';
 
 type Listener = () => void;

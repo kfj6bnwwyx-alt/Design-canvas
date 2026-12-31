@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel, Heading, Note } from './board.ts';
+import type { FrameModel, Heading, Note } from '../model/board.ts';
 import type { Clip } from './boardClipboard.ts';
 import { clipFromHtml, clipHtml, clipPayload, clipText, OTHER_PROJECT, readClipPayload } from './clipTransfer.ts';
 

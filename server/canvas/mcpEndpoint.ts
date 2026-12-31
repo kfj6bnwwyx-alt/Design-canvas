@@ -1,3 +1,4 @@
+import { parseBoard } from '../../src/model/boardParse.ts';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
@@ -5,7 +6,6 @@ import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import { knownFrom } from '../../src/shared/routeSetting.ts';
 import type { Story } from '../../src/shared/stories.ts';
-import { parseBoard } from '../../src/shell/boardParse.ts';
 import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { parseSavedEdits } from '../../src/shell/savedEditsParse.ts';
 import type { AppAddress } from '../appAddress.ts';

@@ -1,12 +1,12 @@
 // Cards for documents that have none, worked out before anything changes so that several placed at once don't land
 // on each other and a document never gets a second card.
 
+import { type Board, DOC_WIDTH, newId } from '../model/board.ts';
+import { MAX_BOARD_DOCS } from '../model/boardParse.ts';
+import type { Point } from '../model/shapes.ts';
+import type { Size } from '../model/viewport.ts';
 import type { DocPlacement } from '../shared/docPlacement.ts';
-import { type Board, DOC_WIDTH, newId } from './board.ts';
-import { MAX_BOARD_DOCS } from './boardParse.ts';
 import { docSpot } from './docSpot.ts';
-import type { Point } from './shapes.ts';
-import type { Size } from './viewport.ts';
 
 interface CardSpot extends Point {
   slug: string;

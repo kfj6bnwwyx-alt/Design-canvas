@@ -1,6 +1,6 @@
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditPages } from './editPages.ts';
 import { type Sibling, siblingsToAsk, withAlsoOn, withRoute } from './routeReach.ts';

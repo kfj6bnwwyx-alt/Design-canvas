@@ -6,8 +6,8 @@
 // and undoing the Page goes back to it. The first step of a run it has rewritten is marked, so that a later move can't
 // reach back past it into steps that merely look the same.
 
-import type { Board } from './board.ts';
-import type { History } from './history.ts';
+import type { Board } from '../model/board.ts';
+import type { History } from '../model/history.ts';
 
 /** What a step needs for this: its board, and which screens' runs of addresses it begins. */
 export interface PagedStep {

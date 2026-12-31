@@ -1,5 +1,5 @@
+import type { FrameModel } from '../model/board.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { changeKey, isTokenTracked, type TrackedEdit } from './edits.ts';

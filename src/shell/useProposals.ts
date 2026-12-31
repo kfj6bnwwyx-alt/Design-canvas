@@ -1,3 +1,6 @@
+import type { FrameModel } from '../model/board.ts';
+import type { OptionMark } from '../model/boardChanges.ts';
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { isPath, samePage } from '../shared/paths.ts';
@@ -12,8 +15,6 @@ import {
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import { addEnd, twinNotice } from './addEnds.ts';
-import type { FrameModel } from './board.ts';
-import type { OptionMark } from './boardChanges.ts';
 import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
@@ -27,7 +28,6 @@ import { useClaimedEvent } from './useClaimedEvent.ts';
 import { type Described, useDescribe } from './useDescribe.ts';
 import type { EditsApi } from './useEdits.ts';
 import { useLatest } from './useLatest.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 interface Options {
   frames: FrameModel[];

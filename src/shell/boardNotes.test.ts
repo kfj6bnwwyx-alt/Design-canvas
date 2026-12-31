@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import { boardNotes } from './boardNotes.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 const board: Board = {
   frames: [{ id: 'f', path: '/', device: DEFAULT_DEVICE.name, x: 1000, y: 0 }],

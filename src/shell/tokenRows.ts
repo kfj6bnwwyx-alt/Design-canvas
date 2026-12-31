@@ -1,11 +1,11 @@
 // The tokens the panel lists: what the page declares, with the board's edits laid over, sorted into colours, sizes and
 // the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
 
+import type { FrameModel } from '../model/board.ts';
 import type { PartToken } from '../shared/partTokens.ts';
 import { samePage } from '../shared/paths.ts';
 import { type LiveToken, MAX_TOKENS, type MediaValue } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
-import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
 import { removedWith, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';

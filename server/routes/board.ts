@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parseBoard } from '../../src/model/boardParse.ts';
+import { MAX_FITS_BYTES } from '../../src/model/fitsParse.ts';
 import type { Actor } from '../../src/shared/activity.ts';
 import { DRAFT_BASE, draftSlug, MAX_DRAFT } from '../../src/shared/drafts.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { parseOutcomeReport } from '../../src/shared/outcome.ts';
 import { SINCE } from '../../src/shared/savedBoard.ts';
-import { parseBoard } from '../../src/shell/boardParse.ts';
-import { MAX_FITS_BYTES } from '../../src/shell/fitsParse.ts';
 import type { ActivityLog } from '../activity.ts';
 import type { BoardFile } from '../board.ts';
 import { boardConflict } from '../boardConflict.ts';

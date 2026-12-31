@@ -1,6 +1,7 @@
 // Putting a component sheet on the board (SPEC.md "The component sheet"): as stories, or as a page Claude writes where it
 // isn't there yet. Everything it does goes through `SheetDoors`, so it can be tested without the board.
 
+import type { FrameModel } from '../model/board.ts';
 import { type AskRequest, isOpenTurn, type Turn } from '../shared/claude.ts';
 import {
   ALL_PAGE,
@@ -14,7 +15,6 @@ import {
 import { samePage } from '../shared/paths.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Story } from '../shared/stories.ts';
-import type { FrameModel } from './board.ts';
 import { storyGroups, storyScreens } from './storyPicking.ts';
 import type { StoryScreen } from './storySheet.ts';
 

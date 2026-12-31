@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect } from 'react';
+import { frameLabel } from '../model/board.ts';
+import type { View } from '../model/viewport.ts';
 import type { PublishedBoard } from '../shared/published.ts';
-import { frameLabel } from '../shell/board.ts';
-import type { View } from '../shell/viewport.ts';
 import { CommentPopover } from './CommentPopover.tsx';
 import { boardAddress, type CommentDraft, issueLink } from './commentDraft.ts';
 import { focusBack } from './focusBack.ts';

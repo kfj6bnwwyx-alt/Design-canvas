@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board, FrameModel } from '../model/board.ts';
 import { draftPage } from '../shared/drafts.ts';
-import type { Board, FrameModel } from './board.ts';
 import { entryIdOf, filterOutline, itemOf, noteLabel, numberTwins, outlineOf } from './outline.ts';
 
 const frame = (id: string, x: number, y: number, extra: Partial<FrameModel> = {}): FrameModel => ({

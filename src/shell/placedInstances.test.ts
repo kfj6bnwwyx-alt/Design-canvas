@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import type { TrackedEdit } from './edits.ts';
 import { PlacedInstances } from './placedInstances.ts';
 

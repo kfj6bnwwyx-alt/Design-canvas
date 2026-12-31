@@ -1,18 +1,19 @@
+import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from '../model/board.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
+import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from '../model/viewport.ts';
 import { draftPage } from '../shared/drafts.ts';
 import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
 import type { NewScreen } from './addPages.ts';
-import { type CanvasItem, type ConnectorEnd, DOC_WIDTH, type FrameModel, NOTE_SIZE, sizeOf } from './board.ts';
 import { boardClipboard, canCopy, clipOf } from './boardClipboard.ts';
 import { cardHeights } from './cardHeights.ts';
 import { duplicateBox } from './duplicateBox.ts';
 import { itemOf } from './duplicates.ts';
 import { fitBoard } from './fitBoard.ts';
-import { noteBox } from './freeSpace.ts';
-import { headingBox } from './headings.ts';
 import { holdKeys } from './keyHold.ts';
 import type { Layers } from './layers.ts';
 import type { Tool } from './Stage.tsx';
-import { DOC_HEIGHT } from './shapes.ts';
 import { headingRoom, type StoryScreen } from './storySheet.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';
@@ -21,7 +22,6 @@ import type { EditSendingApi } from './useEditSending.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { OpenDoc } from './useUiState.ts';
-import { type Box, DEFAULT_DEVICE, LABEL_SPACE } from './viewport.ts';
 
 /** Said when the server made no file for a new document. */
 export const DOC_NOT_MADE = "Couldn't make a new document. The canvas didn't save one, so nothing was added.";

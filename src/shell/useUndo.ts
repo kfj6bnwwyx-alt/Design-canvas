@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Board } from './board.ts';
-import { boardText } from './boardParse.ts';
+import type { Board } from '../model/board.ts';
+import { boardText } from '../model/boardParse.ts';
+import { type History, record, rewrite, startHistory, stepBack, stepForward, stepToChange } from '../model/history.ts';
 import type { TrackedEdit } from './edits.ts';
-import { type History, record, rewrite, startHistory, stepBack, stepForward, stepToChange } from './history.ts';
 import { joinWindow } from './joinWindow.ts';
 import { useLatest } from './useLatest.ts';
 

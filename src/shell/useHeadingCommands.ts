@@ -1,6 +1,6 @@
+import { MAX_HEADINGS } from '../model/boardParse.ts';
 import { type AddHeadingRequest, parseAddHeading } from '../shared/headingCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
-import { MAX_HEADINGS } from './boardParse.ts';
 import { cardHeights } from './cardHeights.ts';
 import { FULL_HEADINGS } from './duplicates.ts';
 import { wantedHeadingSpot } from './headingCommands.ts';

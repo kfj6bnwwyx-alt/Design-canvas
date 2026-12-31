@@ -1,5 +1,5 @@
 // The board's dot grid, drawn by one layer the compositor moves, so a pan doesn't paint it again.
-import type { View } from './viewport.ts';
+import type { View } from '../model/viewport.ts';
 
 /** World px between dots. */
 export const GRID = 24;

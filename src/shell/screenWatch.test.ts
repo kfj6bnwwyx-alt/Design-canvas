@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clampFrameHeight } from './board.ts';
-import { MAX_FOLLOWED_HEIGHT, type Reading } from './fit.ts';
+import { clampFrameHeight } from '../model/board.ts';
+import { MAX_FOLLOWED_HEIGHT, type Reading } from '../model/fit.ts';
 import { type Action, NUDGE, NUDGE_RETRY, PROBE_MAX, PROBE_WAIT, ScreenWatch } from './screenWatch.ts';
 
 const DEVICE = 844;

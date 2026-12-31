@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 import { stepTo, titled } from './contextMenu.ts';
 import { menuTitle } from './menuTitle.ts';
 

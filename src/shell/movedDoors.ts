@@ -1,7 +1,7 @@
 // What looking at the places of a new component (movedRun.ts) does to the board's screens.
 
+import type { FrameModel } from '../model/board.ts';
 import { nameTaken } from '../shared/makeComponent.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { codeChanges } from './codeChanges.ts';
 import { askNames } from './componentsAsk.ts';

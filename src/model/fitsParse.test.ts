@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { fitsOfScreens, withSavedFits } from '../shell/savedFits.ts';
 import { FITS_VERSION, MAX_FITS, MAX_FITS_BYTES, parseFitMap, parseSavedFits, savedFitsText } from './fitsParse.ts';
-import { fitsOfScreens, withSavedFits } from './savedFits.ts';
 
 describe('parseFitMap', () => {
   it('keeps a page height in limits, and a page that sizes itself to its window', () => {

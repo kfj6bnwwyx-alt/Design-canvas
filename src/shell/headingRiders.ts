@@ -3,9 +3,9 @@
 // a screen just to its right names that screen's row, and one just over a screen names the group below it. A heading
 // that names nothing that clearly stays where it is.
 
-import { type FrameModel, type Heading, sizeOf } from './board.ts';
-import { headingBox } from './headings.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
+import { type FrameModel, type Heading, sizeOf } from '../model/board.ts';
+import { headingBox } from '../model/headings.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 
 /** How far a heading may be from the screen it names, in world px: about two rows' gap. */
 export const NAMING_REACH = 400;

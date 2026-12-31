@@ -1,11 +1,11 @@
 // Where a published board's lines end on elements: in a picture, where publishing found the element; in a page the
 // board frames, where that page's inspector says it is now.
 
+import type { Board, Connector } from '../model/board.ts';
+import { boxOn, type EndBoxes, endBoxes, endRefsFor, type PinRects } from '../model/lineEnds.ts';
+import type { Size } from '../model/viewport.ts';
 import type { PinRef } from '../shared/protocol.ts';
 import type { PublishedEnd } from '../shared/published.ts';
-import type { Board, Connector } from '../shell/board.ts';
-import { boxOn, type EndBoxes, endBoxes, endRefsFor, type PinRects } from '../shell/lineEnds.ts';
-import type { Size } from '../shell/viewport.ts';
 
 const NO_SIZES: Record<string, Size> = {};
 

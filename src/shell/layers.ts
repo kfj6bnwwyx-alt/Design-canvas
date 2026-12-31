@@ -1,7 +1,7 @@
 // What the board shows: comments, notes, headings, documents and connector lines can each be hidden,
 // to look at the screens alone. It's a way of looking, so it's saved per browser
 // and changes nothing Claude reads.
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
 
 export interface Layers {
   comments: boolean;

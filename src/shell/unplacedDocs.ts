@@ -1,8 +1,8 @@
 // The project's documents that have no card on the board: a file Claude wrote, one put in `.canvas/docs/` by hand or
 // pulled with git, or one whose card was removed. The outline offers to place them.
 
+import type { Board } from '../model/board.ts';
 import { type DocInfo, docFile, MAX_DOCS } from '../shared/docs.ts';
-import type { Board } from './board.ts';
 
 export interface UnplacedDoc {
   slug: string;

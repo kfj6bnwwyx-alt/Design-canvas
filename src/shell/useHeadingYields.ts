@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
-import type { Board } from './board.ts';
+import type { Board } from '../model/board.ts';
+import { type Stands, standsOf } from '../model/headingStand.ts';
 import type { TrackingTable } from './fontTracking.ts';
-import { type Stands, standsOf } from './headingStand.ts';
 import { headingYields, type Yields } from './headingYield.ts';
 import type { ZoomSheets } from './zoomStyle.ts';
 

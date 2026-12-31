@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { PartReport } from '../shared/partTokens.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import { type TokenDeclaration, tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import { declaredInFiles } from './declaredApi.ts';
 import type { TrackedEdit } from './edits.ts';
 import { addTo, kindProblem, nameProblem, type TokenHome } from './newToken.ts';

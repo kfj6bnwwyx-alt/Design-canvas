@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import type { Heading } from '../shell/board.ts';
+import type { Heading } from '../model/board.ts';
+import { standVars } from '../model/headingStand.ts';
 import { headingClass } from '../shell/HeadingCard.tsx';
-import { standVars } from '../shell/headingStand.ts';
 import '../shell/Headings.css';
 
 /** A heading, as the canvas draws it: type with the floor on screen that zoom gives it (zoomStyle.ts), read only. */

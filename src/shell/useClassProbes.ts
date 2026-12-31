@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import type { ProjectInfo } from '../shared/project.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { colorNote, noteFor, type ProbedBootstrap } from './classProbes.ts';
 import { learn, type ProbeSession, type SendProbe, sessionOf } from './probeSession.ts';

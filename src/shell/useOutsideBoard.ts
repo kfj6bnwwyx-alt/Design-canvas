@@ -1,6 +1,6 @@
 import { type MutableRefObject, type RefObject, useCallback, useEffect, useState } from 'react';
-import type { Board } from './board.ts';
-import { boardText } from './boardParse.ts';
+import type { Board } from '../model/board.ts';
+import { boardText } from '../model/boardParse.ts';
 import { type FetchedBoard, fetchSaved, PAGE_ID, releaseHeldBoard } from './boardStore.ts';
 import { latestOnly } from './latestOnly.ts';
 import { changedBy, changedStamp, hasUnsaved, outsideAction } from './outsideBoard.ts';

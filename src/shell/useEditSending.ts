@@ -1,6 +1,6 @@
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
-import type { FrameModel } from './board.ts';
 import type { EditPages } from './editPages.ts';
 import { isInSource, needsSending, toPayload } from './editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from './edits.ts';

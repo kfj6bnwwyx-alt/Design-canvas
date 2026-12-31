@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { AskRequest, Turn } from '../shared/claude.ts';
 import type { SheetPlan } from '../shared/componentSheet.ts';
-import type { FrameModel } from './board.ts';
 import { OptionNotice } from './OptionNotice.tsx';
 import type { OptionDoors } from './optionRun.ts';
 import { render, renderHook } from './testRender.ts';

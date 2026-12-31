@@ -1,11 +1,11 @@
 // What's typed into the form for a new screen (NewScreenForm.tsx), and where one of a chosen size goes.
 
+import { type Board, clampFrameHeight, type FrameModel, sizeOf } from '../model/board.ts';
+import { nearestFree } from '../model/freeSpace.ts';
+import type { Heights } from '../model/shapes.ts';
+import { deviceByName, type Size } from '../model/viewport.ts';
 import { isPath } from '../shared/paths.ts';
-import { type Board, clampFrameHeight, type FrameModel, sizeOf } from './board.ts';
 import type { Drawn } from './drawnSize.ts';
-import { nearestFree } from './freeSpace.ts';
-import type { Heights } from './shapes.ts';
-import { deviceByName, type Size } from './viewport.ts';
 
 /** A size chosen by name, with a height of its own or none to follow the page. */
 export interface ScreenSize {

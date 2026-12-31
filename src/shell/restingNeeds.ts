@@ -1,8 +1,8 @@
 // Why a screen must stay a live page whatever its snapshot shows (resting.ts takes the answer as `needsPage`): what
 // the snapshot wouldn't show or the canvas still has to do in the page. Plain functions over what the board holds.
 
+import type { FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import type { FrameModel } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import { spreads } from './placeReach.ts';

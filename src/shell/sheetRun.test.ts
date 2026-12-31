@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { type SheetCan, type SheetPlan, sheetAsked } from '../shared/componentSheet.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Story } from '../shared/stories.ts';
-import type { FrameModel } from './board.ts';
 import { finishSheet, isRunOver, type SheetDoors, startSheet, storiesOf } from './sheetRun.ts';
 
 const story = (id: string, title: string, name: string, component?: string): Story => ({ id, title, name, component });

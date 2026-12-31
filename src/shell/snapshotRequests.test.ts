@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { parseSnapshotRequest, screensToAsk } from './snapshotRequests.ts';
 
 const frame = (id: string, path: string, device: string): FrameModel =>

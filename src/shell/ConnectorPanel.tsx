@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { CONNECTOR_ARROWS, type Connector, type ConnectorArrow, MAX_LINE_LABEL } from './board.ts';
+import { CONNECTOR_ARROWS, type Connector, type ConnectorArrow, MAX_LINE_LABEL } from '../model/board.ts';
+import { END_NAMES, type EndName } from '../model/lineEnds.ts';
 import type { EndInfo } from './endNames.ts';
-import { END_NAMES, type EndName } from './lineEnds.ts';
 
 const ARROW_LABELS: Record<ConnectorArrow, string> = { none: 'None', end: 'At the end', both: 'At both ends' };
 

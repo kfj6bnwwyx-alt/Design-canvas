@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { Action } from '../shared/input.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { AddPagesForm } from './AddPagesForm.tsx';
 import { AddStoriesForm } from './AddStoriesForm.tsx';
 import type { NewScreen } from './addPages.ts';
 import { onAddPages } from './addPagesAsk.ts';
-import type { FrameModel } from './board.ts';
 import { FULL_BOARD } from './duplicates.ts';
 import { DocIcon, DraftIcon, FrameIcon, HeadingIcon, NoteIcon, PagesIcon, PlusIcon, StatesIcon } from './icons.tsx';
 import { NewScreenForm } from './NewScreenForm.tsx';

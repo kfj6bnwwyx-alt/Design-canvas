@@ -1,15 +1,15 @@
 // Laying screens out in a grid, to be looked at or shown to people.
 
+import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from '../model/board.ts';
+import { screenOnPage, withFrame } from '../model/boardChanges.ts';
+import { obstaclesFor, boxesOverlap as overlaps } from '../model/freeSpace.ts';
+import type { Heights } from '../model/shapes.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import { pageKey, samePage } from '../shared/paths.ts';
 import type { ArrangeRequest } from '../shared/screenCommands.ts';
 import { componentKey } from '../shared/stories.ts';
 import type { NewScreen } from './addPages.ts';
-import { type Board, deviceOf, FRAME_GAP, type FrameModel, sizeOf } from './board.ts';
-import { screenOnPage, withFrame } from './boardChanges.ts';
-import { obstaclesFor, boxesOverlap as overlaps } from './freeSpace.ts';
 import { type Rider, riderAt, riderBox } from './headingRiders.ts';
-import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 interface Point {
   x: number;

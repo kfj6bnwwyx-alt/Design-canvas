@@ -1,11 +1,11 @@
 // Where a card for an existing document goes: beside the screens it's about, or where a new note would go, moved to
 // the nearest spot nothing else on the board covers.
 
+import { type Board, DOC_WIDTH, FRAME_GAP, type FrameModel, frameLabel, NOTE_SIZE, sizeOf } from '../model/board.ts';
+import { headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT, type Point } from '../model/shapes.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import { samePage } from '../shared/paths.ts';
-import { type Board, DOC_WIDTH, FRAME_GAP, type FrameModel, frameLabel, NOTE_SIZE, sizeOf } from './board.ts';
-import { headingBox } from './headings.ts';
-import { DOC_HEIGHT, type Point } from './shapes.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 /** Room kept clear around a new card, so it doesn't sit flush against what's beside it. */
 const GAP = 40;

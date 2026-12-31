@@ -1,7 +1,7 @@
 import { memo, type PointerEvent, useCallback, useState, useSyncExternalStore } from 'react';
+import { type FrameModel, frameLabel, MAX_FRAME_NAME } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { BackMark } from './BackMark.tsx';
-import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import { ClickAgain } from './ClickAgain.tsx';
 import { DeafMark } from './DeafMark.tsx';
 import { FontMark } from './FontMark.tsx';

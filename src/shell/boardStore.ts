@@ -1,10 +1,10 @@
 // Keeping the board: in the project's `.canvas/` through the server, with browser storage holding what couldn't be sent.
 
+import { type Board, defaultBoard, newId } from '../model/board.ts';
+import { type BoardFix, type KeptHidden, serverFix } from '../model/boardChanges.ts';
+import { BOARD_VERSION, MAX_SAVED, parseBoard } from '../model/boardParse.ts';
 import { isDocSlug } from '../shared/docs.ts';
 import { SINCE } from '../shared/savedBoard.ts';
-import { type Board, defaultBoard, newId } from './board.ts';
-import { type BoardFix, type KeptHidden, serverFix } from './boardChanges.ts';
-import { BOARD_VERSION, MAX_SAVED, parseBoard } from './boardParse.ts';
 import { unhiddenIds } from './unhidden.ts';
 
 /**

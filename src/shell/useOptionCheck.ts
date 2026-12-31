@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { frameLabel } from '../model/board.ts';
 import type { AskRequest, Turn } from '../shared/claude.ts';
 import { type SheetPlan, sheetAt } from '../shared/componentSheet.ts';
-import { frameLabel } from './board.ts';
 import { checkOption, type OptionDoors, type OptionFound, type Picked, parsePicked } from './optionRun.ts';
 import { type PickPlan, pickTarget } from './options.ts';
 import { useLatest } from './useLatest.ts';

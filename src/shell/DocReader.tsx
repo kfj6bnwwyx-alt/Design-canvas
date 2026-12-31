@@ -1,8 +1,8 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import type { Doc } from '../model/board.ts';
 import type { Thread } from '../shared/comment.ts';
 import { selectedIn } from '../shared/docQuote.ts';
 import { type DocInfo, docFile } from '../shared/docs.ts';
-import type { Doc } from './board.ts';
 import { DocComments, type DocCommentsProps } from './DocComments.tsx';
 import { withoutTitleHeading } from './docCards.ts';
 import type { RenameDoc } from './docRenaming.ts';

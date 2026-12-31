@@ -1,5 +1,5 @@
+import type { FrameModel } from '../model/board.ts';
 import { addsText, addsWords } from '../shared/componentOptions.ts';
-import type { FrameModel } from './board.ts';
 
 /**
  * On an option's name bar: that it is one, or, where a component would need more to look like it, what. That says it is

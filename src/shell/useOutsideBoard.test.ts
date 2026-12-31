@@ -2,8 +2,8 @@
 
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Board, defaultBoard } from './board.ts';
-import { boardText } from './boardParse.ts';
+import { type Board, defaultBoard } from '../model/board.ts';
+import { boardText } from '../model/boardParse.ts';
 import { renderHook } from './testRender.ts';
 
 const hearing = vi.hoisted(() => ({ handler: null as null | ((data: unknown) => void) }));

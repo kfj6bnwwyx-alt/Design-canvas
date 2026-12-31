@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { editPreviews } from './editPreviews.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';

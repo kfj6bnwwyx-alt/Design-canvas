@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import { atEdge, ElementPointer, elementEndOn, type Spot, wholeScreen } from './pointing.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 const frame: FrameModel = { id: 'f', path: '/cards', device: DEFAULT_DEVICE.name, x: 1000, y: 200 };
 const size = { width: 400, height: 800 };

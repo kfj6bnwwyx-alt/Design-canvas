@@ -1,6 +1,6 @@
 import { memo } from 'react';
+import type { View } from '../model/viewport.ts';
 import { gridPlacement } from './gridLayer.ts';
-import type { View } from './viewport.ts';
 
 /**
  * The board's dot grid, under everything on it. A layer of its own that the compositor moves on a pan, rather than a

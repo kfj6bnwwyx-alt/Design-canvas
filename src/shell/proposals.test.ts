@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { NamedThing } from '../shared/names.ts';
-import type { FrameModel } from './board.ts';
 import { existingScreen, optionSource, sourceFrame } from './proposals.ts';
 
 const frame = (id: string, path: string, variant?: string): FrameModel => ({

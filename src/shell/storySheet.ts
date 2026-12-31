@@ -1,19 +1,19 @@
 // Stories laid out as a sheet: a row to each component, its states side by side under a heading with its name. Which
 // component a screen is in is read from its path (shared/stories.ts) and never saved.
 
+import type { Board, FrameModel, Heading } from '../model/board.ts';
+import { newHeading, withFrame, withHeading } from '../model/boardChanges.ts';
+import { MAX_HEADINGS } from '../model/boardParse.ts';
+import { obstaclesFor } from '../model/freeSpace.ts';
+import { headingBox, MAX_HEADING_TEXT, oneLine } from '../model/headings.ts';
+import type { Heights } from '../model/shapes.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import { componentKey } from '../shared/stories.ts';
 import type { NewScreen } from './addPages.ts';
-import type { Board, FrameModel, Heading } from './board.ts';
 import { arrangeWith, newScreensAt } from './boardArrange.ts';
-import { newHeading, withFrame, withHeading } from './boardChanges.ts';
-import { MAX_HEADINGS } from './boardParse.ts';
-import { obstaclesFor } from './freeSpace.ts';
 import type { Rider } from './headingRiders.ts';
-import { headingBox, MAX_HEADING_TEXT, oneLine } from './headings.ts';
 import type { Riding } from './placed.ts';
-import type { Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 export interface StoryScreen extends NewScreen {
   /** The component's title, for its heading. */

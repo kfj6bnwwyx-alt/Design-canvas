@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { AskRequest } from '../shared/claude.ts';
 import type { ComponentNames, Owner } from '../shared/components.ts';
 import type { MatchRead } from '../shared/makeComponent.ts';
 import type { ElementSnapshot, ShellMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import { NO_ROUTES } from './editPages.ts';
 import { match } from './makeForm.testing.ts';
 import type { ElementSelection } from './selection.ts';

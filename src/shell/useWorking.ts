@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { withMissingAsWhole } from './agentPin.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { busyScreens } from './busyScreens.ts';
 import { type PinRectStore, statusOf } from './pins.ts';

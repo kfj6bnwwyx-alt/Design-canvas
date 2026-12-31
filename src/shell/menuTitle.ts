@@ -1,8 +1,8 @@
 // The first row of a board item's right-click menu: what the menu is for, so what Delete removes is never a guess. A
 // screen's menu can open on a page while an element stays selected, and nothing else says which it is.
 
+import { type Board, type CanvasItem, deviceOf, type FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type Board, type CanvasItem, deviceOf, type FrameModel } from './board.ts';
 import type { OutlineDocs } from './outline.ts';
 
 const screenTitle = (frame: FrameModel): string => {

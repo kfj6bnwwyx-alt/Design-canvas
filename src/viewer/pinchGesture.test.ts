@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_ZOOM } from '../shell/viewport.ts';
+import { MIN_ZOOM } from '../model/viewport.ts';
 import { firstTwo, pairInViewport, pinchView } from './pinchGesture.ts';
 
 const v = { x: 10, y: 20, z: 1 };

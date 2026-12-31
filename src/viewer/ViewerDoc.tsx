@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type MouseEvent, memo, useEffect, useRef } from 'react';
+import type { Doc } from '../model/board.ts';
 import type { PublishedDoc } from '../shared/published.ts';
-import type { Doc } from '../shell/board.ts';
 import { footerOf } from '../shell/docCards.ts';
 import { DocIcon } from '../shell/icons.tsx';
 import { Markdown } from '../shell/Markdown.tsx';

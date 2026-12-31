@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { fixSnapshot } from './boardChanges.ts';
-import { withChangeCarried } from './carriedChange.ts';
+import { fixSnapshot } from '../model/boardChanges.ts';
+import { withChangeCarried } from '../model/carriedChange.ts';
 import { withEditsCarried } from './carriedEdits.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type Layers, visibleBoard } from './layers.ts';

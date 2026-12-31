@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FRAME_GAP, type FrameModel } from '../model/board.ts';
+import { LABEL_SPACE } from '../model/viewport.ts';
 import { storyPath } from '../shared/stories.ts';
-import { FRAME_GAP, type FrameModel } from './board.ts';
 import { ROW_GAP } from './boardArrange.ts';
 import { tidyUp } from './tidyGrid.ts';
-import { LABEL_SPACE } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number, more: Partial<FrameModel> = {}): FrameModel => ({
   id,

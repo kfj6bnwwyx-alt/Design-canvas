@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Board, FrameModel } from '../model/board.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import type { Board, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditsCarried } from './carriedEdits.ts';
 import { changedIn, offScaleIn, overriddenIn, replacedIn } from './editMessages.ts';

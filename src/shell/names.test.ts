@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import { type EditPages, editPagesFor } from './editPages.ts';
 import { formatEditId, recordChange } from './edits.ts';
 import {

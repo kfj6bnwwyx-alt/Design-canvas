@@ -1,7 +1,7 @@
 // How a connector line is drawn between its two ends: the path it takes, and the marks on it.
-import type { Side } from './board.ts';
-import type { LineEnds } from './connectors.ts';
-import type { Point } from './shapes.ts';
+import type { Side } from '../model/board.ts';
+import type { LineEnds } from '../model/connectors.ts';
+import type { Point } from '../model/shapes.ts';
 
 /** An arrowhead's three corners, its tip at `tip`, pointing away from `tail`. */
 export function arrowHead(tip: Point, tail: Point, size: number): string {

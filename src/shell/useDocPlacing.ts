@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { type CanvasItem, DOC_WIDTH } from '../model/board.ts';
+import { DOC_HEIGHT } from '../model/shapes.ts';
 import { type DocPlacement, PLACE_DOCS_EVENT, parsePlaceDocs } from '../shared/docPlacement.ts';
-import { type CanvasItem, DOC_WIDTH } from './board.ts';
 import { claimPlacements } from './docClaims.ts';
 import { cardsToPlace } from './docPlacing.ts';
 import type { Layers } from './layers.ts';
 import { useServerEvent } from './serverEvents.ts';
-import { DOC_HEIGHT } from './shapes.ts';
 import { docsWithoutCards, type UnplacedDoc } from './unplacedDocs.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { CameraApi } from './useCamera.ts';

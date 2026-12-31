@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Snapshot } from '../shell/useUndo.ts';
 import type { Doc, Note } from './board.ts';
 import { fixSnapshot, serverFix } from './boardChanges.ts';
 import { record, rewrite, startHistory, stepBack, stepForward } from './history.ts';
-import type { Snapshot } from './useUndo.ts';
 
 describe('history', () => {
   it('goes back and forward through what was recorded', () => {

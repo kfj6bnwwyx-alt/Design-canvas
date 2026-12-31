@@ -2,15 +2,15 @@
 // side, or at a spot of open canvas, or in the middle of what the person is looking at. The nearest clear place to that
 // (newCardSpot.ts, `freeHeadingAt`) is where it lands.
 
+import { type Board, NOTE_SIZE, sizeOf } from '../model/board.ts';
+import { MAX_COORD } from '../model/boardParse.ts';
+import { noteBox } from '../model/freeSpace.ts';
+import { type HeadingAlign, type HeadingSize, headingBox } from '../model/headings.ts';
+import { DOC_HEIGHT, type Heights } from '../model/shapes.ts';
+import { type Box, LABEL_SPACE, type Size } from '../model/viewport.ts';
 import type { HeadingNear, HeadingSide } from '../shared/headingCommands.ts';
 import type { PointRequest } from '../shared/lineCommands.ts';
-import { type Board, NOTE_SIZE, sizeOf } from './board.ts';
-import { MAX_COORD } from './boardParse.ts';
-import { noteBox } from './freeSpace.ts';
-import { type HeadingAlign, type HeadingSize, headingBox } from './headings.ts';
 import { type Found, isError, pointFor, screenFor } from './lineCommands.ts';
-import { DOC_HEIGHT, type Heights } from './shapes.ts';
-import { type Box, LABEL_SPACE, type Size } from './viewport.ts';
 
 type Point = { x: number; y: number };
 

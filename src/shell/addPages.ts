@@ -1,10 +1,10 @@
 // Working out which screens to add when someone adds several at once.
 
+import type { FrameModel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import type { PageSuggestion, SuggestionSource } from '../shared/pageSuggestions.ts';
 import { isHashRoute, samePage } from '../shared/paths.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
-import type { FrameModel } from './board.ts';
 
 export interface NewScreen {
   path: string;

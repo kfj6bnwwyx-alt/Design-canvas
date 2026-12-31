@@ -4,13 +4,13 @@
 // certainly comes from another use; else it may be the same one drawn again, and is said. Where they weren't compared,
 // that is said too. Pure; otherChecks.ts does the reading.
 
+import { deviceOf, type FrameModel } from '../model/board.ts';
+import { deviceByName } from '../model/viewport.ts';
 import { reachPlace } from '../shared/componentReach.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import { changeKey, type TrackedEdit } from './edits.ts';
 import type { OthersMeasured } from './otherReads.ts';
 import { differences } from './verify.ts';
-import { deviceByName } from './viewport.ts';
 
 export type Instance = OthersMeasured['instances'][number];
 type Wanted = Partial<Record<StyleProp, string>>;

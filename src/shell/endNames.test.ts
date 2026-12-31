@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
+import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import { draftPage } from '../shared/drafts.ts';
-import type { Board } from './board.ts';
 import { endInfo, endsInfo, onWholeScreen } from './endNames.ts';
-import { DEFAULT_DEVICE } from './viewport.ts';
 
 const board: Board = {
   frames: [

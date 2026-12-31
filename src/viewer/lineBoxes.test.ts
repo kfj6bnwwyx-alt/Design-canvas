@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
 import type { PublishedEnd } from '../shared/published.ts';
-import type { Board } from '../shell/board.ts';
 import { endsToFollow, lineBoxes } from './lineBoxes.ts';
 
 const element = { page: '/cards', selector: 'main > button', text: 'Freeze', html: '<button>Freeze</button>' };

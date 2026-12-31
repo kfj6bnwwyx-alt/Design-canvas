@@ -1,8 +1,8 @@
 // Checking that a token edit landed (SPEC.md, "Tokens"): with its preview off, every screen is asked what it computes
 // the token to, and each answer is compared with the value that was asked for.
 
+import type { FrameModel } from '../model/board.ts';
 import { type LiveToken, tokenUse } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import type { SendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';

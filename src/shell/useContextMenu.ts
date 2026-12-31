@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import type { MenuAt } from './contextMenu.ts';
 
 export interface ContextMenuApi {

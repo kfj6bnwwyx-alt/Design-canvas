@@ -1,8 +1,9 @@
 import { flushSync } from 'react-dom';
+import { deviceOf, type FrameModel } from '../model/board.ts';
+import { applyWheel } from '../model/viewport.ts';
 import type { Action } from '../shared/input.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ClickedElement, ElementSnapshot, InspectMode, InspectorMessage } from '../shared/protocol.ts';
-import { deviceOf, type FrameModel } from './board.ts';
 import { boardWheel } from './boardWheel.ts';
 import type { Inspectors } from './bridge.ts';
 import { classAnswers } from './classAnswers.ts';
@@ -48,7 +49,6 @@ import type { TextChange } from './useDraftText.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import type { SelectionApi } from './useSelection.ts';
-import { applyWheel } from './viewport.ts';
 
 type Message<T extends InspectorMessage['type']> = Extract<InspectorMessage, { type: T }>;
 

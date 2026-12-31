@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import type { View } from '../model/viewport.ts';
 import type { PublishedBoard } from '../shared/published.ts';
 import type { PinRectStore } from '../shell/pins.ts';
-import type { View } from '../shell/viewport.ts';
 import { followedPins } from './followedPins.ts';
 import { PinLayer } from './PinLayer.tsx';
 

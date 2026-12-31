@@ -2,9 +2,9 @@
 // published board is public, so this leaves them out of it, with the lines attached to them. A document is hidden if any
 // card for it is, as Claude's own tools judge it (src/shell/boardNotes.ts): every card for it goes.
 
+import type { Board, ConnectorEnd } from '../../src/model/board.ts';
+import { isAttached } from '../../src/model/connectors.ts';
 import { plural } from '../../src/shared/text.ts';
-import type { Board, ConnectorEnd } from '../../src/shell/board.ts';
-import { isAttached } from '../../src/shell/connectors.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
 import type { ProjectBoard } from './read.ts';
 

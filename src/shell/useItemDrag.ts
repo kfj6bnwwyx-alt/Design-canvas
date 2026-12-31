@@ -1,13 +1,13 @@
 import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import type { Board, CanvasItem, Doc, FrameModel } from '../model/board.ts';
+import type { View } from '../model/viewport.ts';
 import { isTyping } from '../shared/input.ts';
-import type { Board, CanvasItem, Doc, FrameModel } from './board.ts';
 import { pastSlop } from './clickSlop.ts';
 import { type DragKind, heightDrag, moveDrag, widthDrag } from './dragKinds.ts';
 import { boardMoved, type ClientPoint, dragDelta, type Spot } from './dragPoint.ts';
 import { type Change, itemDrag } from './itemDrag.ts';
 import { trackPointer } from './pointerDrag.ts';
 import { useLatest } from './useLatest.ts';
-import type { View } from './viewport.ts';
 
 interface Options {
   /** The board as drawn, which a moved thing is drawn on until it's let go. */

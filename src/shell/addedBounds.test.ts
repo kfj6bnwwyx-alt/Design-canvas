@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
+import { deviceByName, LABEL_SPACE } from '../model/viewport.ts';
 import { boundsWith, placedBox, unionBoxes } from './addedBounds.ts';
-import type { Board } from './board.ts';
-import { deviceByName, LABEL_SPACE } from './viewport.ts';
 
 describe('addedBounds', () => {
   it('unions boxes', () => {

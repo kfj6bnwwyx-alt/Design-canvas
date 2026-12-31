@@ -3,10 +3,10 @@
 // it, with the design token and the class that set it beside it when the page said (`tokens`, `setBy`), and the
 // element's own classes listed.
 
+import { deviceOf, type FrameModel } from '../model/board.ts';
 import { boundedNames } from '../shared/elementMap.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
-import { deviceOf, type FrameModel } from '../shell/board.ts';
 import { compactRgb, isTransparent, parseColor } from '../shell/colors.ts';
 import { elementName } from '../shell/names.ts';
 import { optionsOf } from '../shell/styleProps.ts';

@@ -4,10 +4,10 @@
 // gives way is worked out when the headings change, never during a zoom; the rules for each zoom (zoomStyle.ts) hide
 // it by its rank, so a board's ids never go into rule text. A heading that is selected or being written is never hidden.
 
-import type { Heading } from './board.ts';
-import { boxesOverlap } from './freeSpace.ts';
-import { lineEm } from './headingMeasure.ts';
-import type { Stands } from './headingStand.ts';
+import type { Heading } from '../model/board.ts';
+import { boxesOverlap } from '../model/freeSpace.ts';
+import { lineEm } from '../model/headingMeasure.ts';
+import type { Stands } from '../model/headingStand.ts';
 import {
   cappedFont,
   drawnHeight,
@@ -18,9 +18,9 @@ import {
   restHeight,
   SUB_FLOOR,
   SUB_RATIO,
-} from './headings.ts';
-import type { Box } from './viewport.ts';
-import { MIN_ZOOM } from './viewport.ts';
+} from '../model/headings.ts';
+import type { Box } from '../model/viewport.ts';
+import { MIN_ZOOM } from '../model/viewport.ts';
 
 /** A heading where it was put, and how it stands among what is around it (headingStand.ts). */
 type Placed = Pick<Heading, 'x' | 'y' | 'text' | 'sub' | 'size' | 'align'> & Room & { gap?: number };

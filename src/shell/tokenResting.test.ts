@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FrameModel } from './board.ts';
+import type { FrameModel } from '../model/board.ts';
 import { type Needs, needsPageBecause } from './restingNeeds.ts';
 import { needsLivePage } from './restingScreens.ts';
 

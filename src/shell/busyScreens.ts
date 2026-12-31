@@ -1,8 +1,9 @@
 // Screens the board is using on its own account, which count as in use (src/inspector/inUse.ts): a loop held still
 // there would leave what is measured different from what a person sees, so Claude working on the whole screen, or
 // checking an edit in it after it was applied, lets the page run.
+
+import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
-import type { FrameModel } from './board.ts';
 import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { type Check, plan } from './verify.ts';

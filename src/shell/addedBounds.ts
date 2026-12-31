@@ -1,9 +1,9 @@
 // What a whole-board fit after an addition must hold: the board as drawn, and the boxes the new things actually take
 // (a copy of a tall page isn't measured yet, so the board alone counts it at its device's height).
 
-import type { Board, FrameModel } from './board.ts';
-import { knownHeight } from './boardLayout.ts';
-import { type Box, deviceByName, LABEL_SPACE, type Size } from './viewport.ts';
+import type { Board, FrameModel } from '../model/board.ts';
+import { knownHeight } from '../model/boardLayout.ts';
+import { type Box, deviceByName, LABEL_SPACE, type Size } from '../model/viewport.ts';
 
 /** The smallest box holding all of these. */
 export function unionBoxes(boxes: Box[]): Box {

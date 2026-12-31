@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { isThemeSelector, type LiveToken, tokenElementId } from '../shared/tokens.ts';
-import type { FrameModel } from './board.ts';
 import { ctx } from './editFixtures.ts';
 import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 import { renderHook } from './testRender.ts';

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
+import type { Connector, FrameModel } from '../model/board.ts';
+import { endRefsFor } from '../model/lineEnds.ts';
 import type { Thread } from '../shared/comment.ts';
 import { agentRefsFor } from './agentPin.ts';
-import type { Connector, FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { followedScreens, screensFollowed } from './followedScreens.ts';
-import { endRefsFor } from './lineEnds.ts';
 import { PinRectStore, pinRefsFor, statusOf } from './pins.ts';
 
 interface Options {

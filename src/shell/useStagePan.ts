@@ -1,8 +1,8 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { applyWheel, type View } from '../model/viewport.ts';
 import { normalizeWheel } from '../shared/input.ts';
 import { boardWheel } from './boardWheel.ts';
 import { CLICK_SLOP } from './clickSlop.ts';
-import { applyWheel, type View } from './viewport.ts';
 
 /**
  * Moving around the canvas: scroll pans (Shift: sideways) unless it's over what the person chose (boardWheel.ts), pinch

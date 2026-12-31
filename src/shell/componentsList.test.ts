@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import type { ComponentDetail, ListedComponent, Part } from '../shared/components.ts';
-import type { FrameModel } from './board.ts';
 import {
   componentsList,
   copyName,

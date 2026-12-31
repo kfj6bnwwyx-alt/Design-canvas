@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../../src/model/board.ts';
+import { BOARD_VERSION } from '../../src/model/boardParse.ts';
 import { PUBLISHED_VERSION, parsePublished } from '../../src/shared/published.ts';
-import type { Board } from '../../src/shell/board.ts';
-import { BOARD_VERSION } from '../../src/shell/boardParse.ts';
 import { withoutHiddenItems } from './hidden.ts';
 
 const board: Board = {

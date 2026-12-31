@@ -1,12 +1,12 @@
 // Readable, copyable names for screens and elements (SPEC.md section 1b):
 // paste one into Claude and the canvas MCP server's resolve_name finds it.
 
+import { deviceOf, type FrameModel, sizeOf } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
-import { deviceOf, type FrameModel, sizeOf } from './board.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';
 import type { ElementSelection, Selection } from './selection.ts';
-import type { Size } from './viewport.ts';
 
 export type { NamedThing };
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { drawnBox } from '../shell/headingYield.ts';
 import { type FrameModel, type Heading, NOTE_OVERHANG, NOTE_TILTED } from './board.ts';
 import { lineEm } from './headingMeasure.ts';
 import { gapsOverScreens, standsOf } from './headingStand.ts';
 import { cappedFont, dropAt, headingBoxAt, liftAt, restHeight } from './headings.ts';
-import { drawnBox } from './headingYield.ts';
 
 const screen = (x: number, y: number): FrameModel => ({ id: `f${x}`, path: '/', device: 'Laptop', x, y });
 const h = (id: string, x: number, y: number, more: Partial<Heading> = {}): Heading => ({

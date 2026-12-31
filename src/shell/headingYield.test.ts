@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Heading } from './board.ts';
+import type { Heading } from '../model/board.ts';
 import { drawnBox, headingYields, meetZoom, yieldRules } from './headingYield.ts';
 import { boardSheets, viewerSheets } from './zoomStyle.ts';
 

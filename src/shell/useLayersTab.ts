@@ -2,8 +2,9 @@
 // whether it shows.
 
 import { useSyncExternalStore } from 'react';
+import { type Board, type FrameModel, sizeOf } from '../model/board.ts';
+import type { Size } from '../model/viewport.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type Board, type FrameModel, sizeOf } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { tabScreenId } from './keptScreen.ts';
 import { screenName } from './names.ts';
@@ -14,7 +15,6 @@ import type { TreeSelected } from './treeReader.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useElementTree } from './useElementTree.ts';
 import type { PanelsApi } from './usePanels.ts';
-import type { Size } from './viewport.ts';
 
 interface Options {
   board: Board | null;

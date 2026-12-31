@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FrameModel } from '../model/board.ts';
 import { type Story, storyPath } from '../shared/stories.ts';
-import type { FrameModel } from './board.ts';
 import { addLabel, groupCheck, groupToggled, shownStories, storyGroups, storyScreens } from './storyPicking.ts';
 
 const story = (id: string, title: string, name: string): Story => ({ id, title, name });

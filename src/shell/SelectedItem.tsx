@@ -1,6 +1,6 @@
+import { type Board, type Connector, type FrameModel, sizeOf } from '../model/board.ts';
 import { DEVICE_NAMES } from '../shared/devices.ts';
 import { otherSizes } from './addPages.ts';
-import { type Board, type Connector, type FrameModel, sizeOf } from './board.ts';
 import { ComponentLabel } from './ComponentLabel.tsx';
 import { ConnectorPanel } from './ConnectorPanel.tsx';
 import type { CopyAsk } from './copyAsk.ts';

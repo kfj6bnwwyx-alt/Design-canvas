@@ -1,4 +1,4 @@
-import type { CanvasItem } from './board.ts';
+import type { CanvasItem } from '../model/board.ts';
 import { type AddingActions, type AddingOptions, boardAdding } from './boardAdding.ts';
 import { shellPointer } from './boardWheel.ts';
 import { deleteItem } from './deleteItem.ts';

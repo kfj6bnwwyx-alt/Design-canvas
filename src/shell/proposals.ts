@@ -1,10 +1,10 @@
+import type { FrameModel } from '../model/board.ts';
+import { DEFAULT_DEVICE, DEVICES } from '../model/viewport.ts';
 import { type NamedThing, resolveName } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { samePage } from '../shared/paths.ts';
 import type { Proposal, ScreenRequest } from '../shared/proposal.ts';
-import type { FrameModel } from './board.ts';
 import type { Scope } from './edits.ts';
-import { DEFAULT_DEVICE, DEVICES } from './viewport.ts';
 
 export const scopeOf = (breakpoint?: string): Scope | null => {
   const device = breakpoint ? DEVICES.find((d) => d.name === breakpoint) : undefined;

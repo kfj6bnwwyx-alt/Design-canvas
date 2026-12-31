@@ -43,7 +43,7 @@ Each area's file says more, and has rules of its own about behaviour.
 **Code**
 - Edits are validated in one place, `src/shared/editParse.ts`. An edit's page is compared with `pages.same`, never by path.
 - A token's value is never joined into rule text. Colours a page draws are compared by `sameDrawnColor`, never `sameColor`.
-- View state (panel sizes, resting screens, what is open) is never saved in the board or undo. A new list of things a board holds goes in `COLLECTIONS` (`src/shell/boardMerge.ts`).
+- View state (panel sizes, resting screens, what is open) is never saved in the board or undo. A new list of things a board holds goes in `COLLECTIONS` (`src/model/boardMerge.ts`).
 - A screen is taken as gone only when `restingScreens.rest()` returns it as newly at rest, never because the plan chose it. Never read a frame's nodes from a record given to a callback of the page around it (`docObserver.ts`). Never `flushSync` from an effect.
 - The tree of a page's elements is the *element tree*; `layers.ts` is the show/hide settings. What a turn took is shown as time and tokens, never money.
 - Claude stays the default agent: don't change how it runs to suit the others.

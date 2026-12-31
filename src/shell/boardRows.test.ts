@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME_GAP, type FrameModel } from './board.ts';
+import { FRAME_GAP, type FrameModel } from '../model/board.ts';
+import type { Box } from '../model/viewport.ts';
 import { cornerOf, ROW_GAP, rowTops } from './boardArrange.ts';
-import type { Box } from './viewport.ts';
 
 const frame = (id: string, x: number, y: number): FrameModel => ({ id, path: '/', device: 'Desktop', x, y });
 const box = (x: number, height: number, width = 100): Box => ({ x, y: 0, width, height });

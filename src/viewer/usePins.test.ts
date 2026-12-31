@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import type { View } from '../model/viewport.ts';
 import { type PublishedBoard, parsePublished } from '../shared/published.ts';
 import { PinRectStore } from '../shell/pins.ts';
 import { renderHook } from '../shell/testRender.ts';
-import type { View } from '../shell/viewport.ts';
 import { usePins } from './usePins.ts';
 
 const published = parsePublished({

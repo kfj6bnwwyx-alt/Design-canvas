@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Board, CanvasItem, FrameModel } from './board.ts';
+import type { Board, CanvasItem, FrameModel } from '../model/board.ts';
 import { deleteItem } from './deleteItem.ts';
 import type { Selection } from './selection.ts';
 

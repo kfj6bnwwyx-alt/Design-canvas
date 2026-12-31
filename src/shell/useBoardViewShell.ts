@@ -1,5 +1,6 @@
+import { type FrameModel, sizeOf } from '../model/board.ts';
+import type { Box } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
-import { type FrameModel, sizeOf } from './board.ts';
 import type { ActionContext } from './canvasActions.ts';
 import { copyNameAsked } from './copyAsk.ts';
 import type { OutlineDomain, ViewDomain } from './domains.ts';
@@ -23,7 +24,6 @@ import { useStepThrough } from './useStepThrough.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
 import type { WorkingApi } from './useWorking.ts';
-import type { Box } from './viewport.ts';
 
 interface Options extends Pick<BoardAreas, 'base' | 'chosen' | 'undo'> {
   ui: UiApi;

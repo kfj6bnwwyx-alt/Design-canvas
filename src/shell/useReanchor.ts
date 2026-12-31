@@ -1,6 +1,6 @@
+import type { FrameModel } from '../model/board.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import type { EditPages } from './editPages.ts';
 import type { TrackedEdit } from './edits.ts';

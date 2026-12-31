@@ -1,6 +1,6 @@
 // Claude putting a heading on the board over MCP (add_heading): the request as add_note's, with a heading's own sides.
 
-import { HEADING_SIZES, type HeadingSize, MAX_HEADING_SUB, MAX_HEADING_TEXT, oneLine } from '../shell/headings.ts';
+import { HEADING_SIZES, type HeadingSize, MAX_HEADING_SUB, MAX_HEADING_TEXT, oneLine } from '../model/headings.ts';
 import { isObject } from './guards.ts';
 import { type PointRequest, parsePoint } from './lineCommands.ts';
 import { NEAR_AND_POINT, type Near, parseNearBy } from './noteCommands.ts';

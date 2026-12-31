@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { defaultBoard } from '../src/shell/board.ts';
-import { BOARD_VERSION } from '../src/shell/boardParse.ts';
+import { defaultBoard } from '../src/model/board.ts';
+import { BOARD_VERSION } from '../src/model/boardParse.ts';
 import { boardSides, conflictSides, mergedFromMarkers } from './boardSides.ts';
 
 let repo: string;

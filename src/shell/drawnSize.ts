@@ -1,9 +1,9 @@
 // What a rectangle dragged on the board becomes: a screen of a device's width and, unless it was let go near the
 // device's own height, a height of its own (SPEC.md section 1b).
 
-import { clampFrameHeight } from './board.ts';
-import type { Point } from './shapes.ts';
-import { type Box, DEVICES, type Device, deviceByName } from './viewport.ts';
+import { clampFrameHeight } from '../model/board.ts';
+import type { Point } from '../model/shapes.ts';
+import { type Box, DEVICES, type Device, deviceByName } from '../model/viewport.ts';
 
 /** Screen px within which a dragged height is the device's own, and the screen follows its page as any other does. */
 const HEIGHT_SNAP = 16;

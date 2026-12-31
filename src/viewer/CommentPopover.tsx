@@ -1,6 +1,6 @@
+import type { View } from '../model/viewport.ts';
 import { describeAnchor } from '../shared/comment.ts';
 import { placeCard } from '../shell/pins.ts';
-import type { View } from '../shell/viewport.ts';
 import { CommentCard } from './CommentCard.tsx';
 import type { CommentDraft } from './commentDraft.ts';
 

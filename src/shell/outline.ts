@@ -1,9 +1,9 @@
 // The outline: a flat list of what's on the board, in the order it sits, to find things in and fly to. It lists; the
 // board stays the home. Shared by the shell and the published viewer, so it knows nothing of either's state.
 
+import { type Board, type CanvasItem, deviceOf, type FrameModel, frameLabel } from '../model/board.ts';
+import { markedText } from '../model/notes.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type Board, type CanvasItem, deviceOf, type FrameModel, frameLabel } from './board.ts';
-import { markedText } from './notes.ts';
 import type { Selection } from './selection.ts';
 
 export type OutlineKind = 'screen' | 'draft' | 'doc' | 'note' | 'heading';

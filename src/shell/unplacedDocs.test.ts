@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Board } from '../model/board.ts';
 import type { DocInfo } from '../shared/docs.ts';
-import type { Board } from './board.ts';
 import { docsWithoutCards, filterUnplaced, omittedNotice } from './unplacedDocs.ts';
 
 const info = (slug: string, title: string): DocInfo => ({

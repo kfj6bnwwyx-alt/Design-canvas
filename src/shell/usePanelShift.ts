@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import type { Box } from '../model/viewport.ts';
 import { keptView, type PanelSeen, shiftedView, shiftFor, uncoveredView } from './panelShift.ts';
 import { watchPress } from './pressWatch.ts';
 import type { CameraApi } from './useCamera.ts';
 import { useLatest } from './useLatest.ts';
-import type { Box } from './viewport.ts';
 
 interface Options extends PanelSeen {
   stage: RefObject<HTMLElement | null>;

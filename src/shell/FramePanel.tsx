@@ -1,16 +1,16 @@
 import { useState } from 'react';
+import { deviceOf, type FrameModel, MAX_FRAME_NAME, MAX_VARIANT_NAME } from '../model/board.ts';
+import type { HeightSource } from '../model/fit.ts';
+import { DEVICES } from '../model/viewport.ts';
 import { draftFile, draftSlug } from '../shared/drafts.ts';
 import { useAgentName } from './agentName.ts';
-import { deviceOf, type FrameModel, MAX_FRAME_NAME, MAX_VARIANT_NAME } from './board.ts';
 import { CopyName } from './CopyName.tsx';
 import type { CopyAsk } from './copyAsk.ts';
-import type { HeightSource } from './fit.ts';
 import { HeightField } from './HeightField.tsx';
 import { ReloadIcon } from './icons.tsx';
 import { usePageName } from './pageName.ts';
 import { RouteTag, type RouteTagProps } from './RouteTag.tsx';
 import { useSeenPages } from './seenPages.ts';
-import { DEVICES } from './viewport.ts';
 
 interface FrameProps {
   frame: FrameModel;

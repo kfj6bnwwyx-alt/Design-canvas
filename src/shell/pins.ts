@@ -3,13 +3,13 @@
 // inspector found the element; a screen thread on every screen showing its
 // page; a canvas thread at its own spot.
 
+import { type Doc, type FrameModel, sizeOf } from '../model/board.ts';
+import type { PinRects } from '../model/lineEnds.ts';
+import type { Size } from '../model/viewport.ts';
 import type { CommentAnchor, Offset, Thread } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, PinRect, PinRef } from '../shared/protocol.ts';
-import { type Doc, type FrameModel, sizeOf } from './board.ts';
-import type { PinRects } from './lineEnds.ts';
-import type { Size } from './viewport.ts';
 
 export interface PinSpot {
   thread: Thread;

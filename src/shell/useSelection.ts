@@ -1,5 +1,5 @@
 import { type Dispatch, type SetStateAction, useState } from 'react';
-import type { Board, CanvasItem, FrameModel } from './board.ts';
+import type { Board, CanvasItem, FrameModel } from '../model/board.ts';
 import type { Inspectors } from './bridge.ts';
 import { type ElementSelection, isElement, type Selection } from './selection.ts';
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FrameModel } from '../model/board.ts';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
 import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
-import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
 import { declaredInFiles } from './declaredApi.ts';
 import { DeployLooks, LOOK_FOR } from './deployWait.ts';
