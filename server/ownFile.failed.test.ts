@@ -30,6 +30,15 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
+describe('a write', () => {
+  it('keeps who may read the file, one closed to others above all', async () => {
+    await fs.chmod(inCanvas('board.json'), 0o600);
+    await writeOwnFile(root, inCanvas('board.json'), 'after');
+    expect((await fs.stat(inCanvas('board.json'))).mode & 0o777).toBe(0o600);
+    expect(await readOwnFile(root, inCanvas('board.json'))).toBe('after');
+  });
+});
+
 describe('a write that fails', () => {
   it('leaves the old file whole and nothing beside it when the disk fills part way', async () => {
     const write = fs.writeFile;
