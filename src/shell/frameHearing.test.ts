@@ -51,6 +51,45 @@ describe('FrameHearing', () => {
     vi.useRealTimers();
   });
 
+  it('waits for no inspector after a hash move of its own, though the page said where it is before the load', () => {
+    vi.useFakeTimers();
+    const silent = vi.fn();
+    const hearing = new FrameHearing();
+    hearing.onSilent(silent);
+    hearing.heard('f1');
+    hearing.loaded('f1');
+    // Two hash moves sent: the page's report of the first beats the iframe's load event to the shell.
+    hearing.movingWithin('f1');
+    hearing.alive('f1');
+    hearing.loaded('f1');
+    hearing.movingWithin('f1');
+    hearing.movingWithin('f1');
+    hearing.loaded('f1');
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).not.toHaveBeenCalled();
+    // And the load after those is expected to answer as any other.
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).toHaveBeenCalledWith('f1');
+    vi.useRealTimers();
+  });
+
+  it('forgets a hash move whose load never came once a new page says hello', () => {
+    vi.useFakeTimers();
+    const silent = vi.fn();
+    const hearing = new FrameHearing();
+    hearing.onSilent(silent);
+    hearing.movingWithin('f1');
+    hearing.heard('f1');
+    hearing.loaded('f1');
+    // The new page then goes to something with no inspector.
+    hearing.loaded('f1');
+    vi.advanceTimersByTime(HEAR_WITHIN_MS);
+    expect(silent).toHaveBeenCalledWith('f1');
+    vi.useRealTimers();
+  });
+
   it("takes an inspector that is late as that load's, so the next load still has to answer", () => {
     vi.useFakeTimers();
     const silent = vi.fn();

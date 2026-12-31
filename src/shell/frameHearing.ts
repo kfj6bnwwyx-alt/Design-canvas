@@ -15,6 +15,8 @@ export class FrameHearing {
   private waiting = new Map<string, ReturnType<typeof setTimeout>>();
   /** Silent screens the person said to use anyway, until their next load. */
   private through = new Set<string>();
+  /** Hash moves the shell sent whose loads haven't fired yet. */
+  private within = new Map<string, number>();
   private silent: (frameId: string) => void = () => {};
   private readonly listeners = new Set<() => void>();
 
@@ -50,6 +52,7 @@ export class FrameHearing {
 
   /** The screen's inspector said it's ready. */
   heard(frameId: string): void {
+    this.within.delete(frameId);
     const timer = this.waiting.get(frameId);
     // Late, for the load already waiting on it.
     if (timer !== undefined) {
@@ -66,9 +69,8 @@ export class FrameHearing {
   }
 
   /**
-   * The screen's page said where it is now (`navigated`). A browser fires the iframe's load event for a move that only
-   * changes the hash, which loads no document and so has no `ready` to come, and a page that says where it is, is
-   * there: a load still waiting on its inspector stops waiting. Nothing is kept for the next load.
+   * The screen's page said where it is now (`navigated`). A page that says where it is, is there: a load still waiting
+   * on its inspector stops waiting. Nothing is kept for the next load (a move the shell sends itself is `movingWithin`).
    */
   alive(frameId: string): void {
     const timer = this.waiting.get(frameId);
@@ -77,17 +79,37 @@ export class FrameHearing {
     this.waiting.delete(frameId);
   }
 
+  /**
+   * The shell is sending the screen's page to another #hash of the same document. The browser fires the iframe's load
+   * event for that (a move made from another origin), with no `ready` to come, and the page's `navigated` may get here
+   * first as well as after: so that load isn't waited on. A new page's `ready` forgets the moves before it.
+   */
+  movingWithin(frameId: string): void {
+    this.within.set(frameId, (this.within.get(frameId) ?? 0) + 1);
+  }
+
+  /** Whether this load is one of those moves', counted off. */
+  private wasWithin(frameId: string): boolean {
+    const due = this.within.get(frameId);
+    if (due === undefined) return false;
+    if (due > 1) this.within.set(frameId, due - 1);
+    else this.within.delete(frameId);
+    return true;
+  }
+
   /** The screen left the board: no load of it is waited for, and what was so of its page isn't of the next. */
   forget(frameId: string): void {
     clearTimeout(this.waiting.get(frameId));
     this.waiting.delete(frameId);
     this.answered.delete(frameId);
+    this.within.delete(frameId);
     const wasThrough = this.through.delete(frameId);
     if (this.lapsed.delete(frameId) || wasThrough) this.changed();
   }
 
   /** The screen's iframe loaded a document. */
   loaded(frameId: string): void {
+    if (this.wasWithin(frameId)) return;
     const wasThrough = this.through.delete(frameId);
     if (this.lapsed.delete(frameId) || wasThrough) this.changed();
     if (this.answered.delete(frameId)) return;
