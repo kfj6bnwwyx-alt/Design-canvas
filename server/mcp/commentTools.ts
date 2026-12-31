@@ -5,12 +5,14 @@ import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude, type CommentMessage, describeAnchor, type Thread } from '../../src/shared/comment.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { samePage } from '../../src/shared/paths.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { threadHeld } from '../canvas/threadTakes.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditTakes, Taker } from '../editTakes.ts';
+import { isPrivate, quietElement } from '../privateHtml.ts';
 import { COMMENTS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
@@ -22,7 +24,7 @@ function whoSaid(m: CommentMessage, store: Pick<ClaudeComments, 'wroteHere'>): s
 
 /** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
 export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>) {
-  const a = t.anchor;
+  const a = t.anchor.kind === 'element' ? quietElement(t.anchor) : t.anchor;
   const anchor =
     a.kind === 'element'
       ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
@@ -35,6 +37,8 @@ export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHer
     id: t.id,
     where: describeAnchor(a),
     anchor,
+    // What it is on was left out on purpose, being marked private.
+    ...(a.kind === 'element' && isPrivate(a) && { private: true as const }),
     ...(t.breakpoint && { breakpoint: t.breakpoint }),
     resolved: t.resolved,
     waitingForYou: awaitingClaude(t),
@@ -95,7 +99,12 @@ function registerListComments({ server, comments }: CommentToolsContext) {
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
         .filter((t) => !page || ('page' in t.anchor && samePage(t.anchor.page, page)))
         .filter((t) => !waiting || awaitingClaude(t));
-      return text({ note: COMMENTS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
+      const said = threads.map((t) => threadForClaude(t, comments));
+      return text({
+        note: COMMENTS_NOTE,
+        ...(said.some((t) => t.private) && { privateNote: PRIVATE_NOTE }),
+        threads: said,
+      });
     },
   );
 }

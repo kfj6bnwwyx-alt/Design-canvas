@@ -4,11 +4,13 @@ import type { ProjectContext } from '../../src/shared/context.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { type Story, storyId } from '../../src/shared/stories.ts';
 import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
+import { isPrivate, quietEdit } from '../privateHtml.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
 import { storiesSoon, storyOn } from './storyTools.ts';
 
@@ -158,6 +160,12 @@ function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
   };
 }
 
+/** The edit as Claude is given it, with why something in it is in blocks when it is. */
+function editSaid(e: Edit) {
+  const edit = quietEdit(e);
+  return { edit, ...(isPrivate(edit.element) && { private: PRIVATE_NOTE }) };
+}
+
 /** The tokens an element edit's changes use (`token`) or replace (`fromToken`), each once. */
 const tokensNamedIn = (e: Edit): string[] => [
   ...new Set(e.changes.flatMap((c) => [c.token, c.fromToken].filter((n): n is string => !!n))),
@@ -239,7 +247,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [],
   const folders = ctx.generated?.folders ?? {};
   const hint = sourceHint(e);
   return {
-    edit: e,
+    ...editSaid(e),
     ...(token && { token }),
     ...(hint && { sourceHint: hint }),
     // The Storybook story its page is, with the files of the component it shows.

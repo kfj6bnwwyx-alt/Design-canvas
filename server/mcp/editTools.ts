@@ -4,18 +4,20 @@ import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
 import { awaitingClaude } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { takeThreads } from '../canvas/threadTakes.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { isRunTaker, type Taker } from '../editTakes.ts';
+import { isPrivate, quietEdit } from '../privateHtml.ts';
 import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
 function forClaude(e: Edit, pictures?: Pick<EditPictures, 'has'>) {
-  const { status: _s, reason: _r, note: _n, ...rest } = e;
+  const { status: _s, reason: _r, note: _n, ...rest } = quietEdit(e);
   // The picture is read by reference, so a long list of edits stays short.
   return pictures?.has(e.id) ? { ...rest, picture: pictureUri(e.id) } : rest;
 }
@@ -111,6 +113,9 @@ function registerGetPendingEdits(
       return text({
         edits,
         ...(edits.length && { editsNote: EDITS_NOTE }),
+        ...((edits.some((e) => isPrivate(e.element)) || waiting.some((t) => t.private)) && {
+          privateNote: PRIVATE_NOTE,
+        }),
         ...(holds(taker, edits.length + waiting.length) && { holder: taker.id }),
         ...(taken.length && { taken, takenNote: TAKEN_NOTE }),
         comments: waiting,

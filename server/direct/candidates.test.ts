@@ -165,3 +165,8 @@ it.each([
   new SourceLists(piece.repeat(5000)).candidates(wanted());
   expect(process.cpuUsage().user - started).toBeLessThan(4_000_000);
 });
+
+it('takes no blocks for the words of an element that has something private in it', () => {
+  expect(wanted({ text: '████ ███████ here' }).phrase).toBeNull();
+  expect(wanted({ text: 'Welcome back again' }).phrase).toBe('Welcome back again');
+});
