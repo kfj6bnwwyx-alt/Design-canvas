@@ -14,6 +14,7 @@ import { FollowedPinLayer } from './FollowedPinLayer.tsx';
 import type { ScreenRegistry } from './registry.ts';
 import { ScreenView } from './ScreenView.tsx';
 import type { ShieldKind } from './tools.ts';
+import { type UnheardClick, unheardClick } from './unheardClick.ts';
 import type { PictureView } from './usePictureTool.ts';
 import { useViewerPan } from './useViewerPan.ts';
 import { ViewerConnectors } from './ViewerConnectors.tsx';
@@ -38,6 +39,8 @@ interface Props {
   onFrameLoad: (screenId: string) => void;
   /** A click on the board itself, not on a screen or a pin, at a world point. */
   onBackgroundClick: (at: { x: number; y: number }) => void;
+  /** A click on a screen whose page never heard it. */
+  onUnheard: (click: UnheardClick) => void;
   /** Space is held in a screen: drags pan over pages too. */
   spaceHeld: boolean;
   /** What's drawn on saved pictures and what asks them to read their elements. */
@@ -74,6 +77,8 @@ export function ViewerStage(props: Props) {
   const { stands, yields, sheetsFor } = useHeadingYields(board, viewerSheets);
   useZoomStyle(view.z, sheetsFor);
   const onClick = (e: MouseEvent<HTMLElement>) => {
+    const unheard = unheardClick(e);
+    if (unheard) return props.onUnheard(unheard);
     if (e.target instanceof Element && e.target.closest(ON_SOMETHING)) return;
     const r = e.currentTarget.getBoundingClientRect();
     props.onBackgroundClick({ x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z });

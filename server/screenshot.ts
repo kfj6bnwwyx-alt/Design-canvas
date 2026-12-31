@@ -286,6 +286,21 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   return { png, found, covered, fields, hidden, elements, status: answer?.status(), url: page.url() };
 }
 
+/**
+ * Does this work in a browser opened for it, then closes that browser without waiting: Chrome can take ten seconds to
+ * go on a busy machine, and what it was opened for is done.
+ */
+export async function inBrowser<B extends { close: () => Promise<void> }, T>(
+  browser: B,
+  work: (browser: B) => Promise<T>,
+): Promise<T> {
+  try {
+    return await work(browser);
+  } finally {
+    void browser.close().catch(() => {});
+  }
+}
+
 /** A PNG of `url` at this size, in a browser opened for it alone, and where the page ended. */
 export async function takeScreenshot(
   url: string,
@@ -294,13 +309,10 @@ export async function takeScreenshot(
   wear?: Wear,
   as?: AsSeenByOthers,
 ): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number }> {
-  const browser = await launchScreenBrowser();
-  try {
+  return inBrowser(await launchScreenBrowser(), async (browser) => {
     const { png, url: endedAt, found, covered = 0 } = await browser.capture(url, size, { fullPage, ...wear, ...as });
     return { png, endedAt, notFound: missing(found), covered };
-  } finally {
-    await browser.close();
-  }
+  });
 }
 
 /** How many of the elements looked for had no place on the picture. */
@@ -323,7 +335,7 @@ export async function takeSavedPicture(
   const browser = await chromium.launch(browserOptions()).catch(() => {
     throw new Error(NO_BROWSER);
   });
-  try {
+  return inBrowser(browser, async () => {
     const context = await browser.newContext({ viewport: size, javaScriptEnabled: false, offline: true });
     await context.route('**/*', (route) => route.abort());
     const page = await context.newPage();
@@ -332,9 +344,7 @@ export async function takeSavedPicture(
     await wearLate(page, wear?.shadow, wear?.tokens);
     const found = wear?.find.length ? await page.evaluate(findRects, wear.find) : [];
     return { png: await page.screenshot({ fullPage }), notFound: missing(found) };
-  } finally {
-    await browser.close();
-  }
+  });
 }
 
 /** Where the browser for pictures of edited elements looks: a laptop's window, as most of what's edited is built for one. */

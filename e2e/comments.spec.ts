@@ -217,7 +217,10 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
   await clearComments(page);
   await page.keyboard.press('c');
   await screen(page, 0).locator('.card-header').click();
-  await page.getByRole('textbox', { name: 'Comment' }).fill('Header feels cramped');
+  // The board's run holds the thread and never ends by itself: one that ended first would let the thread go unanswered,
+  // and what Claude says below would be no answer to it.
+  const words = 'Header feels cramped (hold the thread)';
+  await page.getByRole('textbox', { name: 'Comment' }).fill(words);
   await page.keyboard.press('ControlOrMeta+Enter');
   await page
     .getByRole('region', { name: 'Comments' })
@@ -246,9 +249,11 @@ test('asks Claude about a thread; its suggested edits resolve the thread once ve
     note: 'Try 24px of top padding.',
   });
   await expect(screen(page, 0).locator('.card-header')).toHaveCSS('padding-top', '24px');
-  await expect(thread.locator('.message-body')).toHaveText(['Header feels cramped', 'Try 24px of top padding.']);
+  await expect(thread.locator('.message-body')).toHaveText([words, 'Try 24px of top padding.']);
   await expect(thread.locator('.avatar.is-claude')).toHaveCount(1);
   await expect(thread.locator('.claude-row')).toContainText('Ask Claude again');
+  // The run that held it is done with, so the one for the edit isn't queued behind it.
+  await page.request.post('/__canvas/api/claude/stop', { data: {} });
 
   // The suggestion is linked to its thread, both ways.
   await expect(thread.locator('.thread-linked')).toHaveText('1 edit from this thread: 1 not sent');

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clampFrameHeight, type FrameModel, sizeOf } from '../model/board.ts';
 import { type Fits, type HeightSource, layeredScreens, type Reading, withFits } from '../model/fit.ts';
 import { deviceByName, type Size } from '../model/viewport.ts';
@@ -7,6 +7,7 @@ import { loadFits, saveFits } from './fitStore.ts';
 import { fitsAfter, fullHeightOf, heightSourceOf, shownLayersOf, without } from './frameSizeParts.ts';
 import { heldScreens } from './heldScreens.ts';
 import { nudges } from './nudges.ts';
+import { withoutOtherPages, withSavedFits } from './savedFits.ts';
 import { screenKeys, screenPresses } from './screenFocus.ts';
 import { screenUse } from './screenUse.ts';
 import { type Action, type Context, NUDGE } from './screenWatch.ts';
@@ -65,6 +66,14 @@ export function useFrameSizes(
   const [springSizes, setSizes] = useState<Record<string, Size>>({});
   // How tall each page was measured: a screen with no height of its own follows its page.
   const [fits, setFits] = useState<Fits>({});
+  // Fits kept from before this load, until there's a board to say which are of the pages it shows (savedFits.ts).
+  const [kept, setKept] = useState<Fits | null>(null);
+  // Taken while rendering, not in an effect: the board's first fit must never see another page's height.
+  if (kept && frames) {
+    setKept(null);
+    setFits((here) => withSavedFits(here, withoutOtherPages(kept, frames)));
+  }
+  const keep = useCallback((more: Fits) => setKept((had) => withSavedFits(had ?? {}, more)), []);
   // Which pages have a dialog open over them: the screen shows the device's height meanwhile (fit.ts), and it's no
   // measurement of the page, so it isn't kept.
   const [layers, setLayers] = useState<Record<string, boolean>>({});
@@ -88,8 +97,8 @@ export function useFrameSizes(
   const layered = useMemo(() => layeredScreens(frames ?? [], fits, shownLayers), [frames, fits, shownLayers]);
 
   useEffect(() => {
-    if (target) setFits(loadFits(target));
-  }, [target]);
+    if (target) keep(loadFits(target));
+  }, [target, keep]);
 
   const opened = !!frames;
   useEffect(() => {
@@ -99,7 +108,7 @@ export function useFrameSizes(
     target,
     useMemo(() => frames?.map((f) => f.id), [frames]),
     fits,
-    setFits,
+    keep,
   );
 
   const latestPageSizes = useLatest(pageSizes);

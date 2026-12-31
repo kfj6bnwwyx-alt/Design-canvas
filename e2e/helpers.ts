@@ -87,6 +87,18 @@ export async function open(page: Page) {
 }
 
 /**
+ * The project holds this many edits. The board saves them a moment after each change (src/shell/useSavedEdits.ts), and
+ * a screenshot wears what the project holds: one asked for before that is of the page without the change.
+ */
+export const editsKept = (page: Page, count: number) =>
+  expect
+    .poll(async () => {
+      const kept = await page.request.get('/__canvas/api/edits/tracked').then((r) => r.json());
+      return ((kept as { edits?: unknown[] } | null)?.edits ?? []).length;
+    })
+    .toBe(count);
+
+/**
  * Select the card header in screen `i` and bump its font size by 10px. The screen is left to settle first: adding
  * another zooms the board out over half a second, and Playwright waits for an element to be still in its own page
  * only, so a click a few milliseconds late lands on whatever has moved under it.

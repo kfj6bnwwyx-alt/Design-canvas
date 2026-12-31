@@ -18,6 +18,12 @@ async function claude() {
   return client;
 }
 
+/** The names of the documents that have a card on the board, as the project's saved board has them. */
+const savedSlugs = async (page: Page) => {
+  const board = await page.request.get('/__canvas/api/board/saved').then((r) => r.json());
+  return ((board?.docs ?? []) as { slug: string }[]).map((d) => d.slug);
+};
+
 /** The formatted text of the open document. */
 const richText = (page: Page) => page.getByRole('dialog').getByRole('textbox', { name: 'Text', exact: true });
 /** The open document's Markdown, after switching to Source. */
@@ -267,6 +273,8 @@ test('a file renamed by hand in the folder takes its card along, and a file that
   await expect(card).toHaveAttribute('data-doc', 'by-a-shell');
   await expect(page.locator('.doc-card-missing')).toHaveCount(0);
   await expect(card.locator('.md')).toHaveText('Same words');
+  // The saved board follows it as the tab does, or the tab's next save would be put back to the old name.
+  await expect.poll(() => savedSlugs(page)).toEqual(['by-a-shell']);
   // Only taken away, nothing new beside it: not a rename, so the card says its file is missing.
   await fs.rm(`${DOCS}/by-a-shell.md`);
   await expect(page.locator('.doc-card-missing')).toBeVisible();
