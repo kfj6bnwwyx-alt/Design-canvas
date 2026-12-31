@@ -2,7 +2,7 @@ import type { FrameModel } from '../model/board.ts';
 import type { EditPages } from '../model/editPages.ts';
 import { isInSource, needsSending, toPayload } from '../model/editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from '../model/edits.ts';
-import { undecided } from '../model/editVersions.ts';
+import { chooseVersion, undecided } from '../model/editVersions.ts';
 import { rejectedFor, withRejected } from '../model/rejectedVersions.ts';
 import { resendPayload } from '../model/staleEdits.ts';
 import type { Edit } from '../shared/edit.ts';
@@ -15,7 +15,7 @@ import type { SentEditsApi } from './useSentEdits.ts';
 
 interface Options {
   frames: FrameModel[];
-  edits: Pick<EditsApi, 'choose' | 'edits' | 'removeGroup' | 'reopen' | 'resetAll' | 'resetElement'>;
+  edits: Pick<EditsApi, 'choose' | 'edits' | 'leavingWith' | 'removeGroup' | 'reopen' | 'resetAll' | 'resetElement'>;
   sentEdits: Pick<SentEditsApi, 'send' | 'sent' | 'withdraw'>;
   connected: Record<string, boolean>;
   detached: Record<string, Set<string>>;
@@ -40,8 +40,13 @@ export interface EditSendingApi {
   versionsOf: (frame: FrameModel) => number;
   /** Send one version of a page (this frame's); the others are marked not chosen. */
   sendVersion: (frameId: string) => Promise<void>;
-  /** A discarded variant takes its edits with it (and back from Claude, if sent). */
+  /** An option that lost takes its edits with it (and back from Claude, if sent). Picked only while no run goes. */
   discardVariant: (frame: FrameModel) => void;
+  /**
+   * The same for one deleted: `remove` takes its screen off, once Claude doesn't have its edits any more, and says
+   * whether it went. Where they can't be taken back both stay.
+   */
+  deleteVariant: (frame: FrameModel, remove: () => boolean) => void;
 }
 
 /** Edits on their way to Claude: which to send, which versions to choose between, and taking them back. */
@@ -60,17 +65,25 @@ export function useEditSending({
   // Pages with several versions and none picked: their edits wait for "Send this version".
   const held = undecided(edits.edits, inSource, pages);
 
-  // Discarding an edit Claude already has takes it back, so it isn't applied after all.
-  const resetElement = (elementId: string) => {
-    // Every edit that left the list with it: a new token takes the fields that used it along.
-    const gone = edits.resetElement(elementId).filter((id) => sentEdits.sent[id]);
-    if (gone.length) sentEdits.withdraw(gone);
+  const waits = (id: string) => sentEdits.sent[id]?.status === 'pending';
+  /**
+   * Discarding an edit Claude already has takes it back, so it isn't applied after all. One that still waits leaves the
+   * board only once it has been taken back: where that is refused it will be applied, so it stays to be seen.
+   */
+  const discard = (ids: string[], drop: () => void) => {
+    const gone = ids.filter((id) => sentEdits.sent[id]);
+    if (!gone.some(waits)) drop();
+    if (!gone.length) return;
+    const taken = sentEdits.withdraw(gone);
+    if (gone.some(waits)) void taken.then((was) => was && drop());
   };
-  const resetAll = () => {
-    const ids = edits.edits.map((t) => t.edit.id).filter((id) => sentEdits.sent[id]);
-    edits.resetAll();
-    if (ids.length) sentEdits.withdraw(ids);
-  };
+  const resetElement = (elementId: string) =>
+    discard(edits.leavingWith(elementId), () => edits.resetElement(elementId));
+  const resetAll = () =>
+    discard(
+      edits.edits.map((t) => t.edit.id),
+      edits.resetAll,
+    );
 
   /** An edit whose element no screen showing it could find again (it changed beyond recognition, or is gone). */
   const isDetached = (t: TrackedEdit) => {
@@ -118,12 +131,13 @@ export function useEditSending({
     const frame = frames.find((f) => f.id === frameId);
     if (!frame) return;
     const group = frame.variant ? frame.id : '';
-    const next = edits.choose(group, frame.path, inSource);
-    // Withdraw only what Claude hasn't acted on; applied and verified edits are already in the source.
-    const dropped = next
-      .filter((t) => t.notChosen && sentEdits.sent[t.edit.id]?.status === 'pending')
+    // Withdraw only what Claude hasn't acted on; applied and verified edits are already in the source. First, so that
+    // where that is refused nothing is chosen, and nothing said to be turned down that will be applied.
+    const dropped = chooseVersion(edits.edits, group, frame.path, inSource, pages)
+      .filter((t) => t.notChosen && waits(t.edit.id))
       .map((t) => t.edit.id);
-    if (dropped.length) await sentEdits.withdraw(dropped);
+    if (dropped.length && !(await sentEdits.withdraw(dropped))) return;
+    const next = edits.choose(group, frame.path, inSource);
     // A token's edit goes with whichever version is sent: it belongs to none of them.
     const chosen = next.filter((t) => isTokenTracked(t) || (t.group === group && onPage(t, frame.path, pages)));
     const toSend = needsSending(chosen, sentEdits.sent);
@@ -132,19 +146,28 @@ export function useEditSending({
     if (toSend.length) await sendCounted(withRejected(toPayload(toSend, variantName), rejected));
   };
 
-  /** A discarded variant takes its edits with it (and back from Claude, if sent). */
-  const discardVariant = (frame: FrameModel) => {
-    const mine = edits.edits.filter((t) => t.group === frame.id);
-    const ids = mine.map((t) => t.edit.id);
+  const editsOf = (frame: FrameModel) => edits.edits.filter((t) => t.group === frame.id);
+  const dropVariantEdits = (frame: FrameModel) => {
+    const mine = editsOf(frame);
     // If this was the chosen version, the others on its page come back into play.
     const wasChosen = mine.length > 0 && mine.every((t) => !t.notChosen);
     if (wasChosen && edits.edits.some((t) => t.notChosen && onPage(t, frame.path, pages))) {
       edits.reopen(frame.path);
     }
     edits.removeGroup(frame.id);
-    const sent = ids.filter((id) => sentEdits.sent[id]);
+  };
+  const discardVariant = (frame: FrameModel) => {
+    dropVariantEdits(frame);
+    const sent = editsOf(frame).flatMap((t) => (sentEdits.sent[t.edit.id] ? [t.edit.id] : []));
     if (sent.length) sentEdits.withdraw(sent);
   };
+  const deleteVariant = (frame: FrameModel, remove: () => boolean) =>
+    discard(
+      editsOf(frame).map((t) => t.edit.id),
+      () => {
+        if (remove()) dropVariantEdits(frame);
+      },
+    );
 
   return {
     inSource,
@@ -158,5 +181,6 @@ export function useEditSending({
     versionsOf,
     sendVersion,
     discardVariant,
+    deleteVariant,
   };
 }

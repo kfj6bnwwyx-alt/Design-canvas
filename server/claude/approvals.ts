@@ -292,6 +292,14 @@ export class Approvals {
   }
 
   /**
+   * A no from a page that has no key (server/pageKeys.ts), so for an approval alone: a question that is skipped tells the
+   * run to choose for itself and go on.
+   */
+  refuse(id: string): boolean {
+    return !this.waiting.get(id)?.questions && this.answer(id, false);
+  }
+
+  /**
    * The person's answers to a question, from untrusted JSON. The run gets its own input back with them in it, which is
    * how Claude Code takes them. Returns what was asked and answered and the turn it was for, or null when that isn't
    * waiting or isn't an answer to each of its questions, which leaves it waiting.

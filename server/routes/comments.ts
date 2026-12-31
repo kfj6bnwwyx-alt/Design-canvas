@@ -1,6 +1,8 @@
 import type http from 'node:http';
 import { type CommentAnchor, isOnlyToLook, parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
+import { CANVAS } from '../activity.ts';
+import { THREAD_KEY, waitsToBeLookedAt } from '../canvas/threadTakes.ts';
 import { isHiddenThread } from '../comments/forClaude.ts';
 import { json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
@@ -118,6 +120,9 @@ export function commentRoutes({ comments, person, hiddenDocs, runs }: RouteOptio
         if (thread && asking && onHidden(thread.anchor)) return HIDDEN_FROM_CLAUDE;
         const { unavailable } = runs.state();
         if (thread && asking && unavailable && isOnlyToLook(thread)) return nobodyToLook(unavailable);
+        // Nobody but a run of its own may take it, so one with none is asked about anew rather than left to wait.
+        if (thread && asking && waitsToBeLookedAt(thread) && !runs.isOn(`${THREAD_KEY}${id}`))
+          await comments.ask(id, false, CANVAS);
         return comments.ask(id, asking, person, run);
       }),
       'POST',

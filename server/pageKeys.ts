@@ -27,9 +27,8 @@ interface Options {
 export class PageKeys {
   /** By when each was last used, the longest ago first. */
   private readonly keys = new Set<string>();
-  /** The link's pass, until it's used or no run is going, and the run it was last printed in. */
-  private link: string | undefined;
-  private linkedIn: string | undefined;
+  /** The link last printed: the run it was printed for, which it ends with, and its pass until that is used. */
+  private link: { run: string; pass?: string } | undefined;
 
   constructor(private readonly o: Options) {}
 
@@ -37,11 +36,10 @@ export class PageKeys {
   give({ key, pass }: { key?: unknown; pass?: unknown }): string | null {
     if (this.holds(key)) return key as string;
     const run = this.o.run();
-    if (run !== undefined && !this.spend(pass)) {
+    if (run !== undefined && !this.spend(run, pass)) {
       this.offerLink(run);
       return null;
     }
-    if (run === undefined) this.link = undefined;
     const given = secret();
     this.keep(given);
     return given;
@@ -66,18 +64,17 @@ export class PageKeys {
     if (this.keys.size > MOST) this.keys.delete(this.keys.values().next().value as string);
   }
 
-  private spend(pass: unknown): boolean {
-    if (typeof pass !== 'string' || this.link === undefined || hashed(pass) !== this.link) return false;
-    this.link = undefined;
+  private spend(run: string, pass: unknown): boolean {
+    if (typeof pass !== 'string' || this.link?.run !== run || hashed(pass) !== this.link.pass) return false;
+    this.link = { run };
     return true;
   }
 
   /** Once a run, whoever asks and however often. */
   private offerLink(run: string) {
-    if (!this.o.onRefused || this.linkedIn === run) return;
-    this.linkedIn = run;
+    if (!this.o.onRefused || this.link?.run === run) return;
     const pass = secret();
-    this.link = hashed(pass);
+    this.link = { run, pass: hashed(pass) };
     this.o.onRefused(pass);
   }
 }

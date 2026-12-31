@@ -7,6 +7,7 @@ import type { Route } from './route.ts';
 const ASKS = 'gives the key, or none while a run goes';
 const LESS =
   'can only make a run do less, and must work from any page of the canvas at any time, one opened since the run began too';
+const REFUSES = `${LESS}; it refuses what waits for a yes and skips no question, which would tell the run to choose for itself`;
 const READS = 'only answers with what it read; it is a post so that a browser says which page asks';
 const BOARD = 'is what is on the board, in files of the project a run reads anyway, and starts and allows nothing';
 const OWN_FILES = 'writes a file of the canvas’s own that a run may write without a yes';
@@ -21,7 +22,7 @@ const EDITS = 'says how an edit measured; only sending one starts a run, and onl
 export const KEYLESS: Readonly<Record<string, string>> = {
   'POST page-key': ASKS,
   'POST claude/stop': LESS,
-  'POST claude/refuse': LESS,
+  'POST claude/refuse': REFUSES,
   'POST proposal-outcome': BOARD,
   'POST commands/claim': BOARD,
   'POST names': BOARD,

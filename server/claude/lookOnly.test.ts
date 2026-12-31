@@ -93,6 +93,15 @@ const TRIES: [string, Record<string, unknown>][] = [
   ['Grep', { pattern: 'x', path: '/' }],
   ['Grep', { pattern: 'x', glob: '../**' }],
   ['Glob', { pattern: '/etc/*' }],
+  // A place outside in one of a pattern's choices, however deep.
+  ['Glob', { pattern: '{a,/etc/*}' }],
+  ['Glob', { pattern: '{a,{b,/etc/*}}' }],
+  ['Glob', { pattern: '{{,src},x}/etc/*' }],
+  ['Glob', { pattern: '{a,{b,../x}}' }],
+  ['Glob', { pattern: '{.,x}{.,y}/x' }],
+  ['Grep', { pattern: 'a', glob: '{*.ts,/etc/*}' }],
+  ['Grep', { pattern: 'a', glob: '*.ts,/etc/*' }],
+  ['Grep', { pattern: 'a', glob: '*.ts /etc/*' }],
 ];
 
 describe('a run that was asked only to look', () => {

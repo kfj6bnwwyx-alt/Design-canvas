@@ -217,6 +217,28 @@ describe('a thread asked about only to be looked at', () => {
   });
 });
 
+it('one a stopped canvas left waiting to be looked at can be asked about again, and is run', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-takes-again-'));
+  await fs.mkdir(path.join(dir, '.canvas'));
+  const write = (name: string, data: object) => fs.writeFile(path.join(dir, '.canvas', name), JSON.stringify(data));
+  await write('comments.json', { version: 1, threads: { gh_41: FROM_OUTSIDE } });
+  await write('asked.json', { version: 1, asked: { gh_41: { at: '2026-12-02T10:00:00.000Z', by: 'Ana' } } });
+  const next = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: dir, claudeBin: fake });
+  const at = `http://localhost:${(next.address() as AddressInfo).port}/__canvas/api`;
+  const asked = async () => (await (await fetch(`${at}/comments`)).json()).threads[0].askedClaude;
+  const runs = async () => (await (await fetch(`${at}/claude`)).json()).turns;
+  expect(await asked()).toBeUndefined();
+  const ask = () => fetchAsPage(`${at}/comments/ask`, { method: 'POST', body: JSON.stringify({ id: 'gh_41' }) });
+  expect((await ask()).status).toBe(200);
+  // Asked twice while it goes, it is one run.
+  expect((await ask()).status).toBe(200);
+  expect(await runs()).toHaveLength(1);
+  await vi.waitFor(async () => expect((await runs())[0].status).toBe('done'), RUN);
+  await vi.waitFor(async () => expect(await asked()).toBeUndefined(), RUN);
+  next.close();
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+});
+
 describe('a run from the board and a connected session', () => {
   it('gives an edit to the run that asks first, and frees it if the run ends without applying it', async () => {
     const session = await connect();

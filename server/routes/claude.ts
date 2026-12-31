@@ -24,8 +24,9 @@ export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown):
 }
 
 /** "Don't allow", which needs no page's key (keyless.ts): it takes a request's name and nothing else, so it can't be a yes. */
-export const refuseFrom = (approvals: Pick<Approvals, 'answer'>, { id }: { id?: unknown }): { answered: boolean } =>
-  answerFrom(approvals, { id });
+export const refuseFrom = (approvals: Pick<Approvals, 'refuse'>, { id }: { id?: unknown }): { answered: boolean } => ({
+  answered: typeof id === 'string' && approvals.refuse(id),
+});
 
 /** Stop the turn named, or everything when none is: one that's named badly stops nothing. */
 export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?: unknown }, res: ServerResponse) {

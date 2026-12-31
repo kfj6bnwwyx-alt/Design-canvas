@@ -328,6 +328,11 @@ export class ClaudeRuns {
     return null;
   }
 
+  /** Whether a request with this key waits or runs. */
+  isOn(once: string): boolean {
+    return this.queue.has(once);
+  }
+
   /**
    * Asked for again while it waits, it's still one request, as it's asked now: a thread that was only to be looked at
    * has the person's own words by the time they ask there, and those are what's run.

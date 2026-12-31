@@ -130,10 +130,12 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
     ask,
     report,
     answer: (id: string, answers: QuestionAnswer[]) => post('/answer', { id, answers }).catch(report),
-    approve: (id: string, allow: boolean, forRun?: boolean) =>
-      (allow ? post('/approve', { id, allow, ...(forRun && { forRun }) }) : post('/refuse', { id }, atOnce)).catch(
-        report,
-      ),
+    approve: (id: string, allow: boolean, forRun?: boolean) => {
+      // Skipping a question has the run choose for itself, so it is this page's to do as a yes is.
+      const acts = allow || state.approvals.some((a) => a.id === id && a.questions);
+      const said = acts ? post('/approve', { id, allow, ...(forRun && { forRun }) }) : post('/refuse', { id }, atOnce);
+      return said.catch(report);
+    },
     stop: (id?: string) => post('/stop', id === undefined ? {} : { id }, atOnce).catch(report),
     reword: (id: string, prompt: string) => {
       setError(null);

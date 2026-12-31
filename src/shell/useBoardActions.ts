@@ -15,7 +15,7 @@ interface Options
   selection: AddingOptions['selection'] &
     ScreenOptions['selection'] &
     Pick<SelectionApi, 'activeId' | 'canvasSel' | 'selection' | 'setActiveId' | 'setSelection'>;
-  sending: Pick<EditSendingApi, 'discardVariant' | 'inSource'>;
+  sending: Pick<EditSendingApi, 'deleteVariant' | 'inSource'>;
 }
 
 export interface BoardActionsApi extends AddingActions, ScreenActions {

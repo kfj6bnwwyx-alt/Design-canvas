@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { openClaude, showComments } from './helpers.ts';
+import { openClaude, screen, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // What a run may do that the person didn't ask for in their own words: one started by a stranger's comment only looks,
@@ -27,7 +27,9 @@ test.setTimeout(60_000);
 test.beforeAll(async () => {
   app = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(`<!doctype html><title>App</title><body style="margin:120px 40px"><h1>${req.url}</h1></body>`);
+    res.end(
+      `<!doctype html><title>App</title><body style="margin:120px 40px"><h1>${req.url}</h1><h2>hold the run</h2></body>`,
+    );
   });
   await new Promise<void>((resolve) => app.listen(APP, '127.0.0.1', resolve));
   project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-look-only-'));
@@ -248,5 +250,35 @@ test('a browser that first opens the canvas while a run goes can look, say no an
   await expect(cards(stranger)).toContainText('ls');
   await allow(stranger);
   await expect(cards(stranger)).toContainText('grep');
+  await context.close();
+});
+
+test('an edit Claude has isn’t discarded from a browser that can’t take it back', async ({ page, browser }, info) => {
+  await open(page);
+  await expect(page.locator('.device-status.ok')).toHaveCount(1);
+  await screen(page, 0).locator('h2').click();
+  await page.locator('.field[title="font-size"] input').press('ArrowUp');
+  await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
+  const server = async (what: string) => (await fetch(`${ORIGIN}/__canvas/api/${what}`)).json();
+  await expect.poll(async () => (await server('claude')).turns.at(-1)?.status).toBe('running');
+  await expect(page.locator('.edit-state')).toBeVisible();
+
+  const context = await browser.newContext({ baseURL: ORIGIN });
+  const stranger = await context.newPage();
+  await stranger.goto('/__canvas/');
+  const row = stranger.locator('.edit-state');
+  await expect(row).toBeVisible();
+  const kept = await row.textContent();
+  await stranger.getByRole('button', { name: 'Discard edit' }).click();
+  await expect(stranger.getByRole('alert').filter({ hasText: 'An agent is working' })).toBeInViewport();
+  await stranger.screenshot({ path: info.outputPath('kept-edit.png') });
+  await expect(row).toHaveText(kept ?? '');
+  expect(await server('edits')).toMatchObject([{ status: 'pending' }]);
+
+  // The browser it was sent from takes it back, and it is gone from both.
+  await page.getByRole('button', { name: 'Discard edit' }).click();
+  await expect(page.locator('.edit-state')).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  expect(await server('edits')).toEqual([]);
   await context.close();
 });

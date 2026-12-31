@@ -47,6 +47,11 @@ export class RunQueue {
     return request && buildPrompt(quietAsk(request, this.leaveOut()));
   }
 
+  /** Whether a request with this key waits or runs. */
+  has(once: string): boolean {
+    return [...this.keys.values()].includes(once);
+  }
+
   keyOf(id: string): string | undefined {
     return this.keys.get(id);
   }
@@ -63,6 +68,6 @@ export class RunQueue {
     const key = this.keys.get(id);
     this.keys.delete(id);
     // Another request with that key is still to come, so it isn't over.
-    return key && ![...this.keys.values()].includes(key) ? key : undefined;
+    return key && !this.has(key) ? key : undefined;
   }
 }

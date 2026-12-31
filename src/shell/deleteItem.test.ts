@@ -22,7 +22,7 @@ function parts(board: Board, selected: CanvasItem | null, activeId = '') {
       setActiveId: vi.fn(),
       setSelection: vi.fn(),
     },
-    sending: { discardVariant: vi.fn() },
+    sending: { deleteVariant: vi.fn((_f: FrameModel, remove: () => boolean) => void remove()) },
   };
 }
 
@@ -37,7 +37,7 @@ describe('deleteItem', () => {
     const p = parts(board, { kind: 'frame', id: 'a' }, 'a');
     deleteItem({ kind: 'frame', id: 'v' }, p);
     expect(p.boards.removeItem).toHaveBeenCalledWith({ kind: 'frame', id: 'v' });
-    expect(p.sending.discardVariant).toHaveBeenCalledWith(board.frames[1]);
+    expect(p.sending.deleteVariant).toHaveBeenCalledWith(board.frames[1], expect.any(Function));
     expect(p.selection.setSelection).not.toHaveBeenCalled();
     expect(p.selection.setActiveId).not.toHaveBeenCalled();
   });
@@ -47,7 +47,7 @@ describe('deleteItem', () => {
     deleteItem({ kind: 'frame', id: 'a' }, p);
     expect(p.selection.setSelection).toHaveBeenCalledWith(null);
     expect(p.selection.setActiveId).toHaveBeenCalledWith('');
-    expect(p.sending.discardVariant).not.toHaveBeenCalled();
+    expect(p.sending.deleteVariant).not.toHaveBeenCalled();
   });
 
   it('clears an element selected in a screen that went', () => {
@@ -55,6 +55,15 @@ describe('deleteItem', () => {
     p.selection.selection = { kind: 'element', frameId: 'v' } as unknown as Selection;
     deleteItem({ kind: 'frame', id: 'v' }, p);
     expect(p.selection.setSelection).toHaveBeenCalledWith(null);
+  });
+
+  it('leaves a variant whose edits Claude couldn’t be kept from where it is, and what is selected', () => {
+    const p = parts(board, { kind: 'frame', id: 'v' }, 'v');
+    p.sending.deleteVariant.mockImplementation(() => {});
+    deleteItem({ kind: 'frame', id: 'v' }, p);
+    expect(p.boards.removeItem).not.toHaveBeenCalled();
+    expect(p.selection.setSelection).not.toHaveBeenCalled();
+    expect(p.selection.setActiveId).not.toHaveBeenCalled();
   });
 
   it('does nothing more when nothing went (the last screen stays)', () => {

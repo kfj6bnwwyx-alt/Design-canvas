@@ -854,6 +854,20 @@ describe('a run that reaches the canvas’s port', () => {
     expect((await claude()).turns.at(-1).status).toBe('stopped');
   });
 
+  it('may not have its question skipped by a page with no key: what it is told then is to choose for itself', async () => {
+    await call('claude/stop', {}, page);
+    await expect.poll(async () => (await claude()).turns.at(-1).status, { timeout: 8_000 }).toBe('stopped');
+    expect((await call('claude/ask', { prompt: 'ask me', mode: 'change' }, page)).status).toBe(200);
+    await expect
+      .poll(async () => (await claude()).approvals[0]?.questions?.length, { timeout: 8_000 })
+      .toBeGreaterThan(0);
+    const [{ id }] = (await claude()).approvals;
+    expect(await (await call('claude/refuse', { id }, { origin: own })).json()).toEqual({ answered: false });
+    expect((await call('claude/approve', { id, allow: false }, { origin: own })).status).toBe(403);
+    expect((await claude()).approvals.map((a: { id: string }) => a.id)).toEqual([id]);
+    expect(await (await call('claude/approve', { id, allow: false }, page)).json()).toEqual({ answered: true });
+  });
+
   it('leaves the person a way in: the link in their terminal, once a run, and a key again when it is over', async () => {
     for (let i = 0; i < 3; i++) {
       const refused = await call('page-key', {}, { origin: own });

@@ -70,6 +70,18 @@ describe('PageKeys', () => {
     expect(all.give({ pass })).toBeNull();
   });
 
+  it('ends a link with the run it was printed for, though nobody asked for a key between the two', () => {
+    const { all, state, onRefused } = keys('r1');
+    all.give({});
+    const [[pass]] = onRefused.mock.calls;
+    state.run = 'r2';
+    expect(all.give({ pass })).toBeNull();
+    // The next run's own is another, and good.
+    const [, [next]] = onRefused.mock.calls;
+    expect(all.give({ pass })).toBeNull();
+    expect(all.holds(all.give({ pass: next }))).toBe(true);
+  });
+
   it('with no terminal makes no link, and says only what is true and possible', () => {
     const none = keys('r1', false).all;
     expect(none.give({})).toBeNull();

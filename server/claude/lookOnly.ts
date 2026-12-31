@@ -178,11 +178,15 @@ function isReadable(root: string, file: string): boolean {
   return !goesUp(file) && isOrdinaryIn(root, named) && isOrdinaryIn(root, realPath(named));
 }
 
+const leadsOut = (pattern: string): boolean => path.isAbsolute(pattern) || goesUp(pattern);
+
 /** Whether a pattern can only name files under the place it's looked for in, and isn't after one that is kept. */
 function isOrdinary(pattern: unknown): boolean {
   if (pattern === undefined) return true;
-  if (typeof pattern !== 'string' || path.isAbsolute(pattern) || goesUp(pattern)) return false;
-  return writtenOut(pattern)?.every((one) => !one.split(/[/,\s]/).some(looksForKept)) ?? false;
+  if (typeof pattern !== 'string') return false;
+  // Written out first: a choice in braces can be a place of its own (`{a,/etc/*}`), and so can one of a list.
+  const every = writtenOut(pattern)?.flatMap((one) => one.split(/[,\s]/));
+  return every?.every((one) => !leadsOut(one.replaceAll('\\', '')) && !one.split('/').some(looksForKept)) ?? false;
 }
 
 /**
