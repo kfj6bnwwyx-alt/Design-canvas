@@ -108,7 +108,7 @@ The easy install's licence notices ([plan-install.md](plan-install.md), Task 3) 
 **Files:** Modify `CLAUDE.md`. Create `docs/code/*.md`, `scripts/claudeMd.test.ts`. Modify `scripts/publishDocs.ts` and its test, so `docs/code/` stays off the public site.
 
 - [x] **Step 1: Write the failing test**
-  - `CLAUDE.md` is at most 12,000 characters. It's 146,553 today.
+  - `CLAUDE.md` is at most 12,000 characters (14,000 as built). It's 146,553 today.
   - Every file under `docs/code/` is linked from it, and every link in it leads somewhere.
   - Every file name in backticks in `CLAUDE.md` and `docs/code/` exists. This also finds what has gone out of date.
 - [x] **Step 2: See it fail.** Run: `npx vitest run scripts/claudeMd.test.ts`
@@ -123,7 +123,7 @@ The easy install's licence notices ([plan-install.md](plan-install.md), Task 3) 
 
 This waits for `tidy-panels` to merge, since that branch changes `CLAUDE.md` too.
 
-Built with these differences: components came after this plan was written, so they have a file of their own, `docs/code/components.md`. The area files hold the old text as it was, not shortened, so that nothing is lost; what was shortened is what `CLAUDE.md` says. Steps 4 and 5 need a second agent and a fresh session and are still to do; a script checked instead that every sentence, backticked name and file path of the old text is in the new files.
+Built with these differences: the limit is 14,000 characters, not 12,000, because a true and complete set of binding rules didn't fit, and the test also holds a few words of each rule. Components came after this plan was written, so they have a file of their own, `docs/code/components.md`. The area files hold the old text as it was, not shortened, so that nothing is lost; what was shortened is what `CLAUDE.md` says. Steps 4 and 5 need a second agent and a fresh session and are still to do; a script checked instead that every sentence, backticked name and file path of the old text is in the new files.
 
 ---
 
