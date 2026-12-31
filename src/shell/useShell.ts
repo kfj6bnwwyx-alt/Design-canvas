@@ -21,10 +21,7 @@ import { useBoardViewShell } from './useBoardViewShell.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClaudeCommands } from './useClaudeCommands.ts';
 import { useClaudeOnComponents, useClaudeShell } from './useClaudeShell.ts';
-import { useCommentFlow } from './useCommentFlow.ts';
-import { useComments } from './useComments.ts';
-import type { Described } from './useDescribe.ts';
-import { useDocs } from './useDocs.ts';
+import { useCommentsShell, useThreadsAndDocs } from './useCommentsShell.ts';
 import { useEditsInSource, useEditsShell, useEditsTold } from './useEditsShell.ts';
 import { useLatest } from './useLatest.ts';
 import { usePointing } from './usePointing.ts';
@@ -33,7 +30,6 @@ import { useBoardProposals } from './useProposals.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
-import { useWorkedOn, useWorking } from './useWorking.ts';
 
 /** What App draws from: each area takes the domains it needs. */
 interface ShellView {
@@ -47,148 +43,81 @@ interface ShellView {
   domains: ShellDomains;
 }
 
-/** The shell's state and what can be done with it: every hook, wired to the ones it needs. */
+/**
+ * The shell's state and what can be done with it: the areas, each handed what it needs of the others. An area is more
+ * than one hook where what it needs comes later, so that effects run in the order they always have (shellOrder.test.ts).
+ * `hears` and `does` are each one's share of what a screen's message and a shortcut work through.
+ */
 export function useShell(): ShellView {
   const config = useCanvasConfig();
-  const { target, origins, safe, me } = config;
+  const { target, me } = config;
   const ui = useUiState();
+  const uiHiddenNow = useLatest(ui.uiHidden);
   const [seenPages, setSeenPages] = useState<string[]>([]);
-  const { tool, setTool, uiHidden } = ui;
-  const uiHiddenNow = useLatest(uiHidden);
-  const blocked = useBlockedNotices(!!safe);
+  const blocked = useBlockedNotices(!!config.safe);
   const trouble = useTrouble();
+  const { say } = trouble;
   usePrivateSetting(trouble);
 
-  // Screens and shortcuts stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
+  // One of the two loops here (the other is Claude's panel, `summonClaude` in useClaudeShell.ts). Screens and shortcuts
+  // stay subscribed across renders, and what they do needs everything below: kept up to date at the end.
   const events = useRef<ShellEvents | null>(null);
   const run = (action: Action) => events.current?.run(action);
-  const base = useBoardShell(config, uiHidden, (frameId, msg, from) => events.current?.onMessage(frameId, msg, from));
-  const { boards, camera, inspectors, agents, activity, activityView } = base;
-  const comments = useComments();
-  const docs = useDocs(config.projectKey);
+  const base = useBoardShell(config, ui.uiHidden, (id, msg, from) => events.current?.onMessage(id, msg, from));
+  const { boards, camera, inspectors, agents, activityView } = base;
+  const { comments, docs } = useThreadsAndDocs(config.projectKey);
   const chosen = useBoardSelection(base, docs);
-  const { selection, status, outline, screens } = chosen;
+  const { selection, status, screens } = chosen;
+  const { board, frames, connected } = screens;
   const { active } = selection;
-  const { board, sizes, frames } = screens;
-  const made = useEditsShell({ config, screens, status, selection, scoped: ui.scoped, trouble });
+
+  const made = useEditsShell({ config, screens, status, selection, ui, trouble });
   const { editing, names } = made;
+  const { edits } = editing;
   useShortcuts(run, ui.setSpaceHeld);
-  const told = useEditsTold({ made, config, ui, screens, selection, docs: docs.bySlug });
+  const told = useEditsTold({ made, config, ui, screens, selection, docs });
   const { similar, similarLetGo, owner, snapshots } = told;
-  const { actions, menuActions } = useBoardActing({ base, chosen, config, editing, docs, ui, say: trouble.say });
-  const asking = useClaudeShell({
-    config,
+  const acting = useBoardActing({ base, chosen, config, editing, docs, ui, say });
+  const { actions, menuActions } = acting;
+
+  const asking = useClaudeShell({ config, screens, selection, actions, owner, ui, activityView });
+  const { claude, panels, components } = asking;
+  const { direct, verifying } = useEditsInSource({ config, editing, screens, claude, actions, say });
+  const talk = useCommentsShell({
     screens,
-    selection: selection.selection,
-    actions,
-    owner,
-    uiHidden,
-    setActivityOpen: activityView.setOpen,
-  });
-  const { claude, panels, components, instances } = asking;
-  const { direct, verifying } = useEditsInSource({
-    config,
-    editing,
-    screens,
-    working: claude.runs.working,
-    reloadPage: actions.reloadPage,
-    say: trouble.say,
-  });
-  // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
-  const agentMarks = useWorkedOn(claude.runs.turns, agents.status, agents.sayings, frames);
-  const commentFlow = useCommentFlow({
-    frames: board?.frames,
-    docs: board?.docs,
-    connectors: board?.connectors,
-    sizes,
-    connected: snapshots.pinnable,
-    reading: snapshots.reading,
-    activeFrame: active,
-    comments,
+    selection,
     camera,
-    inspectors,
-    agentMarks,
-    tool,
-    setTool,
+    snapshots,
+    comments,
+    ui,
     panels,
-  });
-  const working = useWorking({
-    worked: agentMarks,
-    rects: commentFlow.pinRects,
-    frames,
-    connected: status.connected,
-    inspectors,
+    claude,
+    agents,
     verifying,
   });
-  const undo = useBoardUndo({
-    base,
-    chosen,
-    actions,
-    editing,
-    docs,
-    claude,
-    ui,
-    noApp: config.noApp,
-    working: working.marks,
-    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
-    counting: similar.version + instances.version,
-    say: trouble.say,
-  });
-  const { history, draftText } = undo;
-  const onProposalDescribed = useBoardProposals({
-    frames,
-    names,
-    active,
-    inspectors,
-    boards,
-    edits: editing.edits,
-    actions,
-    tell: trouble.say,
-  });
-  const pointing = usePointing(inspectors, status.connected);
-  const onComponents = useClaudeOnComponents({
-    config,
-    asking,
-    screens,
-    selection,
-    boards,
-    outline,
-    draftText,
-    checkpoint: history.checkpoint,
-    editing,
-    similar,
-    owner,
-    say: trouble.say,
-  });
-  const { onLineDescribed } = useClaudeCommands({
-    boards,
-    camera,
-    selection,
-    inspectors,
-    connected: status.connected,
-    checkpoint: history.claudeCheckpoint,
-    run,
-    hideUi: ui.hideUi,
-  });
-  const onDescribed = (msg: Described) => {
-    onProposalDescribed(msg);
-    pointing.onDescribed(msg);
-    onLineDescribed(msg);
-    direct.onDescribed(msg);
-  };
-  const shown = useBoardViewShell({
+  const { commentFlow } = talk;
+  const counting = similar.version + components.instances.version;
+  const undo = useBoardUndo({ base, chosen, actions, editing, docs, claude, ui, config, talk, counting, say });
+
+  const onProposed = useBoardProposals({ frames, names, active, inspectors, boards, edits, actions, tell: say });
+  const { pointing, onDescribed: onPointed } = usePointing(inspectors, connected);
+  const forComponents = useClaudeOnComponents({ config, asking, screens, chosen, boards, undo, editing, told, say });
+  const { onLineDescribed } = useClaudeCommands({ boards, camera, selection, screens, history: undo.history, run, ui });
+  const view = useBoardViewShell({
     base,
     chosen,
     undo,
     ui,
+    uiHiddenNow,
     docs,
     names,
-    commentFlow,
-    panels,
-    asked: claude.runs.approvals.length > 0,
-    uiHiddenNow,
+    talk,
+    asking,
+    pointing,
+    menuActions,
+    target,
     theme: told.theme,
-    say: trouble.say,
+    trouble,
   });
 
   const now = shellEvents(
@@ -197,93 +126,62 @@ export function useShell(): ShellView {
       ...chosen.hears,
       ...made.hears,
       ...told.hears,
+      ...talk.hears,
       ...undo.hears,
-      ...shown.hears,
-      commentFlow,
+      ...view.hears,
       pickedInPage: panels.pickedInPage,
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
-      working,
       setSpaceHeld: ui.setSpaceHeld,
-      onDescribed,
-      say: trouble.say,
-      interacting: tool === 'interact',
+      onDescribed: (msg) => {
+        onProposed(msg);
+        onPointed(msg);
+        onLineDescribed(msg);
+        direct.onDescribed(msg);
+      },
+      say,
+      interacting: ui.tool === 'interact',
     },
     {
       ...base.does,
       ...chosen.does,
+      ...acting.does,
+      ...talk.does,
       ...undo.does,
-      ...shown.does,
-      actions,
-      commentFlow,
+      ...view.does,
       help: ui.help,
       setHelp: ui.setHelp,
       openDoc: (id) => ui.setOpenDoc({ id, edit: false }),
-      tool,
-      setTool,
-      say: trouble.say,
+      tool: ui.tool,
+      setTool: ui.setTool,
+      say,
       showThreads: panels.commentToolOn,
       toggleUi: ui.toggleUi,
     },
   );
-
   useLayoutEffect(() => {
     events.current = now;
   });
 
+  const { reach, make, ...picking } = forComponents;
   const askingAbout = board && askTarget(selection.selection, board);
   return {
-    ready: readyOf(board, base.drawn, active, origins),
+    ready: readyOf(board, base.drawn, active, config.origins),
     tidying: boards.tidying,
     seenPages,
     help: ui.help,
     closeHelp: () => ui.setHelp(false),
     domains: {
       config: configDomain(config, blocked, editing.probeNotes),
-      view: viewDomain({ ...shown.view, run: now.run }),
-      board: boardDomain({
-        renameDoc: undo.renameDoc,
-        newScreen: undo.newScreen,
-        snapshotBack: now.snapshotBack,
-        trouble,
-        boards,
-        actions: menuActions,
-        inspectors,
-        ui,
-        docs,
-        target,
-        connected: status.connected,
-        pointing: pointing.pointing,
-        lineRects: commentFlow.pinRects,
-        working: working.marks,
-        names,
-        activity: activity.events,
-        activityView,
-        activityFailed: activity.failed,
-      }),
-      selection: selectionDomain(
-        selection,
-        ui,
-        inspectors,
-        similar,
-        similarLetGo,
-        owner,
-        components.show,
-        onComponents.reach,
-        onComponents.make,
-      ),
+      view: viewDomain({ ...view.view, run: now.run }),
+      board: boardDomain({ ...view.board, snapshotBack: now.snapshotBack }),
+      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach, make),
       components,
-      outline: shown.outline,
-      step: shown.step,
+      outline: view.outline,
+      step: view.step,
       edits: editsDomain(editing, ui, direct),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
-      claude: claudeDomain(claude, ui, {
-        ...agents,
-        target: askingAbout,
-        pickOption: onComponents.pickOption,
-        moved: onComponents.moved,
-        picked: onComponents.picked,
-      }),
+      claude: claudeDomain(claude, ui, { ...agents, ...picking, target: askingAbout }),
     },
   };
 }

@@ -117,7 +117,7 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
       onConnect={board.addConnector}
       onReconnect={board.updateConnector}
       onEditLabel={() => {
-        // Drawn first, so the field is there to hear it (useShell's copyName is the same).
+        // Drawn first, so the field is there to hear it (useBoardViewShell's copyName is the same).
         flushSync(() => view.panels.showRight('controls'));
         board.focusLabel();
       }}

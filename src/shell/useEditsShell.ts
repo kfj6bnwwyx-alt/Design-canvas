@@ -8,6 +8,7 @@ import type { BoardActionsApi } from './useBoardActions.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import type { Screens } from './useBoardShell.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
+import type { ClaudeRunsApi } from './useClaude.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
 import { useDirectSwaps } from './useDirectSwaps.ts';
@@ -35,13 +36,13 @@ interface EditsOptions {
   screens: Screens;
   status: Pick<FrameStatusApi, 'connected' | 'detached' | 'titles'>;
   selection: Pick<SelectionApi, 'active' | 'selFrame' | 'elementSel'>;
-  scoped: boolean;
+  ui: Pick<UiApi, 'scoped'>;
   trouble: Pick<Trouble, 'say' | 'unsay'>;
 }
 
 /** The edits and design tokens, and the name everything edited goes by. */
 export function useEditsShell(options: EditsOptions) {
-  const { config, status, selection, scoped, trouble } = options;
+  const { config, status, selection, ui, trouble } = options;
   const { board, frames, inspectors } = options.screens;
   const editing = useEditing({
     board,
@@ -51,7 +52,7 @@ export function useEditsShell(options: EditsOptions) {
     target: config.target,
     status,
     selection,
-    scoped,
+    scoped: ui.scoped,
     tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
     context: config.context,
     deployed: config.deployed,
@@ -85,7 +86,7 @@ interface ToldOptions {
   ui: Pick<UiApi, 'tool' | 'themeChoice' | 'allMotion'>;
   screens: Screens;
   selection: Pick<SelectionApi, 'selection' | 'elementSel' | 'elementGone'>;
-  docs: DocsApi['bySlug'];
+  docs: Pick<DocsApi, 'bySlug'>;
 }
 
 /**
@@ -100,7 +101,7 @@ export function useEditsTold(options: ToldOptions) {
   const theme = config.context?.theme && config.context.theme.kind !== 'media' ? config.context.theme : null;
   // The inspector knows "inspect" (it owns clicks), "comment" (clicks drop pins) or "interact" (the page has them).
   const mode: InspectMode = ui.tool === 'interact' ? 'interact' : ui.tool === 'comment' ? 'comment' : 'inspect';
-  useBoardReports(board, names, sizes, docs);
+  useBoardReports(board, names, sizes, docs.bySlug);
   const sendInspectorSettings = useInspectorSettings(
     inspectors,
     board?.frames,
@@ -144,15 +145,14 @@ interface InSourceOptions {
   config: Pick<ShellConfig, 'direct' | 'projectKey' | 'deployed'>;
   editing: Pick<EditingApi, 'edits' | 'sentEdits' | 'sending' | 'pages'>;
   screens: Screens;
-  /** An agent's run is going or queued. */
-  working: boolean;
-  reloadPage: BoardActionsApi['reloadPage'];
+  claude: { runs: Pick<ClaudeRunsApi, 'working'> };
+  actions: Pick<BoardActionsApi, 'reloadPage'>;
   say: (text: string) => void;
 }
 
 /** The edits as they reach the source: the swaps the canvas writes, files changing, and the screens they're checked in. */
 export function useEditsInSource(options: InSourceOptions) {
-  const { config, editing, working, reloadPage, say } = options;
+  const { config, editing, claude, actions, say } = options;
   const { frames, connected, inspectors } = options.screens;
   const { pages } = editing;
   const { edits } = editing.edits;
@@ -166,10 +166,10 @@ export function useEditsInSource(options: InSourceOptions) {
     frames,
     connected,
     inspectors,
-    working,
+    working: claude.runs.working,
     say,
   });
-  useDraftChanges(reloadPage);
+  useDraftChanges(actions.reloadPage);
   useCodeChanges();
   const verifying = useMemo(
     // On a deployed site an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.

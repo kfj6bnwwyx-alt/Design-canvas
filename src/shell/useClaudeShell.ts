@@ -28,21 +28,25 @@ import type { OwnerAnswer } from './useOwner.ts';
 import { usePanels } from './usePanels.ts';
 import type { SelectionApi } from './useSelection.ts';
 import type { SimilarApi } from './useSimilar.ts';
+import type { UiApi } from './useUiState.ts';
+import type { UndoApi } from './useUndo.ts';
 
 interface ClaudeOptions {
   config: Pick<ShellConfig, 'projectKey' | 'componentsOn'>;
   screens: Pick<Screens, 'frames' | 'inspectors'>;
-  selection: SelectionApi['selection'];
+  selection: Pick<SelectionApi, 'selection'>;
   actions: Pick<BoardActionsApi, 'addScreens' | 'addStories' | 'reveal' | 'reloadPage'>;
   /** Where the selected element is written. */
   owner: OwnerAnswer | null;
-  uiHidden: boolean;
-  setActivityOpen: ActivityViewApi['setOpen'];
+  ui: Pick<UiApi, 'uiHidden'>;
+  activityView: Pick<ActivityViewApi, 'setOpen'>;
 }
 
 /** Asking Claude and its runs, the side panels it opens, and the Components view, whose sheets and options it draws. */
 export function useClaudeShell(options: ClaudeOptions) {
-  const { config, selection, actions, owner, uiHidden, setActivityOpen } = options;
+  const { config, actions, owner, activityView } = options;
+  const { selection } = options.selection;
+  const { uiHidden } = options.ui;
   const { frames, inspectors } = options.screens;
   // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
   const summonClaude = useRef(() => {});
@@ -50,7 +54,7 @@ export function useClaudeShell(options: ClaudeOptions) {
   const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null, uiHidden);
   // What brings the panel up is in the conversation, so Activity comes off it.
   summonClaude.current = () => {
-    setActivityOpen(false);
+    activityView.setOpen(false);
     panels.summonClaude();
   };
   const components = useComponents(config.componentsOn, panels.view === 'components', () =>
@@ -78,7 +82,6 @@ export function useClaudeShell(options: ClaudeOptions) {
     panels,
     boardFrames,
     boardDoors,
-    instances,
     components: { ...components, instances, sheet, options: componentOptions },
   };
 }
@@ -90,14 +93,12 @@ interface OnComponentsOptions {
   /** What `useClaudeShell` gave. */
   asking: Pick<ClaudeShell, 'claude' | 'panels' | 'boardDoors'> & { boardFrames: RefObject<FrameModel[]> };
   screens: Pick<Screens, 'frames' | 'inspectors'>;
-  selection: Pick<SelectionApi, 'elementSel' | 'selectItem'>;
+  chosen: { selection: Pick<SelectionApi, 'elementSel' | 'selectItem'>; outline: Pick<OutlineApi, 'entries' | 'pick'> };
   boards: Pick<BoardApi, 'removeFrames' | 'updateFrame'>;
-  outline: Pick<OutlineApi, 'entries' | 'pick'>;
-  draftText: Pick<DraftTextApi, 'read' | 'replace'>;
-  checkpoint: () => void;
+  undo: { draftText: Pick<DraftTextApi, 'read' | 'replace'>; history: Pick<UndoApi, 'checkpoint'> };
   editing: Pick<EditingApi, 'edits' | 'sentEdits' | 'pages' | 'sending'>;
-  similar: SimilarApi;
-  owner: OwnerAnswer | null;
+  /** What is like the selected element, and where that is written. */
+  told: { similar: SimilarApi; owner: OwnerAnswer | null };
   say: (text: string) => void;
 }
 
@@ -107,9 +108,13 @@ interface OnComponentsOptions {
  * `useClaudeShell` because it needs undo and the edits, which need Claude first.
  */
 export function useClaudeOnComponents(options: OnComponentsOptions) {
-  const { config, asking, boards, outline, draftText, checkpoint, editing, similar, owner, say } = options;
+  const { config, asking, boards, editing, say } = options;
+  const { outline } = options.chosen;
+  const { draftText } = options.undo;
+  const { checkpoint } = options.undo.history;
+  const { similar, owner } = options.told;
   const { frames, inspectors } = options.screens;
-  const { elementSel, selectItem } = options.selection;
+  const { elementSel, selectItem } = options.chosen.selection;
   const { edits, pages, sending } = editing;
   const { sent } = editing.sentEdits;
   const { claude, panels, boardFrames, boardDoors } = asking;

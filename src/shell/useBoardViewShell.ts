@@ -7,8 +7,11 @@ import type { MessageContext } from './inspectorMessages.ts';
 import { type Layers, visibleBoard } from './layers.ts';
 import { pressListKey } from './panelFocus.ts';
 import { appLayout } from './panels.ts';
+import type { Pointing } from './pointing.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
+import type { BoardActionsApi } from './useBoardActions.ts';
 import type { BoardAreas } from './useBoardShell.ts';
+import type { ClaudeRunsApi } from './useClaude.ts';
 import type { CommentFlowApi } from './useCommentFlow.ts';
 import { useDocPlacing } from './useDocPlacing.ts';
 import type { DocsApi } from './useDocs.ts';
@@ -19,20 +22,25 @@ import type { PanelsApi } from './usePanels.ts';
 import { useStepThrough } from './useStepThrough.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
+import type { WorkingApi } from './useWorking.ts';
 import type { Box } from './viewport.ts';
 
 interface Options extends Pick<BoardAreas, 'base' | 'chosen' | 'undo'> {
   ui: UiApi;
   docs: DocsApi;
   names: NamedThing[];
-  commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'cancelDraft'>;
-  panels: PanelsApi;
-  /** Claude waits for a yes. */
-  asked: boolean;
+  talk: {
+    commentFlow: Pick<CommentFlowApi, 'closeFloating' | 'cancelDraft' | 'pinRects'>;
+    working: Pick<WorkingApi, 'marks'>;
+  };
+  asking: { panels: PanelsApi; claude: { runs: Pick<ClaudeRunsApi, 'approvals'> } };
+  pointing: Pointing;
+  menuActions: BoardActionsApi;
+  target: string | null;
   /** Whether the interface is hidden as it is now, not as it was when a menu was made. */
   uiHiddenNow: { readonly current: boolean };
   theme: ViewDomain['theme'];
-  say: Trouble['say'];
+  trouble: Trouble;
 }
 
 /**
@@ -40,7 +48,9 @@ interface Options extends Pick<BoardAreas, 'base' | 'chosen' | 'undo'> {
  * Layers tab, and cards for documents that have none. Last of the areas, since it puts away what the others opened.
  */
 export function useBoardViewShell(options: Options) {
-  const { base, chosen, undo, ui, docs, names, commentFlow, panels, say } = options;
+  const { base, chosen, undo, ui, docs, names, trouble } = options;
+  const { commentFlow, working } = options.talk;
+  const { panels, claude } = options.asking;
   const { boards, layers, show, drawn, viewport, camera, inspectors } = base;
   const { board, sizes } = boards;
   const { selection, menu, outline, status } = chosen;
@@ -80,7 +90,7 @@ export function useBoardViewShell(options: Options) {
 
   const boxOf = (f: FrameModel): Box => ({ x: f.x, y: f.y, ...sizeOf(f, sizes) });
   usePanelShift({
-    claude: appLayout(panels.shown, hidden, options.asked).claude,
+    claude: appLayout(panels.shown, hidden, claude.runs.approvals.length > 0).claude,
     hidden,
     stepping: step.open,
     settled: panels.settled,
@@ -128,7 +138,7 @@ export function useBoardViewShell(options: Options) {
         panels.showRight('controls');
         ui.signalCopy();
       },
-      failed: say,
+      failed: trouble.say,
     });
   const listed: OutlineDomain = { ...outline, ...placing, tree: layersTab.tree };
   return {
@@ -144,6 +154,26 @@ export function useBoardViewShell(options: Options) {
       layers,
       show,
       toggleLayer,
+    },
+    /** All of the board's domain but what a screen's messages give it. */
+    board: {
+      renameDoc: undo.renameDoc,
+      newScreen: undo.newScreen,
+      trouble,
+      boards,
+      actions: options.menuActions,
+      inspectors,
+      ui,
+      docs,
+      target: options.target,
+      connected: status.connected,
+      pointing: options.pointing,
+      lineRects: commentFlow.pinRects,
+      working: working.marks,
+      names,
+      activity: base.activity.events,
+      activityView: base.activityView,
+      activityFailed: base.activity.failed,
     },
     hears: {
       onTreeRead: layersTab.onTreeRead,

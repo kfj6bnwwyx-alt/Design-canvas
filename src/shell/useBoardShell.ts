@@ -18,6 +18,7 @@ import { useBoardCamera } from './useBoardCamera.ts';
 import { useBoardHistory } from './useBoardHistory.ts';
 import type { ShellConfig } from './useCanvasConfig.ts';
 import { useClipboardEvents } from './useClipboardEvents.ts';
+import type { CommentFlowApi } from './useCommentFlow.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { DocsApi } from './useDocs.ts';
 import type { EditingApi } from './useEditing.ts';
@@ -33,6 +34,7 @@ import { useSelection } from './useSelection.ts';
 import { behindDialog } from './useShortcuts.ts';
 import type { Trouble } from './useTrouble.ts';
 import type { UiApi } from './useUiState.ts';
+import type { WorkingApi } from './useWorking.ts';
 
 const NO_FRAMES: FrameModel[] = [];
 
@@ -166,7 +168,7 @@ export function useBoardActing({ base, chosen, config, editing, docs, ui, say }:
     behindDialog,
   });
   const menuActions = useMenuClipboard(actions, say, config.projectKey ?? null);
-  return { actions, menuActions };
+  return { actions, menuActions, does: { actions } satisfies Partial<ActionContext> };
 }
 
 interface UndoOptions {
@@ -178,10 +180,9 @@ interface UndoOptions {
   docs: Pick<DocsApi, 'moved' | 'during' | 'renamed'>;
   claude: Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>;
   ui: Pick<UiApi, 'keepLive' | 'setTool'>;
-  noApp: boolean;
+  config: Pick<ShellConfig, 'noApp'>;
   /** Screens Claude is working in, and the one a comment is being written or read on: neither rests. */
-  working: Record<string, string | null>;
-  commentOn: string | null;
+  talk: { working: Pick<WorkingApi, 'marks'>; commentFlow: Pick<CommentFlowApi, 'draft' | 'floating'> };
   /** Changes as what is counted in the screens does (useResting.ts). */
   counting: number;
   say: Trouble['say'];
@@ -192,6 +193,7 @@ export function useBoardUndo(options: UndoOptions) {
   const { base, chosen, actions, editing, docs, claude, ui, say } = options;
   const { boards, camera, viewport, inspectors, layers } = base;
   const { selection, status, screens } = chosen;
+  const { commentFlow, working } = options.talk;
   const { edits, pages } = editing;
   const { sent } = editing.sentEdits;
   useResting({
@@ -205,9 +207,9 @@ export function useBoardUndo(options: UndoOptions) {
     verified: (t) => isVerified(t, sent),
     sent,
     snapshotAgain: (frameId) => inspectors.send(frameId, { type: 'snapshot-again' }),
-    working: options.working,
+    working: working.marks,
     layered: boards.layered,
-    commentOn: options.commentOn,
+    commentOn: commentFlow.draft?.frameId ?? commentFlow.floating?.frameId ?? null,
     keepLive: ui.keepLive,
     counting: options.counting,
     pageLeaving: status.pageLeaving,
@@ -235,7 +237,7 @@ export function useBoardUndo(options: UndoOptions) {
     setTool: ui.setTool,
     worldAt: camera.worldAt,
     ask: claude.ask,
-    noApp: options.noApp,
+    noApp: options.config.noApp,
     unavailable: claude.runs.unavailable,
   });
   const renameDoc = useDocRenaming({
