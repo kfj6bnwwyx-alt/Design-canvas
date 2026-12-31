@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SECRET_FILES } from '../../claude/command.ts';
+import { SECRET_FILES } from '../../claude/secretFiles.ts';
 import { codexFlags, threadServers } from './flags.ts';
 
 const flags = codexFlags();

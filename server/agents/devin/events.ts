@@ -41,13 +41,16 @@ const isNone = (v: unknown) => (v ?? null) === null || (Array.isArray(v) && !v.l
  * Whether a call is to one of the canvas's own tools. The protocol's `name` is the tool's; a title is words the model may
  * have written, so it never counts. Beyond the name, all of the call must be what that tool takes and nothing else.
  */
-export function isCanvasTool(call: Json): boolean {
+export const isCanvasTool = (call: Json): boolean => canvasToolIn(call) !== null;
+
+/** The name of the canvas's own tool a call is to, or null (`isCanvasTool`). */
+export function canvasToolIn(call: Json): string | null {
   const tool = CANVAS_NAME.exec(typeof call.name === 'string' ? call.name : '')?.[1] ?? '';
   if (!Object.hasOwn(CANVAS_TOOL_FIELDS, tool) || !['other', undefined, null].includes(call.kind as string))
-    return false;
+    return null;
   const takes: Shape = Object.fromEntries(CANVAS_TOOL_FIELDS[tool].map((field) => [field, anything]));
   const { locations: places, content, ...rest } = call;
-  return isNone(places) && isNone(content) && !unreadCall(rest, takes).length;
+  return isNone(places) && isNone(content) && !unreadCall(rest, takes).length ? tool : null;
 }
 
 const FILE_KINDS = new Set(['edit', 'delete', 'move']);

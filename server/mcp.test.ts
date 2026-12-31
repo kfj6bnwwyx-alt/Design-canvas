@@ -11,6 +11,7 @@ import type { ProjectContext } from '../src/shared/context.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { CANVAS_TOOL_FIELDS } from './agents/devin/canvasTools.ts';
 import { startCanvas } from './canvas.ts';
+import { LOOK_TOOLS, servedToLook } from './claude/lookOnly.ts';
 import { EditStore } from './edits.ts';
 import { createMcpServer } from './mcp/server.ts';
 
@@ -103,6 +104,18 @@ describe('the canvas MCP server', () => {
       'write_doc',
     ]);
     expect(client.getInstructions()).toMatch(/mark_applied/);
+    await client.close();
+  });
+
+  it('says of every tool whether a run that was asked only to look gets it, and why not', async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    // A new tool fails here until someone has decided: until then such a run isn't given it.
+    expect(Object.keys(LOOK_TOOLS).sort()).toEqual(tools.map((t) => t.name).sort());
+    for (const why of Object.values(LOOK_TOOLS)) expect(why === true || why.length > 10).toBe(true);
+    const only = tools.filter((t) => servedToLook(t.name) && !t.annotations?.readOnlyHint).map((t) => t.name);
+    // What it's given besides reading: a line about its own work, and answers in its own thread.
+    expect(only.sort()).toEqual(['reply_to_comment', 'set_status', 'suggest_edits']);
     await client.close();
   });
 

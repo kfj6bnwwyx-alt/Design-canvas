@@ -1,6 +1,6 @@
 import { isObject } from '../../../src/shared/guards.ts';
 import type { RunApprovals } from '../../claude/approvals.ts';
-import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { CANVAS_SYSTEM_PROMPT, LOOK_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { whyPassedOver } from '../../tools.ts';
 import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
@@ -44,12 +44,12 @@ function requestHandler(approvals: RunApprovals, requests: CurrentRequests, item
   };
 }
 
-async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl }: RunSetup): Promise<string> {
+async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl, look }: RunSetup): Promise<string> {
   const { config } = await peer.call('config/read', { cwd: root });
   const settings = {
     cwd: root,
     approvalPolicy: APPROVAL_POLICY,
-    developerInstructions: CANVAS_SYSTEM_PROMPT,
+    developerInstructions: look ? LOOK_SYSTEM_PROMPT : CANVAS_SYSTEM_PROMPT,
     config: { mcp_servers: threadServers(config, mcpUrl) },
   };
   const started = sessionId
@@ -103,7 +103,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
   return startRpcRun(
     {
       bin,
-      args: ['app-server', ...codexFlags()],
+      args: ['app-server', ...codexFlags(setup.look)],
       cwd: setup.root,
       env: agentEnv(process.env, OWN_VARS),
     },

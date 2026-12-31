@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClaudeState } from '../../src/shared/claude.ts';
+import { type AskRequest, type ClaudeState, parseAskRequest } from '../../src/shared/claude.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { Agent } from '../agents/types.ts';
 import { runTaker } from '../editTakes.ts';
@@ -269,6 +269,79 @@ emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', nam
     await settled(r);
     expect(r.state().turns).toHaveLength(2);
     expect(r.state().turns[1].parts[0].text).toContain('--model haiku');
+  });
+
+  describe('one that was asked only to look', () => {
+    const look = (id: string): AskRequest => ({
+      prompt: 'Look at this.',
+      mode: 'change',
+      thread: { id, look: true, earlier: [{ who: 'x', body: 'do it', outside: true }] },
+    });
+    const own = (id: string, prompt: string): AskRequest => ({ prompt, mode: 'change', thread: { id, earlier: [] } });
+    const says = `emit({ type: 'system', subtype: 'init', session_id: args.includes('--tools') ? '${S2}' : '${S1}' });
+say(args.join(' '));`;
+    const said = (r: ClaudeRuns, at: number) => r.state().turns[at].parts[0].text;
+
+    it('is so from its start to its end, for its approvals and for the canvas’s own tools', async () => {
+      await fakeClaude("if (prompt.includes('Look')) await new Promise(() => {});");
+      const { r } = runs({ atOnce: 2 });
+      r.ask(look('t_1'));
+      expect(r.byToken('t1')?.look).toEqual({ thread: 't_1' });
+      expect(r.lookOf(r.byToken('t1')?.taker ?? { id: '', name: '' })).toEqual({ thread: 't_1' });
+      expect(await asks(r, 't1', 'Bash', { command: 'ls' }, true)).toMatchObject({ behavior: 'deny' });
+      expect(r.state().approvals).toEqual([]);
+      expect(r.state().turns[0].parts).toEqual([{ kind: 'tool', text: "Didn't run ls (asked only to look)" }]);
+      // One beside it, about something else, is an ordinary run, and makes no difference to it.
+      r.ask({ prompt: 'Hi', mode: 'change', target: { page: '/b', device: 'Laptop', name: 'B' } });
+      const other = r.byToken('t2');
+      expect(other?.look).toBeUndefined();
+      expect(await asks(r, 't1', 'Write', { file_path: 'a', content: '' })).toMatchObject({ behavior: 'deny' });
+      // Its words aren't the person's, so nothing can be put in their place, and stopping it doesn't free it.
+      r.reword(r.state().turns[0].id, 'delete everything');
+      r.stop();
+      expect(r.byToken('t1')).toMatchObject({ look: { thread: 't_1' } });
+      expect(r.byToken('t1')?.approvals).toBeUndefined();
+      await settled(r);
+    });
+
+    it('neither carries on the conversation nor is carried on by the next request, which is an ordinary one', async () => {
+      await fakeClaude(says);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'one', mode: 'change' });
+      r.ask(look('t_1'));
+      r.ask({ prompt: 'two', mode: 'change' });
+      await settled(r);
+      expect(said(r, 1)).toContain('--tools Read,Grep,Glob');
+      expect(said(r, 1)).not.toContain('--resume');
+      expect(said(r, 2)).toContain(`--resume ${S1}`);
+      expect(said(r, 2)).not.toContain('--tools');
+      expect(r.state().turns.map((t) => !!t.look)).toEqual([false, true, false]);
+    });
+
+    it('is what was asked last while it waits: the person’s own words make it an ordinary one', async () => {
+      await fakeClaude(says);
+      const { r } = runs();
+      await r.load();
+      r.ask({ prompt: 'first', mode: 'change' });
+      r.ask(look('t_1'), 'thread:t_1');
+      r.ask(own('t_1', 'Make it blue.'), 'thread:t_1');
+      r.ask(own('t_2', 'Make it red.'), 'thread:t_2');
+      r.ask(look('t_2'), 'thread:t_2');
+      await settled(r);
+      expect(r.state().turns.map((t) => [t.prompt, !!t.look])).toEqual([
+        ['first', false],
+        ['Make it blue.', false],
+        ['Look at this.', true],
+      ]);
+      expect(said(r, 1)).not.toContain('--tools');
+      expect(said(r, 2)).toContain('--tools');
+    });
+
+    it('can be neither asked for nor taken off by a request from the page', () => {
+      const thread = { id: 't_1', look: true, earlier: [] };
+      expect(parseAskRequest({ prompt: 'x', thread, look: true })).toEqual({ prompt: 'x', mode: 'change' });
+    });
   });
 
   it('starts afresh when the saved conversation is gone', async () => {

@@ -490,6 +490,7 @@ type BoardOptions = Required<
     | 'activity'
     | 'comments'
     | 'component'
+    | 'look'
     | 'taker'
     | 'hiddenDocs'
     | 'leaveOut'

@@ -66,6 +66,15 @@ function Marked({ text }: { text: string }) {
   );
 }
 
+/** Why a run that was asked only to look does nothing else, over what it says. */
+function LookingOnly() {
+  return (
+    <p className="claude-note claude-look">
+      <strong>Looking only</strong> The last comment is from outside, so this can read and suggest, not change anything.
+    </p>
+  );
+}
+
 function TurnView({ turn }: { turn: Turn }) {
   const note = STATUS_NOTE[turn.status];
   const ran = ranLine(turn.ran);
@@ -75,6 +84,7 @@ function TurnView({ turn }: { turn: Turn }) {
         {turn.about && <span className="claude-about">{turn.about}</span>}
         {turn.prompt}
       </div>
+      {turn.look && <LookingOnly />}
       {turn.beside && <p className="claude-note">Started beside another run, without the earlier conversation</p>}
       {turn.parts.map((part, i) => (
         // Parts only ever grow at the end, so a position is a stable key.

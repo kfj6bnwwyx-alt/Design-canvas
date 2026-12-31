@@ -44,7 +44,7 @@ export function mcpHandler(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   opts: HandlerOptions = {},
-  runs?: Pick<ClaudeRuns, 'byToken' | 'taker' | 'isGoing' | 'componentOf'>,
+  runs?: Pick<ClaudeRuns, 'byToken' | 'taker' | 'isGoing' | 'componentOf' | 'lookOf'>,
 ) {
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     // Local clients only, and never a browser: MCP clients send no Origin, while any page (another
@@ -64,12 +64,15 @@ export function mcpHandler(
       opts.setStatus?.(taker.id, status);
     };
     const component = runs?.componentOf(taker);
+    // By whose run it is, so one told apart by its address alone is held the same.
+    const look = access?.look ?? runs?.lookOf(taker);
     const server = createMcpServer(store, context, {
       ...opts,
       taker,
       setStatus,
       run: token !== undefined,
       ...(component && { component }),
+      ...(look && { look }),
       ...(access && { claim: access.claim }),
       ...(approvals && { approvals }),
     });

@@ -6,6 +6,7 @@ import { changesShown, fileShown, newText } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
 import { changesOf, filesOf, isOrdinary, plainFile } from './fileChanges.ts';
 import { FileClaims } from './fileClaims.ts';
+import { LOOKING_ONLY, readsProject } from './lookOnly.ts';
 import { realPath } from './realPath.ts';
 import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
 
@@ -104,8 +105,13 @@ interface Run {
   denied: DenyRules;
   /** What the person allowed for it, if anything: in memory, and gone when it ends. */
   grants: RunGrants;
+  /** Set for a run that was asked only to look (lookOnly.ts): hears what it was refused, for the person to see. */
+  refused?: Refused;
   over: boolean;
 }
+
+/** Hears each thing a run that only looks was refused. */
+type Refused = (tool: string, input: Input) => void;
 
 interface Waiting {
   /** Without `forRun`, which can stop being offered while it waits. */
@@ -158,10 +164,13 @@ export class Approvals {
     return grant && coversCommands(grant) && this.runs.size > 1 ? null : grant;
   }
 
-  /** What a run about to start asks through, held to these rules. One already there by that id is over. */
-  of(runId: string, denied: DenyRules): RunApprovals {
+  /**
+   * What a run about to start asks through, held to these rules. One already there by that id is over. With `refused`
+   * it was asked only to look: the person is asked nothing for it, and that hears what it may not do.
+   */
+  of(runId: string, denied: DenyRules, refused?: Refused): RunApprovals {
     this.endRun(runId, OVER);
-    const run: Run = { id: runId, denied, grants: new RunGrants(), over: false };
+    const run: Run = { id: runId, denied, grants: new RunGrants(), over: false, ...(refused && { refused }) };
     this.runs.set(runId, run);
     return {
       request: async (tool, input, gone, offerRun = false) => {
@@ -180,11 +189,21 @@ export class Approvals {
   /** What needs nobody asked: refused, or allowed already. In this order, so that a refusal always wins. */
   private decided(run: Run, tool: string, input: Input, grant: Grant | null): Decision | null {
     if (run.over) return deny(OVER);
+    if (run.refused) return this.whenLooking(run, tool, input);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
     if (this.isTaken(run.id, filesOf(tool, input))) return deny(CLAIMED);
     if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
     if (approvalDetail(input, this.root, tool).length > MAX_DETAIL) return deny(TOO_LONG);
     return run.grants.covers(this.usable(grant)) ? this.allowed(run, tool, input) : null;
+  }
+
+  /** A run that only looks reads the project, within the person's own rules, and nobody is asked about the rest. */
+  private whenLooking(run: Run, tool: string, input: Input): Decision {
+    if (!readsProject(tool, input, this.root)) {
+      run.refused?.(tool, input);
+      return deny(LOOKING_ONLY);
+    }
+    return run.denied.refuses(tool, input) ? deny(DENIED_BY_RULE) : allow(input);
   }
 
   /** A yes, which makes the files it changes this run's: whatever the other run was asking about them is refused. */

@@ -108,6 +108,8 @@ export interface Turn {
   making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
+  /** It was asked only to look, so it may change nothing (server/claude/lookOnly.ts). */
+  look?: true;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
   waits?: WaitReason;
   /** Its words are the person's own and it's still waiting, so they can change them. Worked out as it's told. Never saved. */
@@ -288,6 +290,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.selector) && { selector: v.selector }),
     ...(isText(v.making) && { making: v.making }),
     ...(v.beside === true && { beside: true }),
+    ...(v.look === true && { look: true as const }),
     ...waitsOf(v.waits),
     ...(v.editable === true && { editable: true as const }),
     status,

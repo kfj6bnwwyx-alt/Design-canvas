@@ -32,6 +32,11 @@ export interface RunSetup {
   prompt: string;
   /** The model and effort the person chose. Only ever given to Claude. */
   choice?: RunChoice;
+  /**
+   * It was asked only to look (server/claude/lookOnly.ts): the agent is started with as little as it can be, and
+   * `approvals` refuses the rest without asking anybody.
+   */
+  look?: boolean;
   /** Where something needing a yes goes, for this run alone. */
   approvals: RunApprovals;
 }

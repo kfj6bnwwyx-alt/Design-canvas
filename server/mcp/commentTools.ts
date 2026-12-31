@@ -19,6 +19,7 @@ import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { threadHeld } from '../canvas/threadTakes.ts';
+import type { Look } from '../claude/lookOnly.ts';
 import { LOOK_AT_THREAD } from '../claude/threadPrompt.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
@@ -94,9 +95,11 @@ interface CommentToolsContext {
   suggest: (s: Suggestion) => Promise<Refusable>;
   setStatus: (status: AgentStatus | null) => void;
   who: () => Actor;
-  /** Why this session mustn't act on a thread: another is answering it. */
+  /** Why this session mustn't act on a thread: another is answering it, or it was only to look at a different one. */
   held: (id: string) => string | undefined;
 }
+
+const OTHER_THREAD = 'This run was asked to look at one thread, and may only answer in that one.';
 
 /** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
 export function registerCommentTools(
@@ -105,9 +108,9 @@ export function registerCommentTools(
   suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
-  { takes, taker }: { takes: EditTakes; taker: Taker },
+  { takes, taker, look }: { takes: EditTakes; taker: Taker; look?: Look },
 ) {
-  const held = (id: string) => threadHeld(takes, comments.get(id), taker);
+  const held = (id: string) => (look && id !== look.thread ? OTHER_THREAD : threadHeld(takes, comments.get(id), taker));
   const ctx = { server, comments, suggest, setStatus, who, held };
   registerListComments(ctx);
   registerReplyToComment(ctx);

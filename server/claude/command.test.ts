@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_TIMEOUT } from './approvals.ts';
-import { claudeArgs, claudeEnv, SECRET_FILES, TOOL_TIMEOUT } from './command.ts';
+import { claudeArgs, claudeEnv, TOOL_TIMEOUT } from './command.ts';
+import { SECRET_FILES } from './secretFiles.ts';
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 

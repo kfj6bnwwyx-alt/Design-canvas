@@ -1,58 +1,12 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
-import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
+import { LOOK_BUILT_IN, LOOK_REFUSED, LOOK_TOOLS, servedToLook } from './lookOnly.ts';
+import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes, LOOK_SYSTEM_PROMPT } from './prompt.ts';
+import { SECRET_FILES } from './secretFiles.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
 export const APPROVAL_TOOL = 'approve_tool';
 /** Marks MCP requests as coming from a run the canvas started, which alone get the permission tool. */
 export const RUN_HEADER = 'x-canvas-run';
-
-/**
- * Reading inside the project needs no yes, so the files that hold secrets are kept from a run: what it can read, a
- * page's text could talk it into putting somewhere. Named narrowly, since a run that can't read `src/credentials.ts`
- * can't work on it.
- */
-export const SECRET_FILES = [
-  '.env',
-  '.env.*',
-  '*.pem',
-  '*.key',
-  '*.p12',
-  '*.pfx',
-  'id_rsa*',
-  'id_ed25519*',
-  '.netrc',
-  '.npmrc',
-  '.pypirc',
-  '.pgpass',
-  '.envrc',
-  '.dev.vars',
-  '*.tfvars',
-  'credentials.json',
-  'secrets.json',
-  'secrets.yml',
-  'secrets.yaml',
-  '.secrets',
-  '*.env',
-  '.git-credentials',
-  '.htpasswd',
-  '.vault-token',
-  '*.keystore',
-  '*.jks',
-  '*.p8',
-  '*.ppk',
-  'id_ecdsa*',
-  'id_dsa*',
-  'secrets.toml',
-  'credentials.yml',
-  'credentials.yaml',
-  'service-account*.json',
-  'serviceAccount*.json',
-  '*-firebase-adminsdk-*.json',
-  'client_secret*.json',
-  '*.tfstate',
-  '*.tfstate.*',
-  '*.tfvars.json',
-];
 
 const HOME_SECRETS = [
   '~/.ssh',
@@ -112,6 +66,25 @@ export interface RunSetup {
   deployedTo?: string;
   /** The model and effort the person chose, each one of the canvas's own list (`parseRunChoice`). */
   choice?: RunChoice;
+  /** It was asked only to look, so it's offered nothing that changes anything (lookOnly.ts). */
+  look?: boolean;
+}
+
+const canvasTool = (name: string) => `mcp__canvas__${name}`;
+
+/** What a run may use: every tool, where what needs a yes asks; or only what reads, the rest neither offered nor allowed. */
+function toolFlags(look = false): string[] {
+  if (!look) return ['--allowedTools', canvasTool('*'), '--disallowedTools', secretRules().join(',')];
+  const names = Object.keys(LOOK_TOOLS);
+  const refused = names.filter((name) => !servedToLook(name)).map(canvasTool);
+  return [
+    '--tools',
+    LOOK_BUILT_IN.join(','),
+    '--allowedTools',
+    names.filter(servedToLook).map(canvasTool).join(','),
+    '--disallowedTools',
+    [...secretRules(), ...LOOK_REFUSED, ...refused].join(','),
+  ];
 }
 
 /**
@@ -122,7 +95,7 @@ export interface RunSetup {
  * defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks in
  * the panel.
  */
-export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice }: RunSetup): string[] {
+export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice, look }: RunSetup): string[] {
   const mcp = { mcpServers: { canvas: { type: 'http', url: mcpUrl, headers: { [RUN_HEADER]: token } } } };
   return [
     '-p',
@@ -139,14 +112,13 @@ export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice 
     'default',
     '--permission-prompt-tool',
     `mcp__canvas__${APPROVAL_TOOL}`,
-    '--allowedTools',
-    'mcp__canvas__*',
     '--settings',
     JSON.stringify(runSettings(root)),
-    '--disallowedTools',
-    secretRules().join(','),
+    ...toolFlags(look),
     '--append-system-prompt',
-    [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
+    look
+      ? LOOK_SYSTEM_PROMPT
+      : [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
     ...(choice?.model ? ['--model', choice.model] : []),
     ...(choice?.effort ? ['--effort', choice.effort] : []),
     ...(sessionId ? ['--resume', sessionId] : []),

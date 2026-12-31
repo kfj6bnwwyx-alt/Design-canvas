@@ -33,6 +33,7 @@ export function newTurn(id: string, request: AskRequest): Turn {
     ...(request.target && { page: request.target.page }),
     ...(request.target?.element && { selector: request.target.element.selector }),
     ...(made && { making: made.key }),
+    ...(request.thread?.look && { look: true as const }),
     status: 'queued',
     parts: [],
   };

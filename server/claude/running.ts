@@ -1,5 +1,6 @@
 import type { AgentRun } from '../agents/types.ts';
 import type { RunApprovals } from './approvals.ts';
+import type { Look } from './lookOnly.ts';
 import type { Lane } from './runLanes.ts';
 
 /** A run in progress, by the turn it answers. */
@@ -10,6 +11,8 @@ export interface Running extends Lane {
   approvals: RunApprovals;
   /** It started beside another, so it's no part of the conversation: not carrying it on, and not carried on from. */
   beside: boolean;
+  /** Set when it was asked only to look, for as long as it goes: a run never becomes another kind. */
+  look?: Look;
   /** When it started, by the clock `performance.now()` reads. */
   at: number;
 }

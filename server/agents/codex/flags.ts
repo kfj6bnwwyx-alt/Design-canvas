@@ -1,5 +1,5 @@
 import { isObject } from '../../../src/shared/guards.ts';
-import { SECRET_FILES } from '../../claude/command.ts';
+import { SECRET_FILES } from '../../claude/secretFiles.ts';
 
 /** What makes Codex's app server safe to start on someone's project, as `-c` settings on its command line. */
 const toml = (v: string) => JSON.stringify(v);
@@ -23,20 +23,21 @@ const FEATURES_OFF = [
 
 /**
  * The sandbox's rules: everything needed to run, the project to write in, and not its secrets. Home isn't in there, so
- * `~/.ssh` and Codex's own sign-in are out of reach too. There's no network, even after a yes.
+ * `~/.ssh` and Codex's own sign-in are out of reach too. There's no network, even after a yes. A run that only looks may
+ * write nowhere.
  */
-function filesystem(): string {
+function filesystem(look: boolean): string {
   const denied = SECRET_FILES.map((f) => `${toml(`**/${f}`)}="deny"`).join(',');
-  return `{":minimal"="read",":workspace_roots"={"."="write",${denied}}}`;
+  return `{":minimal"="read",":workspace_roots"={"."="${look ? 'read' : 'write'}",${denied}}}`;
 }
 
-export function codexFlags(): string[] {
+export function codexFlags(look = false): string[] {
   return [
     ...FEATURES_OFF.flatMap((f) => setting(`features.${f}`, 'false')),
     // Its own web search reaches out from outside the sandbox, with whatever a page's text could get into a query.
     ...setting('web_search', toml('disabled')),
     ...setting('default_permissions', toml('canvas')),
-    ...setting('permissions.canvas.filesystem', filesystem()),
+    ...setting('permissions.canvas.filesystem', filesystem(look)),
     // Commands get a bare environment: Codex's sign-in, and any token in the person's shell, stay with Codex.
     ...setting('shell_environment_policy.inherit', toml('core')),
     // AGENTS.md comes with a clone, so it isn't loaded as instructions. The prompt says to read it, as material.

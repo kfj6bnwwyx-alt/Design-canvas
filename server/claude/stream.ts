@@ -94,6 +94,7 @@ const TOOLS: Record<string, Describe> = {
   AskUserQuestion: nothing,
   Grep: searched,
   Glob: searched,
+  SandboxNetworkAccess: (input) => `Connected to ${said(input, 'host', 'the network')}`,
 };
 
 const own = (table: Record<string, Describe>, name: string) => (Object.hasOwn(table, name) ? table[name] : undefined);
@@ -116,6 +117,7 @@ const UNDONE: [string, string][] = [
   ['Proposed ', "Didn't propose "],
   ['Looked at ', "Couldn't look at "],
   ['Searched for ', "Couldn't search for "],
+  ['Connected to ', "Didn't connect to "],
 ];
 
 /** The line for a tool call that was refused or failed, which says the opposite of what it would have. */
