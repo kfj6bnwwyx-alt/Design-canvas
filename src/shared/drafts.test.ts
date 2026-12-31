@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedDraftPages, draftFile, draftPage, draftSlug, slugify } from './drafts.ts';
+import { changedDraftPages, draftFile, draftPage, draftSlug, fileSlug, slugify } from './drafts.ts';
 
 describe('changedDraftPages', () => {
   it('keeps the draft pages an event names', () => {
@@ -35,6 +35,14 @@ describe('slugify', () => {
   it('stays short, and never ends on a dash', () => {
     const slug = slugify(`${'a'.repeat(59)} b`) as string;
     expect(slug).toBe('a'.repeat(59));
+  });
+});
+
+describe('fileSlug', () => {
+  it('is the draft a file name is for, and only one the canvas would show', () => {
+    expect(fileSlug('new-pricing-2.html')).toBe('new-pricing-2');
+    for (const name of ['x.HTML', 'X.html', 'x.html.ts', 'x.test.html', 'x?.html', 'x#y.html', '-x.html', '.html', 'x'])
+      expect(fileSlug(name), name).toBeNull();
   });
 });
 

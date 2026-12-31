@@ -1,20 +1,6 @@
 import path from 'node:path';
 import { writtenFile } from './realPath.ts';
 
-/** The tools that change one file, and where each names it. */
-const FILE_INPUTS: Record<string, string> = {
-  Write: 'file_path',
-  Edit: 'file_path',
-  MultiEdit: 'file_path',
-  NotebookEdit: 'notebook_path',
-};
-
-/** The file a tool would change, as given; null for one that changes none, or can change any (a command). */
-export function fileOf(tool: string, input: Record<string, unknown>): string | null {
-  const file = Object.hasOwn(FILE_INPUTS, tool) ? input[FILE_INPUTS[tool]] : null;
-  return typeof file === 'string' && file ? file : null;
-}
-
 /** One name for a file however it's written: many disks take `Card.tsx` and `card.tsx` for the same one. */
 const nameOf = (root: string, file: string) => writtenFile(path.resolve(root, file)).normalize('NFC').toLowerCase();
 

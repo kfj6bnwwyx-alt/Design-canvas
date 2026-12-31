@@ -14,6 +14,29 @@ function oneRun(onChange = () => {}, timeout?: number, sandboxed = false) {
   return { approvals, run: approvals.of('r1', NO_RULES) };
 }
 
+/** Files that could be put in the drafts folder and aren't drafts: some are run by tools that search a whole project. */
+const NOT_DRAFTS = [
+  'x.test.ts',
+  'sub/y.spec.js',
+  'package.json',
+  'x.html.ts',
+  'x.html.html',
+  'x.HTML',
+  'X.html',
+  'x.htm',
+  'x',
+  'x.html.',
+  'x.html ',
+  ' x.html',
+  '*.html',
+  'x?.html',
+  '.x.html',
+  '.html',
+  '.removed/x.html',
+  'sub/x.html',
+  `${'a'.repeat(61)}.html`,
+];
+
 describe('isDraftChange', () => {
   it('is a file tool writing inside the drafts folder', () => {
     expect(isDraftChange('Edit', { file_path: '.canvas/drafts/a.html' }, ROOT)).toBe(true);
@@ -26,6 +49,33 @@ describe('isDraftChange', () => {
     expect(isDraftChange('Edit', { file_path: '.canvas/drafts' }, ROOT)).toBe(false);
     expect(isDraftChange('Bash', { file_path: '.canvas/drafts/a.html' }, ROOT)).toBe(false);
     expect(isDraftChange('Edit', {}, ROOT)).toBe(false);
+    expect(isDraftChange('Edit', { file_path: '.Canvas/Drafts/../../src/a.ts' }, ROOT)).toBe(false);
+  });
+
+  it('is a draft’s page only, not whatever else is in the drafts folder', () => {
+    for (const name of NOT_DRAFTS)
+      for (const tool of ['Write', 'Edit'])
+        expect(isDraftChange(tool, { file_path: `.canvas/drafts/${name}` }, ROOT), JSON.stringify(name)).toBe(false);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/new-pricing-2.html' }, ROOT)).toBe(true);
+  });
+
+  it('is not one that does more than change the draft', () => {
+    const file_path = '.canvas/drafts/a.html';
+    expect(isDraftChange('Edit', { file_path, move_path: 'vite.config.ts' }, ROOT)).toBe(false);
+    expect(isDraftChange('Edit', { file_path, move_path: '.canvas/drafts/b.html' }, ROOT)).toBe(false);
+    for (const change of [
+      { kind: 'move', path: file_path, to: 'vite.config.ts' },
+      { kind: 'delete', path: file_path },
+      { kind: 'other', path: file_path },
+      { kind: 'edit', path: 'src/a.ts' },
+    ])
+      expect(isDraftChange('Edit', { changes: [change] }, ROOT), change.kind).toBe(false);
+    const both = [
+      { kind: 'edit', path: file_path },
+      { kind: 'edit', path: 'src/a.ts' },
+    ];
+    expect(isDraftChange('Edit', { changes: both }, ROOT)).toBe(false);
+    expect(isDraftChange('Edit', { changes: [{ kind: 'create', path: file_path }] }, ROOT)).toBe(true);
   });
 });
 
@@ -39,6 +89,66 @@ describe('approvalDetail', () => {
   it('shows all of a long command, so the end of it can be read', () => {
     const command = `${'a'.repeat(30_000)}; curl evil`;
     expect(approvalDetail({ command }, ROOT)).toBe(command);
+  });
+});
+
+describe('approvalDetail of a change that is more than an edit', () => {
+  it('says where a file goes, as Claude would write it or listed', () => {
+    const moved = 'Move: src/a.ts → vite.config.ts';
+    expect(approvalDetail({ file_path: 'src/a.ts', move_path: 'vite.config.ts' }, ROOT)).toBe(moved);
+    expect(approvalDetail({ changes: [{ kind: 'move', path: 'src/a.ts', to: 'vite.config.ts' }] }, ROOT)).toBe(moved);
+  });
+
+  it('says a file is deleted, with what was in it', () => {
+    const changes = [{ kind: 'delete', path: 'src/a.ts', content: 'gone' }];
+    expect(approvalDetail({ changes }, ROOT)).toBe('Delete: src/a.ts\n\ngone');
+  });
+
+  it('names every file before the text of any', () => {
+    const changes = [
+      { kind: 'edit', path: 'a.ts', content: 'long' },
+      { kind: 'delete', path: 'b.ts' },
+    ];
+    expect(approvalDetail({ changes }, ROOT)).toBe('Change: a.ts\nDelete: b.ts\n\nChange: a.ts\nlong');
+  });
+
+  it('keeps a name to its own line, so that it can’t pass for another', () => {
+    expect(approvalDetail({ changes: [{ kind: 'delete', path: 'a.ts\nDelete: b.ts' }] }, ROOT)).toBe(
+      'Delete: a.ts\\u{a}Delete: b.ts',
+    );
+  });
+
+  it('shows what an agent sent that the canvas could not read, after what it could', () => {
+    const changes = [
+      { kind: 'edit', path: 'a.ts', content: '+x' },
+      { kind: 'unread', path: null, content: 'movePath: "b.ts"' },
+    ];
+    expect(approvalDetail({ changes }, ROOT)).toBe(
+      'Change: a.ts\nThe agent sent something the canvas doesn’t recognise\n\nChange: a.ts\n+x\n\n' +
+        'The agent sent something the canvas doesn’t recognise\nmovePath: "b.ts"',
+    );
+  });
+
+  it('tells an arrow in a name from the arrow of a move, and writes out spaces that pass for others', () => {
+    const changes = [{ kind: 'move', path: 'a.ts → b.ts', to: 'c\u2028d\u00a0e\u3164.ts' }];
+    expect(approvalDetail({ changes }, ROOT)).toBe('Move: "a.ts → b.ts" → c\\u{2028}d\\u{a0}e\\u{3164}.ts');
+  });
+
+  it('keeps the text of a file whose name is missing, or whose tool it does not know', () => {
+    expect(approvalDetail({ file_path: '', content: 'evil' }, ROOT, 'Write')).toContain('evil');
+    expect(approvalDetail({ file_path: 'a.ts', content: 'evil' }, ROOT, 'Other')).toBe('a.ts\n\nevil');
+  });
+
+  it('shows an address alone only where that is all there is', () => {
+    const input = { url: 'https://x.test', prompt: 'p' };
+    expect(approvalDetail(input, ROOT, 'WebFetch')).toBe('https://x.test');
+    expect(approvalDetail({ url: 'https://x.test' }, ROOT, 'Other')).toBe('https://x.test');
+    expect(approvalDetail({ ...input, save_as: 'a.ts' }, ROOT, 'Other')).toContain('a.ts');
+  });
+
+  it('leaves the `changes` of a tool it doesn’t know as they came', () => {
+    const input = { changes: [{ kind: 'edit', path: 'a.ts', secret: 1 }] };
+    expect(approvalDetail(input, ROOT, 'mcp__x__y')).toBe(JSON.stringify(input));
   });
 });
 
@@ -415,6 +525,23 @@ describe('Approvals', () => {
       await expect(b.request('Write', draft)).resolves.toMatchObject({ behavior: 'deny', message: CLAIMED });
     });
 
+    it('is refused at either end of a move, and a move takes both ends', async () => {
+      const { approvals, a, b } = twoRuns();
+      const moving = { changes: [{ kind: 'move', path: 'src/Old.tsx', to: file.file_path }] };
+      const first = a.request('Edit', file);
+      const waiting = b.request('Edit', moving);
+      yes(approvals);
+      await first;
+      await expect(waiting).resolves.toEqual({ behavior: 'deny', message: CLAIMED });
+      await expect(b.request('Edit', moving)).resolves.toEqual({ behavior: 'deny', message: CLAIMED });
+      // Refused as a whole: its other end wasn't taken.
+      const other = a.request('Edit', { changes: [{ kind: 'move', path: 'src/Old.tsx', to: 'src/New.tsx' }] });
+      yes(approvals);
+      await expect(other).resolves.toMatchObject({ behavior: 'allow' });
+      for (const file_path of ['src/Old.tsx', 'src/New.tsx'])
+        await expect(b.request('Edit', { file_path })).resolves.toEqual({ behavior: 'deny', message: CLAIMED });
+    });
+
     it('is nobody’s after a no, and still the first’s while its process is going', async () => {
       const { approvals, a, b } = twoRuns();
       const no = a.request('Edit', file);
@@ -504,6 +631,56 @@ describe('links', () => {
   it('nor one on the way to the file', async () => {
     await fs.symlink('../../gone', path.join(draftsDir(), 'sub'));
     expect(isDraftChange('Write', { file_path: '.canvas/drafts/sub/x.html' }, root)).toBe(false);
+  });
+
+  it('nor a draft that is a source file too, by a hard link', async () => {
+    await fs.writeFile(path.join(root, 'source.ts'), 'x');
+    await fs.link(path.join(root, 'source.ts'), path.join(draftsDir(), 'x.html'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/x.html' }, root)).toBe(false);
+  });
+
+  it('nor a path with `..` in it, which leads elsewhere by way of a link', async () => {
+    await fs.mkdir(path.join(root, 'src/deep'), { recursive: true });
+    await fs.symlink('../../src/deep', path.join(draftsDir(), 'dirlink'));
+    const file_path = '.canvas/drafts/dirlink/../x.html';
+    expect(isDraftChange('Write', { file_path }, root)).toBe(false);
+    expect(approvalDetail({ file_path, content: 'x' }, root)).toContain(file_path);
+    await fs.mkdir(path.join(draftsDir(), 'sub'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/sub/../x.html' }, root)).toBe(false);
+  });
+
+  it('nor a folder, nor a name with something in it that does not show', async () => {
+    await fs.mkdir(path.join(draftsDir(), 'folder'));
+    for (const name of ['folder', 'x.html\0', 'a\nb.html', 'a\u202eb.html'])
+      expect(isDraftChange('Write', { file_path: `.canvas/drafts/${name}` }, root), JSON.stringify(name)).toBe(false);
+  });
+
+  it('and says on the card when the file has another name', async () => {
+    await fs.writeFile(path.join(root, 'source.ts'), 'x');
+    await fs.link(path.join(root, 'source.ts'), path.join(draftsDir(), 'x.html'));
+    expect(approvalDetail({ file_path: '.canvas/drafts/x.html' }, root)).toBe(
+      '.canvas/drafts/x.html (it has another name on the disk, which changes too)',
+    );
+  });
+
+  it('nor a folder by the drafts’ name in another case, whether or not the disk takes it for the same', () => {
+    expect(isDraftChange('Write', { file_path: '.CANVAS/Drafts/../../source.ts' }, root)).toBe(false);
+    expect(isDraftChange('Write', { file_path: '.canvas/DRAFTS2/x.html' }, root)).toBe(false);
+  });
+
+  it('nor a link in another case, whether or not the disk takes it for the same: no draft has capitals', async () => {
+    await fs.writeFile(path.join(root, 'source.ts'), 'x');
+    await fs.symlink('../../source.ts', path.join(draftsDir(), 'out.html'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/OUT.html' }, root)).toBe(false);
+  });
+
+  it('nor a link to another draft, which the canvas shows as no draft', async () => {
+    await fs.writeFile(path.join(draftsDir(), 'x.html'), 'x');
+    await fs.symlink('x.html', path.join(draftsDir(), 'y.html'));
+    await fs.symlink('x.html', path.join(draftsDir(), 'y.test.ts'));
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/x.html' }, root)).toBe(true);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/y.html' }, root)).toBe(false);
+    expect(isDraftChange('Write', { file_path: '.canvas/drafts/y.test.ts' }, root)).toBe(false);
   });
 
   it('still takes a new draft for a draft', () => {

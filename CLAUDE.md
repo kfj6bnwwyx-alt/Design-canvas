@@ -41,7 +41,7 @@ Each area's file says more, with rules of its own about behaviour.
 - Whether a document is hidden from Claude is asked of `stores.hiddenDocs`, never of the saved board alone. A tool answers a hidden note or document, and its comments, as it would a missing one; a stale tab never unhides.
 
 **Claude's runs**
-- A run is known by its own token: one unknown or stopped gets no approvals, and an ended run's approvals refuse everything. A deny rule that can't be read refuses all its tool does. `draft_screen` and `promote_draft` claim the draft's file (`RunAccess.claim`), as a yes to Claude's own write claims that one.
+- A run is known by its own token: one unknown or stopped gets no approvals, and an ended run's approvals refuse everything. A deny rule that can't be read refuses all its tool does. Only a lone draft page's edit (`fileSlug`) goes unasked. `draft_screen` and `promote_draft` claim the draft's file (`RunAccess.claim`), as a yes to Claude's write does.
 - Only a person's trusted click answers Claude's question; an allow-for-run never covers the network, a fetch, another tool or a file that runs, and covers commands only where they run in the sandbox; the person's own deny rules come first on what it asks for; tests never read the real `~/.claude` (`CANVAS_CLAUDE_HOME`).
 - A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. One that loads a page asks `whyNotKnown` first.
 - `--source-here` and `--also` come from the command line only, never from a file, the environment or a request.

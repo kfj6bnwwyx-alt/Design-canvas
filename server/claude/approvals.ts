@@ -1,9 +1,11 @@
 import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
-import { DRAFT_FOLDER } from '../../src/shared/drafts.ts';
+import { DRAFT_FOLDER, fileSlug } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
+import { changesShown, fileShown, newText } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
-import { FileClaims, fileOf } from './fileClaims.ts';
+import { changesOf, filesOf, isOrdinary, plainFile } from './fileChanges.ts';
+import { FileClaims } from './fileClaims.ts';
 import { realPath } from './realPath.ts';
 import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
 
@@ -11,8 +13,6 @@ import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts'
 type Decision = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
 
 type Input = Record<string, unknown>;
-
-const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 
 const DENIED = 'The person said no on the canvas. Do not try again; say what you would have done.';
 const NO_ANSWER = "Nobody answered on the canvas in time. Don't try again; say what you would have done.";
@@ -39,51 +39,37 @@ export const MAX_DETAIL = 200_000;
 const TOO_LONG = `That's too long to show the person for a yes. Do it in smaller pieces, each under ${MAX_DETAIL} characters.`;
 
 /**
- * Drafts aren't the project's source and can be undone, so changing one needs no yes. Everything else does, including
- * a link in the drafts folder that leads out of it, which a repository can bring with it.
+ * Drafts aren't the project's source and can be undone, so a plain change of one, or a new one, needs no yes. A draft is
+ * a page the canvas shows as one: `<slug>.html` in the drafts folder itself, by the name it's shown under (`fileSlug`).
+ * Everything else asks: any other file in that folder, which a tool that searches the whole project may run (Vitest does
+ * a test there), a draft moved or deleted, one changed along with anything else, one that is another file too (a hard
+ * link), a path with `..` in it, and a link, which the canvas shows as no draft and a repository can bring with it.
  */
 export function isDraftChange(tool: string, input: Input, root: string): boolean {
-  if (!FILE_TOOLS.has(tool) || typeof input.file_path !== 'string') return false;
-  const real = realPath(path.resolve(root, input.file_path));
-  if (!real) return false;
-  const relative = path.relative(path.join(root, DRAFT_FOLDER), real);
-  return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
-}
-
-const text = (v: unknown) => (typeof v === 'string' ? v : '');
-
-/** What a file tool would change, since the path alone doesn't say: an added `postinstall` is just "package.json". */
-function fileChange(input: Input): string {
-  if (typeof input.content === 'string') return input.content;
-  if (typeof input.old_string !== 'string' && !Array.isArray(input.edits)) return '';
-  const edits = Array.isArray(input.edits) ? (input.edits as Input[]) : [input];
-  return edits.map((e) => `- ${text(e.old_string)}\n+ ${text(e.new_string)}`).join('\n\n');
-}
-
-/** A file's name for the person deciding, which says so if a link makes it some other file. */
-function fileShown(file: string, root: string): string {
-  const shown = path.relative(root, path.resolve(root, file));
-  const real = realPath(path.resolve(root, file));
-  const realRoot = realPath(root) ?? root;
-  if (real === path.join(realRoot, shown)) return shown;
-  return `${shown} (a link: this really changes ${real ?? 'a file it would create, wherever the link leads'})`;
+  const file = plainFile(tool, input);
+  const real = file && realPath(path.resolve(root, file));
+  if (!real || !isOrdinary(real)) return false;
+  const name = path.basename(real);
+  return real === path.join(root, DRAFT_FOLDER, name) && name === path.basename(file) && fileSlug(name) !== null;
 }
 
 /** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
 const withHiddenShown = (text: string) =>
-  text.replace(/[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
+  text.replace(/[\p{Zl}\p{Zp}\u3164]|[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
 
 /** What a tool would do, for the person deciding. */
-export const approvalDetail = (input: Input, root: string): string => withHiddenShown(rawDetail(input, root));
+export const approvalDetail = (input: Input, root: string, tool = 'Edit'): string =>
+  withHiddenShown(rawDetail(tool, input, root));
 
-function rawDetail(input: Input, root: string): string {
-  if (typeof input.command === 'string') return input.command;
-  if (typeof input.file_path === 'string') {
-    const file = fileShown(input.file_path, root);
-    const change = fileChange(input);
-    return change ? `${file}\n\n${change}` : file;
-  }
-  return typeof input.url === 'string' ? input.url : JSON.stringify(input);
+function rawDetail(tool: string, input: Input, root: string): string {
+  const changes = tool === 'NotebookEdit' ? [] : changesOf(tool, input);
+  const files = changes.length ? changesShown(changes, root, typeof input.command === 'string') : '';
+  if (typeof input.command === 'string') return [input.command, files].filter(Boolean).join('\n\n');
+  if (files) return files;
+  if (typeof input.file_path === 'string')
+    return [fileShown(input.file_path, root), newText(input)].filter(Boolean).join('\n\n');
+  const isAddress = tool === 'WebFetch' || Object.keys(input).length === 1;
+  return typeof input.url === 'string' && isAddress ? input.url : JSON.stringify(input);
 }
 
 /** A question as the person reads it, with nothing hidden in its words. */
@@ -195,18 +181,19 @@ export class Approvals {
   private decided(run: Run, tool: string, input: Input, grant: Grant | null): Decision | null {
     if (run.over) return deny(OVER);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
-    const file = fileOf(tool, input);
-    if (file && this.claims.isTaken(run.id, file)) return deny(CLAIMED);
+    if (this.isTaken(run.id, filesOf(tool, input))) return deny(CLAIMED);
     if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
-    if (approvalDetail(input, this.root).length > MAX_DETAIL) return deny(TOO_LONG);
+    if (approvalDetail(input, this.root, tool).length > MAX_DETAIL) return deny(TOO_LONG);
     return run.grants.covers(this.usable(grant)) ? this.allowed(run, tool, input) : null;
   }
 
-  /** A yes, which makes the file it changes this run's: whatever the other run was asking about it is refused. */
+  /** A yes, which makes the files it changes this run's: whatever the other run was asking about them is refused. */
   private allowed(run: Run, tool: string, input: Input): Decision {
-    const file = fileOf(tool, input);
-    if (!file) return allow(input);
-    return this.claim(run.id, file) ? allow(input) : deny(CLAIMED);
+    return this.claimAll(run.id, filesOf(tool, input)) ? allow(input) : deny(CLAIMED);
+  }
+
+  private isTaken(runId: string, files: string[]): boolean {
+    return files.some((file) => this.claims.isTaken(runId, file));
   }
 
   /**
@@ -214,10 +201,16 @@ export class Approvals {
    * other has it. Whatever the other was asking about it is refused.
    */
   claim(runId: string, file: string): boolean {
-    if (!this.claims.claim(runId, file)) return false;
+    return this.claimAll(runId, [file]);
+  }
+
+  /** The same for every file of one request: all of them, or none. */
+  private claimAll(runId: string, files: string[]): boolean {
+    if (this.isTaken(runId, files)) return false;
+    for (const file of files) this.claims.claim(runId, file);
     for (const [id, w] of [...this.waiting]) {
-      const its = w.run.id === runId ? null : fileOf(w.approval.tool, w.input);
-      if (its && this.claims.isTaken(w.run.id, its)) this.settle(id, () => deny(CLAIMED));
+      const its = w.run.id === runId ? [] : filesOf(w.approval.tool, w.input);
+      if (this.isTaken(w.run.id, its)) this.settle(id, () => deny(CLAIMED));
     }
     return true;
   }
@@ -240,7 +233,7 @@ export class Approvals {
         clearTimeout(timer);
         gone?.removeEventListener('abort', left);
       };
-      const detail = approvalDetail(input, this.root);
+      const detail = approvalDetail(input, this.root, tool);
       const approval = { id, turn: run.id, tool, detail, ...(questions && { questions: questions.map(asShown) }) };
       this.waiting.set(id, { approval, run, input, resolve, release, grant, questions });
       this.onChange();

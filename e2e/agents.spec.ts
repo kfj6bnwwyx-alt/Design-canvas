@@ -130,3 +130,58 @@ test('an agent that can’t run leaves the button, to switch back with', async (
     await fs.rm(project, { recursive: true, force: true });
   }
 });
+
+test('a draft another agent moves over a source file asks first, however it says so, and a no leaves them alone', async ({
+  page,
+  request,
+}) => {
+  const project = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-moves-')));
+  const draft = '.canvas/drafts/x.html';
+  await fs.mkdir(path.join(project, '.canvas/drafts'), { recursive: true });
+  await fs.writeFile(path.join(project, draft), 'the draft');
+  await fs.writeFile(path.join(project, 'vite.config.ts'), 'the config');
+  const read = (file: string) => fs.readFile(path.join(project, file), 'utf8');
+  const port = 4723;
+  const base = `http://localhost:${port}/__canvas/`;
+  const args = ['--no-app', '--port', `${port}`, '--app-port', `${port + 1}`, '--draft-port', `${port + 2}`];
+  const canvas = spawn('node', [path.resolve('bin/canvas.js'), ...args, '--project', project, '--agent', 'codex'], {
+    stdio: 'ignore',
+  });
+  const answers = () =>
+    request.get(`${base}api/config`).then(
+      (r) => r.ok(),
+      () => false,
+    );
+  try {
+    await expect.poll(answers).toBe(true);
+    await page.goto(base);
+    await openClaude(page);
+    for (const [agent, heard] of [
+      ['Codex', 'The move was declined.'],
+      ['Devin', 'The move got no.'],
+    ]) {
+      if (agent !== 'Codex') await chooseAgent(page, agent);
+      const box = page.getByLabel(`Message ${agent}`);
+      await box.fill(`move ${draft} to vite.config.ts`);
+      await box.press('Enter');
+      const card = page.getByRole('alert').filter({ hasText: `${agent} wants to use` });
+      await expect(card).toContainText(`Move: ${draft} → vite.config.ts`);
+      await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+      await card.getByRole('button', { name: "Don't allow" }).click();
+      await expect(page.getByRole('log')).toContainText(/Didn't move drafts\/x\.html → \S+\/vite\.config\.ts/);
+      await expect(page.locator('.claude-text').last()).toContainText(heard);
+      // Said some way the canvas doesn't know, it isn't taken for an edit of the draft.
+      await box.fill(`edit ${draft} oddly, to vite.config.ts`);
+      await box.press('Enter');
+      await expect(card).toContainText('The agent sent something the canvas doesn’t recognise');
+      await expect(card).toContainText('vite.config.ts');
+      await card.getByRole('button', { name: "Don't allow" }).click();
+      await expect(page.locator('.claude-text').filter({ hasText: heard })).toHaveCount(2);
+      expect(await read(draft)).toBe('the draft');
+      expect(await read('vite.config.ts')).toBe('the config');
+    }
+  } finally {
+    canvas.kill('SIGKILL');
+    await fs.rm(project, { recursive: true, force: true });
+  }
+});

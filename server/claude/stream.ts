@@ -1,6 +1,8 @@
 import { isObject } from '../../src/shared/guards.ts';
 import { isModelName } from '../../src/shared/runChoice.ts';
 import type { RunTokens } from '../../src/shared/runCost.ts';
+import { changesDone, shortName } from './changeShown.ts';
+import { changesOf } from './fileChanges.ts';
 import { tokensOf } from './runCost.ts';
 
 /** What matters to the panel in one line of Claude Code's stream-json output. */
@@ -64,14 +66,12 @@ export function readLine(raw: string): StreamEvent[] {
   return [];
 }
 
-const fileName = (v: unknown) => (typeof v === 'string' ? v.split('/').slice(-2).join('/') : '');
-
 const said = (input: Json, key: string, otherwise: string) => String(input[key] ?? otherwise);
 
 type Describe = (input: Json) => string | null;
 
 const nothing: Describe = () => null;
-const changed: Describe = (input) => `Changed ${fileName(input.file_path ?? input.path) || 'a file'}`;
+const changed: Describe = (input) => changesDone(changesOf('Edit', { file_path: input.path, ...input }));
 const searched: Describe = (input) => `Searched for ${said(input, 'pattern', 'files')}`;
 
 /** Canvas tools that only report back aren't worth a line. */
@@ -85,7 +85,7 @@ const CANVAS_TOOLS: Record<string, Describe> = {
 
 const TOOLS: Record<string, Describe> = {
   Bash: (input) => `Ran ${said(input, 'command', '').slice(0, 80)}`,
-  Read: (input) => `Read ${fileName(input.file_path ?? input.path) || 'a file'}`,
+  Read: (input) => `Read ${shortName(input.file_path ?? input.path) || 'a file'}`,
   Edit: changed,
   MultiEdit: changed,
   Write: changed,
@@ -107,6 +107,9 @@ export function describeTool(name: string, input: Json): string | null {
 
 const UNDONE: [string, string][] = [
   ['Changed ', "Didn't change "],
+  ['Created ', "Didn't create "],
+  ['Deleted ', "Didn't delete "],
+  ['Moved ', "Didn't move "],
   ['Ran ', "Didn't run "],
   ['Read ', "Couldn't read "],
   ['Drew ', "Didn't draw "],
