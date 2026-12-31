@@ -4,12 +4,15 @@
  * and only the one file at the project's root is read.
  */
 
+import { sharedShare } from '../readBudget.ts';
 import { globMatches, globPieces } from './glob.ts';
 
 const MAX_LINES = 500;
 const MAX_PATTERN = 200;
 /** A pattern with more stars than this is skipped: the file is the project's, and each one is more to go through. */
 const MAX_STARS = 4;
+/** What matching may take for all the paths asked of one file: tens of thousands, by hundreds of patterns. */
+const STEPS = 75_000_000;
 
 interface Rule {
   matches: (path: string) => boolean;
@@ -33,8 +36,13 @@ function ruleOf(line: string): Rule | null {
   return { matches: (path) => globMatches(pieces, path, !anchored), negated, foldersOnly };
 }
 
-/** Whether a path (relative to the project, with `/`) is ignored: it, or a folder it is in, as the last rule to match says. */
-export function gitIgnores(gitignore: string): (file: string, isFolder?: boolean) => boolean {
+/**
+ * Whether a path (relative to the project, with `/`) is ignored: it, or a folder it is in, as the last rule to match
+ * says. The paths asked of have one share between them; from when it runs out nothing is said to be ignored, as without
+ * the file, and `ranOut` is told.
+ */
+export function gitIgnores(gitignore: string, ranOut?: () => void): (file: string, isFolder?: boolean) => boolean {
+  const share = sharedShare(STEPS);
   const rules = gitignore
     .split('\n')
     .slice(0, MAX_LINES)
@@ -44,9 +52,19 @@ export function gitIgnores(gitignore: string): (file: string, isFolder?: boolean
     const last = rules.findLast((r) => (isFolder || !r.foldersOnly) && r.matches(path));
     return !!last && !last.negated;
   };
+  // Git doesn't look inside an ignored folder, so nothing in one is taken back. Each is asked about once.
+  const folders = new Map<string, boolean>();
+  const within = (file: string, isFolder: boolean): boolean => {
+    const known = isFolder ? folders.get(file) : undefined;
+    if (known !== undefined) return known;
+    const slash = file.lastIndexOf('/');
+    const says = (slash >= 0 && within(file.slice(0, slash), true)) || ignored(file, isFolder);
+    if (isFolder) folders.set(file, says);
+    return says;
+  };
   return (file, isFolder = false) => {
-    const parts = file.split('/');
-    // Git doesn't look inside an ignored folder, so nothing in one is taken back.
-    return parts.some((_, i) => ignored(parts.slice(0, i + 1).join('/'), isFolder || i < parts.length - 1));
+    const made = share(() => within(file, isFolder));
+    if (!made.read) ranOut?.();
+    return made.read && made.value;
   };
 }

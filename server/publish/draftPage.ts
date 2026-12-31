@@ -1,7 +1,7 @@
 import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, SAME_SITE } from '../../src/shared/published.ts';
 import { disarmedDraft } from '../draftHtml.ts';
-import { parsePage } from '../parsePage.ts';
+import { pageShare, parsePage } from '../parsePage.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -97,6 +97,9 @@ export function asChecked(text: string): boolean {
  * tag put in the same tree, and checked again as written.
  */
 export function publishedDraft(html: string): string {
-  const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
-  return asChecked(out) ? out : DRAFT_NOT_SHOWN;
+  const made = pageShare(html, () => {
+    const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
+    return asChecked(out) ? out : null;
+  });
+  return (made.read && made.value) || DRAFT_NOT_SHOWN;
 }

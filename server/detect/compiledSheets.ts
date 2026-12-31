@@ -27,7 +27,7 @@ const FOLDERS = [
   'app',
   '',
 ];
-const LIMITS = { entries: 2000, files: 24, bytes: 2 * 1024 * 1024, total: 12 * 1024 * 1024, millis: 1500 };
+const LIMITS = { entries: 2000, files: 24, bytes: 2 * 1024 * 1024, total: 12 * 1024 * 1024, millis: 15_000 };
 /** A checkout writes a project's files in any order within a moment: a sheet this little older than the Sass isn't stale. */
 const SAME_MOMENT_MS = 10_000;
 

@@ -3,11 +3,20 @@ import fs from 'node:fs';
 import { expect, it } from 'vitest';
 
 // Whatever reads a project's text takes a budget (`readBudget.ts`), or says here why it needs none. A new reader that
-// does neither fails this.
+// does neither fails this. It can't see what a file does with a text beside what it has the budget for, before or after:
+// `hostileText.test.ts` and `detect.hostile.test.ts` are for that, and take a case for each new reader.
 
 /** What reads a file that may be the project's. */
-const READS = /\b(?:readProjectFile|readOwnFile|readOwnBytes|readOwnTail|readSourceFile|readFile|readFileSync)\(/;
-const BUDGET = /from '[./]+\/(?:readBudget|parsePage)\.ts'/;
+const READS =
+  /\b(?:readProjectFile|readOwnFile|readOwnBytes|readOwnTail|readSourceFile|readFile|readFileSync|createReadStream)\(|\bfs\w*\.open(?:Sync)?\(/;
+/** Taking a budget: importing one is not enough. */
+const TAKES =
+  /\b(?:goThrough|bounded|boundedTo|sharedShare|parsePage|parsePiece|pageShare)\(|\bnew (?:ReadBudget|Meter)\(/;
+/** What can make markup into a tree: the parser by name, or the whole of its package. */
+const PARSES =
+  /import \{[^}]*\b(?:parse|parseFragment)\b[^}]*\} from 'parse5'|import (?:\w+|\* as \w+) from 'parse5'|(?:import|require)\('parse5'\)/;
+
+const isUnbudgeted = (text: string) => READS.test(text) && !TAKES.test(text);
 
 const OURS = "the canvas's own file: JSON it wrote, parsed whole and checked field by field";
 const JSON_ONLY = 'JSON, parsed by the engine and no other way';
@@ -25,7 +34,7 @@ const WITHOUT: Record<string, string> = {
   'server/components/sheets.ts': 'compared whole with what the canvas wrote',
   'server/detect/compiledSheets.ts': 'finds the sheets; `compiledBootstrap.ts` goes through them',
   'server/detect/files.ts': JSON_ONLY,
-  'server/detect/generated.ts': 'a `.gitignore`, cut to 500 lines of 200 characters, matched by `glob.ts`',
+  'server/detect/generated.ts': 'a `.gitignore`: `gitignore.ts` has the budget',
   'server/devServer.ts': JSON_ONLY,
   'server/direct/directSwaps.ts': 'compared by its hash; the search has its own budget',
   'server/direct/findSwap.ts': 'the search it starts has the budget (`sourceSearch.ts`)',
@@ -54,7 +63,6 @@ const WITHOUT: Record<string, string> = {
   'server/settingFile.ts': 'JSON; selectors have a budget of their own (`privateSelect.ts`)',
   'server/setup/index.ts': 'a command, not the server',
   'server/shellFiles.ts': "the canvas's own built files",
-  'server/snapshots.ts': 'a snapshot, gone through where it is served (`snapshotPage.ts`)',
   'server/sourceFile.ts': 'bytes, by offset and hash',
   'server/trackedEdits.ts': OURS,
   'server/version.ts': "the canvas's own package.json",
@@ -68,14 +76,27 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   .filter((file) => file.endsWith('.ts') && !/\.test(?:ing)?\.ts$/.test(file) && fs.existsSync(file));
 
 it('has every reader of a project’s text take a budget, or say why it needs none', () => {
-  const readers = files.filter((file) => READS.test(code(file)) && !BUDGET.test(code(file)));
+  const readers = files.filter((file) => isUnbudgeted(code(file)));
   expect(readers.sort()).toEqual(Object.keys(WITHOUT).sort());
 });
 
+it.each([
+  ['a stream', 'const s = createReadStream(file);'],
+  ['an open file', 'const h = await fs.open(file); await h.read(into);'],
+  ['a budget brought in and not used', "import { goThrough } from './readBudget.ts';\nawait readOwnFile(root, file);"],
+])('sees a reader with no budget: %s', (_name, text) => {
+  expect(isUnbudgeted(text)).toBe(true);
+  expect(isUnbudgeted(`${text}\ngoThrough(name, 'x', text, read, null);`)).toBe(false);
+});
+
+it('sees the parser however it is brought in', () => {
+  const ways = ["import * as p from 'parse5';", "import p from 'parse5';", "import { parse } from 'parse5';"];
+  expect(ways.map((way) => PARSES.test(way))).toEqual([true, true, true]);
+  expect(PARSES.test("import type { DefaultTreeAdapterMap } from 'parse5';")).toBe(false);
+});
+
 it('has markup made into a tree in one place, which counts what is made', () => {
-  const parsers = files.filter((file) =>
-    /import \{[^}]*\b(?:parse|parseFragment)\b[^}]*\} from 'parse5'/.test(code(file)),
-  );
+  const parsers = files.filter((file) => PARSES.test(code(file)));
   // The other makes what goes inside one element, of text `parsePiece` has been through.
   expect(parsers.sort()).toEqual(['server/draftFromPage.ts', 'server/parsePage.ts']);
 });

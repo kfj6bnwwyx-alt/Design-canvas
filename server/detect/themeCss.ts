@@ -47,17 +47,20 @@ const TABLES = {
   shadows: 'shadow-',
 } as const;
 
+/** What telling whether a reset takes a name away costs of the reading's share. */
+const PER_NAME = 4;
+
 /** `--color-old: initial` or `--color-*: initial`: names declared so far go, and Tailwind's own are noted as gone. */
 function reset(out: Theme, pattern: string): void {
   for (const key of Object.keys(LISTS) as (keyof typeof LISTS)[]) {
-    spend(out[key]?.length);
+    spend(PER_NAME * (out[key]?.length ?? 0));
     const kept = out[key]?.filter((name) => !covers(pattern, LISTS[key] + name));
     if (kept?.length) out[key] = kept;
     else delete out[key];
   }
   for (const key of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
     const names = Object.entries(out[key] ?? {});
-    spend(names.length);
+    spend(PER_NAME * names.length);
     const kept = names.filter(([name]) => !covers(pattern, TABLES[key] + name));
     if (kept.length) out[key] = Object.fromEntries(kept);
     else delete out[key];
@@ -69,8 +72,8 @@ function reset(out: Theme, pattern: string): void {
   }
   // Tailwind names no `--spacing-*` of its own: there is nothing more to take away.
   if (pattern.startsWith('spacing')) return;
-  const removed = out.removed ?? [];
-  if (removed.length < MAX_COLORS && !removed.includes(pattern)) out.removed = [...removed, pattern];
+  out.removed ??= [];
+  addTo(out.removed, pattern);
 }
 
 /** One declaration of a theme: a spacing name, whatever its value, a line-height name, and the lengths and colours it sets. */
@@ -99,9 +102,21 @@ const isColorName = (name: string) => /^color-[\w-]+$/.test(name);
 const MAX_COLORS = 2000;
 
 function addName(out: Theme, list: keyof typeof LISTS, name: string): void {
-  const names = out[list] ?? [];
-  spend(names.length >> 3);
-  if (names.length < MAX_COLORS && !names.includes(name)) out[list] = [...names, name];
+  out[list] ??= [];
+  addTo(out[list], name);
+}
+
+/** What each list holds, as a set: looked for in the list itself, every name costs all those before it. */
+const held = new WeakMap<string[], Set<string>>();
+
+/** Put a name last in a list of the reading's own, once, while there is room. */
+function addTo(names: string[], name: string): void {
+  if (names.length >= MAX_COLORS) return;
+  const has = held.get(names) ?? new Set(names);
+  held.set(names, has);
+  if (has.has(name)) return;
+  has.add(name);
+  names.push(name);
 }
 
 /** The tables are this reading's own, so a name is put in the one there is: a copy for each would be a copy of them all. */
@@ -144,7 +159,8 @@ function themeBodies(css: string): string[] {
     else open.pop();
   }
   open.at(-1)?.push(css.slice(from));
-  return bodies.map((pieces) => pieces.join(''));
+  // With a space where a block was cut out, or what is on each side of it reads as one name.
+  return bodies.map((pieces) => pieces.join(' '));
 }
 
 /** CSS with its comments removed, in one pass (a regex backtracks badly on an unterminated comment). */

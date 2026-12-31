@@ -80,7 +80,10 @@ export class SourceWalk {
 
   /** List a folder's files, but for what looks made by a build. */
   async list(base: string): Promise<void> {
-    await this.listIn({ base, generated: await generatedCheck(base) }, '');
+    const generated = await generatedCheck(base);
+    await this.listIn({ base, generated }, '');
+    // What a build makes may be among them, taken for source.
+    if (!generated.isWhole()) this.missed('tooMuch');
   }
 
   private async listIn(tree: Tree, dir: string): Promise<void> {

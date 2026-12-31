@@ -9,7 +9,7 @@ import { cssMarks, lastOf, nextOf } from '../textScan.ts';
 import { MAX_CSS_BYTES, projectCss } from './projectCss.ts';
 
 export const COMPONENT_FILE = /\.(vue|svelte|astro)$/;
-const COMPONENTS = { total: 4 * 1024 * 1024, millis: 1000 };
+const COMPONENTS = { total: 4 * 1024 * 1024, millis: 10_000 };
 /** The biggest sheet looked through for its `@theme` blocks, and how much of such sheets in all. */
 const LARGE = { each: 8 * 1024 * 1024, total: 16 * 1024 * 1024 };
 

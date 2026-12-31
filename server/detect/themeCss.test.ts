@@ -21,6 +21,12 @@ describe('parseThemeCss', () => {
     ).toEqual({ text: { sm: 13 }, spacing: 5 });
   });
 
+  it('reads what comes straight after a nested block, as a minified theme has it', () => {
+    const css = '@theme{--color-z:red;@keyframes a{from{b:c}}--text-a:1.5rem;--color-b:red}';
+    expect(parseThemeCss(css)).toEqual({ colors: ['z', 'b'], text: { a: 24 } });
+    expect(parseThemeCss('@theme{@keyframes a{}/* x */--spacing:4px}')).toEqual({ spacing: 4 });
+  });
+
   it('reads plain lengths and skips calc(), var() and comments', () => {
     expect(
       parseThemeCss(`

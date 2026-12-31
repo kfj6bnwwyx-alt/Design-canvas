@@ -3,7 +3,7 @@
 // tell it by. So what the parser makes and looks at is counted, by the tree it writes to.
 
 import { type DefaultTreeAdapterMap, defaultTreeAdapter, parse, parseFragment, type TreeAdapter } from 'parse5';
-import { bounded, spend, TookTooLong } from './readBudget.ts';
+import { boundedTo, type Read, spend, stepsFor, TookTooLong } from './readBudget.ts';
 
 type Tree = DefaultTreeAdapterMap;
 
@@ -30,16 +30,23 @@ function counting(): TreeAdapter<Tree> {
       return defaultTreeAdapter.getAttrList(element);
     },
     onItemPush: () => {
-      if (++depth > DEEPEST) throw new TookTooLong();
+      if (++depth > DEEPEST) throw new TookTooLong('depth');
     },
     onItemPop: () => void depth--,
   };
 }
 
+/** The most steps a page has, however long: an ordinary tag takes some ten each time it is parsed. */
+const MOST_STEPS = 10_000_000;
+
+/** Work on one page, its parsings and what is done between them, in one share. */
+export const pageShare = <T>(html: string, work: () => T): Read<T> =>
+  boundedTo(Math.min(stepsFor(html.length), MOST_STEPS), work);
+
 function inShare<T>(html: string, read: () => T): T {
-  const made = bounded(html.length, read);
+  const made = pageShare(html, read);
   if (made.read) return made.value;
-  throw new TookTooLong();
+  throw new TookTooLong(made.by);
 }
 
 /** A page's tree. Throws `TookTooLong` for one that takes too much to make. */

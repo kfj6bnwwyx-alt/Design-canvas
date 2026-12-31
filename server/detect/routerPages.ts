@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readProjectFile } from '../ownFile.ts';
-import { goThrough, notingUnread } from '../readBudget.ts';
+import { boundedTo, goThrough, noteUnread, notingUnread } from '../readBudget.ts';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
 import { hasDynamicRoute, pagesOf, patternsOf, type RouteNode } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
@@ -13,7 +13,7 @@ import { walk } from './walkFiles.ts';
 const FOLDERS = ['src', 'app'];
 const SOURCE = /\.(?:tsx|jsx|ts|js|mjs)$/;
 const NOT_SOURCE = /\.(?:test|spec|stories|d)\.\w+$|\.config\.\w+$/;
-const LIMITS = { entries: 1500, files: 150, bytes: 200_000, millis: 1500 };
+const LIMITS = { entries: 1500, files: 150, bytes: 200_000, millis: 15_000 };
 
 /** The router libraries a package names. */
 export const hasRouter = (has: (name: string) => boolean) =>
@@ -67,6 +67,21 @@ const namesItsPlace = (pattern: string) => pattern.split('/').some((part) => par
 export const routerRoutes = async (root: string): Promise<RouterRoutes> =>
   (await notingUnread(() => routesIn(root))).value;
 
+/** The steps putting all the routes together may take: some 100,000 routes, by the length of their paths. */
+const TOGETHER = 10_000_000;
+
+/** The pages and patterns of the routes read; null when there are too many, or their paths are too long. */
+function togetherRoutes(nodes: RouteNode[]) {
+  const made = boundedTo(TOGETHER, () => ({
+    pages: pagesOf(nodes),
+    all: patternsOf(nodes),
+    dynamic: hasDynamicRoute(nodes),
+  }));
+  if (made.read) return made.value;
+  noteUnread('how the routes fit together');
+  return null;
+}
+
 async function routesIn(root: string): Promise<RouterRoutes> {
   const found = await sources(root);
   const texts = found.map((s) => s.text);
@@ -80,13 +95,14 @@ async function routesIn(root: string): Promise<RouterRoutes> {
     // Between two files the canvas answers what waits.
     await new Promise((done) => setImmediate(done));
   }
-  const pages = pagesOf(nodes);
+  const made = togetherRoutes(nodes);
+  if (!made) return { paths: [], patterns: [], dynamic: true, read: false };
+  const { pages, all, dynamic } = made;
   const onApp = (path: string) => (mode === 'hash' ? `/#${path}` : path);
   const paths = pages.filter((p) => mode !== 'hash' || p !== '/').map(onApp);
-  const all = patternsOf(nodes);
   // With no plain page read, param routes alone say the router was read, but only those that name their place.
   const patterns = (paths.length ? all : all.filter(namesItsPlace)).map(onApp);
-  return { paths, patterns, dynamic: hasDynamicRoute(nodes), read: paths.length > 0 || patterns.length > 0 };
+  return { paths, patterns, dynamic, read: paths.length > 0 || patterns.length > 0 };
 }
 
 /** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */

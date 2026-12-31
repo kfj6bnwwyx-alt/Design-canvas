@@ -17,10 +17,13 @@ export interface ThemeOrders {
 
 const MAX_STEPS = 2000;
 /** What following one import costs of the reading's share. */
-const PER_IMPORT = 10;
+const PER_IMPORT = 20;
 const TAILWIND_THEME = /^tailwindcss(?:\/(?:index|theme)(?:\.css)?)?$/;
 
-const targetOf = (sheet: SheetFacts, target: string) => path.resolve(path.dirname(sheet.file), target);
+function targetOf(sheet: SheetFacts, target: string): string {
+  spend(PER_IMPORT);
+  return path.resolve(path.dirname(sheet.file), target);
+}
 
 /** What a build that starts at this sheet reads, in order. */
 function stepsFrom(start: SheetFacts, byFile: Map<string, SheetFacts>): Step[] {
@@ -31,7 +34,6 @@ function stepsFrom(start: SheetFacts, byFile: Map<string, SheetFacts>): Step[] {
     if (within.has(sheet) || budget-- <= 0) return;
     within.add(sheet);
     for (const target of sheet.named) {
-      spend(PER_IMPORT);
       const next = byFile.get(targetOf(sheet, target));
       if (TAILWIND_THEME.test(target)) steps.push(null);
       else if (next) visit(next);

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../src/shared/published.ts';
 import { disarmedDraft } from './draftHtml.ts';
-import { parsePage } from './parsePage.ts';
+import { pageShare, parsePage } from './parsePage.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -108,11 +108,14 @@ export function asChecked(text: string, inspector: SnapshotInspector): boolean {
  * didn't come out as checked, so the caller serves it with no script at all.
  */
 export function inspectableSnapshot(html: string, inspector: SnapshotInspector): string | null {
-  const out = disarmedDraft(html, {
-    scripts: true,
-    maxTags: MAX_SNAPSHOT_TAGS,
-    snapshot: true,
-    head: () => [makeTag(inspector)],
+  const made = pageShare(html, () => {
+    const out = disarmedDraft(html, {
+      scripts: true,
+      maxTags: MAX_SNAPSHOT_TAGS,
+      snapshot: true,
+      head: () => [makeTag(inspector)],
+    });
+    return asChecked(out, inspector) ? out : null;
   });
-  return asChecked(out, inspector) ? out : null;
+  return made.read ? made.value : null;
 }
