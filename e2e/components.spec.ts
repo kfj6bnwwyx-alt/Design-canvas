@@ -180,6 +180,28 @@ test('a selected card says what its slot holds, and Change begins a sentence abo
   );
 });
 
+test('a slot’s sentence goes after half a message, which is kept', async ({ page }) => {
+  await open(page);
+  await pick(page, '.btn', 'button.btn');
+  await page.getByRole('button', { name: 'Select parent' }).click();
+  await expect(label(page)).toContainText('Component: Card');
+
+  await page.getByRole('button', { name: 'Ask Claude about this' }).click();
+  const box = page.getByRole('textbox', { name: 'Ask Claude' });
+  await box.fill('Make the title bigger');
+  const change = page.getByRole('list', { name: 'Slots' }).getByRole('button', { name: 'Change the children slot' });
+  await change.click();
+
+  const joined = 'Make the title bigger\n\nIn the “children” slot of Card, change ';
+  await expect(box).toHaveValue(joined);
+  await expect(box).toBeFocused();
+  expect(await box.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(joined.length);
+  // What's typed next is the box's to undo, as ever.
+  await page.keyboard.type('x');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(box).toHaveValue(joined);
+});
+
 test('a panel at its narrowest still shows every tab and the close button, with 99+ threads', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('canvas:panel-sizes', JSON.stringify({ panel: 200 })));
   await open(page);

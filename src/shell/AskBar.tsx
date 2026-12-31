@@ -10,7 +10,7 @@ import {
 import type { Box, View } from '../model/viewport.ts';
 import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../shared/claude.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { askPrefill } from './askPrefill.ts';
+import { askPrefill, withSeed } from './askPrefill.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
 import { askDraft, useKeptText } from './claudeDraft.ts';
 import { AskIcon } from './icons.tsx';
@@ -72,21 +72,28 @@ interface BoxProps {
   text: string;
   setText: (text: string) => void;
   choosesRun: boolean;
+  /** Goes up as a sentence is put in the box: the person carries on at its end. */
+  seeds: number;
   onAsk: (request: AskRequest) => Promise<boolean>;
   /** `restoreFocus`: Esc, which puts the focus back on the icon that opened the box. */
   onClose: (restoreFocus?: boolean) => void;
 }
 
 /** The box itself. It updates what's selected; drawing several options to choose from is something to opt into. */
-function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, onClose }: BoxProps) {
+function AskBox({ target, left, top, measure, text, setText, choosesRun, seeds, onAsk, onClose }: BoxProps) {
   const agent = useAgentName();
   const [exploring, setExploring] = useState(false);
   const [count, setCount] = useState(DEFAULT_OPTIONS);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    const field = input.current;
+    if (!field) return;
+    field.focus();
+    if (!seeds) return;
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollTop = field.scrollHeight;
+  }, [seeds]);
 
   const isDraft = !!draftSlug(target.page) && !target.element;
   const wrote = text.trim();
@@ -167,13 +174,17 @@ export function AskBar(props: Props) {
     if (focusSignal) setOpenFor(latestKey.current);
   }, [focusSignal, latestKey]);
 
-  // A sentence begun elsewhere in the panel opens the box with it, on what is selected.
+  // A sentence begun elsewhere in the panel opens the box with it, on what is selected, keeping what was typed.
   const prefill = useSyncExternalStore(askPrefill.subscribe, askPrefill.take);
   const taken = useRef(prefill?.n ?? 0);
+  const [seeds, setSeeds] = useState(0);
   useEffect(() => {
     if (!prefill || prefill.n === taken.current) return;
     taken.current = prefill.n;
-    setText(prefill.text);
+    const earlier = askDraft.seed;
+    askDraft.seed = prefill.text;
+    setText((was) => withSeed(was, prefill.text, earlier));
+    setSeeds(prefill.n);
     setOpenFor(latestKey.current);
   }, [prefill, latestKey, setText]);
   useEffect(() => askPrefill.askable(!unavailable), [unavailable]);
@@ -214,6 +225,7 @@ export function AskBar(props: Props) {
           text={text}
           setText={setText}
           choosesRun={props.choosesRun}
+          seeds={seeds}
           onAsk={onAsk}
           onClose={(restoreFocus) => {
             setOpenFor(null);

@@ -14,6 +14,15 @@ const publish = () => {
   for (const l of [...listeners]) l();
 };
 
+/** What parts the text already there from a sentence put after it: a blank line. */
+const gapAfter = (text: string) => (text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n');
+
+/** The box's text with `seed` in it: in place of nothing, or of an `earlier` sentence left as it was; else after it. */
+export function withSeed(text: string, seed: string, earlier: string | undefined): string {
+  if (!text.trim() || text === earlier) return seed;
+  return `${text}${gapAfter(text)}${seed}`;
+}
+
 export const askPrefill = {
   begin(text: string): void {
     wanted = { text, n: ++n };
