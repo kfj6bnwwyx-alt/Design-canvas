@@ -15,6 +15,8 @@ interface Props {
   source: ScreenSource | undefined;
   width: number;
   height: number;
+  /** Its number among the screens that read alike. */
+  nth: number | undefined;
   open: boolean;
   /** What's over the page, if anything, and so what a click on it does. */
   shield: ShieldKind | null;
@@ -33,8 +35,8 @@ interface Props {
   onWake: (screenId: string) => void;
 }
 
-function Label({ frame, source, width, height }: Pick<Props, 'frame' | 'source' | 'width' | 'height'>) {
-  const label = screenLabel(frame, source, { width, height });
+function Label({ frame, source, width, height, nth }: Pick<Props, 'frame' | 'source' | 'width' | 'height' | 'nth'>) {
+  const label = screenLabel(frame, source, { width, height }, nth);
   return (
     <div className="device-label" title={label.path ?? label.name}>
       {label.tags.map((t) => (
@@ -124,7 +126,7 @@ const SHIELD_TEXT: Record<ShieldKind, { title: string; label: (name: string) => 
 /** One screen: its label, its page, and the shield that lets the board be panned over it until it's opened. */
 export const ScreenView = memo(function ScreenView(props: Props) {
   const { frame, source, width, height, open, shield, notice } = props;
-  const name = screenLabel(frame, source, { width, height }).name;
+  const name = screenLabel(frame, source, { width, height }, props.nth).name;
   const screen: Size = { width, height };
   const picture: Size = source?.kind === 'image' ? source : screen;
   const hover = usePictureHover({
@@ -159,7 +161,7 @@ export const ScreenView = memo(function ScreenView(props: Props) {
       data-screen-id={frame.id}
       style={{ left: frame.x, top: frame.y, width, height }}
     >
-      <Label frame={frame} source={source} width={width} height={height} />
+      <Label frame={frame} source={source} width={width} height={height} nth={props.nth} />
       <Page frame={frame} source={source} register={props.register} onFrameLoad={props.onFrameLoad} layer={layer} />
       {shield && (
         <button

@@ -15,6 +15,7 @@ import {
 } from '../../src/shared/comment.ts';
 import { DEVICE_NAMES } from '../../src/shared/devices.ts';
 import { samePage } from '../../src/shared/paths.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
 import { threadHeld } from '../canvas/threadTakes.ts';
@@ -23,6 +24,7 @@ import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import { ISSUE_PLACE, MAX_PLACE, outsideForClaude, seenText, withoutMiddle } from '../comments/outside.ts';
 import type { EditTakes, Taker } from '../editTakes.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
 import { THREADS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
@@ -54,7 +56,9 @@ const breakpointOf = (t: Thread): string | undefined =>
 
 /** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
 export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>) {
-  const a = anchorFrom(t);
+  // Before a place from an issue is cut short, which could cut off what says it is private.
+  const on = t.anchor.kind === 'element' ? quietElement(t.anchor) : t.anchor;
+  const a = anchorFrom({ ...t, anchor: on });
   const breakpoint = breakpointOf(t);
   const waiting = awaitingClaude(t);
   const { kept, leftOut } = withoutMiddle(t.messages, isOutside);
@@ -70,6 +74,8 @@ export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHer
     id: t.id,
     where: describeAnchor(a),
     anchor,
+    // What it is on was left out on purpose, being marked private.
+    ...(on.kind === 'element' && isPrivate(on) && { private: true as const }),
     ...(cameFromIssue(t) && { placeFrom: ISSUE_PLACE }),
     ...(breakpoint && { breakpoint }),
     resolved: t.resolved,
@@ -137,7 +143,12 @@ function registerListComments({ server, comments }: CommentToolsContext) {
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
         .filter((t) => !page || ('page' in t.anchor && samePage(t.anchor.page, page)))
         .filter((t) => !waiting || awaitingClaude(t));
-      return text({ note: THREADS_NOTE, threads: threads.map((t) => threadForClaude(t, comments)) });
+      const said = threads.map((t) => threadForClaude(t, comments));
+      return text({
+        note: THREADS_NOTE,
+        ...(said.some((t) => t.private) && { privateNote: PRIVATE_NOTE }),
+        threads: said,
+      });
     },
   );
 }
@@ -228,7 +239,9 @@ function registerSuggestEdits({ server, comments, suggest, setStatus, who, held 
       if (!t) return error(`No thread with id ${id}. Call list_comments for the current list.`);
       if (t.anchor.kind !== 'element')
         return error(`That thread is pinned to a screen or the canvas, not an element: ${insteadOf(t)} instead.`);
-      const { page, selector, text: elText, html } = t.anchor;
+      // Blocks find nothing, so the element is looked for by what was recorded, which goes to its page and no further.
+      const kept = comments.pinnedTo?.(id);
+      const { page, selector, text: elText, html } = kept?.kind === 'element' ? kept : t.anchor;
       const result = await suggest({ thread: id, page, selector, text: elText, html, changes });
       // The note says what's now on the screen, so it only goes up if something is.
       const why = typeof result === 'string' ? result : result?.error;

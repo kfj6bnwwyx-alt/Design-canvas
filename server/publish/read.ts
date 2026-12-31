@@ -6,10 +6,12 @@ import { MAX_FITS_BYTES, parseSavedFits } from '../../src/model/fitsParse.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { docFile, MAX_DOC } from '../../src/shared/docs.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { nothingTaken } from '../../src/shared/privateSelectors.ts';
 import { MAX_PUBLISHED_DOCS_TEXT } from '../../src/shared/published.ts';
 import { parseComments } from '../comments/format.ts';
 import { DraftFiles } from '../drafts.ts';
 import { canvasFile, isFileError, OwnFileTooLarge, readOwnFile } from '../ownFile.ts';
+import { readPrivateSetting } from '../privateSetting.ts';
 import { withFittedHeights } from './fitted.ts';
 import type { DraftRead } from './sources.ts';
 
@@ -21,6 +23,8 @@ export interface ProjectBoard {
   drafts: Map<string, DraftRead>;
   /** The text of each document with a card on the board, by slug; those that couldn't be read are left out. */
   docs: Map<string, string>;
+  /** What the project leaves out of every copy of a page (`.canvas/private.json`). */
+  leaveOut: string[];
   /** Things the person should know, such as comments that couldn't be read. */
   notices: string[];
 }
@@ -118,6 +122,8 @@ export async function readProject(root: string): Promise<ProjectBoard | string> 
   if (text === null) return noBoard(canvasFile(root, 'board.json'));
   const board = parseBoard(parseJson(text));
   if (!board) return `${canvasFile(root, 'board.json')} has no board the canvas can read.`;
+  const { selectors, problem } = await readPrivateSetting(root);
+  if (problem) return nothingTaken(problem);
   const notices: string[] = [];
   const threads = await readThreads(root, notices);
   const docs = await readDocs(root, board, notices);
@@ -126,6 +132,7 @@ export async function readProject(root: string): Promise<ProjectBoard | string> 
     threads,
     drafts: await readDrafts(root, board),
     docs,
+    leaveOut: selectors,
     notices,
   };
 }

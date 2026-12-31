@@ -33,7 +33,7 @@ import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { projectImageRoutes } from './routes/projectImage.ts';
-import { api, at, mayAct, type Route } from './routes/route.ts';
+import { answer, api, at, mayAct, type Route } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SaveChain } from './saveChain.ts';
@@ -41,7 +41,7 @@ import type { SnapshotFiles } from './snapshots.ts';
 import type { TrackedEditsFile } from './trackedEdits.ts';
 
 export interface RouteOptions {
-  config: () => unknown;
+  config: () => Promise<unknown>;
   /** The project's folder: its images are served to the documents that show them. */
   root: string;
   /** Which component an element is in; null where this canvas doesn't say. */
@@ -89,7 +89,7 @@ export interface RouteOptions {
 /** Every route on the canvas's port. */
 export function routeList(o: RouteOptions): Route[] {
   return [
-    at(api('config'), (_req, res) => json(res, o.config())),
+    at(api('config'), (_req, res) => answer(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
     ...appRoutes(o),
     ...claudeRoutes(o),

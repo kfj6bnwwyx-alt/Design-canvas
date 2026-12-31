@@ -3,6 +3,7 @@
 import { type FrameModel, frameLabel } from '../model/board.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import type { ScreenSource } from '../shared/published.ts';
+import { numbered } from '../shell/outline.ts';
 
 export interface ScreenLabel {
   name: string;
@@ -25,17 +26,19 @@ const noteTag = (frame: FrameModel) => (frame.variant ? 'Unedited' : 'Note');
 const isDraft = (frame: FrameModel, source: ScreenSource | undefined) =>
   !frame.optionOf && (source?.kind === 'draft' || draftSlug(frame.path) !== null);
 
+/** `nth`: its number among the screens that read alike (`twinNumbers`), as the outline has it. */
 export function screenLabel(
   frame: FrameModel,
   source: ScreenSource | undefined,
   size: { width: number; height: number },
+  nth?: number,
 ): ScreenLabel {
   const draft = isDraft(frame, source);
   const tags: ScreenLabel['tags'] = [];
   if (draft) tags.push({ kind: 'draft', text: 'Draft' });
   if (frame.ready) tags.push({ kind: 'ready', text: 'Ready' });
   return {
-    name: frameLabel(frame),
+    name: numbered(frameLabel(frame), nth),
     isVariant: !!frame.variant,
     path: draft ? null : frame.path,
     tags,

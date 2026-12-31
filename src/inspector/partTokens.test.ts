@@ -149,6 +149,12 @@ describe('partsAround', () => {
     expect(partsAround(root.querySelector('b') as Element, () => null)).toMatchObject([{ name: '--pad' }]);
   });
 
+  it('gives none to what is marked private, where a value can say what the page does', () => {
+    page('.card { --full-name: Jane }', '<i class="card" data-private><b></b></i>');
+    expect(around('.card')).toEqual([]);
+    expect(around('b')).toEqual([]);
+  });
+
   it('keeps to its limit', () => {
     const css = Array.from({ length: MAX_PARTS + 5 }, (_, i) => `--t${i}: ${i}px`).join(';');
     page(`.card { ${css} }`, '<i class="card"></i>');

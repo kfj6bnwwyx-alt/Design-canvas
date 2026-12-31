@@ -21,6 +21,7 @@ import { PageSnapshots } from './pageSnapshots.ts';
 import { Picker } from './picker.ts';
 import { PinTracker } from './pins.ts';
 import { Previews } from './previews.ts';
+import { pageTitle } from './privateEchoes.ts';
 import { countReach } from './reachCount.ts';
 import { ElementRegistry } from './registry.ts';
 import { ScriptLoads } from './scriptLoads.ts';
@@ -109,7 +110,7 @@ function start(shellOrigin: string): void {
     styles.start();
     scripts.start();
     reportModules((modules) => send({ type: 'modules-loaded', url: location.href, modules }));
-    send({ type: 'ready', url: location.href, title: document.title });
+    send({ type: 'ready', url: location.href, title: pageTitle() });
     // After `ready`, which is when the board forgets what the last page said.
     new SheetCells(send);
     tellMissingFonts(send);

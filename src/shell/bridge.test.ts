@@ -3,6 +3,7 @@ import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { useInspectors } from './bridge.ts';
+import { LeaveOutStore } from './leaveOutStore.ts';
 import { SNAPSHOT_FROM } from './snapshotMessages.ts';
 import { SnapshotWindows } from './snapshotWindows.ts';
 import { renderHook } from './testRender.ts';
@@ -220,6 +221,55 @@ describe('a screen sent elsewhere, then taken off the board', () => {
     view.result.current.forget('f1');
     deliver(origins.app, source);
     expect(onMessage).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+});
+
+describe('what the project leaves out, told to every inspector', () => {
+  const hello = { channel: 'canvas', type: 'hello' };
+  const leaveOut = (selectors: string[]) => ({ channel: 'canvas', type: 'leave-out', selectors });
+
+  function withSetting() {
+    const store = new LeaveOutStore();
+    store.take({ selectors: ['[data-pii]'], problem: null });
+    const snapshots = new SnapshotWindows();
+    const view = renderHook(() => useInspectors(origins, vi.fn(), snapshots, undefined, store));
+    const live = { postMessage: vi.fn() };
+    const shot = { postMessage: vi.fn() };
+    view.result.current.register('f1', { contentWindow: live, src: `${origins.app}/` } as unknown as HTMLIFrameElement);
+    snapshots.register('f1', { contentWindow: shot } as unknown as HTMLIFrameElement);
+    return { store, view, live, shot };
+  }
+  const said = (w: { postMessage: ReturnType<typeof vi.fn> }) => w.postMessage.mock.calls.map(([msg]) => msg);
+
+  it.each([origins.app, origins.draft])('before it is welcomed, whichever page it is: %s', (origin) => {
+    const { view, live } = withSetting();
+    deliver(origin, live, hello);
+    expect(said(live)).toEqual([leaveOut(['[data-pii]']), { channel: 'canvas', type: 'welcome' }]);
+    view.unmount();
+  });
+
+  it('a last-seen page’s too', () => {
+    const { view, shot } = withSetting();
+    deliver('null', shot, hello);
+    expect(said(shot)).toEqual([leaveOut(['[data-pii]']), { channel: 'canvas', type: 'welcome' }]);
+    view.unmount();
+  });
+
+  it('again when it changes, and when it is taken away', () => {
+    const { store, view, live, shot } = withSetting();
+    deliver(origins.app, live, hello);
+    deliver('null', shot, hello);
+    act(() => store.take({ selectors: ['.b'], problem: null }));
+    act(() => store.take(undefined));
+    for (const w of [live, shot]) expect(said(w).slice(2)).toEqual([leaveOut(['.b']), leaveOut([])]);
+    view.unmount();
+  });
+
+  it('with the welcome a loaded page is sent before it asks', () => {
+    const { view, live } = withSetting();
+    view.result.current.welcome('f1');
+    expect(said(live).map((m) => m.type)).toEqual(['leave-out', 'welcome']);
     view.unmount();
   });
 });

@@ -21,13 +21,14 @@ import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import type { Taker } from '../editTakes.ts';
+import { quietEvent } from '../privateElement.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
 import { type ListComponents, registerComponentTools } from './componentTools.ts';
 import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
-import { OUTSIDE, registerEditTools } from './editTools.ts';
+import { OUTSIDE, registerEditTools, type SentPictures } from './editTools.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
 import { registerStoryTools } from './storyTools.ts';
@@ -39,6 +40,8 @@ export interface McpOptions {
   taker?: Taker;
   /** The shell's current names for screens and elements, for resolve_name. */
   names?: () => NamedThing[];
+  /** What the project leaves out of what Claude is given of a page (`.canvas/private.json`), as it stands. */
+  leaveOut?: () => readonly string[];
   /** The notes and lines on the board, for get_board_notes; null until a canvas tab has reported them. */
   boardNotes?: () => BoardNotes | null;
   /** Show a variant in the canvas; returns why it couldn't, or null. */
@@ -104,7 +107,7 @@ export interface McpOptions {
   /** Documents in .canvas/docs/, and which of them the board keeps from Claude. */
   docs?: Pick<DocOptions, 'docs' | 'hidden' | 'place' | 'cardCount'>;
   /** Pictures of the elements edits are about, by edit id, when the canvas could take them. */
-  pictures?: Pick<EditPictures, 'get' | 'has'>;
+  pictures?: Pick<EditPictures, 'get' | 'has'> & SentPictures;
   /** Set only for a run the canvas started, while it's going: its permission tool. */
   approvals?: RunApprovals;
   /** Makes a file the canvas would write for a run that run's own; false when another run has it. Only for a run. */
@@ -161,7 +164,7 @@ export function createMcpServer(
     // Logging is the permission tool's keep-alive.
     { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
-  registerEditTools(server, store, comments, setStatus, who, { pictures, taker });
+  registerEditTools(server, store, comments, setStatus, who, { pictures, taker, leaveOut: opts.leaveOut });
   registerBoardTools(server, store, {
     names,
     boardNotes,
@@ -202,8 +205,12 @@ export function createMcpServer(
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);
   const shown = activity && {
-    recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
+    recent: (n: number) =>
+      activity
+        .recent(n)
+        .filter((e) => !(e.doc && hiddenDocs().has(e.doc)))
+        .map((e) => quietEvent(e, opts.leaveOut?.())),
   };
-  registerResources(server, store, context, shown, pictures, stories, owner);
+  registerResources(server, store, context, shown, pictures, stories, owner, opts.leaveOut);
   return server;
 }

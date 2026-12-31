@@ -89,6 +89,11 @@ export class SnapshotWindows {
     return undefined;
   }
 
+  /** The screens with a snapshot's frame. */
+  screens(): string[] {
+    return [...this.frames.keys()];
+  }
+
   /** The frame on screen. */
   iframe(frameId: string): HTMLIFrameElement | undefined {
     return this.frames.get(frameId);

@@ -1,6 +1,7 @@
 import { type Board, frameLabel } from '../model/board.ts';
 import { type Box, LABEL_SPACE, type View } from '../model/viewport.ts';
 import type { AskTarget } from '../shared/claude.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import type { Selection } from './selection.ts';
 
 /** What a request made now would be about: the selected screen or element. Other things on the board aren't asked about. */
@@ -17,7 +18,7 @@ export function askTarget(selection: Selection | null, board: Pick<Board, 'frame
   };
   if (selection.kind !== 'element') return base;
   const { selector, text, html } = selection.el;
-  return { ...base, element: { selector, text, html } };
+  return { ...base, element: { selector, text, html, ...recordedUnder(selection.el) } };
 }
 
 /** The screen the pointer is over, and whether it's on what's selected there. */

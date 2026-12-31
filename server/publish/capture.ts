@@ -18,6 +18,8 @@ export interface CaptureJob {
   shadow?: ShadowStyle[];
   /** Waiting design token values, worn by the canvas's preview. */
   tokens?: TokenValue[];
+  /** What the project leaves out of every copy of a page. */
+  leaveOut?: string[];
 }
 
 export type CaptureResult =
@@ -26,6 +28,12 @@ export type CaptureResult =
       png: Uint8Array;
       capturedAt: string;
       found: Record<string, FoundRect | null>;
+      /** Those of the elements looked for that are private, by the same names. */
+      hidden: string[];
+      /** How many parts of the page are covered on the picture. */
+      covered: number;
+      /** How many fields are drawn with nothing in them. */
+      fields: number;
       /** What was on the picture, to inspect it by; missing when it couldn't be recorded. */
       elements?: ElementSnapshot[];
       /** How many elements on the picture there was no room to record. */
@@ -53,13 +61,24 @@ export function keptElements(reported: unknown): { elements?: ElementSnapshot[];
 
 async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSettings): Promise<CaptureResult> {
   try {
-    const { png, found, elements, status } = await browser.capture(job.url, job.device, {
+    const {
+      png,
+      found,
+      elements,
+      status,
+      hidden,
+      covered = 0,
+      fields = 0,
+    } = await browser.capture(job.url, job.device, {
       clip: job.size,
       find: job.find.map((f) => f.selector),
       collect: s.collect,
       css: job.css,
       shadow: job.shadow,
       tokens: job.tokens,
+      leaveOut: job.leaveOut,
+      // As a snapshot has them, since the board is for anyone to read.
+      fields: 'all',
     });
     // A picture of an error page would pass for the screen: say the page isn't there instead.
     if (status !== undefined && status >= 400) return { ok: false, why: `the page answered ${status}` };
@@ -69,6 +88,9 @@ async function captureOne(browser: ScreenBrowser, job: CaptureJob, s: CaptureSet
       png,
       capturedAt: (s.now ?? (() => new Date().toISOString()))(),
       found: Object.fromEntries(job.find.map((f, i) => [f.thread, found[i] ?? null])),
+      hidden: job.find.filter((_, i) => hidden?.[i]).map((f) => f.thread),
+      covered,
+      fields,
       ...kept,
     };
   } catch (err) {

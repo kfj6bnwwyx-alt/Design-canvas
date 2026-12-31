@@ -4,6 +4,7 @@
 
 import { draftSlug } from '../../src/shared/drafts.ts';
 import { pageKey } from '../../src/shared/paths.ts';
+import { plural } from '../../src/shared/text.ts';
 
 /** The path and query of the address a picture ended at, on the app's own origin; null for another site or no address. */
 export function endedPath(finalUrl: string | undefined, appOrigin: string): string | null {
@@ -62,3 +63,10 @@ export function whyNoSavedCopy(page: string, noApp: boolean, keepsSnapshots: boo
     return "This canvas keeps no snapshots (it is in front of a deployed site, or the board doesn't keep them), so there is no saved copy.";
   return null;
 }
+
+/** What the answer says of the grey boxes on a picture; nothing where there are none. */
+export const coveredNote = (covered: number): string | null =>
+  covered
+    ? `${plural(covered, 'part')} of the page ${covered === 1 ? 'is' : 'are'} marked private and covered in grey: ` +
+      'left out on purpose, not something wrong with the page.'
+    : null;

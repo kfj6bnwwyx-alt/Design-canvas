@@ -22,6 +22,10 @@ describe('screenLabel', () => {
     expect(variant).toMatchObject({ name: 'Variant A', isVariant: true });
   });
 
+  it('numbers a screen that reads as another does', () => {
+    expect(screenLabel(frame, undefined, size, 2).name).toBe('Laptop (2)');
+  });
+
   it('tags a draft, and hides its path', () => {
     const label = screenLabel(frame, { kind: 'draft', file: 'drafts/home.html' }, size);
     expect(label.tags).toEqual([{ kind: 'draft', text: 'Draft' }]);

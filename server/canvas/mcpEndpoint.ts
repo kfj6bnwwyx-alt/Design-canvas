@@ -6,6 +6,7 @@ import type { ElementAsked, Owner } from '../../src/shared/components.ts';
 import type { ProjectContext } from '../../src/shared/context.ts';
 import { deviceByName } from '../../src/shared/devices.ts';
 import { draftSlug } from '../../src/shared/drafts.ts';
+import { nothingTaken } from '../../src/shared/privateSelectors.ts';
 import { knownFrom } from '../../src/shared/routeSetting.ts';
 import type { Story } from '../../src/shared/stories.ts';
 import type { AppAddress } from '../appAddress.ts';
@@ -13,18 +14,22 @@ import type { AskedPaths } from '../askedPaths.ts';
 import { answersEveryPath } from '../catchAll.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ClaudeOnCanvas } from '../claudeOnCanvas.ts';
-import { withoutHiddenThreads } from '../comments/forClaude.ts';
+import { withoutHiddenThreads, withoutPrivate } from '../comments/forClaude.ts';
 import type { CommentStore } from '../comments.ts';
 import type { RouteReport } from '../detect/routes.ts';
 import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import type { ListComponents } from '../mcp/componentTools.ts';
 import { whyNotKnown } from '../mcp/knownPages.ts';
-import { endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
+import { coveredNote, endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { learnNamed } from '../namedPaths.ts';
 import { readAppPage } from '../pageFetch.ts';
+import { NotCovered } from '../privateCover.ts';
+import { quietBoardNotes, quietName } from '../privateElement.ts';
+import { maskedPage, withoutScripts } from '../privateHtml.ts';
+import type { PrivateNow } from '../privateNow.ts';
 import { sharedScreenBrowser, takeElementPicture, takeSavedPicture, takeScreenshot } from '../screenshot.ts';
 import { disarmedSnapshot, type SnapshotFiles } from '../snapshots.ts';
 import type { VisitorCookie } from '../visitor.ts';
@@ -60,6 +65,8 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
   stores: Stores;
   /** Last-seen pages, which an option for one element is made from. */
   snapshots: SnapshotFiles;
+  /** What the project leaves out of what Claude is given of a page. */
+  leftOut: Pick<PrivateNow, 'selectors' | 'refresh'>;
   context: () => Promise<ProjectContext>;
   runs: ClaudeRuns;
   /** The app's and drafts' ports, known once they're listening. */
@@ -89,6 +96,7 @@ interface McpWiring extends Omit<PromoteWiring, 'comments'> {
 export function mcpEndpoint({
   stores,
   snapshots,
+  leftOut: named,
   context,
   runs,
   appPort,
@@ -108,10 +116,19 @@ export function mcpEndpoint({
   const { claude, drafts } = promote;
   // A picture of each edited element, taken after the send through the app's own origin, as a screenshot is.
   const browser = sharedScreenBrowser();
-  stores.pictures.setTaker((page, selector) =>
-    takeElementPicture(browser, `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`, selector, {
-      visitor,
-    }),
+  // What the project names is covered in a picture as what the page marks is; a list that can't be read stops them all.
+  const leftOut = async () => {
+    const { selectors, problem } = await snapshots.privateSetting();
+    if (problem) throw new NotCovered(nothingTaken(problem));
+    return { visitor, leaveOut: selectors };
+  };
+  stores.pictures.setTaker(async (page, selector) =>
+    takeElementPicture(
+      browser,
+      `http://localhost:${draftSlug(page) ? draftPort() : appPort()}${page}`,
+      selector,
+      await leftOut(),
+    ),
   );
   // The edits a picture of `page` wears, from what the canvas has saved.
   const dressOf = async (page: string) => {
@@ -127,25 +144,26 @@ export function mcpEndpoint({
     if (screens.length) return screens.map((n) => n.page);
     return parseBoard(stores.savedBoard.get())?.frames.map((f) => f.path) ?? [];
   };
-  return mcpHandler(
+  const answer = mcpHandler(
     edits,
     context,
     {
       pictures: stores.pictures,
-      names: claude.names,
+      names: () => claude.names().map((n) => quietName(n, named.selectors())),
       setStatus: claude.setStatus,
       // Through the app's own origin and proxy, so it sees what a screen sees, and safe mode still applies.
       screenshot: async (page, device, fullPage, wear) => {
         const origin = `http://localhost:${draftSlug(page) ? draftPort() : appPort()}`;
         const dress = await dressOf(page);
-        const { png, endedAt, notFound } = await takeScreenshot(
+        const { png, endedAt, notFound, covered } = await takeScreenshot(
           `${origin}${page}`,
           deviceByName(device),
           fullPage,
           wear ? dress : undefined,
-          { visitor },
+          await leftOut(),
         );
-        return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note: wearNote(dress, wear, notFound) };
+        const note = [wearNote(dress, wear, notFound), coveredNote(covered)].filter(Boolean).join(' ') || null;
+        return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note };
       },
       seen: async (page, device, fullPage, wear) => {
         const wanted = deviceByName(device).width;
@@ -180,12 +198,13 @@ export function mcpEndpoint({
       owner,
       components,
       whyNotKnown: onlyKnownPages ? whyNotKnown({ boardPages, routes }) : undefined,
-      boardNotes: claude.boardNotes,
+      boardNotes: () => quietBoardNotes(claude.boardNotes(), named.selectors()),
+      leaveOut: named.selectors,
       propose: claude.propose,
       suggest: claude.suggest,
       activity,
       hiddenDocs: stores.hiddenDocs,
-      comments: withoutHiddenThreads(comments, stores.hiddenDocs),
+      comments: withoutPrivate(withoutHiddenThreads(comments, stores.hiddenDocs), named.selectors),
       who: runs.who,
       drafts: {
         drafts,
@@ -193,9 +212,13 @@ export function mcpEndpoint({
         boardPages,
         noApp: !!promote.noApp,
         fresh: claude.freshSnapshot,
-        readPage: (page) => {
+        readPage: async (page) => {
           const onRead = asked && learnNamed(asked, pageHeaders);
-          return readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
+          const read = await readAppPage({ base: promote.target.live, headers: pageHeaders, onRead }, page);
+          // A draft made of it is a copy of the page, which Claude reads, as its snapshot is.
+          return 'html' in read
+            ? { ...read, html: maskedPage(withoutScripts(read.html), (await leftOut()).leaveOut).html }
+            : read;
         },
         promote: promoter({ ...promote, comments }),
       },
@@ -209,4 +232,8 @@ export function mcpEndpoint({
     },
     runs,
   );
+  return async (...asked: Parameters<typeof answer>) => {
+    await named.refresh();
+    return answer(...asked);
+  };
 }

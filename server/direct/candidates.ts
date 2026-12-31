@@ -39,7 +39,8 @@ export function wantedOf(
     classes: element.classes.split(/\s+/).filter(Boolean),
     from,
     tag: ownTag(element.html),
-    phrase: isPhrase(text) ? text : null,
+    // One with something private in it is in blocks, which the source doesn't say.
+    phrase: isPhrase(text) && !text.includes('█') ? text : null,
     written: parseSourcePlace(element.source),
   };
 }

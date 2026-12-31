@@ -2,6 +2,7 @@
 // `textContent`, which puts nothing between blocks; it is what finds the element again, so it stays as it is.
 
 import { clip, ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
+import { saysLess } from './elementMarkup.ts';
 
 /** What was last read of each element, for one the app has since taken out. */
 const read = new WeakMap<Element, { text: string; shown: string }>();
@@ -13,6 +14,8 @@ function shownFor(el: Element, text: string): string | undefined {
     const last = read.get(el);
     return last?.text === text ? last.shown : undefined;
   }
+  // `text` leaves out what is marked private or typed, and the layout would say it.
+  if (saysLess(el)) return undefined;
   // Absent on an `svg`'s shapes and in a test's DOM; empty on an element that shows nothing.
   // biome-ignore lint/performance/useDomNodeTextContent: the layout's breaks are the point; `textContent` has none.
   const laid = (el as { innerText?: unknown }).innerText;

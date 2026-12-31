@@ -1,6 +1,7 @@
 import { isDocSlug, MAX_DOC_TITLE } from './docs.ts';
 import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
+import { parseRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 
 // The notes, documents and lines on the board as Claude reads them (get_board_notes):
 // the shell describes them and posts them, the server keeps the latest.
@@ -13,7 +14,7 @@ export type BoardEnd =
   | { point: { x: number; y: number } };
 
 /** The element in a screen's page that a line's end is on: where it starts from, or what it points at. */
-interface EndElement {
+interface EndElement extends RecordedUnder {
   selector: string;
   text: string;
 }
@@ -66,7 +67,7 @@ export const MAX_END_TEXT = 200;
 
 function parseEndElement(v: unknown): EndElement | null {
   if (!isObject(v) || typeof v.selector !== 'string' || !v.selector) return null;
-  return { selector: short(v.selector, MAX_SELECTOR), text: short(v.text, MAX_END_TEXT) };
+  return { selector: short(v.selector, MAX_SELECTOR), text: short(v.text, MAX_END_TEXT), ...parseRecordedUnder(v) };
 }
 
 function parseEnd(v: unknown): BoardEnd | null {

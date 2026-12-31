@@ -59,6 +59,33 @@ async function open(options: { review?: { headers?: Record<string, string> }; ta
   return { root, ask, drafts, close };
 }
 
+describe('what the project leaves out', () => {
+  it.each([
+    ['an app on this machine', {}],
+    ['a site under review', { review: {} }],
+  ])('is said with the canvas’s config, snapshots or not: %s', async (_, options) => {
+    const canvas = await open(options);
+    const said = async () => (await (await canvas.ask('config')).json()).leaveOut;
+    expect(await said()).toBeUndefined();
+    await fs.mkdir(path.join(canvas.root, '.canvas'), { recursive: true });
+    const file = path.join(canvas.root, '.canvas', 'private.json');
+    await fs.writeFile(file, JSON.stringify({ selectors: ['[data-pii]'] }));
+    expect(await said()).toEqual({ selectors: ['[data-pii]'], problem: null });
+    await fs.writeFile(file, 'nonsense');
+    expect((await said()).problem).toContain('isn’t JSON');
+    await canvas.close();
+  });
+
+  it('refuses a page that still has what is private in it in a way the board can tell', async () => {
+    const canvas = await open();
+    const html = '<p data-canvas-private>Jane</p>';
+    const res = await canvas.ask('snapshots', 'PUT', { page: '/a', width: 1280, html, scrollY: 0 });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toContain('private');
+    await canvas.close();
+  });
+});
+
 describe('the snapshot routes', () => {
   let canvas: Awaited<ReturnType<typeof open>>;
   beforeAll(async () => {

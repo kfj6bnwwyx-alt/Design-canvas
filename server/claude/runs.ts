@@ -50,6 +50,8 @@ interface RunsOptions {
   mcpUrl: () => string;
   /** What a run about to start marks its MCP requests with, never given twice. */
   newToken?: () => string;
+  /** What the project leaves out of what it is told of a page. */
+  leaveOut?: () => readonly string[];
   /** Why nothing can run on this canvas at all, if so. */
   disabled?: string;
   /** The host of the deployed site the screens show, where Claude works on its source here. */
@@ -94,7 +96,7 @@ export class ClaudeRuns {
   readonly approvals: Approvals;
   private readonly saved: ConversationFile;
   private readonly broadcast: Broadcast;
-  private readonly queue = new RunQueue();
+  private readonly queue: RunQueue;
   private turns: Turn[] = [];
   private sessionId: string | undefined;
   private unavailable: string | null;
@@ -118,6 +120,7 @@ export class ClaudeRuns {
   private editsWaiting: () => Edit[] = () => [];
 
   constructor(private readonly o: RunsOptions) {
+    this.queue = new RunQueue(o.leaveOut);
     this.unavailable = o.disabled ?? null;
     this.agents = [claudeAgent(o.bin), ...(o.others ?? [])];
     [this.agent] = this.agents;

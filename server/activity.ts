@@ -11,6 +11,7 @@ import {
 import { pageOf, type Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import { samePage } from '../src/shared/paths.ts';
+import { recordedUnder } from '../src/shared/privateSelectors.ts';
 import { gitSays } from './git.ts';
 import { appendOwnFile, canvasFile, readOwnTail } from './ownFile.ts';
 import { warnIfFailed } from './warn.ts';
@@ -70,6 +71,7 @@ export class ActivityLog {
       selector: edit.element?.selector ?? '',
       text: edit.element ? edit.element.text : tokenLabel(edit.token),
       ...(edit.variant && { variant: edit.variant }),
+      ...recordedUnder(edit.element ?? {}),
       changes: edit.changes.map((c) => `${c.prop} ${c.from} → ${c.to}`).join('; '),
       ...(detail && { detail }),
     });
@@ -87,6 +89,7 @@ export class ActivityLog {
       ...(a.kind === 'doc' && { doc: a.slug }),
       selector: a.kind === 'element' ? a.selector : '',
       text: a.kind === 'element' ? a.text : '',
+      ...(a.kind === 'element' && recordedUnder(a)),
       changes: '',
       ...(agent && (event === 'asked' || event === 'unasked') && { agent }),
       ...(body && { detail: body.length > 280 ? `${body.slice(0, 279)}…` : body }),

@@ -1,6 +1,7 @@
 import { reachPlace } from '../shared/componentReach.ts';
 import type { Change, ComponentReach, CssFramework, Edit, Framework } from '../shared/edit.ts';
 import { kindOf, sameKind } from '../shared/elementKind.ts';
+import { coversPrivate } from '../shared/privateSelectors.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
 import { isSourcePlace } from '../shared/sourcePlace.ts';
@@ -344,7 +345,8 @@ export function recordChange(
   return edits.map((t) => {
     if (t !== existing) return t;
     const { notChosen: _, putBack: __, ...rest } = t;
-    const next = { ...(base ?? t).edit, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
+    const from = describedAgain((base ?? t).edit, el);
+    const next = { ...from, changes, ...counted(el, ctx), ...(thread && { thread }) } as Edit;
     // Started over, it goes as far as is chosen now, and no longer as the one in the source went.
     const edit = withReachOf(next, el, ctx, base !== existing);
     // Started over on another address of its route: it was made there, so it's found in that screen from now on.
@@ -422,6 +424,17 @@ function counted(el: ElementSnapshot, ctx: EditContext): { similar?: SimilarReac
   return similar ? { similar } : {};
 }
 
+/**
+ * The edit with its element as the page says it now, where the project has named more to leave out of a page since it was
+ * recorded: until then nobody but the person is given what it said (server/privateElement.ts).
+ */
+function describedAgain(edit: Edit, { page, selector, text, html, leftOut }: ElementSnapshot): Edit {
+  const { element } = edit;
+  if (!element || element.page !== page || element.selector !== selector) return edit;
+  if (coversPrivate(element.leftOut, leftOut ?? [])) return edit;
+  return { ...edit, element: { ...element, text, html, leftOut } };
+}
+
 /** Where the page says an element is written, where it says it in words the canvas takes; nothing is left of an older say. */
 export const placed = (el: Pick<ElementSnapshot, 'source' | 'sourceWithin'>) => ({
   source: isSourcePlace(el.source) ? el.source : null,
@@ -436,6 +449,7 @@ export const described = (el: ElementSnapshot) => ({
   classes: el.classes,
   text: el.text,
   html: el.html,
+  leftOut: el.leftOut,
   similar: el.similar,
 });
 

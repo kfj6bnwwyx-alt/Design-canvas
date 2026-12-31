@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { privateBlock, SAID } from '../src/inspector/testPrivateBlock.ts';
 import { type APIRequestContext, expect, test } from './test.ts';
 
 // What a page marks private (`data-canvas-private`, and the marks session recorders use) stays out of its last-seen
@@ -37,6 +38,15 @@ const UNMARKED = `<!doctype html><html><head><title>Team</title></head><body><h1
 <p>Open to all</p><div id="lead" class="who"><b>${SECRET}</b> <img src="/face.png" alt="Portrait of Jane Doe" width="40" height="40"></div>
 <p id="later">Phone 555-0100</p></body></html>`;
 
+/** A person's name in every place markup has for one, under a mark, in a component's own tree and beside what is marked. */
+const RECORD = `<!doctype html><html><head><title>Jane Okafor, customer</title><meta name="csrf-token" content="T0K3N"></head>
+<body data-session-token="T0K3N"><h1>Customer</h1><p id="plain">Active since May</p>${privateBlock()}
+<form><input type="hidden" name="csrf" value="T0K3N"><a href="/reset?token=T0K3N" aria-labelledby="jane-okafor">Reset</a></form>
+<section data-canvas-private><x-inner></x-inner></section><x-card></x-card><script>
+document.querySelector('x-inner').attachShadow({ mode: 'open' }).innerHTML = '<style>b { color: red }</style><b title="Jane">Jane</b>';
+document.querySelector('x-card').attachShadow({ mode: 'open' }).innerHTML = '<p class="fs-mask" title="Jane" id="jane">Jane</p>';
+</script></body></html>`;
+
 let site: http.Server | null = null;
 let canvas: ChildProcess;
 let project: string;
@@ -48,6 +58,7 @@ function startSite(): Promise<void> {
     const { pathname } = new URL(req.url ?? '/', 'http://x');
     if (req.headers['sec-fetch-dest'] === 'empty') fetched.push(pathname);
     if (pathname === '/team') return res.writeHead(200, { 'content-type': 'text/html' }).end(UNMARKED);
+    if (pathname === '/record') return res.writeHead(200, { 'content-type': 'text/html' }).end(RECORD);
     if (pathname === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
     if (pathname === '/face.png' || pathname === '/bg/photo.png')
       return res.writeHead(200, { 'content-type': 'image/png' }).end(LOGO);
@@ -117,8 +128,8 @@ test('what a page marks private is blocks in its snapshot, with its picture and 
       const r = el.getBoundingClientRect();
       return { width: Math.round(r.width), height: Math.round(r.height) };
     });
-  const card = await size(liveFrame, '#card');
-  const face = await size(liveFrame, '#face');
+  const card = await size(liveFrame, '.card');
+  const face = await size(liveFrame, '.card img');
   await page.mouse.move(5, 450);
   await expect.poll(async () => !!(await listed(request)), { timeout: 60_000, intervals: [1000] }).toBe(true);
   const taken = await listed(request);
@@ -135,12 +146,43 @@ test('what a page marks private is blocks in its snapshot, with its picture and 
   await expect(shot).toBeVisible({ timeout: 30_000 });
   const frame = shot.locator('iframe').contentFrame();
   await expect(frame.locator('h1')).toHaveText('Account overview');
-  await expect(frame.locator('#who')).toHaveText(SECRET.replace(/\S/g, '█'));
-  await expect(frame.locator('#rec')).toHaveText('████ ██████ ████');
-  expect(await size(frame, '#card')).toEqual(card);
-  expect(await size(frame, '#face')).toEqual(face);
-  expect(await frame.locator('#photo').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
-  expect(await frame.locator('#card').getAttribute('title')).toBe(SECRET.replace(/\S/g, '█'));
+  await expect(frame.locator('.card span')).toHaveText(SECRET.replace(/\S/g, '█'));
+  await expect(frame.locator('.ph-no-capture')).toHaveText('████ ██████ ████');
+  expect(await size(frame, '.card')).toEqual(card);
+  expect(await size(frame, '.card img')).toEqual(face);
+  expect(await frame.locator('.photo').evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
+  // What finds nothing and lays nothing out is gone, not written in blocks: a name's length says something too.
+  expect(await frame.locator('.card').getAttribute('title')).toBeNull();
+  expect(await frame.locator('.card').getAttribute('id')).toBeNull();
+});
+
+test('a name is in no attribute, style, title, option or component of a marked block’s snapshot', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  if (!site) await startSite();
+  await request.post('/__canvas/api/board/saved', {
+    data: {
+      version: 2,
+      frames: [{ id: 'r0', path: '/record', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    },
+  });
+  await page.goto('/__canvas/');
+  await expect(page.locator('.device > iframe').first().contentFrame().locator('h1')).toHaveText('Customer');
+  await page.mouse.move(5, 450);
+  await expect
+    .poll(async () => !!(await listed(request, '/record')), { timeout: 60_000, intervals: [1000] })
+    .toBe(true);
+  const taken = await listed(request, '/record');
+  const html = await fs.readFile(path.join(project, '.canvas/snapshots', `${taken?.id}.html`), 'utf8');
+  expect(html).not.toMatch(SAID);
+  expect(html).toContain('Active since May');
+  expect(html).toContain('data-canvas-masked');
+  // A component in a marked block is written with its own tree, as blocks: the page is kept, not refused for it.
+  expect(html).toMatch(/<section data-canvas-masked[^>]*><x-inner><template shadowrootmode="open"><b>████<\/b>/);
 });
 
 test('what the project names in .canvas/private.json is blocks too, on a page nothing is marked on, and a page kept before is dropped', async ({
@@ -193,7 +235,7 @@ test('what the project names in .canvas/private.json is blocks too, on a page no
   await page.reload();
   const shot = page.locator('.device-snapshot').first();
   await expect(shot).toBeVisible({ timeout: 30_000 });
-  await expect(shot.locator('iframe').contentFrame().locator('#later')).toHaveText('█████ ████████');
+  await expect(shot.locator('iframe').contentFrame().locator('p').last()).toHaveText('█████ ████████');
   if (process.env.CANVAS_SHOTS)
     await page.screenshot({ path: path.join(process.env.CANVAS_SHOTS, 'private-setting.png') });
 });

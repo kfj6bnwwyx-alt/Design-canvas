@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "savedAt": 1,
+  "frames": [
+    { "id": "f_private", "path": "/private.html?customer=jane&token=T0K3N", "device": "Mobile", "x": 0, "y": 0, "name": "Customer" },
+    { "id": "f_card", "path": "/__canvas-draft/card", "device": "Mobile", "x": 470, "y": 0, "name": "Card" }
+  ],
+  "notes": [{ "id": "n_one", "x": 0, "y": 1000, "runs": [{ "text": "A note" }] }],
+  "connectors": [
+    {
+      "id": "c_one",
+      "from": {
+        "item": "f_private",
+        "element": {
+          "page": "/private.html?customer=jane&token=T0K3N",
+          "selector": "#jane-okafor",
+          "text": "Jane Okafor",
+          "html": "<h2 id=\"jane-okafor\" title=\"Jane Okafor\">Jane Okafor</h2>"
+        }
+      },
+      "to": { "item": "n_one" },
+      "arrow": "end",
+      "dash": false
+    }
+  ]
+}

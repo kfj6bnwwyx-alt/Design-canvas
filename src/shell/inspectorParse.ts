@@ -13,6 +13,7 @@ import { isMatchList } from '../shared/makeComponent.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartList, isPartReport } from '../shared/partTokens.ts';
 import { isFontList } from '../shared/placeLook.ts';
+import { isRecordedUnder } from '../shared/privateSelectors.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
 import { isFaceRules, MAX_SNAPSHOT } from '../shared/snapshots.ts';
@@ -83,6 +84,7 @@ const snapshot = shape({
   text: str,
   html: str,
   page: str,
+  leftOut: isRecordedUnder,
   styles: shape(Object.fromEntries(STYLE_PROPS.map((prop) => [prop, str]))),
   display: str,
   rect,

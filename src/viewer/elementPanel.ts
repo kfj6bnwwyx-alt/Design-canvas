@@ -6,6 +6,7 @@
 import { deviceOf, type FrameModel } from '../model/board.ts';
 import { compactRgb, isTransparent, parseColor } from '../model/colors.ts';
 import { boundedNames } from '../shared/elementMap.ts';
+import { saysPrivate } from '../shared/privacy.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
 import { elementName } from '../shell/names.ts';
@@ -59,6 +60,8 @@ export interface ElementPanel {
   layout: PanelRow[];
   classes: string[];
   selector: string;
+  /** The page marks it private: the board has where it is and how it's laid out, and nothing it says. */
+  isPrivate: boolean;
 }
 
 /** A length as people read it: `16px` stays, `16.6667px` rounds, and a keyword (`normal`, `auto`) stays as it is. */
@@ -218,6 +221,7 @@ export function elementPanel(el: ElementSnapshot, page: string, device: string):
     layout: named(layoutRows(el), by),
     classes: el.classes.split(/\s+/).filter(Boolean),
     selector: el.selector,
+    isPrivate: saysPrivate(el.html),
   };
 }
 

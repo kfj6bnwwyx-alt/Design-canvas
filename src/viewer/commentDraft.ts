@@ -6,9 +6,11 @@ import { type PublishedBoard, screenSize } from '../model/publishedBoard.ts';
 import type { CommentAnchor } from '../shared/comment.ts';
 import { docPinSpot } from '../shared/docPins.ts';
 import { type IssueComment, issueUrl } from '../shared/issueComment.ts';
+import { withoutSecretQuery } from '../shared/privacy.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { ScreenSource } from '../shared/published.ts';
 import { elementName } from '../shell/names.ts';
+import { numbered } from '../shell/outline.ts';
 import { clickedAnchor } from '../shell/pins.ts';
 import { pictureScale, toPicture } from './pictureSpot.ts';
 import { canvasPage } from './screenPage.ts';
@@ -43,7 +45,8 @@ export function draftOnScreen(
   const where = { x: frame.x + at.x, y: frame.y + at.y };
   const anchor = clickedAnchor({ ...frame, path: page }, screenSize(frame), at.x, at.y, element);
   if (!element || anchor.kind !== 'element') return { anchor, at: where, screen: frame.id };
-  const elementPage = canvasPage(frame, source, element.page);
+  // It goes in a public issue, and a page followed to by hand may have a one-time value in its address.
+  const elementPage = withoutSecretQuery(canvasPage(frame, source, element.page));
   const name = elementName(element.text, element.tag, element.classes, elementPage, deviceOf(frame).name);
   return { anchor: { ...anchor, page: elementPage }, at: where, screen: frame.id, element: name };
 }
@@ -82,12 +85,17 @@ export function draftOnDoc(
 /** The board's own address, to put in the issue: the page without its #hash. */
 export const boardAddress = (href: string): string => href.split('#')[0];
 
-/** What the issue says about where the comment was left. */
-export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefined, board: string): IssueComment {
+/** What the issue says about where the comment was left; `nth` is the screen's number among those that read alike. */
+export function issueCommentOf(
+  draft: CommentDraft,
+  frame: FrameModel | undefined,
+  board: string,
+  nth?: number,
+): IssueComment {
   return {
     anchor: draft.anchor,
-    screen: frame ? frameLabel(frame) : 'The canvas',
-    ...(frame && { breakpoint: deviceOf(frame).name }),
+    screen: frame ? numbered(frameLabel(frame), nth) : 'The canvas',
+    ...(frame && { breakpoint: deviceOf(frame).name, screenId: frame.id }),
     ...(draft.element && { element: draft.element }),
     ...(draft.document && { document: draft.document }),
     ...(draft.card && { card: draft.card }),
@@ -97,8 +105,13 @@ export function issueCommentOf(draft: CommentDraft, frame: FrameModel | undefine
 }
 
 /** The address of GitHub's new-issue form for this comment. */
-export const issueLink = (repository: string, draft: CommentDraft, frame: FrameModel | undefined, board: string) =>
-  issueUrl(repository, issueCommentOf(draft, frame, board));
+export const issueLink = (
+  repository: string,
+  draft: CommentDraft,
+  frame: FrameModel | undefined,
+  board: string,
+  nth?: number,
+) => issueUrl(repository, issueCommentOf(draft, frame, board, nth));
 
 /** The maker of those links for an open document; none where the board takes no comments. */
 export function quotedLink(published: PublishedBoard, card: Doc) {

@@ -3,6 +3,7 @@ import { type CodexNote, readCodexNote } from '../shared/codexNote.ts';
 import type { ProjectContext } from '../shared/context.ts';
 import { type ProjectInfo, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
+import { leaveOutStore } from './leaveOutStore.ts';
 
 /** `/__canvas/api/config`, as served by server/canvas.ts. */
 interface CanvasConfig {
@@ -26,6 +27,8 @@ interface CanvasConfig {
   /** More lines to tell, each one to dismiss. */
   notices?: unknown;
   codexNote?: unknown;
+  /** What the project leaves out of every copy of a page (leaveOutStore.ts). */
+  leaveOut?: unknown;
   /** Which project this is, for what's kept in browser storage, which every project on the same port shares. */
   project?: string;
 }
@@ -93,6 +96,8 @@ export function useCanvasConfig(): ShellConfig {
     fetch('/__canvas/api/config')
       .then((r) => r.json())
       .then((c: CanvasConfig) => {
+        // Before the origins, without which no page is answered.
+        leaveOutStore.take(c.leaveOut);
         setTarget(c.target);
         const on = (port: number) => `${location.protocol}//${location.hostname}:${port}`;
         setOrigins({ app: on(c.appPort), draft: on(c.draftPort) });

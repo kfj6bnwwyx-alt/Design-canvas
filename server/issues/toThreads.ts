@@ -163,6 +163,8 @@ interface PulledThread {
   leftOut: number;
   /** The document's card, for a comment on one (renamedDocs.ts). */
   card?: string;
+  /** The id of the screen it was left on (savedPages.ts). */
+  screen?: string;
 }
 
 /** Whether an issue is one the canvas keeps: a block of ours in its body, and an address a thread can be matched by. */
@@ -189,6 +191,7 @@ export function issueToThread(issue: GhIssue): PulledThread | null {
   return {
     thread,
     ...(read.card && { card: read.card }),
+    ...(read.screen && { screen: read.screen }),
     leftOut: Math.max(0, messages.length - MAX_MESSAGES) + (issue.commentsDropped ?? 0),
   };
 }

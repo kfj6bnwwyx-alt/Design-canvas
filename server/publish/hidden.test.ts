@@ -48,6 +48,7 @@ describe('withoutHidden', () => {
         ['open', 'Open'],
         ['secret', 'Secret'],
       ]),
+      leaveOut: [],
       notices: [],
     };
     expect([...withoutHidden(project).project.docs.keys()]).toEqual(['open']);

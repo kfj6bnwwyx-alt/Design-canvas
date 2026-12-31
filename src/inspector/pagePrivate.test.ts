@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { leaveOut, leavingOut, markedPrivate, maskText, underPrivate, wordsAttribute } from './pagePrivate.ts';
+import { leaveOut, leavingOut, markedPrivate, underPrivate } from './pagePrivate.ts';
 
 const html = (markup: string) => {
   document.body.innerHTML = markup;
@@ -38,15 +38,10 @@ describe('what is marked private', () => {
   });
 });
 
-it('masks text to blocks of the same length and keeps its spaces', () => {
-  expect(maskText('Jane Doe, $120.50')).toBe('████ ████ ███████');
-  expect(maskText('Jane Doe, $120.50')).toHaveLength('Jane Doe, $120.50'.length);
-  expect(maskText('  \n ')).toBe('  \n ');
-});
-
-it('knows the attributes that hold words', () => {
-  expect(['title', 'ALT', 'aria-label', 'value', 'placeholder'].every(wordsAttribute)).toBe(true);
-  expect(wordsAttribute('class')).toBe(false);
+it('is asked of the page’s own element, whatever a field in a form is called', () => {
+  const form = html('<form data-private><input name="matches"><input name="parentElement"><b>x</b></form>');
+  expect(markedPrivate(form)).toBe(true);
+  expect(underPrivate(form.querySelector('b') as Element)).toBe(true);
 });
 
 describe('what the project leaves out', () => {

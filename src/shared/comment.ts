@@ -4,10 +4,11 @@
 
 import type { Actor } from './activity.ts';
 import { isDocSlug } from './docs.ts';
-import { parseElementRef } from './elementRef.ts';
+import { type ElementRef, parseElementRef } from './elementRef.ts';
 import { isObject, str } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
+import { isMasked } from './privacy.ts';
 
 /** Where in a box a pin sits: 0–1 across and down. */
 export interface Offset {
@@ -21,7 +22,7 @@ export interface Offset {
  * a canvas spot is a point on the board, in world px; a document is its card, by the file's slug, wherever it sits.
  */
 export type CommentAnchor =
-  | { kind: 'element'; page: string; selector: string; text: string; html: string; offset: Offset }
+  | (ElementRef & { kind: 'element'; offset: Offset })
   | { kind: 'screen'; page: string; offset: Offset }
   | { kind: 'canvas'; x: number; y: number }
   | { kind: 'doc'; slug: string };
@@ -246,7 +247,7 @@ export function describeAnchor(a: CommentAnchor, nameOf: (page: string) => strin
   if (a.kind === 'canvas') return 'On the canvas';
   if (a.kind === 'doc') return `Document · ${a.slug}`;
   if (a.kind === 'screen') return nameOf(a.page);
-  const text = a.text.replace(/\s+/g, ' ').trim();
+  const text = isMasked(a.text) ? '' : a.text.replace(/\s+/g, ' ').trim();
   const page = nameOf(a.page);
   return text ? `“${text.length > 40 ? `${text.slice(0, 39)}…` : text}” · ${page}` : `${a.selector} · ${page}`;
 }

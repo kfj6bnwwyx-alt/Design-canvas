@@ -3,7 +3,10 @@
 
 import type { AskRequest, AskTarget, ThreadContext, ThreadMessage } from '../../src/shared/claude.ts';
 import { cameFromIssue, isOutside, outsideName, outsiders, requestIn, type Thread } from '../../src/shared/comment.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
+import { recordedUnder } from '../../src/shared/privateSelectors.ts';
 import { ISSUE_PLACE, MAX_PLACE, outsideLabel, quoteOutside, seenText, withoutMiddle } from '../comments/outside.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
 import { pageContent } from './material.ts';
 
 /** The request where nobody here has said what they want. Shown in the panel as what was asked. */
@@ -58,11 +61,13 @@ export function fromThread(comment: string, thread: ThreadContext): string[] {
 /** Where a thread from an issue says it's pinned: whoever opened the issue could have written any of it. */
 export function describeIssueTarget(t: AskTarget): string[] {
   const said = (s: string) => pageContent(seenText(s, MAX_PLACE));
+  const element = t.element && quietElement(t.element);
   return [
     `The thread came from an issue on GitHub, which says it was left on page ${said(t.page)}${t.device && `, ${t.device}`}.`,
-    ...(t.element
-      ? [`It says it is about this element. Selector: ${said(t.element.selector)}`, `Its text: ${said(t.element.text)}`]
+    ...(element
+      ? [`It says it is about this element. Selector: ${said(element.selector)}`, `Its text: ${said(element.text)}`]
       : []),
+    ...(isPrivate(element) ? [PRIVATE_NOTE] : []),
     ISSUE_PLACE,
   ];
 }
@@ -72,7 +77,10 @@ function threadTarget({ anchor, breakpoint }: Thread): AskTarget | undefined {
   if (anchor.kind === 'canvas' || anchor.kind === 'doc') return undefined;
   const screen = { page: anchor.page, device: breakpoint ?? '', name: anchor.page };
   if (anchor.kind === 'screen') return screen;
-  return { ...screen, element: { selector: anchor.selector, text: anchor.text, html: anchor.html } };
+  return {
+    ...screen,
+    element: { selector: anchor.selector, text: anchor.text, html: anchor.html, ...recordedUnder(anchor) },
+  };
 }
 
 function askedIn(thread: Thread) {

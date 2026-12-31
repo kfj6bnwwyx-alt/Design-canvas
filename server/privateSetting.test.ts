@@ -44,3 +44,10 @@ it('hears it change, not the other files beside it', async () => {
     stop();
   }
 });
+
+it('says a selector no saved page can answer for is a problem, and names it', async () => {
+  await fs.writeFile(file(), '{"selectors":[".name", "[data-pii]", ".row:hover .name"]}');
+  const { selectors, problem } = await readPrivateSetting(root);
+  expect(selectors).toEqual([]);
+  expect(problem).toContain('.row:hover .name');
+});

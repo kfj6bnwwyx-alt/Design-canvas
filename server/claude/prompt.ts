@@ -2,7 +2,9 @@ import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../../src/shar
 import { DEVICES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
+import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
+import { isPrivate, quietElement } from '../privateElement.ts';
 import { ADDS, howToChange, howToExploreComponent, NOTHING_YET, ofComponent } from './componentPrompt.ts';
 import { pageContent } from './material.ts';
 import { howToSheet } from './sheetPrompt.ts';
@@ -82,10 +84,12 @@ function describeTarget(t: AskTarget): string[] {
     lines.push(`It's a draft, not in the app yet: its file is ${draftFile(slug)}, and its text may be their brief.`);
   }
   if (t.element) {
+    const element = quietElement(t.element);
     lines.push(
       `They selected one element in it. Selector: ${pageContent(t.element.selector)}`,
-      `Its text: ${pageContent(t.element.text)}`,
-      `Its HTML: ${pageContent(t.element.html)}`,
+      `Its text: ${pageContent(element.text)}`,
+      `Its HTML: ${pageContent(element.html)}`,
+      ...(isPrivate(element) ? [PRIVATE_NOTE] : []),
     );
   }
   return lines;

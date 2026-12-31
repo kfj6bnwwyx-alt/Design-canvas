@@ -191,9 +191,10 @@ export class PageSnapshots {
    * Start keeping snapshots of this page. Safe to call again. After an outage in which the page changed, it may still
    * show the error it showed then, so nothing more is taken until it reloads (a new inspector) or goes to another address.
    */
-  start(delay?: number, selectors: readonly string[] = [], zoom = 1): void {
+  start(delay?: number, selectors?: readonly string[], zoom = 1): void {
     const sharper = drawForZoom(zoom);
-    if (leaveOut(selectors) || sharper) this.takeAfresh();
+    // Not said, it stays as `leave-out` had it.
+    if ((selectors && leaveOut(selectors)) || sharper) this.takeAfresh();
     if (delay !== undefined) this.jitter = heldToSpread(delay);
     if (!this.keeping) this.keptSince = Date.now();
     this.keeping = true;
@@ -210,6 +211,11 @@ export class PageSnapshots {
     window.addEventListener('input', this.changed, true);
     window.addEventListener('scroll', this.changed, { passive: true });
     setTimeout(this.look, CHECK);
+  }
+
+  /** What is left out has changed, said by itself (`leave-out`). */
+  leftOutChanged(): void {
+    if (this.started) this.takeAfresh();
   }
 
   /** What is left out has changed: the last one no longer stands, so the next needn't wait out the time between two. */

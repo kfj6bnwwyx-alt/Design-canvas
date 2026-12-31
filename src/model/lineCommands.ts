@@ -2,6 +2,7 @@
 
 import type { LineEndRequest, PointRequest } from '../shared/lineCommands.ts';
 import { samePage } from '../shared/paths.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { type AttachedEnd, type Board, deviceOf, type FrameModel } from './board.ts';
 
@@ -45,7 +46,7 @@ export function pointFor(board: Board, { page, device, x, y }: PointRequest): Fo
 }
 
 /** An end on the element a screen found for a selector: recorded as the screen describes it, to be found again. */
-export const endOnElement = (item: string, { page, selector, text, html }: ElementSnapshot): AttachedEnd => ({
+export const endOnElement = (item: string, el: ElementSnapshot): AttachedEnd => ({
   item,
-  element: { page, selector, text, html },
+  element: { page: el.page, selector: el.selector, text: el.text, html: el.html, ...recordedUnder(el) },
 });

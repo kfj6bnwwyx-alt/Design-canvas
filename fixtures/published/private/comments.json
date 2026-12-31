@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "threads": {
+    "t_name": {
+      "id": "t_name",
+      "anchor": {
+        "kind": "element",
+        "page": "/private.html?customer=jane&token=T0K3N",
+        "selector": "#jane-okafor",
+        "text": "Jane Okafor",
+        "html": "<h2 id=\"jane-okafor\" title=\"Jane Okafor\" data-user=\"jane\">Jane Okafor</h2>",
+        "offset": { "x": 0.5, "y": 0.5 }
+      },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:00:00Z",
+      "messages": [
+        { "id": "m_one", "author": { "kind": "person", "name": "Ana" }, "body": "Bigger", "createdAt": "2026-12-01T09:00:00Z" }
+      ]
+    },
+    "t_link": {
+      "id": "t_link",
+      "anchor": {
+        "kind": "element",
+        "page": "/private.html?customer=jane&token=T0K3N",
+        "selector": "#link",
+        "text": "Reset",
+        "html": "<a id=\"link\" href=\"/reset?token=T0K3N\">Reset</a>",
+        "offset": { "x": 0.5, "y": 0.5 }
+      },
+      "resolved": false,
+      "createdAt": "2026-12-01T09:01:00Z",
+      "messages": [
+        { "id": "m_two", "author": { "kind": "person", "name": "Ana" }, "body": "A button?", "createdAt": "2026-12-01T09:01:00Z" }
+      ]
+    }
+  }
+}

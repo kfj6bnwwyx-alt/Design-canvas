@@ -11,6 +11,7 @@ import type { InstanceMarks } from './instances.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
 import { readAt } from './measureAt.ts';
+import { leaveOut } from './pagePrivate.ts';
 import type { PageSnapshots } from './pageSnapshots.ts';
 import type { Picker } from './picker.ts';
 import type { PinTracker } from './pins.ts';
@@ -67,13 +68,20 @@ export interface InspectorParts {
   windowUnits: Pick<WindowUnits, 'pin'>;
   measureHeight: () => void;
   /** Last-seen snapshots; the inspector that only reads has none. */
-  snapshots?: Pick<PageSnapshots, 'start' | 'stop' | 'again' | 'now'>;
+  snapshots?: Pick<PageSnapshots, 'start' | 'stop' | 'again' | 'now' | 'leftOutChanged'>;
   /** Whether a plain wheel scrolls in this screen or pans the board (wheel.ts). */
   wheel?: WheelFocus;
   /** Whether a press the board says the page never heard is done here: a last-seen snapshot's inspector only. */
   replayPresses?: boolean;
   /** Tells the board of the link at a point of a last-seen snapshot (`link-at`); that inspector only. */
   linkAt?: (x: number, y: number) => void;
+}
+
+/** What the project leaves out changed: a page written out before doesn't stand, nor what was said of the selection. */
+function leaveOutNow({ snapshots, picker }: InspectorParts, selectors: string[]): void {
+  if (!leaveOut(selectors)) return;
+  snapshots?.leftOutChanged();
+  picker.report();
 }
 
 /** Answer a request to describe an element: its snapshot, or null when there is none. */
@@ -297,6 +305,9 @@ export function handleShellMessage(msg: ShellMessage, parts: InspectorParts): vo
       break;
     case 'scroll-on':
       parts.wheel?.scrollOn(msg.wheel);
+      break;
+    case 'leave-out':
+      leaveOutNow(parts, msg.selectors);
       break;
     case 'keep-snapshots':
       parts.snapshots?.start(msg.delay, msg.leaveOut, msg.zoom);

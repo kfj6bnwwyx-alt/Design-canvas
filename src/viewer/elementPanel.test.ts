@@ -21,6 +21,14 @@ describe('elementPanel', () => {
     expect(panel.crumbs).toEqual(['body', 'main.page', 'button.primary']);
   });
 
+  it('names one marked private by what it is, and says that is why there are no words', () => {
+    const el = snapshot({ text: '████ ███', html: '<p class="who" data-canvas-masked>', tag: 'p', classes: 'who' });
+    const marked = elementPanel(el, '/a', 'Mobile');
+    expect(marked.isPrivate).toBe(true);
+    expect(marked.name).not.toContain('█');
+    expect(panel.isPrivate).toBe(false);
+  });
+
   it('draws the box with its padding and margin in numbers', () => {
     expect(panel.box.padding).toEqual({ top: '12', right: '24', bottom: '12', left: '24' });
     expect(panel.box.margin).toEqual({ top: '0', right: '0', bottom: '0', left: '0' });

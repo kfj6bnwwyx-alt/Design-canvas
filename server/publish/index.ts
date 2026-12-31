@@ -3,7 +3,6 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { type Board, deviceOf, type FrameModel, frameLabel } from '../../src/model/board.ts';
 import { screenSize } from '../../src/model/publishedBoard.ts';
-import type { Thread } from '../../src/shared/comment.ts';
 import { PUBLISHED_INSPECTOR } from '../../src/shared/published.ts';
 import { gitOrigin } from '../git.ts';
 import { launchScreenBrowser, type ScreenBrowser } from '../screenshot.ts';
@@ -81,7 +80,7 @@ async function openBrowser(
   }
 }
 
-function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]): CaptureJob[] {
+function captureJobs({ board, threads, leaveOut }: ProjectBoard, plans: Map<string, Plan>): CaptureJob[] {
   return board.frames.flatMap((f) => {
     const plan = plans.get(f.id);
     return plan?.kind === 'capture'
@@ -95,6 +94,7 @@ function captureJobs(board: Board, plans: Map<string, Plan>, threads: Thread[]):
             css: plan.css,
             shadow: plan.shadow,
             tokens: plan.tokens,
+            leaveOut,
           },
         ]
       : [];
@@ -185,12 +185,14 @@ async function prepare(o: PublishOptions, deps: PublishDeps): Promise<Published>
       }),
     );
     if (!(await deps.confirm(o.yes))) throw new Refused('Nothing was published.');
-    const jobs = captureJobs(board, plans, threads);
+    const jobs = captureJobs(project, plans);
     const shots = browser
       ? await captureAll(browser, jobs, { collect: await captureBundle(deps.built) })
       : new Map<string, CaptureResult>();
     const publishedAt = deps.now().toISOString();
-    return assemble({ title: o.title, publishedAt, board, threads, plans, shots, docs, images, appFiles, issues });
+    const { leaveOut } = project;
+    const made = { title: o.title, publishedAt, board, threads, plans, shots, docs, images, appFiles, issues };
+    return assemble({ ...made, leaveOut });
   } finally {
     await browser?.close();
   }
@@ -206,7 +208,16 @@ export async function publish(o: PublishOptions, deps: PublishDeps): Promise<num
     if (problem) throw new Refused(problem);
     await writeOutFolder(o.out, files);
     const capture = !!(await captureBundle(deps.built));
-    deps.say(describeDone({ out: o.out, site: o.site, inspector, capture, notShown: notShown(published) }));
+    deps.say(
+      describeDone({
+        out: o.out,
+        site: o.site,
+        inspector,
+        capture,
+        notShown: notShown(published),
+        left: published.left,
+      }),
+    );
     return 0;
   } catch (err) {
     if (!(err instanceof Refused)) throw err;

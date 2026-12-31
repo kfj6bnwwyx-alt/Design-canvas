@@ -13,6 +13,7 @@ import type { Action, Wheel } from './input.ts';
 import type { InstancesAsk } from './instances.ts';
 import type { MatchRead, MatchRef } from './makeComponent.ts';
 import type { PartReport, PartToken } from './partTokens.ts';
+import type { RecordedUnder } from './privateSelectors.ts';
 import type { ReachAsk, ReachPlace } from './reachCount.ts';
 import type { Likeness, TakenOut } from './similar.ts';
 import type { LiveToken } from './tokens.ts';
@@ -94,7 +95,7 @@ export type ResolvedValue = { computed: string } | { unresolved: string };
 /** An element as a right-click tells of it: what names it, and what finds it again. */
 export type ClickedElement = Pick<ElementSnapshot, 'id' | 'tag' | 'selector' | 'classes' | 'text' | 'shown' | 'html'>;
 
-export interface ElementSnapshot {
+export interface ElementSnapshot extends RecordedUnder {
   /** Inspector-assigned id, unique across page loads. Never written to the DOM. */
   id: string;
   tag: string;
@@ -406,6 +407,12 @@ export type ShellMessage =
       type: 'welcome' /** A published draft's, sent back with every message (src/viewer/draftTickets.ts). */;
       ticket?: string;
     }
+  /**
+   * What the project leaves out of every copy of a page beside what the page marks (`.canvas/private.json`,
+   * privateSelectors.ts): said before `welcome`, whatever the page and whether or not the board keeps snapshots, and
+   * again whenever it changes. `*` is everything, while the setting can't be read.
+   */
+  | { type: 'leave-out'; selectors: string[] }
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }
