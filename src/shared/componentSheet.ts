@@ -258,6 +258,8 @@ export interface SheetPlan {
   broken: string | null;
   /** Its own small page is there. */
   paged: boolean;
+  /** The sheets' folder isn't there yet, and the project's .gitignore doesn't ignore it. */
+  newFolder: boolean;
   /** Why it can have no page. */
   why: string | null;
 }

@@ -15,16 +15,34 @@ const plan: SheetPlan = {
   out: 0,
   broken: null,
   paged: true,
+  newFolder: false,
   why: null,
 };
 const read: SheetRead = { cells: 8, shown: 7, waiting: 0, failed: [{ cell: 'Button/calm/busy', why: 'No router' }] };
 
-type More = { can?: SheetCan | null; making?: string; plan?: SheetPlan; read?: SheetRead; total?: number };
+type More = {
+  can?: SheetCan | null;
+  making?: string;
+  plan?: SheetPlan;
+  read?: SheetRead;
+  total?: number;
+  newFolder?: boolean;
+};
 
 function section(more: More = {}) {
   const show = vi.fn();
   const can: SheetCan | null = { way: 'page', why: null };
-  const sheet = { can, plan: null, making: null, starting: false, show, notice: null, dismiss: () => {}, ...more };
+  const sheet = {
+    can,
+    plan: null,
+    making: null,
+    starting: false,
+    newFolder: false,
+    show,
+    notice: null,
+    dismiss: () => {},
+    ...more,
+  };
   const view = render(
     createElement(SheetSection, {
       sheet,
@@ -81,6 +99,23 @@ describe('SheetSection', () => {
     const stories = section({ total: 103, can: { way: 'stories', why: null } });
     expect(stories.said()).not.toContain('left out');
     stories.unmount();
+  });
+
+  it('says that the folder Claude makes for it is new and not ignored, while it is made and once it is there', () => {
+    const words = 'The sheet’s files are in a new folder, .canvas-sheet, which isn’t in .gitignore.';
+    const being = section({ making: 'Button sheet', newFolder: true });
+    expect(being.said()).toContain(words);
+    being.unmount();
+    const there = section({ plan, read, newFolder: true });
+    expect(there.said()).toContain(words);
+    there.unmount();
+    // Claude wrote none of it.
+    const none = section({ plan: { ...plan, paged: false }, newFolder: true });
+    expect(none.said()).not.toContain('.gitignore');
+    none.unmount();
+    const later = section({ plan, read });
+    expect(later.said()).not.toContain('.gitignore');
+    later.unmount();
   });
 
   it('says that the sheet is broken and by what, in place of what its page said before', () => {

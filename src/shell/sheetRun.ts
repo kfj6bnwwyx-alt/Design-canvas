@@ -40,6 +40,8 @@ export interface SheetDoors {
 export interface SheetStart {
   said?: string;
   asked?: string;
+  /** What it writes is in a new folder that isn't in .gitignore. */
+  newFolder?: boolean;
 }
 
 /** The size *Component states…* starts at. */
@@ -94,7 +96,7 @@ async function askFor(plan: SheetPlan, target: SheetTarget, key: string, doors: 
   if (why) return { said: `Claude writes the sheet’s page, and can’t be asked: ${why}` };
   const sheet = sheetAsked({ key, component: target?.id ?? null });
   const isAsked = await doors.ask({ prompt: `Make the ${plan.title}`, mode: 'change', sheet });
-  return isAsked ? { asked: plan.title } : {};
+  return isAsked ? { asked: plan.title, ...(plan.newFolder && { newFolder: true }) } : {};
 }
 
 /** Show a sheet, asking Claude for its page first where that isn't there. `isWanted` is asked after every wait. */

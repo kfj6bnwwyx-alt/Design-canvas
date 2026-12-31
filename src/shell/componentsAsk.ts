@@ -84,6 +84,7 @@ const isSheetPlan = (v: unknown): v is SheetPlan =>
   isPath(v.path) &&
   [v.cells, v.left, v.missing, v.out].every(Number.isInteger) &&
   typeof v.paged === 'boolean' &&
+  typeof v.newFolder === 'boolean' &&
   isWhy(v.broken) &&
   isWhy(v.why);
 

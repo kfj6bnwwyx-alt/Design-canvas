@@ -17,6 +17,8 @@ export interface ComponentSheetApi {
   making: string | null;
   /** One was pressed, and the project is being read for it. */
   starting: boolean;
+  /** The last one asked for is in a new folder that isn't in .gitignore. */
+  newFolder: boolean;
   show: (target: SheetTarget) => void;
   notice: string | null;
   dismiss: () => void;
@@ -83,6 +85,7 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
   const { lookAgain, ...there } = useWhatThereIs(options);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [starting, setStarting] = useState(false);
+  const [newFolder, setNewFolder] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const at = useLatest(doors);
@@ -102,6 +105,7 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     const one = ++pressed.current;
     const key = `sheet-${crypto.randomUUID()}`.slice(0, 40);
     setNotice(null);
+    setNewFolder(false);
     setStarting(true);
     const from = Date.now();
     const ask: SheetDoors['ask'] = (request) => {
@@ -111,6 +115,7 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     const got = await startSheet(target, key, { ...at.current, ask }, () => pressed.current === one);
     const wasAsked = isAsking.current;
     isAsking.current = false;
+    setNewFolder(got.newFolder === true);
     if (got.asked) setAsked({ key, component: target?.id ?? null, title: got.asked, at: from });
     if (pressed.current !== one && !wasAsked) return;
     setStarting(false);
@@ -137,6 +142,7 @@ export function useComponentSheet(options: Options): ComponentSheetApi {
     ...there,
     making: asked?.title ?? null,
     starting,
+    newFolder,
     show: (target) => void show(target),
     notice,
     dismiss: () => setNotice(null),

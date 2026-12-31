@@ -23,6 +23,7 @@ const plan: SheetPlan = {
   out: 0,
   broken: null,
   paged: true,
+  newFolder: false,
   why: null,
 };
 

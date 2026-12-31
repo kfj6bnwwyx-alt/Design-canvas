@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { MAX_CELLS, MAX_EACH, NEEDS_STORYBOOK, type SheetRead } from '../shared/componentSheet.ts';
+import { MAX_CELLS, MAX_EACH, NEEDS_STORYBOOK, SHEET_FOLDER, type SheetRead } from '../shared/componentSheet.ts';
 import { sheetReads, showText } from './sheetReads.ts';
 import type { SheetTarget } from './sheetRun.ts';
 import type { ComponentSheetApi } from './useComponentSheet.ts';
@@ -39,6 +39,14 @@ function whyNone({ can, plan }: ComponentSheetApi): string | null {
   return can?.way === 'none' ? (can.why ?? '') : (plan?.why ?? null);
 }
 
+/** The person commits the folder or ignores it: the canvas does neither. Said only where Claude has or may have written. */
+function NewFolder({ newFolder, making, plan }: ComponentSheetApi) {
+  if (!newFolder || (!making && !plan?.paged)) return null;
+  return (
+    <p className="components-note">The sheet’s files are in a new folder, {SHEET_FOLDER}, which isn’t in .gitignore.</p>
+  );
+}
+
 /** *Show on a sheet*, for one component or for them all, and what the sheet on the board shows of it. */
 export function SheetSection({ sheet, target, total, read }: Props) {
   const { can, making, starting } = sheet;
@@ -66,6 +74,7 @@ export function SheetSection({ sheet, target, total, read }: Props) {
       <p className="components-count" role="status">
         {making ? `Claude is making the ${making}…` : said}
       </p>
+      <NewFolder {...sheet} />
       {broken && !making && (
         <p className="components-note">
           {broken} <em>Show on a sheet</em> asks Claude to mend it.

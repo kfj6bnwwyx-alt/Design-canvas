@@ -114,11 +114,31 @@ describe('how a sheet can be shown', () => {
   });
 });
 
-const plan = { title: 'Button sheet', path: `/shop/${PAGE}`, cells: 4, left: 0, out: 0, broken: null, why: null };
+const plan = {
+  title: 'Button sheet',
+  path: `/shop/${PAGE}`,
+  cells: 4,
+  left: 0,
+  out: 0,
+  broken: null,
+  why: null,
+  newFolder: false,
+};
+
+describe('the folder a first sheet makes', () => {
+  const isNew = async (files: Record<string, string>) => (await (await sheets(files)).on.plan(ID))?.newFolder;
+
+  it('is new where it isn’t there and .gitignore doesn’t ignore it', async () => {
+    expect(await isNew({})).toBe(true);
+    expect(await isNew({ '.gitignore': 'dist\nnode_modules/\n' })).toBe(true);
+    expect(await isNew({ '.gitignore': 'dist\n.canvas-sheet/\n' })).toBe(false);
+    expect(await isNew(written(ALL))).toBe(false);
+  });
+});
 
 describe('what a sheet has', () => {
   it('is a component’s examples, and which of them its page hasn’t yet', async () => {
-    expect(await (await sheets()).on.plan(ID)).toEqual({ ...plan, missing: 4, paged: false });
+    expect(await (await sheets()).on.plan(ID)).toEqual({ ...plan, missing: 4, paged: false, newFolder: true });
     const some = await sheets(written(ALL.slice(0, 3)));
     expect(await some.on.plan(ID)).toEqual({ ...plan, missing: 1, paged: true });
   });

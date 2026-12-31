@@ -52,6 +52,7 @@ describe('asking for a sheet', () => {
       out: 0,
       broken: null,
       paged: true,
+      newFolder: false,
       why: null,
     };
     const a = answers(200, plan);

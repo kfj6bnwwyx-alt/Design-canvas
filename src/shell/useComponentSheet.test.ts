@@ -16,6 +16,7 @@ const plan: SheetPlan = {
   out: 0,
   broken: null,
   paged: true,
+  newFolder: false,
   why: null,
 };
 const A = { id: 'a#A', name: 'A', file: 'a' };
@@ -34,10 +35,10 @@ beforeEach(() => void vi.useFakeTimers({ now: 100_000 }));
 afterEach(() => void vi.useRealTimers());
 
 function setup(more: Partial<SheetDoors> = {}) {
-  const state = { turns: [] as Turn[], showing: true, open: A.id as string | null, missing: 2 };
+  const state = { turns: [] as Turn[], showing: true, open: A.id as string | null, missing: 2, newFolder: false };
   const doors = {
     way: vi.fn(async () => ({ way: 'page' as const, why: null })),
-    plan: vi.fn(async () => ({ ...plan, missing: state.missing })),
+    plan: vi.fn(async () => ({ ...plan, missing: state.missing, newFolder: state.newFolder })),
     stories: async () => [],
     frames: () => [],
     addStories: vi.fn(),
@@ -167,4 +168,17 @@ it('asks again how one can be shown while the app couldn’t be asked, and only 
   expect(now().can).toEqual(can);
   await later(30_000);
   expect(doors.way).toHaveBeenCalledTimes(2);
+});
+
+it('says that the folder is new from when Claude is asked until another sheet is', async () => {
+  const { press, change, turn, now, later } = setup();
+  await change({ newFolder: true });
+  expect(now().newFolder).toBe(false);
+  await press();
+  expect(now().newFolder).toBe(true);
+  await change({ turns: [turn('done')], missing: 0, newFolder: false });
+  await later();
+  expect(now().newFolder).toBe(true);
+  await press();
+  expect(now().newFolder).toBe(false);
 });

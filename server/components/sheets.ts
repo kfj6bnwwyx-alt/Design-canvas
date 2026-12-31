@@ -25,6 +25,7 @@ import {
   type SheetRequest,
   sheetPath,
 } from '../../src/shared/componentSheet.ts';
+import { gitIgnores } from '../detect/gitignore.ts';
 import { readOwnFile } from '../ownFile.ts';
 import type { StoryRead } from '../stories.ts';
 import type { ComponentReader } from './componentReader.ts';
@@ -160,6 +161,7 @@ export class ComponentSheets {
       out: out.length,
       broken: brokenBy(gone, entries),
       paged: there.paged,
+      newFolder: !('why' in on) && (await this.isNewFolder()),
       why: 'why' in on ? (on.why ?? NEEDS_STORYBOOK) : null,
       request: {
         ...where,
@@ -223,6 +225,14 @@ export class ComponentSheets {
     const texts = await Promise.all(files.map((file) => this.textOf(file)));
     const foreign = files.find((_, i) => texts[i] !== null && !isSheetText(texts[i]));
     return foreign !== undefined ? { foreign } : { script: texts[0] ?? '', paged: typeof texts[1] === 'string' };
+  }
+
+  /** Whether writing a page adds a folder that git would take in, by the project's own .gitignore. */
+  private async isNewFolder(): Promise<boolean> {
+    const isThere = await fs.lstat(path.join(this.root, SHEET_FOLDER)).catch(() => null);
+    if (isThere) return false;
+    const ignored = await readOwnFile(this.root, path.join(this.root, '.gitignore')).catch(() => null);
+    return !gitIgnores(ignored ?? '')(SHEET_FOLDER, true);
   }
 
   /** Null for no file. One that can't be read as the project's own (a link, one too large) is someone's own: ''. */

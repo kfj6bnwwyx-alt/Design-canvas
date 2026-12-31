@@ -635,6 +635,8 @@ test('a component’s sheet is made by Claude, shows its nine cells, and is chan
     await expect(screens(page)).toHaveCount(before + 1, { timeout: 20_000 });
     await expect(screens(page).last()).toContainText('Button sheet');
     await expect(sheetOf(page).getByRole('status')).toHaveText('9 of 9 show', { timeout: 20_000 });
+    await expect(sheetOf(page)).toContainText('in a new folder, .canvas-sheet, which isn’t in .gitignore');
+    await shot(page, 'sheet-new-folder');
     const cells = screen(page, before).locator('[data-canvas-cell]');
     await expect(cells).toHaveCount(9);
     await expect(cells.first()).toHaveAttribute('data-canvas-cell', 'Button/plain/default');
