@@ -21,7 +21,7 @@ import { docCardCount } from '../documents.ts';
 import { type DraftFiles, pageServed, promoteDraft } from '../drafts.ts';
 import type { ListComponents } from '../mcp/componentTools.ts';
 import { whyNotKnown } from '../mcp/knownPages.ts';
-import { coveredNote, endedPath, fieldsNote, whyNoSavedCopy } from '../mcp/shotNotes.ts';
+import { coveredNote, endedPath, whyNoSavedCopy } from '../mcp/shotNotes.ts';
 import { dressFor, wearNote } from '../mcp/waitingEdits.ts';
 import { mcpHandler } from '../mcp.ts';
 import { learnNamed } from '../namedPaths.ts';
@@ -155,15 +155,14 @@ export function mcpEndpoint({
       screenshot: async (page, device, fullPage, wear) => {
         const origin = `http://localhost:${draftSlug(page) ? draftPort() : appPort()}`;
         const dress = await dressOf(page);
-        const { png, endedAt, notFound, covered, fields } = await takeScreenshot(
+        const { png, endedAt, notFound, covered } = await takeScreenshot(
           `${origin}${page}`,
           deviceByName(device),
           fullPage,
           wear ? dress : undefined,
           await leftOut(),
         );
-        const note =
-          [wearNote(dress, wear, notFound), coveredNote(covered), fieldsNote(fields)].filter(Boolean).join(' ') || null;
+        const note = [wearNote(dress, wear, notFound), coveredNote(covered)].filter(Boolean).join(' ') || null;
         return { png, endedAt: endedPath(endedAt, origin) ?? undefined, note };
       },
       seen: async (page, device, fullPage, wear) => {

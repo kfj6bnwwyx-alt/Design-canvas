@@ -292,17 +292,11 @@ export async function takeScreenshot(
   fullPage: boolean,
   wear?: Wear,
   as?: AsSeenByOthers,
-): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number; fields: number }> {
+): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number }> {
   const browser = await launchScreenBrowser();
   try {
-    const {
-      png,
-      url: endedAt,
-      found,
-      covered = 0,
-      fields = 0,
-    } = await browser.capture(url, size, { fullPage, ...wear, ...as });
-    return { png, endedAt, notFound: missing(found), covered, fields };
+    const { png, url: endedAt, found, covered = 0 } = await browser.capture(url, size, { fullPage, ...wear, ...as });
+    return { png, endedAt, notFound: missing(found), covered };
   } finally {
     await browser.close();
   }

@@ -300,7 +300,8 @@ function registerPresenceTools(server: McpServer, { setStatus, screenshot, seen,
         "the picture ended at another address). With as_seen, it is instead a picture of the screen's last-seen snapshot, " +
         "which the user's own browser took of the page signed in: a saved copy, drawn with no scripts and no network, " +
         'so no cookie or password leaves their browser; the answer says when it was taken. as_seen needs the canvas to keep ' +
-        'snapshots (not a deployed site, --no-app or a draft). It changes nothing in the project, but shows "Looking at ' +
+        'snapshots (not a deployed site, --no-app or a draft). A field for a password, or named like a secret, is drawn ' +
+        'with nothing in it, filled in or not. It changes nothing in the project, but shows "Looking at ' +
         'the page" as your status on the canvas.',
       inputSchema: {
         page: pageToLoad(run).describe('The page, as a path on the app: "/checkout".'),
