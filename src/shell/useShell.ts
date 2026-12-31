@@ -1,9 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Action } from '../shared/input.ts';
 import { mentionable } from '../shared/mentions.ts';
-import type { InspectMode } from '../shared/protocol.ts';
 import { askTarget } from './askTarget.ts';
-import { verifyingScreens } from './busyScreens.ts';
 import {
   boardDomain,
   claudeDomain,
@@ -14,46 +12,28 @@ import {
   selectionDomain,
   viewDomain,
 } from './domains.ts';
-import { nameIndex } from './names.ts';
-import { ownerSubject } from './ownerAsk.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
-import { useBoardReports } from './useBoardReports.ts';
 import { useBoardActing, useBoardSelection, useBoardShell, useBoardUndo } from './useBoardShell.ts';
 import { useBoardViewShell } from './useBoardViewShell.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClaudeCommands } from './useClaudeCommands.ts';
 import { useClaudeOnComponents, useClaudeShell } from './useClaudeShell.ts';
-import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
 import type { Described } from './useDescribe.ts';
-import { useDeviceWindows } from './useDeviceWindows.ts';
-import { useDirectSwaps } from './useDirectSwaps.ts';
 import { useDocs } from './useDocs.ts';
-import { useDraftChanges } from './useDraftChanges.ts';
-import { useEditing } from './useEditing.ts';
-import { useInspectorSettings } from './useInspectorSettings.ts';
-import { tellInstances } from './useInstances.ts';
+import { useEditsInSource, useEditsShell, useEditsTold } from './useEditsShell.ts';
 import { useLatest } from './useLatest.ts';
-import { useOwner } from './useOwner.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
-import { useRefreshOnTheme } from './useRefreshOnTheme.ts';
-import { useScreenFocus } from './useScreenFocus.ts';
 import { useShortcuts } from './useShortcuts.ts';
-import { useSimilar } from './useSimilar.ts';
-import { useSimilarLetGo } from './useSimilarLetGo.ts';
-import { useSnapshotReading } from './useSnapshotReading.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
 import { useWorkedOn, useWorking } from './useWorking.ts';
-import { plan } from './verify.ts';
-
-const NO_TOKEN_FILES: Record<string, string[]> = {};
 
 /** What App draws from: each area takes the domains it needs. */
 interface ShellView {
@@ -70,12 +50,11 @@ interface ShellView {
 /** The shell's state and what can be done with it: every hook, wired to the ones it needs. */
 export function useShell(): ShellView {
   const config = useCanvasConfig();
-  const { target, origins, safe, me, project, context } = config;
+  const { target, origins, safe, me } = config;
   const ui = useUiState();
   const [seenPages, setSeenPages] = useState<string[]>([]);
   const { tool, setTool, uiHidden } = ui;
   const uiHiddenNow = useLatest(uiHidden);
-  const theme = context?.theme && context.theme.kind !== 'media' ? context.theme : null;
   const blocked = useBlockedNotices(!!safe);
   const trouble = useTrouble();
   usePrivateSetting(trouble);
@@ -89,60 +68,13 @@ export function useShell(): ShellView {
   const docs = useDocs(config.projectKey);
   const chosen = useBoardSelection(base, docs);
   const { selection, status, outline, screens } = chosen;
-  const { active, elementSel } = selection;
+  const { active } = selection;
   const { board, sizes, frames } = screens;
-  const editing = useEditing({
-    board,
-    frames,
-    inspectors,
-    project,
-    target,
-    status,
-    selection,
-    scoped: ui.scoped,
-    tokenFiles: config.context?.tokenFiles ?? NO_TOKEN_FILES,
-    context: config.context,
-    deployed: config.deployed,
-    trouble,
-  });
-  const { edits, sending } = editing;
+  const made = useEditsShell({ config, screens, status, selection, scoped: ui.scoped, trouble });
+  const { editing, names } = made;
   useShortcuts(run, ui.setSpaceHeld);
-
-  // The inspector knows "inspect" (it owns clicks), "comment" (clicks drop pins) or "interact" (the page has them).
-  const mode: InspectMode = tool === 'interact' ? 'interact' : tool === 'comment' ? 'comment' : 'inspect';
-
-  // Every screen and edited (or selected) element by name, kept on the server for resolve_name.
-  const names = useMemo(
-    () => nameIndex(frames, status.titles, elementSel, edits.edits, editing.pages),
-    [frames, status.titles, elementSel, edits.edits, editing.pages],
-  );
-  useBoardReports(board, names, sizes, docs.bySlug);
-
-  const sendInspectorSettings = useInspectorSettings(
-    inspectors,
-    board?.frames,
-    mode,
-    theme,
-    ui.themeChoice,
-    !ui.allMotion,
-  );
-  useRefreshOnTheme(editing.tokens.refresh, ui.themeChoice);
-  const sendFocus = useScreenFocus(inspectors, selection.selection, mode, frames);
-  useDeviceWindows(inspectors, board?.frames);
-  const similarLetGo = useSimilarLetGo(inspectors, frames, selection.selection);
-  const similarGaveUp = (frameId: string) => {
-    similarLetGo.gaveUp(frameId);
-    selection.elementGone(frameId);
-  };
-  const similar = useSimilar(inspectors, frames, elementSel, names, similarGaveUp, editing.pages);
-  const sendSettings = (frameId: string) => {
-    sendInspectorSettings(frameId);
-    sendFocus(frameId);
-    similar.tell(frameId);
-    tellInstances(inspectors, frameId);
-  };
-  const owner = useOwner(ownerSubject(elementSel, frames, config));
-  const snapshots = useSnapshotReading(status.connected, selection);
+  const told = useEditsTold({ made, config, ui, screens, selection, docs: docs.bySlug });
+  const { similar, similarLetGo, owner, snapshots } = told;
   const { actions, menuActions } = useBoardActing({ base, chosen, config, editing, docs, ui, say: trouble.say });
   const asking = useClaudeShell({
     config,
@@ -154,32 +86,14 @@ export function useShell(): ShellView {
     setActivityOpen: activityView.setOpen,
   });
   const { claude, panels, components, instances } = asking;
-  const direct = useDirectSwaps({
-    allowed: config.direct,
-    project: config.projectKey,
-    edits: edits.edits,
-    sent: editing.sentEdits.sent,
-    held: sending.held,
-    frames,
-    connected: status.connected,
-    inspectors,
+  const { direct, verifying } = useEditsInSource({
+    config,
+    editing,
+    screens,
     working: claude.runs.working,
+    reloadPage: actions.reloadPage,
     say: trouble.say,
   });
-  useDraftChanges(actions.reloadPage);
-  useCodeChanges();
-  const verifying = useMemo(
-    // On a deployed site an applied edit waits for a deploy, for days perhaps: its screens aren't in use meanwhile.
-    () =>
-      verifyingScreens(
-        config.deployed ? [] : edits.edits,
-        editing.sentEdits.sent,
-        frames,
-        status.connected,
-        (t, shown, connected) => plan(t, shown, connected, undefined, editing.pages),
-      ),
-    [config.deployed, edits.edits, editing.sentEdits.sent, frames, status.connected, editing.pages],
-  );
   // What Claude is working on is followed with the comment pins, so the flow comes after the run it follows.
   const agentMarks = useWorkedOn(claude.runs.turns, agents.status, agents.sayings, frames);
   const commentFlow = useCommentFlow({
@@ -227,7 +141,7 @@ export function useShell(): ShellView {
     active,
     inspectors,
     boards,
-    edits,
+    edits: editing.edits,
     actions,
     tell: trouble.say,
   });
@@ -273,7 +187,7 @@ export function useShell(): ShellView {
     panels,
     asked: claude.runs.approvals.length > 0,
     uiHiddenNow,
-    theme,
+    theme: told.theme,
     say: trouble.say,
   });
 
@@ -281,27 +195,18 @@ export function useShell(): ShellView {
     {
       ...base.hears,
       ...chosen.hears,
+      ...made.hears,
+      ...told.hears,
       ...undo.hears,
       ...shown.hears,
       commentFlow,
-      edits,
-      inSource: sending.inSource,
-      sendSettings,
       pickedInPage: panels.pickedInPage,
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
       working,
       setSpaceHeld: ui.setSpaceHeld,
-      onMeasured: editing.onMeasured,
-      onTokensRead: editing.onTokensRead,
-      onRootChanged: editing.tokens.rootChanged,
       onDescribed,
-      onCandidates: (msg) => {
-        editing.reanchor.onCandidates(msg);
-        similarLetGo.onCandidates(msg);
-      },
       say: trouble.say,
-      mode,
       interacting: tool === 'interact',
     },
     {
