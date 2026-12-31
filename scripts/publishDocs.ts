@@ -18,8 +18,8 @@ const IDENTITY = {
   GIT_COMMITTER_EMAIL: PUBLIC_EMAIL,
 };
 
-/** Plans and the list of gaps are for working on the canvas, not for its readers. */
-export const isInternal = (file: string) => /^(plan-.*|gaps)\.md$/.test(file);
+/** Plans, the list of gaps and the notes on the code are for working on the canvas, not for its readers. */
+export const isInternal = (file: string) => /^((plan-.*|gaps)\.md$|code\/)/.test(file);
 
 const git = (args: string[], env: Record<string, string> = {}) =>
   execFileSync('git', args, { encoding: 'utf8', env: { ...process.env, ...env } }).trim();
