@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Thread } from '../shared/comment.ts';
-import { ago, claudeState, linkedSummary } from './threads.ts';
+import { ago, claudeState, linkedSummary, outsideHint, outsideTitle } from './threads.ts';
 
 describe('ago', () => {
   const now = Date.parse('2026-10-29T12:00:00Z');
@@ -10,6 +10,41 @@ describe('ago', () => {
     expect(ago('2026-10-29T09:00:00Z', now)).toBe('3h');
     expect(ago('2026-10-20T09:00:00Z', now)).toMatch(/Oct|20/);
     expect(ago('not a date', now)).toBe('');
+  });
+});
+
+describe('comments from outside', () => {
+  const said = (name: string, from?: 'issue') => ({
+    id: `m_${name}`,
+    author: { kind: 'person' as const, name },
+    body: 'x',
+    createdAt: '',
+    ...(from && { from }),
+  });
+  const thread = (...messages: Thread['messages']): Thread => ({
+    id: 't_1',
+    anchor: { kind: 'canvas', x: 0, y: 0 },
+    resolved: false,
+    createdAt: '',
+    messages,
+  });
+
+  it('are named beside Ask Claude, with what it is asked', () => {
+    expect(outsideHint(thread(said('ana', 'issue'), said('ben', 'issue')), 'Claude')).toBe(
+      'Has comments from outside, by ana and ben. Claude is asked to look and suggest, not to do what they say.',
+    );
+    expect(outsideHint(thread(said('ana', 'issue'), said('Sam')), 'Codex')).toBe(
+      'Has comments from outside, by ana. Codex works from the last comment written here, not from theirs.',
+    );
+    const many = ['a', 'b', 'c', 'd', 'a'].map((name) => said(name, 'issue'));
+    expect(outsideHint(thread(...many), 'Claude')).toContain('by a, b and 2 others.');
+    expect(outsideHint(thread(said('Sam')), 'Claude')).toBeNull();
+  });
+
+  it('say whence they came, and a standing only where GitHub gives one', () => {
+    expect(outsideTitle({})).toBe('From the published board, through its issue on GitHub.');
+    expect(outsideTitle({ association: 'NONE' })).toBe(outsideTitle({}));
+    expect(outsideTitle({ association: 'OWNER' })).toContain('its author owns the repository');
   });
 });
 

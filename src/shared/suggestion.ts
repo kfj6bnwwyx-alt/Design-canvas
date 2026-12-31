@@ -13,6 +13,14 @@ interface SuggestedChange {
   breakpoint?: string;
 }
 
+/**
+ * Why a suggestion can't be shown. Neither says the page or the selector: an issue's author may have written them, and
+ * the canvas never repeats that in its own voice.
+ */
+export const THREAD_PAGE_NOT_SHOWN =
+  "No screen shows the thread's page. Ask the user to open it in the canvas if they want to see the change there.";
+export const THREAD_ELEMENT_GONE = "The thread's element isn't on its page any more.";
+
 export interface Suggestion {
   /** The thread it answers. */
   thread: string;

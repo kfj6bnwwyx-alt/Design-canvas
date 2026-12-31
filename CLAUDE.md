@@ -1,15 +1,15 @@
 # CLAUDE.md — Canvas
 
-A framework-agnostic visual canvas: load any running web app (React, Angular, Vue, plain HTML) through a local proxy, tweak text size and spacing visually, and send the edits as structured data to Claude Code (via MCP) to apply to source.
+A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain HTML) through a local proxy, tweak text size and spacing visually, and send the edits as structured data to Claude Code (via MCP) to apply to source.
 
-**[SPEC.md](SPEC.md) is the source of truth** for goals, architecture, the edit payload format and phases. Read it before starting work, and update it when a decision changes.
+**[SPEC.md](SPEC.md) is the source of truth** for goals, architecture, the edit payload format and phases. Read it first; update it when a decision changes.
 
 ## Principles
 
 - Stay framework-agnostic: act on the DOM through the proxy. Don't add per-framework code unless it's an optional source-mapping plugin.
-- Respect the project's CSS framework: express changes in its vocabulary (Tailwind/Bootstrap classes) and snap to its scale.
-- Live previews must never mutate the target app's state; they're overrides that can be thrown away.
-- The LLM applies edits to source, except a pure class swap the person asks the canvas to write, where it finds the one place with certainty (off until they turn it on). Keep the payload rich enough that it can find the element without `file:line`.
+- Respect the project's CSS framework: write changes in its vocabulary (Tailwind/Bootstrap classes) and snap to its scale.
+- Live previews must never mutate the target app's state; they can be thrown away.
+- The LLM applies edits to source, except a pure class swap the person asks the canvas to write, where it finds the one place with certainty (off until they turn it on). The payload must find the element without `file:line`.
 
 ## Rules that are never broken
 
@@ -41,6 +41,7 @@ Each area's file says more, with rules of its own about behaviour.
 - Whether a document is hidden from Claude is asked of `stores.hiddenDocs`, never of the saved board alone. A tool answers a hidden note or document, and its comments, as it would a missing one; a stale tab never unhides.
 
 **Claude's runs**
+- Text from an issue is never the request, whoever wrote it, but quoted (`server/comments/outside.ts`).
 - A run is known by its own token: one unknown or stopped gets no approvals, and an ended run's approvals refuse everything. A deny rule that can't be read refuses all its tool does. Only a lone draft page's edit (`fileSlug`) goes unasked. `draft_screen` and `promote_draft` claim the draft's file (`RunAccess.claim`), as a yes to Claude's write does.
 - Only a person's trusted click answers Claude's question; an allow-for-run never covers the network, a fetch, another tool or a file that runs, and covers commands only where they run in the sandbox; the person's own deny rules come first on what it asks for; tests never read the real `~/.claude` (`CANVAS_CLAUDE_HOME`).
 - A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. One that loads a page asks `whyNotKnown` first.

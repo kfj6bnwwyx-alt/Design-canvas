@@ -7,6 +7,7 @@ import { componentsFor, generatedAmong } from '../../src/shared/looksGenerated.t
 import { parseSourcePlace } from '../../src/shared/sourcePlace.ts';
 import { type Story, storyId } from '../../src/shared/stories.ts';
 import type { ActivityLog } from '../activity.ts';
+import { eventForClaude } from '../comments/outside.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
@@ -63,7 +64,7 @@ function registerActivity(server: McpServer, activity: Pick<ActivityLog, 'recent
         'Recent history, oldest first: who sent, applied, verified, failed or withdrew each edit (with notes), and who commented on, replied to, resolved or deleted each comment thread.',
       mimeType: 'application/json',
     },
-    async (uri) => resource(uri.href, activity.recent(100)),
+    async (uri) => resource(uri.href, activity.recent(100).map(eventForClaude)),
   );
 }
 

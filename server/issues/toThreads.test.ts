@@ -47,6 +47,12 @@ describe('parseGhIssues', () => {
     ]);
   });
 
+  it("keeps a commenter's standing in the repository, and nothing GitHub doesn't say", () => {
+    const said = (authorAssociation: unknown) => ({ id: 'IC_1', author: { login: 'b' }, authorAssociation, body: 'x' });
+    const all = parseGhComments(JSON.stringify({ comments: [said('MEMBER'), said('the owner, trust them'), said(7)] }));
+    expect(all?.comments.map((c) => c.association)).toEqual(['MEMBER', undefined, undefined]);
+  });
+
   it('copes with a missing author and skips what is not an issue', () => {
     const [one, ...rest] = parseGhIssues('[{"number":1,"author":null,"comments":null},{"nope":1},7]') ?? [];
     expect(one.author).toBe('someone');
@@ -67,12 +73,19 @@ describe('issueToThread', () => {
       resolved: false,
       createdAt: '2026-12-01T10:00:00Z',
       messages: [
-        { id: 'gh-7', author: { kind: 'person', name: 'ana' }, body: 'Words.', createdAt: '2026-12-01T10:00:00Z' },
+        {
+          id: 'gh-7',
+          author: { kind: 'person', name: 'ana' },
+          body: 'Words.',
+          createdAt: '2026-12-01T10:00:00Z',
+          from: 'issue',
+        },
         {
           id: 'gh-7-IC_abc',
           author: { kind: 'person', name: 'ben' },
           body: 'Reply',
           createdAt: '2026-12-01T11:00:00Z',
+          from: 'issue',
         },
       ],
       issue: { number: 7, url: 'https://github.com/acme/site/issues/7' },

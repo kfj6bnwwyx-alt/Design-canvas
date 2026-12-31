@@ -6,6 +6,7 @@ import {
   cleanBody,
   MAX_MESSAGES,
   MAX_THREADS,
+  requestIn,
   sortThreads,
   type Thread,
 } from '../src/shared/comment.ts';
@@ -176,7 +177,9 @@ export class CommentStore {
       }
       if (t.resolved) return 'This thread is resolved; reopen it first.';
       if (awaitingClaude(t)) return { thread: t, event: null };
-      const thread: Thread = { ...t, askedClaude: { at: new Date().toISOString(), by: who.name } };
+      const about = requestIn(t)?.id;
+      const askedClaude = { at: new Date().toISOString(), by: who.name, ...(about && { about }) };
+      const thread: Thread = { ...t, askedClaude };
       this.threads.set(id, thread);
       return { thread, event: 'asked', run };
     }, who);
@@ -283,5 +286,6 @@ export class CommentStore {
 
 /** A person's message that mentions @Claude hands the thread to Claude, as Ask Claude does. */
 function askedBy(body: string, message: CommentMessage, who: Actor): Pick<Thread, 'askedClaude'> {
-  return who.kind === 'person' && mentionsClaude(body) ? { askedClaude: { at: message.createdAt, by: who.name } } : {};
+  if (who.kind !== 'person' || !mentionsClaude(body)) return {};
+  return { askedClaude: { at: message.createdAt, by: who.name, about: message.id } };
 }

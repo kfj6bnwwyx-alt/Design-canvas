@@ -26,12 +26,32 @@ export type CommentAnchor =
   | { kind: 'canvas'; x: number; y: number }
   | { kind: 'doc'; slug: string };
 
+/** What GitHub says a comment's author is to the repository. Told to the person, never to Claude: it earns no trust. */
+export const ASSOCIATIONS = [
+  'OWNER',
+  'MEMBER',
+  'COLLABORATOR',
+  'CONTRIBUTOR',
+  'FIRST_TIME_CONTRIBUTOR',
+  'FIRST_TIMER',
+  'MANNEQUIN',
+  'NONE',
+] as const;
+export type Association = (typeof ASSOCIATIONS)[number];
+
 export interface CommentMessage {
   id: string;
   author: Actor;
   body: string;
   /** ISO time. */
   createdAt: string;
+  /**
+   * It was pulled from an issue on GitHub, where anyone may write: `author.name` is a login. Such a comment is never a
+   * request to Claude, whoever wrote it.
+   */
+  from?: 'issue';
+  /** Its author's standing in the repository, where `gh` says. */
+  association?: Association;
 }
 
 /** Someone asked Claude to act on a thread: when, and who. */
@@ -39,6 +59,8 @@ export interface AskedClaude {
   /** ISO time. */
   at: string;
   by: string;
+  /** The message that was the request when they asked; none where it was only to look (`requestIn`). */
+  about?: string;
 }
 
 /** The GitHub issue a thread was pulled in from (`canvas issues`). */
@@ -102,7 +124,8 @@ function parseActor(v: unknown): Actor | null {
 }
 
 export function parseAsked(v: unknown): AskedClaude | null {
-  return isObject(v) && str(v.at, 64) && str(v.by, 200) ? { at: v.at, by: v.by } : null;
+  if (!isObject(v) || !str(v.at, 64) || !str(v.by, 200)) return null;
+  return { at: v.at, by: v.by, ...(isId(v.about) && { about: v.about }) };
 }
 
 const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\/\d{1,9}$/;
@@ -113,12 +136,65 @@ function parseIssue(v: unknown): IssueRef | null {
   return { number: v.number, url: v.url, ...(v.closed === true && { closed: true as const }) };
 }
 
+/** What a message pulled from an issue is called by, and nothing written here is: files from before `from` have only this. */
+const PULLED_ID = /^gh-/;
+
+export const parseAssociation = (v: unknown): Association | undefined => ASSOCIATIONS.find((a) => a === v);
+
 function parseMessage(v: unknown): CommentMessage | null {
   if (!isObject(v) || !isId(v.id) || !str(v.createdAt, 64)) return null;
   const author = parseActor(v.author);
   const body = cleanBody(v.body);
-  return author && body ? { id: v.id, author, body, createdAt: v.createdAt } : null;
+  if (!author || !body) return null;
+  const message = { id: v.id, author, body, createdAt: v.createdAt };
+  if (v.from !== 'issue' && !PULLED_ID.test(v.id)) return message;
+  const association = parseAssociation(v.association);
+  // Whoever writes on GitHub is a person here, whatever the file says: never Claude, whose word ends a wait.
+  return {
+    ...message,
+    author: { kind: 'person', name: author.name },
+    from: 'issue',
+    ...(association && { association }),
+  };
 }
+
+export const isOutside = (m: Pick<CommentMessage, 'from'>): boolean => m.from === 'issue';
+
+/** Whether a thread came from an issue, so that where it says it was left is its author's word too. */
+export const cameFromIssue = (t: Pick<Thread, 'issue' | 'messages'>): boolean =>
+  Boolean(t.issue) || t.messages.some(isOutside);
+
+const LOGIN = /^(?:app\/)?[\w-]{1,60}(?:\[bot\])?$/;
+
+/** What an outside comment's author is called: a GitHub login, or `someone` for a name that couldn't be one. */
+export const outsideName = (m: Pick<CommentMessage, 'author'>): string =>
+  LOGIN.test(m.author.name) ? m.author.name : 'someone';
+
+/** Everyone from outside who wrote in a thread, once each, in the order they first did. */
+export const outsiders = (t: Pick<Thread, 'messages'>): string[] => [
+  ...new Set(t.messages.filter(isOutside).map(outsideName)),
+];
+
+/**
+ * The comment that is the request when Claude is asked about a thread: the last one a person wrote, and only if it was
+ * written here. None where someone outside wrote after it, since only the people at the canvas ask for anything, unless
+ * the thread was already waiting on those words: a comment pulled since doesn't take back what somebody here asked.
+ */
+export function requestIn(t: Pick<Thread, 'messages' | 'askedClaude' | 'resolved'>): CommentMessage | undefined {
+  const written = t.messages.filter((m) => m.author.kind === 'person' && !isOutside(m));
+  const mine = written.at(-1);
+  if (!mine || waitsOn(t, mine)) return mine;
+  // A reply sent to the issue comes back as an outside comment, which says nothing new.
+  const said = new Set(written.map(words));
+  const last = t.messages.findLast((m) => m.author.kind === 'person' && !(isOutside(m) && said.has(words(m))));
+  return last === mine ? mine : undefined;
+}
+
+const words = (m: CommentMessage): string => m.body.replace(/\s+/g, ' ').trim();
+
+/** Whether the thread waits for Claude on this message: it was asked about it, or it was written while waiting. */
+const waitsOn = (t: Parameters<typeof requestIn>[0], m: CommentMessage): boolean =>
+  !!t.askedClaude && awaitingClaude(t) && (t.askedClaude.about === m.id || m.createdAt > t.askedClaude.at);
 
 /** A thread from untrusted JSON (the file, possibly edited by hand or merged); null when it isn't usable. */
 export function parseThread(v: unknown): Thread | null {
@@ -146,13 +222,17 @@ export function parseThread(v: unknown): Thread | null {
 /**
  * Whether a thread is waiting for Claude: it's open, someone asked Claude, and
  * Claude hasn't answered since. A person's reply after Claude's, or asking
- * again, puts it back in Claude's queue.
+ * again, puts it back in Claude's queue; a comment pulled from an issue doesn't.
  */
-export function awaitingClaude(t: Thread): boolean {
+export function awaitingClaude(t: Pick<Thread, 'messages' | 'askedClaude' | 'resolved'>): boolean {
   if (t.resolved || !t.askedClaude) return false;
-  const last = t.messages[t.messages.length - 1];
-  return last.author.kind !== 'claude' || t.askedClaude.at > last.createdAt;
+  const last = lastHere(t);
+  return last?.author.kind !== 'claude' || t.askedClaude.at > last.createdAt;
 }
+
+/** The last message written here, by anyone; none in a thread that is all from outside. */
+export const lastHere = (t: Pick<Thread, 'messages'>): CommentMessage | undefined =>
+  t.messages.findLast((m) => !isOutside(m));
 
 /** Oldest first, ties by id, so every reader lists threads in the same order. */
 export function sortThreads(threads: Thread[]): Thread[] {

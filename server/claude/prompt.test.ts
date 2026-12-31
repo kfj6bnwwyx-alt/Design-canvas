@@ -5,13 +5,13 @@ import { parseAnchor, type Thread } from '../../src/shared/comment.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
 import {
   aboutTarget,
-  answerThread,
   buildPrompt,
   CANVAS_SYSTEM_PROMPT,
   CLAUDE_SYSTEM_PROMPT,
   CLAUDE_TOOL_NOTES,
   deployedNotes,
 } from './prompt.ts';
+import { answerThread } from './threadPrompt.ts';
 
 describe('what a run is told about commands', () => {
   it("steers Claude to its file tools and the canvas's pictures, since each command asks the person", () => {

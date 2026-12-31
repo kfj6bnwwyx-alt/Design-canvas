@@ -8,7 +8,7 @@ import type { ShellOutcome } from '../src/shared/outcome.ts';
 import { samePage } from '../src/shared/paths.ts';
 import type { Proposal, ScreenRequest } from '../src/shared/proposal.ts';
 import type { ArrangeRequest, RemoveScreensRequest } from '../src/shared/screenCommands.ts';
-import type { Suggestion } from '../src/shared/suggestion.ts';
+import { type Suggestion, THREAD_PAGE_NOT_SHOWN } from '../src/shared/suggestion.ts';
 import { AgentStatuses } from './agentStatuses.ts';
 import type { DocCardQueue } from './docCardQueue.ts';
 import { DocPlacements } from './docPlacements.ts';
@@ -107,9 +107,7 @@ export class ClaudeOnCanvas {
   readonly suggest = async (s: Suggestion): Promise<Refusable> => {
     if (!this.events.listeners) return 'The canvas is not open in a browser, so there is nowhere to preview edits.';
     const shown = this.screens.some((n) => samePage(n.page, s.page));
-    if (this.currentNames.length && !shown) {
-      return `No screen shows ${s.page}. Ask the user to open it in the canvas, or change the source and reply.`;
-    }
+    if (this.currentNames.length && !shown) return THREAD_PAGE_NOT_SHOWN;
     return this.ask('suggest-edits', s);
   };
 
