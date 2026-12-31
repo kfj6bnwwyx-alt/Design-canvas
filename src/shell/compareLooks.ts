@@ -4,6 +4,7 @@
 
 import { LOOK_PROPS, type PlaceLook, startOf, type Unread } from '../shared/placeLook.ts';
 import { clip, plural } from '../shared/text.ts';
+import { type Drawn, sameValue } from './sameValue.ts';
 
 export interface Compared {
   /** Each thing seen to differ, in a few words. */
@@ -16,7 +17,6 @@ export interface Compared {
 
 /** A page may be laid out a fraction off, and the person is told of a pixel no more than this. */
 const PIXEL = 1;
-const HAIR = 0.1;
 const MOST_WORDS = 40;
 /** How many differences of one are told. */
 const MOST_TOLD = 8;
@@ -24,15 +24,9 @@ const MOST_TOLD = 8;
 export const isFar = (a: number, b: number) => Math.abs(a - b) > PIXEL;
 const px = (n: number) => `${Math.round(n * 10) / 10}px`;
 
-/** Styles come as a page computes them, where a length can be a hair off with nothing changed. */
-function sameStyle(a: string, b: string): boolean {
-  if (a === b) return true;
-  const [x, y] = [a, b].map((v) => /^(-?[\d.]+)px$/.exec(v)?.[1]);
-  return x !== undefined && y !== undefined && Math.abs(Number(x) - Number(y)) <= HAIR;
-}
-
 /** Its width and height are its box's, compared there. */
 const PROPS = LOOK_PROPS.map((prop, i) => ({ prop, i })).filter(({ prop }) => prop !== 'width' && prop !== 'height');
+const COLOR = LOOK_PROPS.indexOf('color');
 
 /** One style that differs, by its values where they part before the end of what was kept of them. */
 function styleApart(prop: string, was: string, is: string, than: string): string {
@@ -40,20 +34,38 @@ function styleApart(prop: string, was: string, is: string, than: string): string
   return before === after ? `${prop} is another further on` : `${prop} ${after}, ${than} ${before}`;
 }
 
-/** What is different of one element's styles, each two sets of values compared once however many have them. */
-function stylesApart(before: PlaceLook, after: PlaceLook, than: string): (i: number) => string[] {
+interface StylesApart {
+  /** What is different of one element's styles. */
+  of: (i: number) => string[];
+  /** Whether any could not be told, being cut short. */
+  isUnsure: () => boolean;
+}
+
+/** Each two sets of values are compared once however many have them, on a box of each size. */
+function stylesApart(before: PlaceLook, after: PlaceLook, than: string): StylesApart {
   const known = new Map<string, string[]>();
-  return (i) => {
-    const [was, is] = [before.elements[i].style, after.elements[i].style];
-    const key = `${was}|${is}`;
-    const what =
-      known.get(key) ??
-      PROPS.filter(({ i: at }) => !sameStyle(before.styles[was][at], after.styles[is][at])).map(({ prop, i: at }) =>
-        styleApart(prop, before.styles[was][at], after.styles[is][at], than),
-      );
+  let unsure = false;
+  const drawn = ({ elements, styles }: PlaceLook, i: number): Drawn => ({
+    width: elements[i].box[2],
+    height: elements[i].box[3],
+    color: styles[elements[i].style][COLOR],
+  });
+  const compare = (i: number): string[] => {
+    const [was, is] = [before, after].map((look) => look.styles[look.elements[i].style]);
+    const [from, to] = [drawn(before, i), drawn(after, i)];
+    return PROPS.flatMap(({ prop, i: at }) => {
+      const same = sameValue(prop, was[at], is[at], from, to);
+      unsure ||= same === null;
+      return same === false ? [styleApart(prop, was[at], is[at], than)] : [];
+    });
+  };
+  const of = (i: number) => {
+    const key = [before, after].flatMap(({ elements }) => [elements[i].style, ...elements[i].box.slice(2)]).join();
+    const what = known.get(key) ?? compare(i);
     known.set(key, what);
     return what;
   };
+  return { of, isUnsure: () => unsure };
 }
 
 /** The words where they part, since two long texts may start alike. */
@@ -109,22 +121,23 @@ export function compareLooks(before: PlaceLook, after: PlaceLook, than = 'was'):
   const isAlike = isBuiltAlike(before, after);
   const styles = stylesApart(before, after, than);
   const words = before.words === after.words ? [] : [wordsApart(before, after, than)];
+  const drawn = ({ pictures, sets = [] }: PlaceLook) => [...pictures, '', ...sets].join('\n');
   const media = [
-    ...(before.pictures.join('\n') === after.pictures.join('\n') ? [] : ['a picture in it']),
+    ...(drawn(before) === drawn(after) ? [] : ['a picture in it']),
     ...(before.links.join('\n') === after.links.join('\n') ? [] : ['a link in it']),
   ];
-  const inside = isAlike ? insideApart(before, after, styles, than) : { boxes: [], looks: [] };
-  const looks = [...styles(0), ...media, ...inside.looks];
+  const inside = isAlike ? insideApart(before, after, styles.of, than) : { boxes: [], looks: [] };
+  const looks = [...styles.of(0), ...media, ...inside.looks];
   return {
     what: told([
       ...sizeApart(before, after, 0, than),
-      ...styles(0),
+      ...styles.of(0),
       ...words,
       ...media,
       ...inside.looks,
       ...inside.boxes,
     ]),
-    unsure: before.unread ?? after.unread ?? (isAlike ? null : 'built'),
+    unsure: before.unread ?? after.unread ?? (styles.isUnsure() ? 'long' : isAlike ? null : 'built'),
     onlyWords: words.length > 0 && !looks.length && isAlike,
   };
 }

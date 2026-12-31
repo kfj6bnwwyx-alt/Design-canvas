@@ -112,7 +112,7 @@ const draftScreenSchema = (run: boolean) => ({
     .max(MAX_ADDS)
     .optional()
     .describe(
-      'With option_of, for an option of a component: the props or slots it needs that the component does not have, like ["icon"]. The person is told before they pick.',
+      'For an option of a component: the props or slots it needs that the component does not have, like ["icon"]. The person is told before they pick. Rewriting an option (replaces), say them again as they are now, [] for none; left out, they stay as they were.',
     ),
 });
 
@@ -124,10 +124,13 @@ const NAME_TAKEN =
 
 const UPDATED = "The draft's screen on the board was updated, and no screen was added.";
 
-const optionFacts = (optionOf: string, adds: string[], component?: OptionComponent) => ({
-  optionOf,
-  ...(adds.length && { adds }),
-  ...(component && { component }),
+/** What an option is of and adds. One that is rewritten may say what it adds now without what it is of. */
+const optionFacts = (
+  { option_of, adds }: Pick<DraftScreenInput, 'option_of' | 'adds'>,
+  component: OptionComponent | undefined,
+) => ({
+  ...(adds && { adds: parseAdds(adds) }),
+  ...(option_of && { optionOf: option_of, ...(component && { component }) }),
 });
 
 /** Write the draft, put it on the board, and say what happened. */
@@ -162,7 +165,7 @@ async function draftScreen(
     name,
     ...(device ? { device } : { anySize: true }),
     ...(height !== undefined && { height }),
-    ...(option_of && optionFacts(option_of, parseAdds(adds), o.component)),
+    ...optionFacts({ option_of, adds }, o.component),
   });
   const why = typeof said === 'string' ? said : null;
   // It's saved either way, and goes on the board by calling this again once the canvas is open.

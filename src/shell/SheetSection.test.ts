@@ -40,6 +40,7 @@ function section(more: More = {}) {
     starting: false,
     newFolder: false,
     show,
+    settled: async () => {},
     notice: null,
     dismiss: () => {},
     ...more,

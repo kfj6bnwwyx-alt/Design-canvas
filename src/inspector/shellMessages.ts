@@ -1,7 +1,9 @@
+import { sheetAt } from '../shared/componentSheet.ts';
 import type { TreeAnswer, TreeAsk } from '../shared/elementTree.ts';
 import { isInstancesAsk } from '../shared/instances.ts';
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { resolveAnchor } from './anchors.ts';
+import { pageArrived } from './arrival.ts';
 import { candidatesFor } from './candidates.ts';
 import { probeClasses } from './classProbe.ts';
 import { findLater } from './findLater.ts';
@@ -110,7 +112,12 @@ function answerMatches(
 ): void {
   if (!similar) return;
   const els = again ? [] : similar.matches();
-  const matches = again ? readAgain(again, (el) => previews.wears(el)) : readMatches(els);
+  const matches = again
+    ? readAgain(again, (el) => previews.wears(el), {
+        arrived: pageArrived(),
+        isSheet: sheetAt(location.pathname) !== null,
+      })
+    : readMatches(els);
   send({ type: 'matches-read', requestId, matches, ...(els.length > matches.length && { count: els.length }) });
 }
 

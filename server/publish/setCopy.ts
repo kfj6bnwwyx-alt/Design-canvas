@@ -1,8 +1,8 @@
 // The pictures of a `srcset`, copied beside the board: all of them, or, where they would pass the board's limits
 // together, the largest that fits and no other, so the picture still shows.
 
+import { rankOf, type SrcCandidate } from '../../src/shared/srcset.ts';
 import type { AppCopier, Picture } from './appCopy.ts';
-import { rankOf, type SrcCandidate } from './srcset.ts';
 
 interface Found {
   candidate: SrcCandidate;

@@ -1,10 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
-import { NO_CLAUDE } from '../../src/shared/claude.ts';
+import { type AskRequest, NO_CLAUDE } from '../../src/shared/claude.ts';
 import { NEEDS_STORYBOOK, sheetAsked } from '../../src/shared/componentSheet.ts';
 import { isOwnWords } from '../claude/queue.ts';
 import { newTurn } from '../claude/turns.ts';
-import { answerFrom, stopFrom, toComponent, toMake, toSheet } from './claude.ts';
+import { answerFrom, ofSheet, stopFrom, toComponent, toMake, toSheet } from './claude.ts';
 
 describe('answerFrom', () => {
   it.each([['yes'], [1], [{}], [undefined]])('takes %j for a no', (allow) => {
@@ -131,6 +131,30 @@ describe('toComponent', () => {
     const picked = { prompt: 'x', mode: 'change' as const, pick, component };
     expect(await toComponent(picked, sheets)).toMatchObject({ title: 'Change Button to the option “Roomy”' });
     expect(await toComponent({ prompt: 'x', mode: 'change' }, null)).toEqual({ prompt: 'x', mode: 'change' });
+  });
+
+  it('is of the component a sheet is of, where the ask box was used on that screen', async () => {
+    const box = { prompt: 'Softer', mode: 'explore' as const, count: 3, target };
+    const on = { ...sheets, componentOf: async (page: string) => (page === 'Button' ? component.id : null) };
+    const got = await ofSheet(box, on);
+    expect(got).toMatchObject({ title: 'Explore options for Button: Softer', component: { name: 'Button' } });
+    expect((got as AskRequest).component?.key).toMatch(/^options-[\w-]{1,32}$/);
+    // One thing picked in it: the options are of the whole sheet, since every example is compared.
+    const element = { selector: '.btn', text: 'Save', html: '<b>' };
+    expect(await ofSheet({ ...box, target: { ...target, element } }, on)).toMatchObject({ target });
+    expect(((await ofSheet({ ...box, target: { ...target, element } }, on)) as AskRequest).target).not.toHaveProperty(
+      'element',
+    );
+    const all = { ...box, target: { ...target, page: '/.canvas-sheet/index.html' } };
+    expect(await ofSheet(all, on)).toContain('an example of each component');
+    const gone = { ...box, target: { ...target, page: '/.canvas-sheet/Gone.html' } };
+    expect(await ofSheet(gone, on)).toContain('which component');
+    // Any other page, and any other request, is as it is.
+    for (const other of [
+      { ...box, target: { ...target, page: '/orders' } },
+      { prompt: 'x', mode: 'change' as const, target },
+    ])
+      expect(await ofSheet(other, on)).toBe(other);
   });
 
   it('is refused for one that isn’t in the project, and for a screen that isn’t its sheet', async () => {

@@ -17,7 +17,7 @@ const frame = (id: string, more: Partial<FrameModel> = {}): FrameModel => ({
 const sheet = frame('s');
 const option = (id: string) => frame(id, { path: `/__canvas-draft/${id}`, optionOf: 's', component });
 
-function setup() {
+function setup(frames = [sheet, option('x'), option('y'), option('z')]) {
   const doors = {
     checkpoint: vi.fn(),
     removeFrames: vi.fn(),
@@ -30,7 +30,6 @@ function setup() {
     ask: vi.fn(async () => {}),
     changeComponent: vi.fn(async () => {}),
   };
-  const frames = [sheet, option('x'), option('y'), option('z')];
   const view = renderHook(() => useOptions({ frames, working: false, ...doors }));
   return { doors, pick: (id: string) => act(() => view.result.current(id)) };
 }
@@ -57,4 +56,12 @@ it('asks nothing when the sheet is kept as it is', async () => {
   await pick('s');
   expect(doors.removeFrames).toHaveBeenCalledWith(['x', 'y', 'z']);
   expect([doors.changeComponent, doors.ask].some((f) => f.mock.calls.length)).toBe(false);
+});
+
+it('refuses one of a sheet that has lost its component, says so, and changes nothing', async () => {
+  const s = frame('s', { path: '/.canvas-sheet/B.html' });
+  const { doors, pick } = setup([s, { ...option('x'), component: undefined }, option('y')]);
+  await expect(pick('x')).rejects.toThrow(/which component/);
+  for (const door of [doors.checkpoint, doors.removeFrames, doors.updateFrame, doors.ask, doors.changeComponent])
+    expect(door).not.toHaveBeenCalled();
 });

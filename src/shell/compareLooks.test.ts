@@ -26,6 +26,27 @@ describe('compareLooks', () => {
     );
   });
 
+  it('takes one value written in two ways for the same, as a build from an option often has it', () => {
+    const option = { 'background-color': 'rgb(21, 93, 252)', 'border-radius': '9999px', transform: 'none' };
+    const built = {
+      'background-color': 'oklch(0.546 0.245 262.881)',
+      'border-radius': '3.35544e+07px',
+      transform: 'matrix(1, 0, 0, 1, 0, 0)',
+    };
+    expect(compareLooks(styled(at, option), styled(at, built))).toMatchObject({ what: [], unsure: null });
+    // Of each element by its own box: 10px is as round as the 20px high one gets, and not the 40px high one.
+    expect(compareLooks(styled(at, option), styled(at, { ...built, 'border-radius': '10px' })).what).toEqual([
+      'border-radius 10px, was 9999px',
+    ]);
+  });
+
+  it('can’t tell of a long style that is written another way as far as it was read', () => {
+    const shadow = (color: string) =>
+      styled(at, { 'box-shadow': whole(`${color} 0px 1px 2px 0px${', rgb(1, 1, 1) 0px 1px'.repeat(50)}`) });
+    const got = compareLooks(shadow('rgb(21, 93, 252)'), shadow('oklch(0.546 0.245 262.881)'));
+    expect(got).toMatchObject({ what: [], unsure: 'long' });
+  });
+
   it('is of no use for what isn’t built alike, though what it says is still compared', () => {
     const more = { ...at, elements: [...at.elements, { ...at.elements[1] }] };
     expect(compareLooks(at, more)).toEqual({ what: [], unsure: 'built', onlyWords: false });

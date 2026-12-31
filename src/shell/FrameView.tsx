@@ -4,6 +4,7 @@ import { BackMark } from './BackMark.tsx';
 import { type FrameModel, frameLabel, MAX_FRAME_NAME } from './board.ts';
 import { ClickAgain } from './ClickAgain.tsx';
 import { DeafMark } from './DeafMark.tsx';
+import { FontMark } from './FontMark.tsx';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl } from './frameOrigins.ts';
 import { HeldMark } from './HeldMark.tsx';
@@ -92,6 +93,7 @@ function FrameLabel({ frame, width, height, connected, choice, pick, events }: F
       <BackMark frameId={frame.id} path={frame.path} onBack={events.onSnapshotBack} />
       <DeafMark frameId={frame.id} connected={connected} onReload={events.onReload} />
       {frame.optionOf && choice === 'option' && <OptionTag frame={frame} />}
+      <FontMark frameId={frame.id} />
       {renaming !== null ? (
         <input
           className="device-name-input"

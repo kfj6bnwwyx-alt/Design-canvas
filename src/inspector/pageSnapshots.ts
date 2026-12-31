@@ -134,6 +134,14 @@ export function snapshotHtml(result: Serialized): string {
 
 type Message = Extract<InspectorMessage, { type: 'page-snapshot' }>;
 
+/** What is told of a page beside its markup. */
+type Notes = Pick<Message, 'leftOut' | 'elements' | 'faces'>;
+const notesOf = (leftOut: string[], elements: number | undefined, faces: string | undefined): Notes => ({
+  ...(leftOut.length > 0 && { leftOut }),
+  ...(elements !== undefined && { elements }),
+  ...(faces && { faces }),
+});
+
 export class PageSnapshots {
   private clock: SnapshotClock = { dirty: true, changedAt: Date.now(), dirtySince: Date.now(), takenAt: null };
   private started = false;
@@ -375,19 +383,14 @@ export class PageSnapshots {
     // A page too big to keep is a short note in its place, which is light whatever the page was.
     const elements =
       'elements' in written && snapshotBytes(written.html) <= MAX_SNAPSHOT ? written.elements : undefined;
-    this.deliver(html, scrollY, { forced: forced || asked, asked, leftOut, elements });
+    this.deliver(html, scrollY, { forced: forced || asked, asked, notes: notesOf(leftOut, elements, fonts?.unused) });
   }
 
   /** Send the page, unless it's what was sent last. A page whose own requests failed is sent apart from the good ones. */
   private deliver(
     html: string,
     scrollY: number,
-    {
-      forced,
-      asked,
-      leftOut,
-      elements,
-    }: { forced: boolean; asked: boolean; leftOut: string[]; elements: number | undefined },
+    { forced, asked, notes }: { forced: boolean; asked: boolean; notes: Notes },
   ): void {
     const hash = pageHash(html);
     const page = pageHere();
@@ -409,11 +412,7 @@ export class PageSnapshots {
     }
     // What its own load got, so the server judges it by this load, not a later one in another screen.
     const status = this.statusToSend();
-    const extra = {
-      ...(asked && { fresh: true }),
-      ...(leftOut.length > 0 && { leftOut }),
-      ...(elements !== undefined && { elements }),
-    };
+    const extra = { ...(asked && { fresh: true }), ...notes };
     this.send({ type: 'page-snapshot', url: location.href, html, scrollY, status, ...extra });
   }
 }

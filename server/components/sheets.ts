@@ -142,6 +142,12 @@ export class ComponentSheets {
     return { name: detail.name, file: detail.file, path: whole.path, cells: within(whole.all, MAX_ASKED) };
   }
 
+  /** The component whose own sheet a page is, by the page's name (`sheetAt`); null where it is none's now. */
+  async componentOf(page: string): Promise<string | null> {
+    const { index } = await this.reader.project();
+    return [...pagesOf(labelsOf(listable(index)))].find(([, name]) => name === page)?.[0] ?? null;
+  }
+
   /** What Claude is asked for, or why it can't be. */
   async request({ key, component }: SheetAsk): Promise<SheetRequest | string> {
     const whole = await this.whole(component);

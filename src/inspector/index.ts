@@ -13,6 +13,7 @@ import { InnerMotion } from './innerMotion.ts';
 import { InstanceMarks } from './instances.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
+import { tellMissingFonts } from './missingFonts.ts';
 import { Overlay } from './overlay.ts';
 import { ownScript } from './ownScript.ts';
 import { reportModules } from './pageModules.ts';
@@ -111,6 +112,7 @@ function start(shellOrigin: string): void {
     send({ type: 'ready', url: location.href, title: document.title });
     // After `ready`, which is when the board forgets what the last page said.
     new SheetCells(send);
+    tellMissingFonts(send);
     tellLinks();
   };
   whenParsed(ready);

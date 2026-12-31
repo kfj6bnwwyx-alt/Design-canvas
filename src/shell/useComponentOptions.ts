@@ -23,7 +23,7 @@ export interface ComponentOptionsApi {
 interface Options {
   turns: Turn[];
   doors: ExploreDoors;
-  sheet: Pick<ComponentSheetApi, 'show' | 'making' | 'starting'>;
+  sheet: Pick<ComponentSheetApi, 'show' | 'making' | 'settled'>;
 }
 
 /** *Explore options* on a component's page: its sheet first where that isn't there, then the options. */
@@ -43,11 +43,15 @@ export function useComponentOptions({ turns, doors, sheet }: Options): Component
     if (making) return setNotice(`Claude is making the ${making}. Explore options again once it’s there.`);
     setNotice(null);
     setBusy(true);
+    // *Show on a sheet* may have been pressed just before: it is on the board, or asked for, once that is over.
+    await at.current.sheet.settled();
     const draw = () => exploreOptions(target, wish, `${OPTIONS}${crypto.randomUUID()}`.slice(0, 40), at.current.doors);
     const got = await draw();
     if (!got.sheetFirst) return end(got.said ?? null);
     const none = `No options of ${target.name} were drawn: its sheet isn’t whole.`;
     at.current.sheet.show(target, async (how) => {
+      if (how === 'busy')
+        return end(`Claude is making another sheet. Explore options of ${target.name} again once it’s there.`);
       if (how !== 'shown') return end(how === 'failed' ? none : null);
       const then = await draw();
       end(then.sheetFirst ? none : (then.said ?? null));

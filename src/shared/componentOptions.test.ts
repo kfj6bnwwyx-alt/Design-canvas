@@ -52,6 +52,9 @@ describe('what an option adds', () => {
   it('goes to the board with the component its option is of', () => {
     const sent = { page: draft, optionOf: target.page, adds: ['icon'], component: { id: asked.id, name: 'Button' } };
     expect(parseScreenRequest(sent)).toEqual(sent);
-    expect(parseScreenRequest({ page: draft, adds: [], component: { id: 3 } })).toEqual({ page: draft });
+    expect(parseScreenRequest({ page: draft, component: { id: 3 } })).toEqual({ page: draft });
+    // That it adds nothing any more is something said; what isn't a list says nothing.
+    expect(parseScreenRequest({ page: draft, adds: [] })).toEqual({ page: draft, adds: [] });
+    expect(parseScreenRequest({ page: draft, adds: 'icon' })).toEqual({ page: draft });
   });
 });

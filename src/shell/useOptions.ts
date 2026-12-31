@@ -28,6 +28,9 @@ interface Adoption {
   html: string;
 }
 
+const lostWhy = (winner: FrameModel): string =>
+  `The canvas no longer knows which component “${frameLabel(winner)}” is an option of, so it can’t be picked. Explore options of the component again.`;
+
 /** The page that moves into the source draft, read before anything changes so a missing file leaves the board as it was. */
 async function pageToAdopt(plan: PickPlan, readDraft: Options['readDraft']): Promise<Adoption | null> {
   if (plan.next !== 'adopt') return null;
@@ -68,6 +71,7 @@ export function useOptions(o: Options) {
     if (!canPick(o.working) || picking.current) return;
     const plan = planPick(o.frames, winnerId);
     if (!plan) return;
+    if (plan.next === 'lost') throw new Error(lostWhy(plan.winner));
     picking.current = true;
     try {
       const adoption = await pageToAdopt(plan, o.readDraft);

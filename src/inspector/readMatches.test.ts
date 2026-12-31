@@ -197,6 +197,23 @@ describe('reading the same ones again', () => {
     expect(twice(list('m'), list('order-row'))).toEqual(['A', 'B']);
   });
 
+  it('says of each whether what finds it finds others, and whether it is still being drawn', () => {
+    const cells = (attrs: string) => `<div data-canvas-cell="a" ${attrs}>A</div><div data-canvas-cell="b">B</div>`;
+    const ref = (name: string) => ({ selector: `[data-canvas-cell="${name}"]`, at: '' });
+    const again = (html: string, arrived: boolean, isSheet = false) => {
+      document.body.innerHTML = html;
+      return readAgain([ref('a')], undefined, { arrived, isSheet })[0];
+    };
+    expect(again(cells(''), true)).not.toHaveProperty('drawing');
+    expect(again(cells(''), true)).not.toHaveProperty('twice');
+    expect(again(cells(''), false)).toMatchObject({ drawing: true });
+    // A sheet's page says of each when it is drawn; an option of it may have been written without that.
+    expect(again(cells(''), true, true)).toMatchObject({ drawing: true });
+    expect(again(cells('data-canvas-cell-ready'), true, true)).not.toHaveProperty('drawing');
+    expect(again(cells('data-canvas-cell-error="x"'), true, true)).not.toHaveProperty('drawing');
+    expect(again(cells('') + cells(''), true)).toMatchObject({ twice: true });
+  });
+
   it('says that one is gone, in its place among the rest', () => {
     expect(twice('<p class="m">A</p><b class="m">B</b>', '<p class="m">A</p>')).toEqual(['A', null]);
   });

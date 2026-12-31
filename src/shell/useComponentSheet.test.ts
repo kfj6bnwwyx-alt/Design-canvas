@@ -184,6 +184,33 @@ it('says that the folder is new from when Claude is asked until another sheet is
   expect(now().newFolder).toBe(false);
 });
 
+it('tells one that waits while another is started on, or made, how that went, and asks for no second', async () => {
+  let answer = () => {};
+  const { change, turn, doors, now, later, press } = setup({
+    plan: vi.fn(() => new Promise<SheetPlan>((resolve) => (answer = () => resolve(plan)))),
+  });
+  await later();
+  await press();
+  const [same, other, idle] = [vi.fn(), vi.fn(), vi.fn()];
+  act(() => {
+    void now().settled().then(idle);
+    now().show(A, same);
+    now().show({ id: 'b#B', name: 'B', file: 'b' }, other);
+  });
+  await later();
+  expect([same, other, idle].map((heard) => heard.mock.calls.length)).toEqual([0, 0, 0]);
+  answer();
+  await later();
+  expect(idle).toHaveBeenCalledOnce();
+  expect(doors.ask).toHaveBeenCalledOnce();
+  // Another component's: it isn't what is being made.
+  expect(other.mock.calls).toEqual([['busy']]);
+  expect(same).not.toHaveBeenCalled();
+  vi.mocked(doors.plan).mockResolvedValue({ ...plan, missing: 0 });
+  await change({ turns: [turn('done')], missing: 0 });
+  expect(same.mock.calls).toEqual([['shown']]);
+});
+
 it('tells what waits for the sheet how it went, once', async () => {
   const { change, turn, now, later } = setup();
   await later();

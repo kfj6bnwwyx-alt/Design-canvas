@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from './board.ts';
-import { buildRequest, canPick, choiceRoles, pickRole, pickTitle, planPick } from './options.ts';
+import { buildRequest, canPick, choiceRoles, pickRole, pickTitle, planPick, redrawnAs } from './options.ts';
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -15,6 +15,21 @@ const draft = frame('d', '/__canvas-draft/plan');
 const a = frame('a', '/__canvas-draft/plan-a', { optionOf: 'd' });
 const b = frame('b', '/__canvas-draft/plan-b', { optionOf: 'd' });
 const ids = (fs: FrameModel[]) => fs.map((f) => f.id);
+
+describe('an option drawn again', () => {
+  const component = { id: 'src/B.tsx#B', name: 'B' };
+  const was = { component, adds: ['icon'] };
+  it('is of the component it was of, whether or not that is said again', () => {
+    expect(redrawnAs('s', {}, was)).toEqual({ optionOf: 's', ...was });
+    expect(redrawnAs('s', {}, {})).toEqual({ optionOf: 's', component: undefined, adds: undefined });
+    const other = { id: 'src/C.tsx#C', name: 'C' };
+    expect(redrawnAs('s', { component: other }, was)).toMatchObject({ component: other });
+  });
+  it('adds what it says it adds, nothing where it says nothing is, and what it did where it doesn’t say', () => {
+    expect(redrawnAs('s', { adds: ['size'] }, was).adds).toEqual(['size']);
+    expect(redrawnAs('s', { adds: [] }, was).adds).toEqual([]);
+  });
+});
 
 describe('canPick and pickRole', () => {
   it('opens a choice only when no run is working', () => {
@@ -88,6 +103,14 @@ describe('planPick', () => {
     const plan = planPick([draft, a, b], 'd');
     expect(plan?.next).toBe('nothing');
     expect(ids(plan?.remove ?? [])).toEqual(['a', 'b']);
+  });
+
+  it('has no component to change where an option of a sheet has lost which one it is of', () => {
+    const s = frame('s', '/.canvas-sheet/Button.html?x=1');
+    const x = frame('x', '/__canvas-draft/x', { optionOf: 's' });
+    expect(planPick([s, x], 'x')).toMatchObject({ next: 'lost', remove: [] });
+    // The sheet itself can be kept all the same.
+    expect(planPick([s, x], 's')?.next).toBe('nothing');
   });
 
   it('changes the component where the option is of one, whatever it was drawn of', () => {

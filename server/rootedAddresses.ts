@@ -1,8 +1,8 @@
 import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
+import { parseSrcset, writeSrcset } from '../src/shared/srcset.ts';
 import { baseHref } from './namedPaths.ts';
 import { rewriteCss } from './publish/cssRefs.ts';
 import { type Found, namedIn } from './publish/draftApp.ts';
-import { parseSrcset, writeSrcset } from './publish/srcset.ts';
 
 // A draft is served from another place than the page it was drawn from, so an address the page wrote beside itself
 // (`css/site.css`, `../img/a.png`) would be asked for beside the draft. Each is made a path from the root, worked out as

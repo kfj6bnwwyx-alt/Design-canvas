@@ -70,6 +70,23 @@ it('gives the sheet time to draw, and tells what differs when it never comes to 
   expect(never).toMatchObject({ same: 1, differ: [{ cell: 'Button/calm' }] });
 });
 
+it('goes on looking while an example is still being drawn, however alike or unlike what is there looks', async () => {
+  const wrapped = { ...Save, elements: [...Save.elements, { ...Save.elements[1], depth: 2 }] };
+  let n = 0;
+  const d = doors();
+  const read = vi.fn(async (id: string, refs: MatchRef[]) => {
+    const got = await d.read(id, refs);
+    const isDrawing = id === 's' && n++ < 8;
+    return isDrawing ? (got ?? []).map((m) => m && { ...m, look: wrapped, drawing: true as const }) : got;
+  });
+  expect(await run({ ...d, read })).toMatchObject({ same: 2, unchecked: [] });
+  // It is built otherwise for good, and has arrived: there is nothing to wait for.
+  const built = doors({}, { 'Button/calm': () => wrapped });
+  const reads = vi.mocked(built.read);
+  expect(await run(built)).toMatchObject({ same: 1, unchecked: [{ why: 'built' }] });
+  expect(reads.mock.calls.length).toBeLessThan(8);
+});
+
 it('says which the sheet has that the option was never drawn with', async () => {
   const got = await run(doors({ names: async () => [...PICKED.names, 'Button/icon'] }));
   expect(got).toMatchObject({ same: 2, unchecked: [{ cell: 'Button/icon', why: 'notDrawn' }] });
@@ -81,6 +98,7 @@ it('says why nothing could be compared', async () => {
     return got.is === 'uncompared' ? got.why : got.is;
   };
   expect(await uncompared({}, { ...PICKED, path: null })).toBe('noSheet');
+  expect(await uncompared({}, { ...PICKED, names: [] })).toBe('noNames');
   expect(await uncompared({ screen: (what) => (what === 'o' ? null : { id: 's', device: 'Laptop' }) })).toBe(
     'noOption',
   );

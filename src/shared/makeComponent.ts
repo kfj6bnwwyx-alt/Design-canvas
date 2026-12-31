@@ -57,6 +57,10 @@ export interface MatchRead {
   more?: true;
   /** Something in it is private, or a field, which isn't read. */
   hidden?: true;
+  /** Of one asked about again: its page has not arrived yet, or says that it is still being drawn. */
+  drawing?: true;
+  /** Of one asked about again: what finds it finds others too. */
+  twice?: true;
   /** How it looks inside and out, of one that was asked about by what finds it. */
   look?: PlaceLook;
 }
@@ -119,6 +123,8 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
   flag(v.ambiguous) &&
   flag(v.more) &&
   flag(v.hidden) &&
+  flag(v.drawing) &&
+  flag(v.twice) &&
   (v.look === undefined || isPlaceLook(v.look));
 
 /** What a page answers `read-matches` with: null in the place of one it no longer finds. */

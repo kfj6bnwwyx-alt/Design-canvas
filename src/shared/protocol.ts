@@ -366,6 +366,8 @@ export type InspectorMessage =
       marked: boolean;
       settled: boolean;
     }
+  /** The fonts a draft's words are to be in that didn't load, as `Inter 700`; said again when that changes (missingFonts.ts). */
+  | { type: 'fonts-missing'; fonts: string[] }
   /** What a component sheet's page says of its cells, said again when that changes (sheetCells.ts). */
   | { type: 'sheet-cells'; sheet: SheetRead }
   /** The × on a match's outline was pressed: the board leaves it out from here on. */
@@ -388,6 +390,8 @@ export type InspectorMessage =
       fresh?: boolean;
       /** The project's selectors it was written leaving out (privateSelectors.ts). */
       leftOut?: string[];
+      /** The rules of the page's fonts that nothing on it uses (pageFonts.ts), for a draft made of the page. */
+      faces?: string;
     };
 
 export type ShellMessage =

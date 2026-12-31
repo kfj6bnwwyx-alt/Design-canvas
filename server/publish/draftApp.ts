@@ -2,10 +2,10 @@
 // icons it links, its images, and the addresses in its own styles. What is none of the app's is left as it was.
 
 import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
+import { parseSrcset, writeSrcset } from '../../src/shared/srcset.ts';
 import type { AppCopier } from './appCopy.ts';
 import type { Want } from './appTypes.ts';
 import { copySet } from './setCopy.ts';
-import { parseSrcset, writeSrcset } from './srcset.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];

@@ -1,8 +1,8 @@
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
+import { parseSrcset } from '../src/shared/srcset.ts';
 import type { AskedPaths } from './askedPaths.ts';
 import { cssRefs } from './publish/cssRefs.ts';
 import { type Found, namedIn } from './publish/draftApp.ts';
-import { parseSrcset } from './publish/srcset.ts';
 import { sheetPaths } from './sheetPaths.ts';
 
 // The paths a page of a site names for its look, read from the markup the canvas itself asked the site for, to draw over

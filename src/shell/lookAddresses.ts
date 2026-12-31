@@ -1,7 +1,8 @@
 // The addresses in two looks of two pages, made to be compared (compareLooks.ts takes them as written): each whole, by
 // its own page, and those of the canvas's own origins as paths, since a draft is served from another than the app. Pure.
 
-import { LOOK_PROPS, type PlaceLook } from '../shared/placeLook.ts';
+import { isShortened, type PlaceLook } from '../shared/placeLook.ts';
+import { parseSrcset, writeSrcset } from '../shared/srcset.ts';
 
 /** Where a look was read. */
 export interface Place {
@@ -13,8 +14,6 @@ export interface Place {
 
 /** One of an address that is of the picture itself, or was cut short, so that nothing is known by it of another. */
 const isCopy = (s: string) => s.includes('data:') || s.includes('blob:');
-const CUT = /… \(\d+, \w+\)$/;
-const isCut = (s: string) => CUT.test(s);
 /** The outline of a drawing, or its points. */
 const isOutline = (s: string) => /^[MmLlHhVvCcSsQqTtAaZz\d\s.,eE+-]+$/.test(s);
 /** What a dev server puts on an address so that a browser loads it again. */
@@ -22,9 +21,9 @@ const STAMP = /([?&])t=\d+(&|$)/;
 
 const unstamped = (path: string) => path.replace(STAMP, (_, before, after) => (after ? before : ''));
 
-/** An address whole; what is none, or isn't all there, as it is. */
+/** An address whole, by the page it is on; what is none, or isn't all there, as it is. */
 function wholeOne(address: string, { page, own }: Place): string {
-  if (!address || address.startsWith('#') || isCopy(address) || isCut(address)) return address;
+  if (!address || isCopy(address) || isShortened(address)) return address;
   const home = own[0] ?? 'http://canvas.invalid';
   try {
     const url = new URL(address, new URL(page, home));
@@ -34,68 +33,91 @@ function wholeOne(address: string, { page, own }: Place): string {
   }
 }
 
-/** A picture's: one address, several for several screens, or an outline, which is none. */
-function wholePicture(value: string, at: Place): string {
-  if (isOutline(value) || isCut(value) || isCopy(value) || !/[\s,]/.test(value)) {
-    return isOutline(value) ? value : wholeOne(value, at);
-  }
-  const each = value.split(/,\s*/).map((one) => one.trim().split(/\s+/));
-  return each.map(([address, ...size]) => [wholeOne(address, at), ...size].join(' ')).join(', ');
-}
+/** What a drawing has instead of an address is left as it is. */
+const wholePicture = (value: string, at: Place): string => (isOutline(value) ? value : wholeOne(value, at));
+
+/** Several addresses for several screens, read as a browser does: only of what was written as such a set. */
+const wholeSet = (value: string, at: Place): string =>
+  isShortened(value) || isCopy(value)
+    ? value
+    : writeSrcset(parseSrcset(value).map((one) => ({ ...one, url: wholeOne(one.url, at) })));
 
 /** Those in a style as a page computes it, which are whole there already. */
 const wholeStyle = (value: string, at: Place): string =>
   value.replace(/url\("([^"]*)"\)/g, (_, address) => `url("${wholeOne(address, at)}")`);
 
-/** Two that differ, where one or both can't be told from the other: a copy of a picture and its file, or a start alone. */
+/**
+ * Two that differ, where one can't be told from the other: a copy of a picture, which may be of the other or a smaller
+ * one of the same, or the starts of two long addresses.
+ */
 const isUntold = (a: string, b: string): boolean =>
-  a !== b && (isCopy(a) !== isCopy(b) || (isCut(a) && isCut(b) && !isCopy(a) && !isOutline(a.replace(CUT, ''))));
+  a !== b &&
+  (isCopy(a) || isCopy(b) || (isShortened(a) && isShortened(b) && !isOutline(a.replace(/… \(\d+, \w+\)$/, ''))));
 
-const placed = (look: PlaceLook, at: Place): PlaceLook => ({
-  ...look,
-  styles: look.styles.map((values) => values.map((v) => (v.includes('url(') ? wholeStyle(v, at) : v))),
-  pictures: look.pictures.map((v) => wholePicture(v, at)),
-  links: look.links.map((v) => wholeOne(v, at)),
-});
+/** What can't be told of two looks: whether a picture is the same one, or a link goes to the same place. */
+type Untold = 'picture' | 'link';
 
-/** `b`'s addresses as `a`'s where they can't be told apart, and whether there were any. */
-function levelled(a: readonly string[], b: readonly string[]): { list: string[]; untold: boolean } {
-  let untold = false;
-  const list = b.map((value, i) => {
-    if (a[i] === undefined || !isUntold(a[i], value)) return value;
-    untold = true;
-    return a[i];
-  });
-  return { list, untold };
+/** One of `b` as it is to be compared with `a`'s in its place, and whether it is only taken for the same. */
+type Levelled = { value: string; untold: boolean };
+
+/** Written the same on both, they are the same, whatever they come to on each page. */
+function level(a: string | undefined, b: string, whole: (value: string, at: Place) => string, at: [Place, Place]) {
+  if (a === undefined) return { value: whole(b, at[1]), untold: false };
+  const [one, other] = [whole(a, at[0]), whole(b, at[1])];
+  if (a === b) return { value: one, untold: false };
+  const untold = isUntold(one, other);
+  return { value: untold ? one : other, untold };
 }
+
+/** `b`'s addresses as `a`'s where they are the same or can't be told apart. */
+const levelled = (
+  a: readonly string[],
+  b: readonly string[],
+  whole: (value: string, at: Place) => string,
+  at: [Place, Place],
+): Levelled[] => b.map((value, i) => level(a[i], value, whole, at));
 
 /** The same of the styles, each element's by the one in its place. */
-function levelledStyles(a: PlaceLook, b: PlaceLook): { look: PlaceLook; untold: boolean } {
-  let untold = false;
-  const styles = b.elements.map(({ style }, i) => {
+function levelledStyles(a: PlaceLook, b: PlaceLook, at: [Place, Place]): Levelled[][] {
+  const whole = (value: string, place: Place) => (value.includes('url(') ? wholeStyle(value, place) : value);
+  return b.elements.map(({ style }, i) => {
     const other = a.elements[i] && a.styles[a.elements[i].style];
-    if (!other) return b.styles[style];
     return b.styles[style].map((value, n) => {
-      const hasPicture = value.includes('url(') || other[n].includes('url(');
-      if (!hasPicture || !LOOK_PROPS[n] || !isUntold(other[n], value)) return value;
-      untold = true;
-      return other[n];
+      const hasPicture = value.includes('url(') || other?.[n].includes('url(');
+      return hasPicture ? level(other?.[n], value, whole, at) : { value, untold: false };
     });
   });
-  return { look: { ...b, styles, elements: b.elements.map((el, i) => ({ ...el, style: i })) }, untold };
 }
 
-/** Both with their addresses whole. `untold`: a picture of one can't be told from the other's, and is taken for the same. */
+const values = (all: Levelled[]): string[] => all.map(({ value }) => value);
+
+/** Both with their addresses whole. `untold`: something of one can't be told from the other's, and is taken for the same. */
 export function comparable(
-  a: { look: PlaceLook; at: Place },
-  b: { look: PlaceLook; at: Place },
-): { a: PlaceLook; b: PlaceLook; untold: boolean } {
-  const one = placed(a.look, a.at);
-  const styled = levelledStyles(one, placed(b.look, b.at));
-  const [pictures, links] = (['pictures', 'links'] as const).map((key) => levelled(one[key], styled.look[key]));
+  { look: a, at: from }: { look: PlaceLook; at: Place },
+  { look: b, at: to }: { look: PlaceLook; at: Place },
+): { a: PlaceLook; b: PlaceLook; untold: Untold | null } {
+  const at: [Place, Place] = [from, to];
+  const styles = levelledStyles(a, b, at);
+  const pictures = levelled(a.pictures, b.pictures, wholePicture, at);
+  const sets = levelled(a.sets ?? [], b.sets ?? [], wholeSet, at);
+  const links = levelled(a.links, b.links, wholeOne, at);
+  const isUntoldIn = (...all: Levelled[][]) => all.flat().some(({ untold }) => untold);
   return {
-    a: one,
-    b: { ...styled.look, pictures: pictures.list, links: links.list },
-    untold: styled.untold || pictures.untold || links.untold,
+    a: {
+      ...a,
+      styles: a.styles.map((set) => set.map((v) => (v.includes('url(') ? wholeStyle(v, from) : v))),
+      pictures: a.pictures.map((v) => wholePicture(v, from)),
+      sets: a.sets?.map((v) => wholeSet(v, from)),
+      links: a.links.map((v) => wholeOne(v, from)),
+    },
+    b: {
+      ...b,
+      elements: b.elements.map((el, i) => ({ ...el, style: i })),
+      styles: styles.map(values),
+      pictures: values(pictures),
+      sets: values(sets),
+      links: values(links),
+    },
+    untold: isUntoldIn(...styles, pictures, sets) ? 'picture' : isUntoldIn(links) ? 'link' : null,
   };
 }

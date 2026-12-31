@@ -18,6 +18,7 @@ import type { Inspectors } from './bridge.ts';
 import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
+import { redrawnAs } from './options.ts';
 import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from './proposals.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -114,7 +115,8 @@ function useProposals(opts: Options): (msg: Described) => void {
 
   const showAgain = (shown: FrameModel, r: ScreenRequest, source: FrameModel | undefined) => {
     const o = latest.current;
-    if (source && shown.id !== source.id) o.tagOption(shown, optionMark(r, source));
+    if (source && shown.id !== source.id) o.tagOption(shown, redrawnAs(source.id, r, shown));
+    else if (shown.optionOf && r.adds) o.tagOption(shown, redrawnAs(shown.optionOf, r, shown));
     if (r.name) o.rename(shown, r.name);
     if (r.height !== undefined) o.setHeight(shown.id, r.height);
     o.reload(shown);
@@ -198,7 +200,7 @@ interface BoardProposals {
   tell: (text: string) => void;
 }
 
-/** Marks a screen as an option for `source`; drawn again, it says what it adds now. */
+/** Marks a screen as an option for `source`. */
 const optionMark = ({ adds, component }: ScreenRequest, source: FrameModel): OptionMark => ({
   optionOf: source.id,
   adds,

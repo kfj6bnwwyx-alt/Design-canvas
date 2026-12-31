@@ -20,6 +20,7 @@ import { instanceCounts } from './instanceCounts.ts';
 import { lateMoves } from './lateMoves.ts';
 import { matchReads } from './matchReads.ts';
 import { menuPicks } from './menuPicks.ts';
+import { fontsMissing, missingFonts } from './missingFonts.ts';
 import { otherReads } from './otherReads.ts';
 import { pageModules } from './pageModules.ts';
 import { placedInstances } from './placedInstances.ts';
@@ -272,6 +273,7 @@ function pageOrSnapshotReady(frameId: string, msg: Message<'ready'>, from: strin
   else {
     // What the last page said of its cells is over.
     sheetReads.set(frameId, null);
+    missingFonts.set(frameId, null);
     pageReady(frameId, msg, from, ctx);
   }
 }
@@ -579,6 +581,9 @@ export function handleInspectorMessage(
       break;
     case 'placed':
       placedHeard(frameId, msg, ctx);
+      break;
+    case 'fonts-missing':
+      fontsMissing(frameId, msg.fonts);
       break;
     case 'sheet-cells':
       sheetReads.set(frameId, msg.sheet);

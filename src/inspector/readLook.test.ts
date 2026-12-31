@@ -104,6 +104,12 @@ describe('what is inside', () => {
     ]);
   });
 
+  it('tells the addresses of a set apart from one with a comma in it', () => {
+    const html = '<picture class="m"><source srcset="/a.png 1x, /b.png 2x"><img src="/w_2,h_2/a.png"></picture>';
+    expect(look(html)).toMatchObject({ pictures: ['/w_2,h_2/a.png'], sets: ['/a.png 1x, /b.png 2x'] });
+    expect(look('<p class="m"><img src="/a.png"></p>').sets).toBeUndefined();
+  });
+
   it('sees a field that went, or says something else, and never what is typed in one', () => {
     const field = (more: string) => `<form class="m"><input ${more}></form>`;
     expect(between(field('placeholder="Email"'), '<form class="m"></form>').what).toEqual(['words “”, was “Email”']);

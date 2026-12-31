@@ -49,16 +49,18 @@ export function parseComponentRequest(v: unknown): ComponentRequest | null {
 export const parseOptionComponent = (v: unknown): OptionComponent | null =>
   isObject(v) && isId(v.id) && str(v.name) && v.name ? { id: v.id, name: v.name.slice(0, MAX_COMPONENT_NAME) } : null;
 
-/** What an option adds and whose it is, for a screen: neither where there is nothing to say. */
+/** What an option adds and whose it is, for a screen: neither where it isn't said; an empty list says it adds nothing. */
 export function parseOptionFacts(v: Record<string, unknown>): { adds?: string[]; component?: OptionComponent } {
-  const adds = parseAdds(v.adds);
   const component = parseOptionComponent(v.component);
-  return { ...(adds.length && { adds }), ...(component && { component }) };
+  return { ...(Array.isArray(v.adds) && { adds: parseAdds(v.adds) }), ...(component && { component }) };
 }
+
+/** The words before the names of what an option adds, which there is room for or not. */
+export const addsWords = (adds: readonly string[]): string => `Adds ${adds.length === 1 ? 'a prop' : 'props'}:`;
 
 /** What an option adds, on its name bar; null for one that adds nothing. */
 export const addsText = (adds: readonly string[] | undefined): string | null =>
-  adds?.length ? `Adds ${adds.length === 1 ? 'a prop' : 'props'}: ${adds.join(', ')}` : null;
+  adds?.length ? `${addsWords(adds)} ${adds.join(', ')}` : null;
 
 /** What is asked for where the person wrote nothing. */
 export const DEFAULT_WISH = 'Show me clearly different versions of it.';

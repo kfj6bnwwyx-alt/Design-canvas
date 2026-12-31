@@ -5,7 +5,7 @@
 import { isObject, str } from '../shared/guards.ts';
 import type { MatchRead, MatchRef } from '../shared/makeComponent.ts';
 import { bringUpToDate, type CheckDoors, EVERY, LOOK_FOR, STILL, settled, sleep, TRIES } from './movedRun.ts';
-import { type CellLooks, type CellsCompared, compareCells } from './optionCheck.ts';
+import { type CellLooks, type CellsCompared, type CellWhy, compareCells } from './optionCheck.ts';
 
 /** An option picked for a component, kept for the tab until what came of it is told. */
 export interface Picked {
@@ -34,6 +34,7 @@ export interface OptionDoors extends CheckDoors {
 
 /** Why nothing could be compared, as it's told. */
 export const UNCOMPARED = {
+  noNames: 'the project’s code couldn’t be read as the option was picked, so which examples to compare isn’t known.',
   noSheet: 'there is no sheet of it to compare with the option.',
   noOption: 'the option is no longer on the board.',
   offBoard: 'its sheet is no longer on the board.',
@@ -63,7 +64,8 @@ export const cellRef = (name: string): MatchRef => ({
 
 /** The two screens, or why they can't be compared. */
 function pairOf({ optionId, path, names }: Picked, doors: OptionDoors) {
-  if (path === null || !names.length) return 'noSheet';
+  if (path === null) return 'noSheet';
+  if (!names.length) return 'noNames';
   const [option, sheet] = [doors.screen(optionId), doors.screen(path)];
   if (!option) return 'noOption';
   if (!sheet) return 'offBoard';
@@ -75,8 +77,11 @@ const looksOf = (names: string[], got: (MatchRead | null)[], own: string[]): Cel
   cells: new Map(names.map((name, i) => [name, got[i] ?? null])),
 });
 
+/** Those that may only be so until the page has drawn the rest. */
+const MAY_COME: ReadonlySet<CellWhy> = new Set(['notOnSheet', 'notDrawn', 'drawing']);
+
 const isAlike = ({ differ, unchecked }: CellsCompared): boolean =>
-  !differ.length && unchecked.every(({ why }) => why !== 'notOnSheet' && why !== 'notDrawn');
+  !differ.length && !unchecked.some(({ why }) => MAY_COME.has(why));
 
 /** Read both until all is alike, twice running, or the time is up: a page draws in steps. */
 async function readBoth(

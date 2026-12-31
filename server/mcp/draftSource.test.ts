@@ -95,6 +95,30 @@ describe('draftSource', () => {
     }
   });
 
+  it('has a sheet’s open screen say how it looks now though there is a copy, which may be of other code', async () => {
+    const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };
+    let html = PAGE.replace('<p>x</p>', '<p>old</p>');
+    const fresh = vi.fn(async () => {
+      html = PAGE;
+      return true;
+    });
+    const out = await draftSource(sheet, sources({ lastSeen: async () => ({ info, html }), fresh }));
+    expect('html' in out && out.html).toContain('<p>x</p>');
+    // Where none is open, the copy there is has to do, and that is said.
+    vi.useFakeTimers();
+    const drawing = draftSource(sheet, sources({ fresh: async () => false }));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    expect(await drawing).toMatchObject({ from: expect.stringContaining('no open screen of it answered') });
+  });
+
+  it('has the fonts of the page that nothing on it uses yet, for what is swapped in', async () => {
+    const faces = '@font-face { font-family: Inter; font-weight: 700; src: url("http://localhost:4401/b.woff2"); }';
+    const lastSeen = async () => ({ info, html: PAGE, faces });
+    const out = await draftSource({ ...swap, css: '.t { font-weight: 700 }' }, sources({ lastSeen }));
+    expect('html' in out && out.html).toContain(`<style>${faces}</style><style>.t { font-weight: 700 }</style></head>`);
+  });
+
   it('never makes an option from a sheet as it is served, which is empty until its script runs', async () => {
     const readPage = vi.fn(async () => ({ html: PAGE }));
     const sheet = { ...swap, from_page: '/.canvas-sheet/Button.html' };

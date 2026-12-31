@@ -254,7 +254,7 @@ export class SnapshotStore {
     if (sharpener.zoomFor(frameId) > 1) this.changes.forget(page, width);
     this.changes.note(page, width, msg.html);
     const status = typeof msg.status === 'number' ? { status: msg.status } : {};
-    const { html, scrollY, leftOut, elements } = msg;
+    const { html, scrollY, leftOut, elements, faces } = msg;
     const sharp = sharpener.zoomFor(frameId) > 1 && { sharp: true };
     const body = JSON.stringify({
       page,
@@ -264,6 +264,7 @@ export class SnapshotStore {
       ...status,
       ...(leftOut && { leftOut }),
       elements,
+      faces,
       ...sharp,
     });
     const pending: Pending = {

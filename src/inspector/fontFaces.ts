@@ -201,3 +201,10 @@ export function chooseFaces(
   const leftOut = new Set(faces.filter((f) => !winning.has(f.key)).map((f) => f.key));
   return { winners, leftOut };
 }
+
+/** The faces nothing on the page has loaded, each by the last rule for it: what is made of the page may use one. */
+export function unusedFaces<T extends FaceInfo>(faces: readonly T[], loadedIds: ReadonlySet<string>): T[] {
+  const last = new Map<string, T>();
+  for (const face of faces) if (!loadedIds.has(face.id)) last.set(face.id, face);
+  return [...last.values()];
+}

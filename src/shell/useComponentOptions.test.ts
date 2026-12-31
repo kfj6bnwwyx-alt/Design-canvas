@@ -15,7 +15,7 @@ beforeEach(() => {
   whole = false;
 });
 
-function setup(making: string | null = null) {
+function setup(making: string | null = null, settled = async () => {}) {
   const state = { turns: [] as Turn[] };
   const plan = { title: 'A sheet', path: '/.canvas-sheet/A.html', cells: 1, names: ['A/default'], left: 0, out: 0 };
   const doors = {
@@ -32,7 +32,7 @@ function setup(making: string | null = null) {
   const show = vi.fn((_: unknown, next?: (how: SheetShown) => void) => {
     then = next;
   });
-  const view = renderHook(() => useComponentOptions({ ...state, doors, sheet: { making, starting: false, show } }));
+  const view = renderHook(() => useComponentOptions({ ...state, doors, sheet: { making, settled, show } }));
   const press = () => act(async () => view.result.current.explore(A, { what: 'x', count: 2 }));
   return { view, state, doors, show, press, now: () => view.result.current };
 }
@@ -73,6 +73,28 @@ it('waits for a sheet that is being made', async () => {
   await press();
   expect(show).not.toHaveBeenCalled();
   expect(now().notice).toBe('Claude is making the B sheet. Explore options again once it’s there.');
+});
+
+it('waits for a sheet that is only just being put on the board, and then draws options of it', async () => {
+  whole = true;
+  let go = () => {};
+  const { doors, now } = setup(null, () => new Promise<void>((resolve) => (go = resolve)));
+  await act(async () => void now().explore(A, { what: 'x', count: 2 }));
+  expect([now().busy, doors.ask.mock.calls.length]).toEqual([true, 0]);
+  await act(async () => go());
+  expect(doors.ask).toHaveBeenCalledTimes(1);
+  expect([now().busy, now().notice]).toEqual([false, null]);
+});
+
+it('never waits for good: a sheet of another that is being made is said', async () => {
+  const { press, doors, now } = setup();
+  await press();
+  await act(async () => then?.('busy'));
+  expect([now().busy, now().notice]).toEqual([
+    false,
+    'Claude is making another sheet. Explore options of A again once it’s there.',
+  ]);
+  expect(doors.ask).not.toHaveBeenCalled();
 });
 
 it('says that they are being drawn for as long as the run goes, and asks for no more meanwhile', async () => {

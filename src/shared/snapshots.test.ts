@@ -19,6 +19,21 @@ it('takes a snapshot only as the shell would send it', () => {
     expect(parseSnapshotUpload(bad)).toBeNull();
 });
 
+it('takes the fonts a page doesn’t use only as rules of fonts, and no more than there is room for', () => {
+  const ok = { page: '/shop', width: 390, html: '<p>hi</p>', scrollY: 0 };
+  const face = '@font-face { font-family: "Inter"; src: url("/a.woff2") format("woff2"); }';
+  expect(parseSnapshotUpload({ ...ok, faces: `${face}\n${face}` })?.faces).toBe(`${face}\n${face}`);
+  for (const faces of [
+    `${face} p { color: red }`,
+    '@font-face { font-family: "</style><script>"; }',
+    '@import url(x);',
+    '',
+    7,
+    `${face}\n`.repeat(2000),
+  ])
+    expect(parseSnapshotUpload({ ...ok, faces })).toEqual(ok);
+});
+
 it('takes the status a screen says its page was loaded with only as an HTTP status, and drops anything else', () => {
   const ok = { page: '/shop', width: 390, html: '<p>hi</p>', scrollY: 0 };
   expect(parseSnapshotUpload({ ...ok, status: 401 })).toEqual({ ...ok, status: 401 });

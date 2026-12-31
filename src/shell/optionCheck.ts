@@ -3,7 +3,7 @@
 // is said to be so. A difference is told and fails nothing. Pure; optionRun.ts does the looking.
 
 import type { MatchRead } from '../shared/makeComponent.ts';
-import type { PlaceLook, Unread } from '../shared/placeLook.ts';
+import { LOOK_PROPS, type PlaceLook, type Unread } from '../shared/placeLook.ts';
 import { compareLooks } from './compareLooks.ts';
 import { comparable } from './lookAddresses.ts';
 
@@ -18,7 +18,12 @@ export interface CellLooks {
 const REASONS = {
   notDrawn: 'The option doesn’t show #.',
   notOnSheet: 'The sheet doesn’t show #.',
-  picture: 'A picture in # was written into one of the two, so it can’t be told whether it is the same.',
+  twice: 'More than one example of that name is there, so which is which isn’t known.',
+  drawing: 'It was still being drawn when the time to look was up.',
+  nothing: 'Nothing is drawn in #, in the option or now, so there is nothing to compare.',
+  font: 'A font the option uses didn’t load in it, so its letters and what they take the room of weren’t compared.',
+  picture: 'A picture in # was written into the page, so it can’t be told whether it is the same.',
+  link: 'A link in # has too long an address to compare to its end.',
   built: 'Built of other elements than the option, so not all could be compared.',
   private: 'Something private is in #, which isn’t read.',
   long: 'There is too much in # to compare.',
@@ -39,20 +44,54 @@ const boxless = (look: PlaceLook): PlaceLook => ({
   elements: look.elements.map((el, i) => (i ? el : { ...el, box: [0, 0, 0, 0] })),
 });
 
+/** Whether nothing of a cell shows: no words, no picture, and nothing that takes room. What can't be read may show. */
+const isBare = ({ elements, words, pictures, sets, unread }: PlaceLook): boolean =>
+  !unread && !words && !pictures.length && !sets?.length && elements.slice(1).every(({ box }) => !box[2] || !box[3]);
+
+const OF_LETTERS = new Set<string>(['font-family', 'font-weight', 'font-style', 'font-variant', 'line-height']);
+
+/** Without what hangs on the font its words are in: its name, and all sizes and places, which the letters give. */
+const fontless = (look: PlaceLook): PlaceLook => ({
+  ...look,
+  styles: look.styles.map((values) => values.map((value, i) => (OF_LETTERS.has(LOOK_PROPS[i]) ? '' : value))),
+  elements: look.elements.map((el) => ({ ...el, box: [0, 0, 0, 0] })),
+});
+
 type Verdict = { what: string[] } | CellWhy | 'same';
+
+/** Why the two say nothing of each other, or null. */
+function whyNot(option: MatchRead, sheet: MatchRead): CellWhy | null {
+  if (option.twice || sheet.twice) return 'twice';
+  if (option.drawing || sheet.drawing) return 'drawing';
+  // Seen in one look and not in the other, it would be told as the component's own.
+  return option.look?.unread === 'preview' || sheet.look?.unread === 'preview' ? 'preview' : null;
+}
+
+/** What there is to say where one draws nothing or both do; null where both draw something. */
+function ofBare(option: PlaceLook, sheet: PlaceLook): Verdict | null {
+  const [was, is] = [isBare(option), isBare(sheet)];
+  if (was && is) return 'nothing';
+  if (is) return option.unread ? null : { what: ['shows nothing, where the option had something'] };
+  return was && !sheet.unread ? { what: ['shows something, where the option had nothing'] } : null;
+}
+
+const lacksFont = ({ look }: MatchRead): boolean => !!look?.fonts?.length;
 
 function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly string[][]): Verdict {
   if (!sheet?.look) return 'notOnSheet';
   if (!option?.look) return 'notDrawn';
-  // Seen in one look and not in the other, it would be told as the component's own.
-  if (option.look.unread === 'preview' || sheet.look.unread === 'preview') return 'preview';
+  const said = whyNot(option, sheet) ?? ofBare(option.look, sheet.look);
+  if (said) return said;
   const { a, b, untold } = comparable(
     { look: boxless(option.look), at: { page: option.page, own: own[0] } },
     { look: boxless(sheet.look), at: { page: sheet.page, own: own[1] } },
   );
-  const { what, unsure } = compareLooks(a, b, 'the option');
+  const noFont = lacksFont(option) || lacksFont(sheet);
+  const { what, unsure } = noFont
+    ? compareLooks(fontless(a), fontless(b), 'the option')
+    : compareLooks(a, b, 'the option');
   if (what.length) return { what };
-  return unsure ?? (untold ? 'picture' : 'same');
+  return unsure ?? (noFont ? 'font' : null) ?? untold ?? 'same';
 }
 
 /** The sheet's cells against the option's, in the order the sheet has them. */

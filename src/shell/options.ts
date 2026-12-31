@@ -3,8 +3,10 @@
 
 import type { AskRequest } from '../shared/claude.ts';
 import { addsText } from '../shared/componentOptions.ts';
+import { sheetAt } from '../shared/componentSheet.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { type FrameModel, frameLabel } from './board.ts';
+import type { OptionMark } from './boardChanges.ts';
 
 const sourceId = (f: FrameModel) => f.optionOf ?? f.variant?.of;
 
@@ -42,10 +44,18 @@ export interface PickPlan {
   /**
    * What follows: nothing (the screen as it was won); the draft takes on the winner's page (`adopt`); the app gets
    * built like the winning draft (`build`); the component the winner is an option of is changed, for every use
-   * (`component`); or the winning variant's edits go to Claude (`send`).
+   * (`component`); the winning variant's edits go to Claude (`send`); or none of it, since which component it is an
+   * option of has been lost (`lost`).
    */
-  next: 'nothing' | 'adopt' | 'build' | 'component' | 'send';
+  next: 'nothing' | 'adopt' | 'build' | 'component' | 'send' | 'lost';
 }
+
+/** An option drawn again: what it isn't said to be now it still is, so a tweak doesn't lose which component it is of. */
+export const redrawnAs = (
+  optionOf: string,
+  said: Pick<FrameModel, 'adds' | 'component'>,
+  was: Pick<FrameModel, 'adds' | 'component'>,
+): OptionMark => ({ optionOf, adds: said.adds ?? was.adds, component: said.component ?? was.component });
 
 /** What picking this screen means, or null if it isn't in a choice. */
 export function planPick(frames: FrameModel[], winnerId: string): PickPlan | null {
@@ -60,6 +70,8 @@ export function planPick(frames: FrameModel[], winnerId: string): PickPlan | nul
   if (winner.variant) return { source, winner, remove: others, next: 'send' };
   // It stays, for the component to be compared with once it is changed.
   if (winner.component) return { source, winner, remove: others, next: 'component' };
+  // Building it as a page would be building the sheet's.
+  if (sheetAt(source.path.split(/[?#]/)[0]) !== null) return { source, winner, remove: [], next: 'lost' };
   // A draft becomes its winner, in its own place. An app's page has to be built, so the winner stays to work from.
   return draftSlug(source.path)
     ? { source, winner, remove: options, next: 'adopt' }

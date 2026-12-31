@@ -4,10 +4,10 @@
 // if the file can be fetched (the app's own, or with CORS: Google Fonts allows it) and fits the 600 KB of fonts, the
 // smallest first. The rules are found in every sheet the page has, in its open shadow roots, in another site's
 // stylesheet the snapshot writes in as text, and in an `@import` the page can't read (Google Fonts by `@import`), which is
-// fetched, so these are written in as the faces used and nothing is requested. Unused faces are left out; a face used
-// but not carried stays as it was.
+// fetched, so these are written in as the faces used and nothing is requested. Unused faces are left out and
+// sent beside it (`unused`), for a draft made of the page; a face used but not carried stays as it was.
 
-import { MAX_SNAPSHOT_FONTS } from '../shared/snapshots.ts';
+import { isFaceRules, MAX_SNAPSHOT_FACES, MAX_SNAPSHOT_FONTS } from '../shared/snapshots.ts';
 import { isOwnSheet } from './embedShield.ts';
 import {
   chooseFaces,
@@ -20,10 +20,11 @@ import {
   sniffFont,
   sourceOrder,
   type Taken,
+  unusedFaces,
   withinBudget,
 } from './fontFaces.ts';
 import { openRootsIn } from './openRoots.ts';
-import { type CssAssets, pageSheets, sheetText, wholeUrl } from './pageSheets.ts';
+import { type CssAssets, pageSheets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
 
 /** How a font file is read, as data and the format it is; a test stands in for it. */
 export type ReadFont = (url: string, signal: AbortSignal) => Promise<{ data: string; format: string } | null>;
@@ -79,6 +80,8 @@ const pageFontFiles = rememberedFonts(fetchFont);
 interface Face extends FaceInfo {
   rule: CSSFontFaceRule;
   sources: FaceSource[];
+  /** What its addresses are read against. */
+  base: string;
 }
 
 /** What a rule is, as `FaceDescriptor`, from its own declarations. */
@@ -95,7 +98,7 @@ function faceOf(rule: CSSFontFaceRule, base: string): Face {
   const read = (name: string) => rule.style.getPropertyValue(name);
   const sources = faceSources(read('src'), base);
   const id = faceId(descriptorOf(read));
-  return { rule, sources, id, key: `${id}|${sources.map((s) => s.url).join(',')}` };
+  return { rule, sources, base, id, key: `${id}|${sources.map((s) => s.url).join(',')}` };
 }
 
 /** The keys a rule is told apart by at the time the page is written out (`CssAssets.face`). */
@@ -184,6 +187,8 @@ export interface FontPlan {
   assets: Required<Pick<CssAssets, 'face' | 'imported'>>;
   /** Another site's stylesheet's text with its faces as the plan has them; the text as it was if it has none. */
   remote(text: string, address: string): string;
+  /** The rules of the faces nothing on the page uses, with their addresses whole: a draft made of the page may use one. */
+  unused: string;
 }
 
 /** The rules of every sheet the page has, with those of sheets written in as text and of imports it couldn't read. */
@@ -255,10 +260,28 @@ export async function planFonts(doc: Document, o: FontOptions = {}): Promise<Fon
     );
     const taken: Taken[] = [...carried].map(([id, c]) => ({ id, url: c.url, size: c.size }));
     const kept = withinBudget(taken, o.budget ?? MAX_SNAPSHOT_FONTS);
-    return writtenWith(carried, kept, leftOut, imported);
+    return { ...writtenWith(carried, kept, leftOut, imported), unused: unusedText(faces, loaded) };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Families the page uses first: another weight of one is what a change most often wants. */
+function unusedText(faces: readonly Face[], loaded: ReadonlySet<string>): string {
+  const family = (face: Face) => face.rule.style.getPropertyValue('font-family');
+  const inUse = new Set(faces.filter(({ id }) => loaded.has(id)).map(family));
+  const unused = unusedFaces(faces, loaded);
+  const texts = [...unused.filter((f) => inUse.has(family(f))), ...unused.filter((f) => !inUse.has(family(f)))].map(
+    ({ rule, base }) => wholeUrlsInCss(rule.cssText, base),
+  );
+  let room = MAX_SNAPSHOT_FACES;
+  return texts
+    .filter((text) => {
+      if (!isFaceRules(text) || text.length + 1 > room) return false;
+      room -= text.length + 1;
+      return true;
+    })
+    .join('\n');
 }
 
 function writtenWith(
@@ -266,7 +289,7 @@ function writtenWith(
   kept: ReadonlySet<string>,
   leftOut: ReadonlySet<string>,
   imported: ReadonlyMap<string, CSSStyleSheet>,
-): FontPlan {
+): Omit<FontPlan, 'unused'> {
   const assets: FontPlan['assets'] = {
     face: (rule, base) => {
       const key = ruleKey(rule, base);

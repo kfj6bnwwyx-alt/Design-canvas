@@ -2,24 +2,9 @@
 // a page's own word: it is shown as text, about its own screen.
 
 import type { SheetRead } from '../shared/componentSheet.ts';
+import { frameStore } from './frameStore.ts';
 
-export function sheetReadsStore() {
-  const reads = new Map<string, SheetRead>();
-  const listeners = new Set<() => void>();
-  return {
-    of: (frameId: string): SheetRead | null => reads.get(frameId) ?? null,
-    /** Null as another page loads there. */
-    set: (frameId: string, read: SheetRead | null): void => {
-      if (read) reads.set(frameId, read);
-      else if (!reads.delete(frameId)) return;
-      for (const heard of listeners) heard();
-    },
-    subscribe: (heard: () => void) => {
-      listeners.add(heard);
-      return () => listeners.delete(heard);
-    },
-  };
-}
+export const sheetReadsStore = () => frameStore<SheetRead>();
 
 /** The shell's own. */
 export const sheetReads = sheetReadsStore();

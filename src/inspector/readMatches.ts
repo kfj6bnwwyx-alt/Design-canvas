@@ -238,16 +238,37 @@ function readMatch(el: Element): MatchRead {
 
 export const readMatches = (els: readonly Element[]): MatchRead[] => els.slice(0, MAX_READ_MATCHES).map(readMatch);
 
+const CELL = 'data-canvas-cell';
+/** What a cell of a sheet has once it is drawn, or won't be (server/claude/sheetPage.ts). */
+const CELL_IS_OVER = [`${CELL}-ready`, `${CELL}-error`, `${CELL}-empty`];
+
+/** What is to be known of one before it is compared: that it may not be all there yet, and that it isn't the only one. */
+function cellSays(
+  el: Element,
+  { arrived, isSheet }: { arrived: boolean; isSheet: boolean },
+): Pick<MatchRead, 'drawing' | 'twice'> {
+  const has = (name: string) => real(el, 'hasAttribute')(name);
+  const isWaiting = isSheet && has(CELL) && !CELL_IS_OVER.some(has);
+  const name = real(el, 'getAttribute')(CELL);
+  const isTwin = (other: Element) => other !== el && real(other, 'getAttribute')(CELL) === name;
+  const twice = name !== null && [...document.querySelectorAll(`[${CELL}]`)].some(isTwin);
+  return { ...((!arrived || isWaiting) && { drawing: true }), ...(twice && { twice: true }) };
+}
+
 /**
  * The same ones read again, in their order, with null for one that's gone. The component may have given them other
  * classes, so one its selector doesn't find is looked for where it was: there, and of the same tag, or not at all.
  * These are to be compared, so each has its look; `wears` says which elements have the preview of an edit on them.
  */
-export function readAgain(refs: readonly MatchRef[], wears?: (el: Element) => boolean): (MatchRead | null)[] {
+export function readAgain(
+  refs: readonly MatchRef[],
+  wears?: (el: Element) => boolean,
+  how: { arrived: boolean; isSheet: boolean } = { arrived: true, isSheet: false },
+): (MatchRead | null)[] {
   return refs.slice(0, MAX_READ_MATCHES).map(({ selector, ambiguous, at }) => {
     const named = ambiguous ? null : resolveSelector(selector);
     const tag = at.split(' ')[1];
     const el = named && (!tag || real(named, 'localName') === tag) ? named : atPlace(at);
-    return el && { ...readMatch(el), look: readLook(el, wears) };
+    return el && { ...readMatch(el), ...cellSays(el, how), look: readLook(el, wears) };
   });
 }

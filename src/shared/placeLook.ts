@@ -69,6 +69,18 @@ export const LOOK_PROPS = [
 export const MAX_LOOK_ELEMENTS = 300;
 const MAX_START = 180;
 export const MAX_LOOK_VALUE = 220;
+/** The same of a style, whose colours are only told to be the same by reading them. */
+export const MAX_LOOK_STYLE = 640;
+/** What a mark of how long the rest was takes. */
+const MARK = MAX_LOOK_VALUE - MAX_START;
+
+/** How many fonts that didn't load are named, and how long a name may be. */
+export const MAX_MISSING_FONTS = 12;
+export const MAX_FONT_NAME = 80;
+export const isFontList = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length <= MAX_MISSING_FONTS &&
+  v.every((name) => typeof name === 'string' && name.length <= MAX_FONT_NAME);
 
 /** Why one couldn't be read whole: private, too much in it, something no page can read, or an edit's preview on it. */
 export const UNREAD = ['private', 'long', 'closed', 'preview'] as const;
@@ -92,7 +104,11 @@ export interface PlaceLook {
   words: string;
   /** The addresses of its pictures, and the outlines of its drawings. */
   pictures: string[];
+  /** The `srcset`s its pictures have, each several addresses; missing where none has one. */
+  sets?: string[];
   links: string[];
+  /** The fonts it uses that didn't load, as `Inter 700`: other letters stand in for them. */
+  fonts?: string[];
   /** Not all of it was read, so that nothing is known to be the same. */
   unread?: Unread;
 }
@@ -105,8 +121,11 @@ function digest(s: string): string {
 }
 
 /** A value short enough to send that is still another where any of it is: its start, its length and its digest. */
-export const whole = (s: string): string =>
-  s.length <= MAX_START ? s : `${s.slice(0, MAX_START)}… (${s.length}, ${digest(s)})`;
+export const whole = (s: string, max = MAX_LOOK_VALUE): string =>
+  s.length <= max - MARK ? s : `${s.slice(0, max - MARK)}… (${s.length}, ${digest(s)})`;
+
+/** Whether it is only the start of one. */
+export const isShortened = (s: string): boolean => /… \(\d+, \w+\)$/.test(s);
 
 /** As much of one as is there to be read, without what stands for the rest. */
 export const startOf = (s: string): string => (s.length <= MAX_START ? s : `${s.slice(0, MAX_START)}…`);
@@ -126,8 +145,9 @@ const isElement = (v: unknown, styles: number): boolean =>
   v.box.length === 4 &&
   v.box.every((n) => Number.isFinite(n));
 
+const isValue = (v: unknown): boolean => typeof v === 'string' && v.length <= MAX_LOOK_STYLE;
 const isStyle = (v: unknown): boolean =>
-  listOf(v, LOOK_PROPS.length, short) && (v as unknown[]).length === LOOK_PROPS.length;
+  listOf(v, LOOK_PROPS.length, isValue) && (v as unknown[]).length === LOOK_PROPS.length;
 
 /** Whether a page's answer is one the inspector would give. */
 export function isPlaceLook(v: unknown): v is PlaceLook {
@@ -139,6 +159,8 @@ export function isPlaceLook(v: unknown): v is PlaceLook {
     short(v.words) &&
     listOf(v.pictures, MAX_LOOK_ELEMENTS, short) &&
     listOf(v.links, MAX_LOOK_ELEMENTS, short) &&
+    (v.sets === undefined || listOf(v.sets, MAX_LOOK_ELEMENTS, short)) &&
+    (v.fonts === undefined || isFontList(v.fonts)) &&
     (v.unread === undefined || UNREAD.includes(v.unread as Unread))
   );
 }

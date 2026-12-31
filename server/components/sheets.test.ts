@@ -292,5 +292,7 @@ describe('the examples options are drawn of', () => {
     });
     expect((await on.plan(ID))?.names).toEqual(ALL);
     expect(await on.examples('../../secret.ts#Button')).toBeNull();
+    expect(await on.componentOf('Button')).toBe(ID);
+    expect(await on.componentOf('Nothing')).toBeNull();
   });
 });

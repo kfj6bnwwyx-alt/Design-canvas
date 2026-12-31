@@ -21,6 +21,18 @@ const taller = (look: PlaceLook): PlaceLook => ({
   elements: look.elements.map((el, i) => (i === 1 ? { ...el, box: [0, 0, 100, 30] } : el)),
 });
 const pictured = (...pictures: string[]): PlaceLook => ({ ...Save, pictures });
+const setOf = (...sets: string[]): PlaceLook => ({ ...Save, sets });
+const linked = (href: string): PlaceLook => ({ ...Save, links: [href] });
+/** One with nothing in it but what takes no room. */
+const Empty: PlaceLook = {
+  ...looks(''),
+  elements: Save.elements.map((el, i) => (i ? { ...el, box: [0, 0, 100, 0] } : el)),
+};
+/** `match` with more said of it than how it looks. */
+const more = (read: Read, name: string, says: Partial<MatchRead>, page = SHEET): CellLooks => {
+  const all = side(page, read);
+  return { ...all, cells: new Map([...all.cells].map(([n, m]) => [n, m && n === name ? { ...m, ...says } : m])) };
+};
 
 describe('compareCells', () => {
   it('is alike where every cell is', () => {
@@ -74,10 +86,12 @@ describe('compareCells', () => {
   });
 
   it('makes addresses whole first: a draft is served elsewhere, and what a dev server adds is no part of one', () => {
-    const drawn = pictured('http://localhost:4401/src/logo.svg', '#mark', 'M0 0h8', '/a.png 1x, /b.png 2x');
-    const live = pictured('../src/logo.svg?t=1723', '#mark', 'M0 0h8', 'http://localhost:4401/a.png 1x,/b.png 2x');
+    const drawn = pictured('http://localhost:4401/src/logo.svg', '#mark', 'M0 0h8');
+    const live = pictured('../src/logo.svg?t=1723', '#mark', 'M0 0h8');
     expect(compared({ a: drawn }, { a: live }).same).toBe(1);
-    const linked = (href: string) => ({ ...Save, links: [href] });
+    const set = setOf('/a.png 1x, /b.png 2x');
+    expect(compared({ a: set }, { a: setOf('http://localhost:4401/a.png 1x,/b.png 2x') }).same).toBe(1);
+    expect(compared({ a: set }, { a: setOf('/a.png 1x, /c.png 2x') }).differ).toHaveLength(1);
     expect(compared({ a: linked('/orders') }, { a: linked('http://localhost:4402/orders') }).same).toBe(1);
     expect(compared({ a: linked('/orders') }, { a: linked('https://elsewhere.example/orders') }).differ).toHaveLength(
       1,
@@ -86,6 +100,78 @@ describe('compareCells', () => {
     const same = compared({ a: back('http://localhost:4402/x.png') }, { a: back('http://localhost:4401/x.png?t=9') });
     expect(same.same).toBe(1);
     expect(compared({ a: back('/x.png') }, { a: back('/y.png') }).differ).toHaveLength(1);
+  });
+
+  it('takes an address for the same that is written the same on both, or comes to the same from each page', () => {
+    for (const href of ['?page=2', '#more', 'orders/1', './a', ''])
+      expect(compared({ a: linked(href) }, { a: linked(href) }).same, href).toBe(1);
+    // The option is made of a copy of the sheet, whose addresses were made whole there.
+    expect(compared({ a: linked(`${SHEET}?page=2`) }, { a: linked('?page=2') }).same).toBe(1);
+    expect(compared({ a: linked(`http://localhost:4401${SHEET}#more`) }, { a: linked('#more') }).same).toBe(1);
+    expect(compared({ a: linked('?page=2') }, { a: linked('?page=3') }).differ).toHaveLength(1);
+    expect(compared({ a: linked('#more') }, { a: linked('#less') }).differ).toHaveLength(1);
+  });
+
+  it('never takes the commas in one picture’s address for several pictures', () => {
+    for (const src of ['https://res.example/image/upload/w_200,h_200/face.jpg', 'a.jpg?crop=faces,top']) {
+      const whole = new URL(src, `http://localhost:4401${SHEET}`).href;
+      expect(compared({ a: pictured(whole) }, { a: pictured(src) }).same, src).toBe(1);
+      expect(compared({ a: setOf(`${whole} 2x`) }, { a: setOf(`${src} 2x`) }).same, src).toBe(1);
+    }
+    expect(compared({ a: pictured('/a,b.jpg') }, { a: pictured('/a,c.jpg') }).differ).toHaveLength(1);
+  });
+
+  it('can’t tell two copies of a picture apart, nor two addresses that were cut short', () => {
+    const back = (url: string) => styled(Save, { 'background-image': whole(`url("${url}")`, 640) });
+    const got = compared(
+      { a: pictured('data:image/webp;base64,AA'), b: back('data:image/webp;base64,AA') },
+      { a: pictured('blob:http://localhost:4401/1'), b: back('data:image/png;base64,BB') },
+    );
+    expect(got.unchecked.map(({ why }) => why)).toEqual(['picture', 'picture']);
+    const long = (end: string) => linked(whole(`/orders?q=${'x'.repeat(400)}${end}`));
+    expect(compared({ a: long('1') }, { a: long('2') }).unchecked).toEqual([{ cell: 'a', why: 'link' }]);
+    expect(optionNotes(compared({ a: long('1') }, { a: long('2') }))[0]).toBe(
+      'Not checked: a. A link in it has too long an address to compare to its end.',
+    );
+  });
+
+  it('never says that two that draw nothing look alike, and that one that did has gone', () => {
+    expect(compared({ a: Empty }, { a: Empty }).unchecked).toEqual([{ cell: 'a', why: 'nothing' }]);
+    expect(compared({ a: Save }, { a: Empty }).differ).toEqual([
+      { cell: 'a', what: ['shows nothing, where the option had something'] },
+    ]);
+    const bare = { ...Empty, elements: Empty.elements.slice(0, 1) };
+    expect(compared({ a: Save }, { a: bare }).differ).toHaveLength(1);
+    expect(compared({ a: bare }, { a: Save }).differ).toEqual([
+      { cell: 'a', what: ['shows something, where the option had nothing'] },
+    ]);
+    // What is private may show, though none of it was read.
+    const shut = { ...bare, unread: 'private' as const };
+    expect(compared({ a: shut }, { a: shut }).unchecked).toMatchObject([{ why: 'private' }]);
+  });
+
+  it('says of one that is still being drawn, or is there twice, that it was not checked', () => {
+    const option = side(OPTION, { a: Save });
+    expect(compareCells(option, more({ a: looks('…') }, 'a', { drawing: true })).unchecked).toEqual([
+      { cell: 'a', why: 'drawing' },
+    ]);
+    expect(compareCells(more({ a: Save }, 'a', { twice: true }, OPTION), side(SHEET, { a: Save })).unchecked).toEqual([
+      { cell: 'a', why: 'twice' },
+    ]);
+  });
+
+  it('leaves out what hangs on a font that didn’t load, and tells the rest', () => {
+    const bold = (look: PlaceLook) => styled(look, { 'font-weight': '700' });
+    const without = { ...bold(Save), fonts: ['Inter 700'] };
+    expect(compared({ a: without }, { a: taller(Save) })).toEqual({
+      same: 0,
+      differ: [],
+      unchecked: [{ cell: 'a', why: 'font' }],
+    });
+    expect(compared({ a: without }, { a: styled(taller(Save), { color: 'red' }) }).differ[0].what).toEqual([
+      'color red, the option 0px',
+      'p in it: color red, the option 0px',
+    ]);
   });
 
   it('can’t tell a picture that was written into the option from the file it is of', () => {

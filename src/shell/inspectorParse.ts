@@ -11,9 +11,10 @@ import type { Action } from '../shared/input.ts';
 import { isMatchList } from '../shared/makeComponent.ts';
 import { MAX_MODULE_PATH, MAX_MODULES } from '../shared/moduleList.ts';
 import { isPartList, isPartReport } from '../shared/partTokens.ts';
+import { isFontList } from '../shared/placeLook.ts';
 import { type InspectorMessage, PAINT_PROPS, STYLE_PROPS } from '../shared/protocol.ts';
 import { isLikeness, MAX_MATCHES } from '../shared/similar.ts';
-import { MAX_SNAPSHOT } from '../shared/snapshots.ts';
+import { isFaceRules, MAX_SNAPSHOT } from '../shared/snapshots.ts';
 import { isSourcePlace } from '../shared/sourcePlace.ts';
 import { ELEMENT_TEXT_LIMIT } from '../shared/text.ts';
 import {
@@ -269,6 +270,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     marked: bool,
     settled: bool,
   },
+  'fonts-missing': { fonts: isFontList },
   'sheet-cells': { sheet: isSheetRead },
   'motion-held': { held: bool },
   'modules-loaded': {
@@ -288,6 +290,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     status: optional(nullOr(httpStatus)),
     fresh: optional(bool),
     elements: optional(num),
+    faces: optional(isFaceRules),
   },
 };
 

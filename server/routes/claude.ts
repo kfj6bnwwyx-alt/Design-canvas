@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { type AskRequest, parseAskRequest, parsePrompt } from '../../src/shared/claude.ts';
 import { optionsTitle } from '../../src/shared/componentOptions.ts';
-import { NEEDS_STORYBOOK } from '../../src/shared/componentSheet.ts';
+import { ALL_PAGE, NEEDS_STORYBOOK, sheetAt } from '../../src/shared/componentSheet.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { nameTaken } from '../../src/shared/makeComponent.ts';
 import { samePage } from '../../src/shared/paths.ts';
@@ -79,12 +80,39 @@ export async function toComponent(
   return { ...request, title, component: { ...component, name, file, cells } };
 }
 
+const ALL_EXAMPLES =
+  'This sheet has an example of each component. Open one component in the Components view and explore options there.';
+const NO_COMPONENT =
+  'The canvas couldn’t tell which component this sheet is of. Explore options from the component in the Components view.';
+
+/**
+ * Options asked for in the ask box with a sheet's screen selected: they are of the sheet's component, as they are from
+ * its own page, or why they can't be. Any other request as it is.
+ */
+export async function ofSheet(
+  request: AskRequest,
+  sheets: Pick<ComponentSheets, 'examples' | 'componentOf'> | null,
+): Promise<AskRequest | string> {
+  const { target, mode } = request;
+  const page = target && sheetAt(target.page.split(/[?#]/)[0]);
+  if (!target || !page || mode !== 'explore' || request.component) return request;
+  if (page === ALL_PAGE) return ALL_EXAMPLES;
+  const id = await sheets?.componentOf(page).catch(() => null);
+  if (!id) return NO_COMPONENT;
+  // Every example is drawn and compared, so what was picked in one of them isn't all that changes.
+  const { element: _, ...whole } = target;
+  const key = `options-${randomUUID()}`.slice(0, 40);
+  return toComponent({ ...request, target: whole, component: { key, id, name: '', file: '', cells: [] } }, sheets);
+}
+
 /** What a request asks, with what only the project can say of it, or why it can't be asked. */
-function filledIn(
+async function filledIn(
   request: AskRequest,
   { components, sheets }: Pick<RouteOptions, 'components' | 'sheets'>,
 ): Promise<AskRequest | string> {
   if (request.sheet) return toSheet(request, sheets);
+  const from = await ofSheet(request, sheets);
+  if (from !== request) return from;
   return request.component ? toComponent(request, sheets) : toMake(request, components);
 }
 

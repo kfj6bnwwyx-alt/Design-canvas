@@ -5,12 +5,14 @@ import {
   LOOK_PROPS,
   type LookElement,
   MAX_LOOK_ELEMENTS,
+  MAX_LOOK_STYLE,
   MAX_LOOK_VALUE,
   type PlaceLook,
   type Unread,
   whole,
 } from '../shared/placeLook.ts';
 import type { NameProp } from '../shared/protocol.ts';
+import { missingFonts } from './missingFonts.ts';
 import { markedPrivate, underPrivate } from './pagePrivate.ts';
 import { counts } from './similarMarks.ts';
 import { styleValue } from './snapshot.ts';
@@ -32,8 +34,10 @@ const DRAWN: Record<string, string[]> = {
   path: ['d'],
   polygon: ['points'],
   polyline: ['points'],
-  source: ['srcset'],
 };
+
+/** What has several addresses, for several screens. */
+const DRAWN_SETS: Record<string, string> = { source: 'srcset' };
 
 /** Laid out in a line of text, so that its words join those beside it. */
 const inLine = (display: string): boolean => /^(inline|contents|ruby)/.test(display);
@@ -74,6 +78,8 @@ class LookReader {
   private readonly elements: LookElement[] = [];
   private readonly styles = new Map<string, number>();
   private readonly pictures: string[] = [];
+  private readonly sets: string[] = [];
+  private readonly seen: Element[] = [];
   private readonly links: string[] = [];
   private readonly words: string[] = [];
   private unread: Unread | undefined;
@@ -94,13 +100,16 @@ class LookReader {
   read(): PlaceLook {
     this.visit(this.root, 0, 0, 0);
     if (this.isPreviewed()) this.unread = 'preview';
-    const { elements, pictures, links, unread } = this;
+    const { elements, pictures, sets, links, unread } = this;
+    const fonts = missingFonts(this.seen);
     return {
       elements,
       styles: [...this.styles.keys()].map((key) => JSON.parse(key)),
       words: whole(this.words.join('').replace(/\s+/g, ' ').trim()),
       pictures,
       links,
+      ...(sets.length && { sets }),
+      ...(fonts.length && { fonts }),
       ...(unread && { unread }),
     };
   }
@@ -132,6 +141,7 @@ class LookReader {
       style: this.styleOf(el, cs),
     });
     if (this.isShut(el)) return;
+    this.seen.push(el);
     this.addAddresses(el);
     if (FIELDS.has(real(el, 'localName'))) this.addWords(saidByField(el));
     // Of one that isn't shown nothing is, whatever is in it.
@@ -177,6 +187,8 @@ class LookReader {
       const value = get(name);
       if (value) this.pictures.push(whole(value.trim()));
     }
+    const set = DRAWN_SETS[tag] && get(DRAWN_SETS[tag]);
+    if (set) this.sets.push(whole(set.trim()));
     const link = tag === 'a' ? get('href') : null;
     if (link) this.links.push(whole(link.trim()));
   }
@@ -187,7 +199,7 @@ class LookReader {
   }
 
   private styleOf(el: Element, cs: CSSStyleDeclaration): number {
-    const key = JSON.stringify(LOOK_PROPS.map((prop) => whole(lookValue(el, cs, prop))));
+    const key = JSON.stringify(LOOK_PROPS.map((prop) => whole(lookValue(el, cs, prop), MAX_LOOK_STYLE)));
     const had = this.styles.get(key) ?? this.styles.size;
     this.styles.set(key, had);
     return had;

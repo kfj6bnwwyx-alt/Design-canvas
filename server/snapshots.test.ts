@@ -110,6 +110,18 @@ describe('SnapshotFiles', () => {
     expect(await new SnapshotFiles(root, { on: false }).lastSeen('/shop', 1280)).toBeNull();
   });
 
+  it('gives the fonts a page has and doesn’t use to what is made of it, and to nobody else', async () => {
+    const faces = '@font-face { font-family: Inter; src: url("/b.woff2"); }';
+    const kept = await files.write({ ...upload('<p>x</p>', '/shop'), faces });
+    expect(kept).not.toHaveProperty('faces');
+    expect((await files.lastSeen('/shop', 1280))?.faces).toBe(faces);
+    expect(JSON.stringify(await files.list())).not.toContain('font-face');
+    // Another canvas on the project reads it too.
+    expect((await new SnapshotFiles(root, { on: true }).lastSeen('/shop', 1280))?.faces).toBe(faces);
+    await files.write(upload('<p>y</p>', '/shop'));
+    expect(await files.lastSeen('/shop', 1280)).not.toHaveProperty('faces');
+  });
+
   it('names its files after a hash, whatever the page', async () => {
     const odd = await files.write(upload('<p>x</p>', '/../../board.json?a=b'));
     expect(odd.id).toMatch(/^s[0-9a-f]{32}$/);
