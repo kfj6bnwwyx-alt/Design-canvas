@@ -9,6 +9,7 @@ import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
 import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';
+import { selectionKey } from './selection.ts';
 import { sheetScreen } from './sheetRun.ts';
 import './Panel.css';
 
@@ -68,6 +69,7 @@ export function Panel(props: PanelProps) {
         outline={outline}
         components={components}
         openThreads={openCount(comments.threads)}
+        resetKey={`${selectionKey(selection.selected)} ${components.openId ?? ''}`}
       >
         {showing === 'components' && (
           <ComponentsView

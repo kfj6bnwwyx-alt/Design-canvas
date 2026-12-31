@@ -272,3 +272,24 @@ export const StepIcon = () => (
     <path d="M2.8 6 1.2 8l1.6 2M13.2 6l1.6 2-1.6 2" />
   </Icon>
 );
+
+const CORNER_PATHS = {
+  'border-top-left-radius': 'M3.5 13V8a4.5 4.5 0 0 1 4.5-4.5h5',
+  'border-top-right-radius': 'M12.5 13V8A4.5 4.5 0 0 0 8 3.5H3',
+  'border-bottom-right-radius': 'M12.5 3v5A4.5 4.5 0 0 1 8 12.5H3',
+  'border-bottom-left-radius': 'M3.5 3v5A4.5 4.5 0 0 0 8 12.5h5',
+};
+
+/** One corner of a box, for that corner's radius. */
+export const CornerIcon = ({ corner }: { corner: keyof typeof CORNER_PATHS }) => (
+  <Icon>
+    <path d={CORNER_PATHS[corner]} />
+  </Icon>
+);
+
+/** The four corners of a box. */
+export const CornersIcon = () => (
+  <Icon>
+    <path d="M2.5 6V4.5a2 2 0 0 1 2-2H6M10 2.5h1.5a2 2 0 0 1 2 2V6M13.5 10v1.5a2 2 0 0 1-2 2H10M6 13.5H4.5a2 2 0 0 1-2-2V10" />
+  </Icon>
+);

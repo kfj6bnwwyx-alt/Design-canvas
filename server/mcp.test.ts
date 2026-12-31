@@ -351,6 +351,27 @@ describe('the canvas MCP server', () => {
     await client.close();
   });
 
+  it('says of a new token that the project doesn’t have it', async () => {
+    const store = new EditStore(root, () => {});
+    const changes = [{ prop: '--clay', from: '', to: '#c96442' }];
+    const { element: _, ...rest } = edit('t1');
+    store.send([{ ...rest, token: { name: '--clay', added: true }, changes } as Edit]);
+    const server = createMcpServer(
+      store,
+      async () => ({ tokenFiles: {}, tokens: {}, components: [] }) as unknown as ProjectContext,
+    );
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    await server.connect(ours);
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(theirs);
+    const read = await client.readResource({ uri: 'canvas://edits/t1/context' });
+    expect(JSON.parse((read.contents[0] as { text: string }).text).token).toMatchObject({
+      name: '--clay',
+      added: true,
+    });
+    await client.close();
+  });
+
   it('keeps a draft in the project and serves it on the app origin, with the inspector in it', async () => {
     const client = await connect();
     const result = await client.callTool({

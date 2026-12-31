@@ -1,0 +1,152 @@
+/* The form for a new colour token: in the panel under the colours' heading, or in the place of a field's token list. */
+.new-token {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: var(--small);
+  text-align: left;
+  white-space: normal;
+}
+
+/* Placed against the window, from a field (`style` gives the spot). */
+.new-token[style] {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 260px;
+  margin: 0;
+  overflow: auto;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+.new-token-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Inside a field, whose own inputs are bare numbers at the right. */
+.new-token .new-token-name input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-family: var(--mono);
+  text-align: left;
+}
+
+.new-token-problem,
+.new-token-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.new-token-problem {
+  color: var(--warn);
+}
+
+.new-token-note {
+  color: var(--muted);
+}
+
+.new-token-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tokens-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+}
+
+.tokens .new-token:not([style]) {
+  margin: 4px 12px 8px;
+}
+
+.token-title {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* `Remove` is a word, where the reset is an icon. */
+.token-list > li.is-added {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* The panel's buttons, not the browser's. */
+.new-token-foot button,
+.token-remove {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.new-token-foot button {
+  padding: 3px 10px;
+}
+
+.new-token-foot button:not(:disabled):hover,
+.token-remove:hover {
+  background: var(--bg-hover);
+}
+
+.token-remove {
+  padding: 2px 6px;
+  font-size: var(--small);
+}
+
+.token-new {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: var(--small);
+}
+
+.token-choices hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+
+.new-token-foot .new-token-add:not(:disabled) {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.new-token-foot button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* In the narrowest panel the second choice goes under the first, rather than each breaking in two. */
+.new-token-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.new-token-kind label {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

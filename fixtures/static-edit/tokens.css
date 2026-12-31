@@ -1,0 +1,13 @@
+/* For e2e/newTokens.spec.ts: a card with a fill of its own, and a root with one token. The spec adds a token here, as
+   Claude would, and puts the file back. The `@theme` block is one no browser reads: there is no Tailwind to compile it. */
+:root {
+  --brand: #1f6feb;
+}
+@theme {
+  --spacing: 4px;
+}
+.swatch-card {
+  margin: 24px;
+  padding: 16px;
+  background-color: #c96442;
+}

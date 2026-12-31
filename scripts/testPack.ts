@@ -9,8 +9,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { packProblems } from './packList.ts';
-import { type Env, fetched, freePorts, run, serveFile, startCanvas, stopAll } from './packRun.ts';
+import { readRecords, shippedPackages } from './bundled.mjs';
+import { viewerShare } from './notices.mjs';
+import { localPaths, noticesMissing, packProblems } from './packList.ts';
+import { type Env, fetched, freePorts, run, serveFile, startCanvas, startUntil, stopAll } from './packRun.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 /** A release asset whose name doesn't change with the version, so `releases/latest/download/` has one address. */
@@ -42,6 +44,34 @@ async function cleanEnv(work: string): Promise<Env> {
   };
 }
 
+/** The notices name every bundled package, by the records of the build `npm pack` just made, and no file names a folder
+ * of this machine. */
+async function holdsWhatItShould(work: string, tarball: string): Promise<void> {
+  const into = path.join(work, 'unpacked');
+  await fs.mkdir(into);
+  await run('tar', ['-xzf', tarball, '-C', into], { cwd: work, env: process.env });
+  const root = path.join(into, 'package');
+  const records = await readRecords();
+  for (const [file, metafile] of [
+    ['dist/THIRD-PARTY-NOTICES.txt', records],
+    ['dist/viewer/THIRD-PARTY-NOTICES.txt', viewerShare(records)],
+  ] as const) {
+    const missing = noticesMissing(await fs.readFile(path.join(root, file), 'utf8'), shippedPackages(metafile));
+    check(!missing.length, `${file} has a section for every bundled package, not: ${missing.join(', ')}`);
+  }
+  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+  const texts = await Promise.all(
+    entries
+      .filter((e) => e.isFile())
+      .map(async (e) => {
+        const file = path.join(e.parentPath, e.name);
+        return { name: path.relative(root, file), text: await fs.readFile(file, 'utf8') };
+      }),
+  );
+  const local = localPaths(texts, [REPO, await fs.realpath(REPO), os.homedir(), work]);
+  check(!local.length, `no file holds a path of this machine\n${local.join('\n')}`);
+}
+
 async function pack(work: string): Promise<string> {
   const into = path.join(work, 'pack');
   await fs.mkdir(into);
@@ -57,6 +87,7 @@ async function pack(work: string): Promise<string> {
     .map((f) => f.replace(/^package\//, ''));
   const problems = packProblems(files);
   check(!problems.length, `the tarball's files\n${problems.join('\n')}`);
+  await holdsWhatItShould(work, tarball);
   said(`${name}: ${files.length} files, ${Math.round((await fs.stat(tarball)).size / 1024)} KB`);
   return tarball;
 }
@@ -123,7 +154,7 @@ async function publishes({ canvas, env, work }: Installed): Promise<void> {
   );
   const out = path.join(work, 'published');
   await run(canvas, ['publish', '--project', project, '--out', out, '--yes'], { cwd: project, env });
-  for (const file of ['index.html', 'board.json', 'inspector.js'])
+  for (const file of ['index.html', 'board.json', 'inspector.js', 'THIRD-PARTY-NOTICES.txt'])
     check((await fs.stat(path.join(out, file))).size > 0, `the published board's ${file}`);
 }
 
@@ -139,6 +170,59 @@ async function withoutPlaywright(work: string, env: Env, tarball: string): Promi
   check(setup.includes('the playwright-core package is missing'), 'setup says what is lost without playwright-core');
   check(setup.includes('Install the canvas again'), 'and how to get it');
   await serves(installed.canvas, [], env, work);
+}
+
+/** Every file of a folder with what it holds, to see that nothing in it changed. */
+async function contents(dir: string): Promise<string> {
+  const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
+  const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+  const read = await Promise.all(files.sort().map(async (f) => `${f}: ${await fs.readFile(f, 'utf8')}`));
+  return read.join('\n');
+}
+
+/**
+ * Over an install that is a link to a clone (`npm link`): the package takes the link's place, and the clone stays as it
+ * was. A stand-in for the clone, so that nothing could reach this one.
+ */
+async function overAClone(work: string, env: Env, tarball: string): Promise<void> {
+  const clone = path.join(work, 'clone');
+  await fs.mkdir(path.join(clone, 'bin'), { recursive: true });
+  const pkg = { name: 'visual-canvas', version: '0.0.0-clone', bin: { canvas: 'bin/canvas.js' } };
+  await fs.writeFile(path.join(clone, 'package.json'), JSON.stringify(pkg));
+  await fs.writeFile(path.join(clone, 'bin/canvas.js'), '#!/usr/bin/env node\nconsole.log("0.0.0-clone");\n', {
+    mode: 0o755,
+  });
+  const prefix = path.join(work, 'over-clone');
+  await run('npm', ['install', '-g', '--prefix', prefix, clone], { cwd: work, env });
+  check((await fs.lstat(installedRoot(prefix))).isSymbolicLink(), 'the stand-in clone is linked');
+  const before = await contents(clone);
+  await commands(await install(work, env, tarball, 'over-clone'));
+  check((await contents(clone)) === before, "the clone's files are unchanged");
+}
+
+/** `canvas` alone, in the folder of an app that is running. */
+async function findsTheApp({ canvas, env, work }: Installed): Promise<void> {
+  const project = await fs.mkdtemp(path.join(work, 'app-'));
+  const [appPort, port, framed, drafts] = await freePorts(4);
+  await fs.writeFile(
+    path.join(project, 'app.mjs'),
+    `import http from 'node:http';
+http.createServer((_q, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<p>app</p>'))
+  .listen(${appPort}, () => console.log('up'));
+`,
+  );
+  await fs.writeFile(path.join(project, 'package.json'), JSON.stringify({ scripts: { dev: 'node app.mjs' } }));
+  const where = { cwd: project, env };
+  const app = await startUntil(process.execPath, ['app.mjs'], where, /up/);
+  const ports = ['--port', port, '--app-port', framed, '--draft-port', drafts].map(String);
+  // The app's line is the last it prints as it starts.
+  const running = await startUntil(canvas, ['--no-open', '--no-claude', ...ports], where, /^ {2}App +http.*$/m);
+  try {
+    check(running.said().includes(`Found your app at http://localhost:${appPort}`), 'canvas finds the running app');
+  } finally {
+    await running.stop();
+    await app.stop();
+  }
 }
 
 async function throughNpx(work: string, env: Env, from: string): Promise<void> {
@@ -165,6 +249,10 @@ async function test(work: string, out: string | undefined): Promise<void> {
     await serves(installed.canvas, [], env, work);
     await publishes(installed);
     said('--version, --help, setup, the board and publish work');
+    await findsTheApp(installed);
+    said("canvas alone finds the running app of the folder it's in");
+    await overAClone(work, env, tarball);
+    said('installed over a link from a clone, which is left as it was');
     await withoutPlaywright(work, env, tarball);
     said('installed from the file, without playwright-core: it runs, and setup says what is lost');
     // With `file:`: npx takes a bare absolute path for a command to run.

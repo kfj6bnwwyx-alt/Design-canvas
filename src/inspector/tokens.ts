@@ -14,6 +14,7 @@ import {
   MAX_TOKENS,
 } from '../shared/tokens.ts';
 import { isTriplet } from '../shared/tripletColors.ts';
+import { atOnce } from './atOnce.ts';
 import { matchesBody } from './bodyTokens.ts';
 import { resolveColor, tripletUses } from './colorTokens.ts';
 import { readParts } from './partTokens.ts';
@@ -223,6 +224,14 @@ export class TokenPreview {
   set(name: string, value: string | null, selector?: string): boolean {
     if (!isTokenName(name) || (value !== null && !isTokenValue(value))) return false;
     if (selector !== undefined && !isThemeSelector(selector)) return false;
+    // Every element may take the value, so a transition anywhere on the page that this starts is ended.
+    return atOnce(
+      () => this.doc.getAnimations?.(),
+      () => this.put(name, value, selector),
+    );
+  }
+
+  private put(name: string, value: string | null, selector: string | undefined): boolean {
     const key = `${selector ?? ''}\n${name}`;
     let took = true;
     if (value === null) this.shown.delete(key);

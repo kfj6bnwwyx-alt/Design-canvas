@@ -103,6 +103,20 @@ describe('watchFolder', () => {
     }
   }, 30_000);
 
+  it('hears a folder that was removed and made again before the removal was looked at', async () => {
+    // On Linux a watch is of the folder, not its path: the one made again is another, and the old watch hears nothing.
+    const dir = path.join(root, 'again');
+    await fs.mkdir(dir);
+    stop = watchFolder(dir, hear, 200);
+    await live(dir);
+    await fs.rm(dir, { recursive: true });
+    await fs.mkdir(dir);
+    await new Promise((r) => setTimeout(r, 1500));
+    const before = heard;
+    await fs.writeFile(path.join(dir, 'x'), 'x');
+    await expect.poll(() => heard, HEARD).toBeGreaterThan(before);
+  }, 30_000);
+
   it('hears nothing once stopped', async () => {
     stop = watchFolder(root, hear, 20);
     stop();

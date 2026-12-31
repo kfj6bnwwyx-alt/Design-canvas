@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
+import { ADDED_UNUSED } from '../../src/shell/addedCheck.ts';
 import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
 import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
 import { recordToken } from '../../src/shell/tokenEdits.ts';
@@ -122,5 +123,39 @@ describe('wearNote', () => {
 
   it('says what could not be put on it', () => {
     expect(wearNote({ ...dress, leftOut: 2 }, true, 1)).toMatch(/1 .*not found[\s\S]*2 .*couldn’t/);
+  });
+});
+
+describe('dressFor with a new token verified and used by no page', () => {
+  const added = recordToken([], { name: '--clay', from: '', to: '#cd6f49', added: true }, ctx)[0];
+  const second = recordToken([], { name: '--action', from: '', to: 'var(--clay)', added: true }, ctx)[0];
+  const unused = (t: TrackedEdit): Edit => ({ ...t.edit, status: 'verified', reason: ADDED_UNUSED });
+  const fill = (token: string) =>
+    recordChange(
+      [],
+      el('.a'),
+      'background-color',
+      { from: '#fff', to: `var(${token})` },
+      { from: '#fff', to: `var(${token})`, token },
+      ctx,
+      null,
+      'f_home',
+    )[0];
+
+  it('wears it where a waiting edit uses it, without counting it as waiting', () => {
+    const dress = dressFor([added, fill('--clay')], lookUp(unused(added)), '/');
+    expect(dress.tokens).toEqual([{ name: '--clay', value: '#cd6f49' }]);
+    expect(dress).toMatchObject({ unsent: 1, sent: 0, leftOut: 0 });
+  });
+
+  it('follows a new token that points at it', () => {
+    const dress = dressFor([added, second, fill('--action')], lookUp(unused(added), unused(second)), '/');
+    expect(dress.tokens.map((t) => t.name)).toEqual(['--clay', '--action']);
+  });
+
+  it('leaves it out with nothing waiting that uses it, or once a page does', () => {
+    expect(dressFor([added, edit('.a')], lookUp(unused(added)), '/').tokens).toEqual([]);
+    const declared = { ...added.edit, status: 'verified' as const };
+    expect(dressFor([added, fill('--clay')], lookUp(declared), '/').tokens).toEqual([]);
   });
 });

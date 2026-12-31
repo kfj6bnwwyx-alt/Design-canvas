@@ -33,3 +33,85 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* One part that failed, where it was: the rest of the canvas goes on (PartBoundary.tsx). */
+
+.part-crash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+}
+
+.part-crash p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Over the board, or a dialog: a box of its own to be read against. */
+:is(.part-float, .part-dialog, .part-card) > .part-crash {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-input);
+}
+
+/* Above the toolbar, one above another where several failed. */
+.part-float {
+  position: absolute;
+  z-index: 30;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+.part-float:not(.is-top) ~ .part-float:not(.is-top) {
+  bottom: 130px;
+}
+
+.part-float:not(.is-top) ~ .part-float:not(.is-top) ~ .part-float:not(.is-top) {
+  bottom: 188px;
+}
+
+.part-float:not(.is-top) ~ .part-float:not(.is-top) ~ .part-float:not(.is-top) ~ .part-float:not(.is-top) {
+  bottom: 246px;
+}
+
+/* What lies beside the board: from the top, below its corner buttons. */
+.part-float.is-top {
+  top: 56px;
+  bottom: auto;
+}
+
+.part-float.is-top ~ .part-float.is-top {
+  top: 114px;
+}
+
+.part-float.is-top ~ .part-float.is-top ~ .part-float.is-top {
+  top: 172px;
+}
+
+.part-dialog {
+  position: fixed;
+  z-index: 100;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+/* Where a note, heading or document card was, in world px. */
+.part-card {
+  position: absolute;
+  width: 220px;
+}
+
+/* Buttons that read as buttons: alone in a box, the faint text of a toolbar's looks switched off. */
+.part-crash .text-btn {
+  border: 1px solid var(--line);
+  color: var(--text);
+}

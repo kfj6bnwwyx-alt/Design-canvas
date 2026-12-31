@@ -1,19 +1,21 @@
 import { spawn } from 'node:child_process';
-import net from 'node:net';
 import { findOtherAgents } from '../agents/find.ts';
 import { whyNoSandbox } from '../claude/installed.ts';
 import { parseCommand, portProblem } from '../cliArgs.ts';
+import { findDevCommand } from '../devServer.ts';
 import { isClone } from '../install.ts';
 import { ghBin } from '../issues/gh.ts';
+import { portInUse } from '../ports.ts';
 import { BROWSER } from '../screenshot.ts';
 import { type CommandResult, type Probes, report, runChecks, type ScreenshotState } from './checks.ts';
 
-const USAGE = `Usage: canvas setup [--check] [--port 4400]
+const USAGE = `Usage: canvas setup [--check] [--all] [--port 4400]
 
 Checks this machine has what the canvas needs, says how to fix what's missing, and connects
 Claude Code to the canvas for every folder.
 
       --check    Only look: change nothing
+      --all      Say every check, those that only matter to some too (gh, other agents)
       --port     The port you'll run the canvas on. Default: 4400
 `;
 
@@ -48,13 +50,6 @@ async function screenshots(): Promise<ScreenshotState> {
   }
 }
 
-const portInUse = (port: number) =>
-  new Promise<boolean>((resolve) => {
-    const probe = net.createServer();
-    probe.once('error', () => resolve(true));
-    probe.listen(port, () => probe.close(() => resolve(false)));
-  });
-
 const probes: Omit<Probes, 'fromClone'> = {
   nodeVersion: process.version,
   claudeBin: process.env.CANVAS_CLAUDE_BIN ?? 'claude',
@@ -76,6 +71,7 @@ export async function runSetup(argv: string[]): Promise<number> {
       args: argv,
       options: {
         check: { type: 'boolean', default: false },
+        all: { type: 'boolean', default: false },
         port: { type: 'string', default: '4400' },
         help: { type: 'boolean', short: 'h', default: false },
       },
@@ -97,7 +93,9 @@ export async function runSetup(argv: string[]): Promise<number> {
     return 1;
   }
   const port = Number(values.port);
-  const { text, ok } = report(await runChecks({ ...probes, fromClone: await isClone() }, port, !values.check), port);
+  const checks = await runChecks({ ...probes, fromClone: await isClone() }, port, !values.check);
+  const inApp = !!(await findDevCommand(process.cwd()));
+  const { text, ok } = report(checks, port, { all: values.all, inApp });
   process.stdout.write(text);
   return ok ? 0 : 1;
 }

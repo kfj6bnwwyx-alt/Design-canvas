@@ -10,6 +10,7 @@ import { sendState } from '../../src/shell/editSending.ts';
 import { isTokenTracked, onPage, type TrackedEdit } from '../../src/shell/edits.ts';
 import { styleOf } from '../publish/unsentCss.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
+import { borrowedTokens } from '../unusedTokens.ts';
 
 export interface Dress {
   /** The element edits' rules; the token values are apart, to be worn by the canvas's preview. */
@@ -71,7 +72,9 @@ export function dressFor(tracked: TrackedEdit[], sent: SentOf, page: string, pag
   );
   const styles = mine.map((t) => ({ t, style: styleOf([t]) }));
   const worn = styles.filter(({ style }) => style.changes + style.shadowChanges > 0).map(({ t }) => t);
-  const all = styleOf(worn);
+  // Verified with no page using it, a build may have left a new token out, so the picture brings it where it is used.
+  const borrowed = borrowedTokens(tracked, sent, worn);
+  const all = styleOf([...borrowed, ...worn]);
   const state = worn.map((t) => sendState(t, sent(t.edit.id)));
   const unsent = state.filter((s) => s === 'unsent' || s === 'changed').length;
   return {

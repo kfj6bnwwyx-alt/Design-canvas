@@ -210,3 +210,26 @@ export async function showComments(page: Page) {
   await expect(tab).toBeVisible();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
+
+/** A colour field's swatch button, which opens its picker. */
+export const wellOf = (field: Locator): Locator => field.locator('.color-swatch');
+
+/**
+ * Opens a colour field's picker as a person who has scrolled to it does. A picker closes as what it hangs from
+ * scrolls, and a scroll made for a click is only heard in the next frame, so one is let pass first.
+ */
+export async function openPicker(field: Locator): Promise<void> {
+  await wellOf(field).scrollIntoViewIfNeeded();
+  await field.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await wellOf(field).click();
+}
+
+/** Picks a colour as a person who types one does: opens the field's picker, types it, and closes it again. */
+export async function pickColor(field: Locator, css: string): Promise<void> {
+  await openPicker(field);
+  const box = field.getByRole('textbox', { name: 'Colour value' });
+  await box.fill(css);
+  await box.press('Enter');
+  await box.press('Escape');
+  await expect(field.getByRole('dialog')).toHaveCount(0);
+}

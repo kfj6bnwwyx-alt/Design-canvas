@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import type { LiveToken } from '../shared/tokens.ts';
+import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
+import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
 import type { FrameModel } from './board.ts';
 import type { Inspectors } from './bridge.ts';
+import { declaredInFiles } from './declaredApi.ts';
 import { DeployLooks, LOOK_FOR } from './deployWait.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { type SendState, sendState } from './editSending.ts';
@@ -21,7 +23,7 @@ import {
 } from './reloadForCheck.ts';
 import { graceOver, type SiblingsSaid, siblingAsk, siblingsSaid, worthReload } from './siblingChecks.ts';
 import { tokenNameOf } from './tokenEdits.ts';
-import { tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
+import { NO_SCREEN_TO_CHECK, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useHeldLooks } from './useHeldLooks.ts';
 import { useLatest } from './useLatest.ts';
 import { useOtherInstances } from './useOtherInstances.ts';
@@ -68,6 +70,8 @@ interface Options {
   stateVariant?: (cls: string) => boolean;
   /** The screens show a deployed site: an edit they don't show yet waits for a deploy, and never fails for it. */
   deployed?: boolean;
+  /** Where the project's stylesheets declare a token, for a new one no open page uses. */
+  stylesheets?: (name: string) => Promise<TokenDeclaration[] | null>;
 }
 
 type Measure = (frameId: string, t: TrackedEdit, want: Check['expected']) => Promise<Measured | null>;
@@ -93,6 +97,59 @@ async function tokenProblemsNow(
   }
   return found;
 }
+
+/** The connected screens of the board, each asked for its tokens, and what that says of a new one. */
+async function addedProblemsNow(
+  t: TrackedEdit,
+  { frames, connected }: Options,
+  readTokens: Options['readTokens'],
+): Promise<Finding[]> {
+  const asked = tokenWant(t);
+  if (!asked) return [];
+  const reads = [];
+  for (const { id } of frames.filter((f) => connected[f.id])) reads.push({ frameId: id, got: await readTokens(id) });
+  return pageFindings(asked, reads);
+}
+
+/**
+ * A token the project didn't have: the pages that declare it decide, else its stylesheets. `wait` holds the edit
+ * Applied where neither can say.
+ */
+async function concludeAdded(
+  t: TrackedEdit,
+  settled: Settled,
+  latest: { current: Options },
+  wait: (reason: string) => void,
+): Promise<void> {
+  const asked = tokenWant(t);
+  if (!asked) return;
+  const page = pageProblems(settled.found);
+  const { stylesheets = declaredInFiles } = latest.current;
+  const verdict = addedVerdict(asked, page, page ? null : await stylesheets(asked.name));
+  // The stylesheets take a moment to come: the edit may have moved on meanwhile.
+  const now = latest.current.edits.find((e) => e.edit.id === t.edit.id);
+  if (!now || sendState(now, latest.current.sent[t.edit.id]) !== 'applied') {
+    if (now) latest.current.restorePreview(now);
+    return;
+  }
+  if (verdict.kind === 'verified') {
+    await latest.current.setStatus(t.edit.id, 'verified', verdict.reason);
+    // No page has it, so the preview is all that shows it where a field is given it.
+    if (verdict.reason === ADDED_UNUSED) latest.current.restorePreview(t);
+    return;
+  }
+  latest.current.restorePreview(t);
+  if (verdict.kind === 'wait') return wait(verdict.reason ?? NO_SCREEN_TO_CHECK);
+  const reason = page ? failureReason(page, outcomeOf(settled)) : verdict.reason;
+  await latest.current.setStatus(t.edit.id, 'failed', reason);
+}
+
+const outcomeOf = ({ reloaded, kept, updated, hot }: Settled) => ({
+  reloaded: reloaded.length > 0,
+  kept: kept.length > 0,
+  updated: updated.length > 0,
+  hot: hot.length > 0,
+});
 
 /** What one screen shows of a check: what differs, and which of it a class under a variant holds there. */
 function screenFindings(
@@ -216,11 +273,18 @@ const settledAs = (found: Finding[]): Settled => ({
   hot: [],
 });
 
-/** A token edit is read back in every connected screen; there is nothing to say about what each should show, only the token. */
+/**
+ * A token edit is read back in every connected screen that declares it; there is nothing to say about what each should
+ * show, only the token. A new one is looked for in every connected screen, and checked with none on the board; it
+ * waits only while there are screens and none has arrived.
+ */
 function tokenChecks(t: TrackedEdit, { frames, connected, declares }: Options): Check[] | null {
   const name = tokenNameOf(t);
   if (name === null) return null;
-  return tokenPlan(frames, connected, (f) => declares(f, name))?.map((frameId) => ({ frameId, expected: {} })) ?? null;
+  const added = !!t.edit.token?.added;
+  const ids = tokenPlan(frames, connected, (f) => added || declares(f, name));
+  if (!ids && added && !frames.length) return [];
+  return ids?.map((frameId) => ({ frameId, expected: {} })) ?? null;
 }
 
 /** How long one read of a screen's tokens may stand in for another's: a round of checks, not the next one. */
@@ -302,13 +366,20 @@ export function useVerification(opts: Options): Verification {
     setTurn((n) => n + 1);
   };
 
+  const verifyAdded = async (t: TrackedEdit, checks: Check[], probe: Probe) => {
+    const looked = await problemsOnceSettled(t, checks, probe, latest, !held.reloadedBefore(t.edit.id));
+    if (!looked) return;
+    // It may be held for good, not found: a later load is then looked at as it is, with no reload of the canvas's own.
+    if (looked.reloaded.length) held.reloaded(t.edit.id);
+    await concludeAdded(t, looked, latest, (reason) => hold(t, checks, reason, false));
+  };
+
   const verify = async (t: TrackedEdit, checks: Check[]) => {
     latest.current.clearPreview(t);
     reads.forget();
-    const probe: Probe = isTokenTracked(t)
-      ? (edit, found) => tokenProblemsNow(edit, found, reads.read)
-      : (edit, found) => problemsNow(edit, found, measure, latest.current.stateVariant);
+    const probe = probeFor(t);
     if (latest.current.deployed) return lookAtDeployed(t, checks, probe);
+    if (t.edit.token?.added) return verifyAdded(t, checks, probe);
     const again = held.reloadedBefore(t.edit.id);
     const settled = await problemsOnceSettled(t, checks, probe, latest, !again);
     if (!settled) return;
@@ -349,6 +420,12 @@ export function useVerification(opts: Options): Verification {
   const passed = (t: TrackedEdit, said: string | undefined) => {
     const note = said && [latest.current.sent[t.edit.id]?.note, said].filter(Boolean).join(' · ');
     return latest.current.setStatus(t.edit.id, 'verified', note);
+  };
+
+  const probeFor = (t: TrackedEdit): Probe => {
+    if (t.edit.token?.added) return (edit) => addedProblemsNow(edit, latest.current, reads.read);
+    if (isTokenTracked(t)) return (edit, found) => tokenProblemsNow(edit, found, reads.read);
+    return (edit, found) => problemsNow(edit, found, measure, latest.current.stateVariant);
   };
 
   /** The screens whose page reloaded by itself after the apply with the edit's element on it. */

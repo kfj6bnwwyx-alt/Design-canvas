@@ -8,6 +8,7 @@ import { openCount } from './commentsList.ts';
 import { DocReader } from './DocReader.tsx';
 import type { ShellDomains } from './domains.ts';
 import { PanelButtons } from './PanelButtons.tsx';
+import { floatingTop, inDialog, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { SafeMode } from './SafeMode.tsx';
 import { StepThroughAt } from './StepThrough.tsx';
@@ -70,42 +71,59 @@ export function BoardArea({
           options={components.options}
         />
       </BoardStage>
-      {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
-      <PanelButtons
-        panels={view.panels}
-        hidden={view.uiHidden}
-        waiting={claude.runs.approvals.length}
-        openThreads={openCount(comments.threads)}
-      >
-        <BoardTitle config={config} />
-      </PanelButtons>
-      {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
-      <BoardToolbar
-        ready={ready}
-        view={view}
-        selection={selection}
-        onAddScreens={board.addScreens}
-        onAddStories={board.addStories}
-        newScreen={board.newScreen}
-      />
-      <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
-      {board.openDoc && (
-        <DocReader
-          open={board.openDoc}
-          cards={ready.board.docs ?? []}
-          docs={board.docs}
-          trouble={board.trouble}
-          onRename={board.renameDoc}
-          comments={{
-            threads: comments.threads,
-            names: comments.names,
-            commentOnDoc: comments.commentOnDoc,
-            // The panel isn't there while the interface is hidden.
-            showOnDoc: (id) => view.showUiThen(() => comments.showOnDoc(id)),
-          }}
-          onChange={board.setOpenDoc}
+      <PartBoundary name="Step through" resetKey={step.open} wrap={inDialog} onClose={step.close}>
+        {step.open && <StepThroughAt step={step} store={view.store} modal={!claude.runs.approvals.length} />}
+      </PartBoundary>
+      <PartBoundary name="The buttons over the board" wrap={floatingTop}>
+        <PanelButtons
+          panels={view.panels}
+          hidden={view.uiHidden}
+          waiting={claude.runs.approvals.length}
+          openThreads={openCount(comments.threads)}
+        >
+          <BoardTitle config={config} />
+        </PanelButtons>
+      </PartBoundary>
+      <PartBoundary name="The safe mode notice" wrap={floatingTop}>
+        {config.safe && <SafeMode allow={config.safe.allow} notices={config.blocked} review={config.review} />}
+      </PartBoundary>
+      <PartBoundary name="The toolbar" wrap={floatingTop}>
+        <BoardToolbar
+          ready={ready}
+          view={view}
+          selection={selection}
+          onAddScreens={board.addScreens}
+          onAddStories={board.addStories}
+          newScreen={board.newScreen}
         />
-      )}
+      </PartBoundary>
+      <PartBoundary name="The menu" resetKey={view.menu} wrap={inDialog} onClose={view.closeMenu}>
+        <BoardMenu ready={ready} view={view} board={board} selection={selection} claude={claude} />
+      </PartBoundary>
+      <PartBoundary
+        name="The document"
+        resetKey={board.openDoc?.id}
+        wrap={inDialog}
+        onClose={() => board.setOpenDoc(null)}
+      >
+        {board.openDoc && (
+          <DocReader
+            open={board.openDoc}
+            cards={ready.board.docs ?? []}
+            docs={board.docs}
+            trouble={board.trouble}
+            onRename={board.renameDoc}
+            comments={{
+              threads: comments.threads,
+              names: comments.names,
+              commentOnDoc: comments.commentOnDoc,
+              // The panel isn't there while the interface is hidden.
+              showOnDoc: (id) => view.showUiThen(() => comments.showOnDoc(id)),
+            }}
+            onChange={board.setOpenDoc}
+          />
+        )}
+      </PartBoundary>
     </div>
   );
 }

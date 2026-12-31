@@ -37,10 +37,15 @@ export const GUIDES = {
    top (rewrite as "pt-4 pb-3" or add pt-4, whichever fits the code). Classes with a prefix such as md:max-xl: apply
    only to that screen range. Without a framework, "from" and "to" are CSS values. offScale: true means the user
    typed a value off the design scale on purpose; keep it unless the project's conventions forbid arbitrary values.
-   Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class
-   (bg-[#1f6feb], text-[#000000]/50) and is never marked offScale. If the project has that same colour under a
-   name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier (bg-primary/50);
-   otherwise keep the arbitrary value, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
+   A border-radius can name several classes ("rounded-lg → rounded-lg rounded-tl-none") or several values, in the
+   order top left, top right, bottom right, bottom left. Take out every class in "from" and write every class in "to".
+   You may leave out a rounded-*-none where nothing else rounds that corner. In plain CSS write one border-radius.
+   Each var() in "to" is a token the user kept or chose: keep it.
+   Colours are different: the canvas can't see the palette, so a picked colour arrives as an arbitrary class in the
+   notation the user chose (bg-[#1f6feb], text-[#000000]/50, bg-[oklch(0.5686_0.2023_259.67)]; in plain CSS the value
+   itself) and is never marked offScale. If the project has that same colour
+   under a name (see the tokens in canvas://context), use the name, with the alpha as Tailwind's modifier
+   (bg-primary/50); otherwise keep the arbitrary value and its notation, alpha included. Don't swap in a merely close colour: the canvas compares what renders, and a visibly different one fails verification.
    A change may carry "token" and "fromToken", both design tokens (CSS custom properties such as --surface). "token"
    is the token the user chose for the property: write that token to source, never the value it comes to now. "to"
    already says how (var(--surface) with no framework, bg-surface or bg-(--surface) with Tailwind), and a token is
@@ -102,6 +107,13 @@ again under (another value at those widths): it is told so you know, and those d
 with mark_applied(id, note) naming the file and line; the canvas then reads the token back from the running app in every
 screen whose page declares it and marks it verified, or failed with the difference; where no screen can check it, it
 stays applied.
+
+A token edit with "token.added": true is for a token the project doesn't have, and its "from" is empty. Add one
+declaration of it, with "to" as its value, beside the tokens like it, and change no other. "token.declaredIn" is only a
+suggestion here (the file with the most colour tokens): use a better place where the project has one. With Tailwind 4, a name that starts --color- goes in \`@theme\`: a plain one, made if the file has only
+\`@theme inline\`. Any other name goes in \`:root\`. If the token is already there, from an earlier send, change its value.
+An element edit in the same batch may use it as bg-(--color-clay); with the token in \`@theme\`, bg-clay is the same and
+reads better. The order you apply them in doesn't matter.
 
 An edit may carry "rejected": the other versions of that page that the user looked at and turned down when they
 chose this one (each with its variant name, selector and changes). It is context for taste, not work: never apply it.
@@ -239,18 +251,21 @@ Applying edits, when the user presses "Send to Claude" or asks you to:
    for all of them, and don't go by the record's own text.
 3. Apply each change. With a CSS framework (edit.css is "tailwind" or "bootstrap"), "from" is the class that sets the
    property today and "to" the class to use: "py-3 → pt-4" keeps py-3's bottom, so write "pt-4 pb-3". Without one they
-   are CSS values. Keep an offScale value. A picked colour arrives as an arbitrary class (bg-[#1f6feb]): use the
-   project's name for that exact colour if it has one (canvas://context), else keep it.
+   are CSS values. Keep an offScale value. A picked colour arrives as an arbitrary class in the notation
+   the user chose (bg-[#1f6feb] or bg-[oklch(0.5686_0.2023_259.67)]): use the project's name for that exact colour if
+   it has one (canvas://context), else write that notation.
 4. A change with "token" names the design token the user chose: write that token ("to" says how), never the value it
    comes to.
 5. If the edit has componentReach, its reach is the user's choice: "every" = the component's file; "one" = only where
    this one is used. Else, if a shared component renders the element, change the component unless that would touch places
    the user didn't mean to; say which you chose in the note.
 6. Call mark_applied(id, note) with the file:line you changed, or mark_failed(id, reason). The canvas then re-measures
-   the running app and marks the edit verified, or failed with the difference.
+   the app and marks the edit verified, or failed with the difference.
 An edit with a "token" instead of an "element" changes a design token's own declaration, for the whole app (the @theme
-block in Tailwind 4, else :root; token.declaredIn lists files): touch no element. An edit's "rejected" is context, never
-to be applied.
+block in Tailwind 4, else :root; token.declaredIn lists files): touch no element. With token.added true the project
+doesn't have the token (token.declaredIn is then a suggestion): add one declaration (in Tailwind 4 a --color- name goes in a plain @theme, made if there's only
+@theme inline; else :root), change no other, or change its value if an earlier send already added it. An element edit may
+use it as bg-(--color-clay), or bg-clay once it's in @theme. An edit's "rejected" is context, never to be applied.
 
 Read the guide for a job, as a resource of this server (named "canvas"; Claude Code's ReadMcpResourceTool takes that and
 the address), before you start it:

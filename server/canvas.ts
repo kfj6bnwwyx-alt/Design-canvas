@@ -23,6 +23,7 @@ import { ComponentReader } from './components/componentReader.ts';
 import { whyNotServed } from './components/sheetServer.ts';
 import { ComponentSheets } from './components/sheets.ts';
 import { contextCache } from './context.ts';
+import { declaredTokens } from './declaredTokens.ts';
 import type { RouteReport } from './detect/routes.ts';
 import { viteHmrPath } from './detect/viteHmr.ts';
 import { detectProject } from './detect.ts';
@@ -40,7 +41,7 @@ import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
 import { RouteSettingFile } from './routeSetting.ts';
-import { canvasRoutes } from './routes.ts';
+import { canvasRoutes, type RouteOptions } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
@@ -153,7 +154,7 @@ export interface CanvasServer extends http.Server {
 }
 
 /** Where the project's `.canvas/` goes. */
-async function projectRoot(project: string): Promise<string> {
+export async function projectRoot(project: string): Promise<string> {
   // Sent edits live here; .canvas/edits.json goes in the project root, or the folder given when it has no package.json.
   // Its real path: the sandbox a run works in matches real paths only, so through a symlink it would protect nothing.
   return fs.realpath((await detectProject(project)).root ?? path.resolve(project));
@@ -407,6 +408,7 @@ interface Parts {
   snapshots: SnapshotFiles;
   pages: ReturnType<typeof pageSuggester>;
   stories: () => Promise<StoryRead>;
+  declared: RouteOptions['declared'];
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
@@ -483,6 +485,7 @@ async function buildServers(parts: Parts) {
     activity: stores.activity,
     context,
     project: () => detectProject(opts.project),
+    declared: parts.declared,
     pages,
     stories: async () => {
       const { stories: list, why } = await stories();
@@ -497,6 +500,15 @@ async function buildServers(parts: Parts) {
     shell,
   });
   return { routes, app, draftsServer, tidiedDrafts };
+}
+
+/** A token's declarations read now from the folder the context reads; a home or root folder is no project. */
+function declaredNow(project: string, keepsNothing: boolean, styles: ReturnType<typeof contextCache>['styles']) {
+  return async (name: string) => {
+    if (keepsNothing) return null;
+    const { root } = await detectProject(project);
+    return declaredTokens(root ?? path.resolve(project), name, styles);
+  };
 }
 
 /**
@@ -581,6 +593,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
+    declared: declaredNow(opts.project, keepsNothing, context.styles),
     asked,
     components,
     sheets,

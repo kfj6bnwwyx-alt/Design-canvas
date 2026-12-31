@@ -83,7 +83,8 @@ export function tokenPlan(
  * Whether an applied token edit is waiting with nothing to check it in: it is Claude's to have applied, and no connected
  * screen has a page seen to declare the token. An edit that is not a token's, or not applied, is never in this state,
  * and nor is one with a connected screen whose page hasn't reported its tokens yet (just opened, or loading again):
- * that page may yet declare it.
+ * that page may yet declare it. A new token is checked against the stylesheets where no page declares it, so it waits
+ * for a screen only where `noStylesheets`: a deployed site's don't say what it shows.
  */
 export function noScreenCanCheck(
   t: TrackedEdit,
@@ -92,12 +93,23 @@ export function noScreenCanCheck(
   connected: Record<string, boolean>,
   declares: (frame: FrameModel, name: string) => boolean,
   reported: (frame: FrameModel) => boolean = () => true,
+  noStylesheets = false,
 ): boolean {
   const name = tokenNameOf(t);
-  if (name === null || state !== 'applied') return false;
+  if (name === null || state !== 'applied' || (t.edit.token?.added && !noStylesheets)) return false;
   if (frames.some((f) => connected[f.id] && !reported(f))) return false;
   return tokenPlan(frames, connected, (f) => declares(f, name)) === null;
 }
+
+/** Whether a new token's check waits only for one of the board's screens to load: there are some, and none has. */
+export const addedWaitsForAScreen = (
+  t: TrackedEdit,
+  state: SendState,
+  frames: readonly FrameModel[],
+  connected: Record<string, boolean>,
+): boolean => !!t.edit.token?.added && state === 'applied' && frames.length > 0 && !frames.some((f) => connected[f.id]);
+
+export const NO_SCREEN_LOADED = 'No screen has loaded, so it can’t be checked yet.';
 
 /** What the waiting edit says in the list, so it doesn't seem stuck. */
 export const NO_SCREEN_TO_CHECK =

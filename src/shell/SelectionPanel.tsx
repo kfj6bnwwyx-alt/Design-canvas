@@ -146,7 +146,8 @@ export function SelectionPanel({
   similar,
   label,
 }: Props) {
-  const group = groupProps({ el, scale, changed, offScale, replaced, overridden, tokens, onChange });
+  const fields = groupProps({ el, scale, changed, offScale, replaced, overridden, tokens, onChange });
+  const group = { ...fields, readOnly };
   const unread = unreadFields(el.unreadable ?? []);
   return (
     <section className="selection">

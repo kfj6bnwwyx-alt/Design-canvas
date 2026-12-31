@@ -67,7 +67,9 @@ function targets(t: TrackedEdit | undefined, sources: Sources, token: boolean): 
     if (next) out.push(next);
   }
   for (const [key, source] of sources) {
-    if (!own.has(key) && !sameAs(token)(source.css, source.origin.css)) out.push(putBack(source));
+    // Nothing was there before a token the canvas added: there is no old value to put back.
+    const before = source.origin.css;
+    if (!own.has(key) && before !== '' && !sameAs(token)(source.css, before)) out.push(putBack(source));
   }
   return out;
 }
@@ -80,10 +82,13 @@ function revived(was: TrackedEdit): TrackedEdit {
   return { ...rest, edit };
 }
 
-/** What a token's computed start was says nothing of the new one. */
-function withoutComputed(t: TrackedEdit): TrackedEdit['edit'] {
+/**
+ * What a token's computed start was says nothing of the new one, and a change from what the source holds adds no
+ * token: it is there.
+ */
+function fromHeld(t: TrackedEdit): TrackedEdit['edit'] {
   if (!isTokenTracked(t)) return t.edit;
-  const { computed: _, ...token } = (t.edit as TokenEdit).token;
+  const { computed: _, added: __, ...token } = (t.edit as TokenEdit).token;
   return { ...t.edit, token } as TrackedEdit['edit'];
 }
 
@@ -101,7 +106,7 @@ function rebased(t: TrackedEdit | undefined, was: TrackedEdit, sources: Sources)
   // A change the undone step never had is one that puts back what undo took off.
   const had = new Set((t?.edit.changes ?? []).map(keyOf));
   const back = changes.some((c) => !had.has(keyOf(c)));
-  const edit = { ...withoutComputed(base), changes } as TrackedEdit['edit'];
+  const edit = { ...fromHeld(base), changes } as TrackedEdit['edit'];
   return { ...base, edit, values, ...(back && { putBack: true as const }) };
 }
 
@@ -116,6 +121,13 @@ function sourcesFor(was: TrackedEdit, inSource: (t: TrackedEdit) => boolean, led
   ledger.set(was.edit.id, now);
   return now;
 }
+
+/**
+ * A token the canvas added, in the source now: undo can't take it out, so its edit stays listed where the step it goes
+ * back to has none, or asks for the same.
+ */
+const addedToSource = (was: TrackedEdit, sources: Sources, inSource: boolean): boolean =>
+  inSource && isTokenTracked(was) && [...sources.values()].some((s) => s.origin.css === '');
 
 /**
  * The list undo (or redo) restores, given what the source holds for the edits in the state being left: each of their
@@ -135,11 +147,12 @@ export function rebaseUndone(
     if (!was || was === t || standing(t) || was.edit.changes === t.edit.changes) return [t];
     const sources = sourcesFor(was, inSource, ledger);
     if (!sources.size) return [t];
-    return rebased(t, was, sources) ?? [];
+    return rebased(t, was, sources) ?? (addedToSource(was, sources, inSource(was)) ? was : []);
   });
   const kept = new Set(to.map((t) => t.edit.id));
   for (const was of from.filter((f) => !kept.has(f.edit.id))) {
-    const back = rebased(undefined, was, sourcesFor(was, inSource, ledger));
+    const sources = sourcesFor(was, inSource, ledger);
+    const back = rebased(undefined, was, sources) ?? (addedToSource(was, sources, inSource(was)) ? was : null);
     if (back) out.push(back);
   }
   const same = out.length === to.length && out.every((t, i) => t === to[i]);

@@ -52,3 +52,22 @@ describe('TokenMemory', () => {
     expect(m.has('/', '--old')).toBe(true);
   });
 });
+
+describe('what a page is said to declare', () => {
+  it('is anything while the page hasn’t been read, then what it was seen to', () => {
+    const memory = new TokenMemory();
+    expect(memory.declares('/a', '--x')).toBe(true);
+    memory.note('/a', ['--y']);
+    expect(memory.declares('/a', '--x')).toBe(false);
+    expect(memory.declares('/a', '--y')).toBe(true);
+  });
+
+  it('is anything where the list was cut, until a read gets the whole of it', () => {
+    const memory = new TokenMemory();
+    memory.note('/a', ['--y']);
+    expect(memory.note('/a', ['--y'], true)).toBe(true);
+    expect(memory.declares('/a', '--x')).toBe(true);
+    expect(memory.note('/a', ['--y'])).toBe(true);
+    expect(memory.declares('/a', '--x')).toBe(false);
+  });
+});

@@ -2,6 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import type { Edit } from '../../src/shared/edit.ts';
 import { CELLS_HERE, SHEET_CODE, SHEET_PAGE } from '../claude/sheetPage.ts';
 import { contextCache } from '../context.ts';
+import { declaredTokens } from '../declaredTokens.ts';
 import { detectProject } from '../detect.ts';
 import { planFor } from '../direct/findSwap.ts';
 import { ownRoutes, routeKnowledge } from '../pageSuggestions.ts';
@@ -38,6 +39,7 @@ const SHEET = {
   '.canvas-sheet/sheet.tsx': SHEET_CODE.replace(CELLS_HERE, ENTRIES),
   '.canvas-sheet/index.html': SHEET_PAGE,
   '.canvas-sheet/Button.html': SHEET_PAGE,
+  '.canvas-sheet/sheet.css': ':root { --clay: #c96442 }',
 };
 
 /** Everything the canvas says of a project that it reads the source for. */
@@ -54,6 +56,7 @@ async function said(files: Record<string, string>) {
     context: await contextCache(root)(),
     routes: await ownRoutes(project)(),
     known: await routeKnowledge({ project, app: () => null, fetchApp: async () => ({ why: 'none' }) })(),
+    declared: await declaredTokens(root, '--clay'),
     index: read.index,
     owner: await ownerOf(root, read, words),
     swap: await planFor(root, edit),

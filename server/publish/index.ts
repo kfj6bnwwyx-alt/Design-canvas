@@ -136,7 +136,7 @@ const notShown = (published: Published): string[] =>
 async function dressedWithUnsent(o: PublishOptions, board: Board, plans: Map<string, Plan>, notices: string[]) {
   if (!o.unsentEdits) return { plans, unsent: undefined, notices };
   const read = await readUnsent(o.project);
-  const dressed = withUnsentEdits(board, plans, read.edits);
+  const dressed = withUnsentEdits(board, plans, read.edits, read.borrowed);
   return {
     plans: dressed.plans,
     unsent: { report: dressed.report, edits: read.edits.length, labels: screenLabels(board) },

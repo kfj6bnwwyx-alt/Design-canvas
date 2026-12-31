@@ -4,6 +4,7 @@ import { kindOf, sameKind } from '../shared/elementKind.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
 import { isSourcePlace } from '../shared/sourcePlace.ts';
+import { splitParts } from '../shared/valueParts.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
 import { sameCssValueIn, unitsFor } from './unitSizes.ts';
@@ -80,6 +81,8 @@ export interface EditContext {
    * (editRestart.ts). Absent: none is.
    */
   verified?: (t: TrackedEdit) => boolean;
+  /** Whether an edit that is in the source shows only by its preview (a new token no page uses). Absent: none does. */
+  unshown?: (t: TrackedEdit) => boolean;
   /** Which addresses are one page for edits. Absent: each is its own. */
   pages?: EditPages;
   /** The component an element is written in and how far a change to it goes, where the component is certain. */
@@ -255,6 +258,33 @@ function tokenKnown(values: Record<string, ValuePair>, prop: string, key: string
 
 const isToken = ({ token }: PayloadPair, name: string | undefined): boolean => !!token && token === name;
 
+/**
+ * Whether a change from a token's value still writes that token, so that it replaces nothing: the class that writes the
+ * variable (`bg-(--surface)/30`), or, in a value of several parts (a radius's corners), a part that is still it.
+ */
+export const stillWrites = (token: string, { css, payload }: { css: string; payload: string }): boolean =>
+  payload.includes(`(${token})`) || (splitParts(css).length > 1 && css.includes(`var(${token})`));
+
+/**
+ * The token the page's value came from, which is the edit's to say and not the snapshot's (that may show a preview), and
+ * the payload saying it only where the new value no longer writes it.
+ */
+function withPageToken(
+  values: Record<string, ValuePair>,
+  prop: string,
+  key: string,
+  { css, payload }: { css: ValuePair; payload: PayloadPair },
+) {
+  const known = tokenKnown(values, prop, key);
+  const fromToken = known ? known.token : (css.fromToken ?? payload.fromToken);
+  const replaced = fromToken && !stillWrites(fromToken, { css: css.to, payload: payload.to });
+  return { fromToken, payload: withFromToken(payload, replaced ? fromToken : undefined) };
+}
+
+/** Whether a value of tokens comes to the classes it came from, so that there is nothing to change in the source. */
+const sameClasses = (css: string, payload: PayloadPair, from: string): boolean =>
+  css.includes('var(') && payload.to === from && !payload.overriddenBy;
+
 /** The payload with the token its value came from set or cleared. */
 function withFromToken({ fromToken: _, ...rest }: PayloadPair, fromToken: string | undefined): PayloadPair {
   return { ...rest, ...(fromToken && { fromToken }) };
@@ -276,7 +306,7 @@ export function recordChange(
   edits: TrackedEdit[],
   el: ElementSnapshot,
   prop: string,
-  start: Pair,
+  start: ValuePair,
   firstPayload: PayloadPair,
   ctx: EditContext,
   scope: Scope | null = null,
@@ -291,13 +321,13 @@ export function recordChange(
   const { css } = started;
   const prior = base?.edit.changes ?? [];
   const values = { ...base?.values };
-  // The token the page's value came from is the edit's to say, not the snapshot's, which may show a preview.
-  const known = tokenKnown(values, prop, key);
-  const fromToken = known ? known.token : started.payload.fromToken;
-  const payload = withFromToken(started.payload, fromToken);
+  const { payload, fromToken } = withPageToken(values, prop, key, started);
   const original = values[key]?.from ?? css.from;
   // Back to the original value, or to the token it came from: nothing is changed any more.
-  const same = sameCssValueIn(original, css.to, unitsFor(el, prop, existing)) || isToken(payload, fromToken);
+  const same =
+    sameCssValueIn(original, css.to, unitsFor(el, prop, existing)) ||
+    isToken(payload, fromToken) ||
+    sameClasses(css.to, payload, findChange(prior, prop, scope)?.from ?? payload.from);
   const backToOriginal = same && !isUnderAnother(edits, existing, el, key, css.to, group);
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
   if (backToOriginal) delete values[key];
@@ -349,8 +379,8 @@ function dropChange(prior: Change[], prop: string, scope: Scope | null): Change[
 /** The changes with this one added, or moved on from where it was: only its `to` changes. */
 function putChange(prior: Change[], prop: string, payload: PayloadPair, scope: Scope | null): Change[] {
   const had = findChange(prior, prop, scope);
-  // Moving on from where it was changes only its `to`: it keeps the `from` and the token it came from.
-  if (had) return prior.map((c) => (c === had ? withFlags({ ...c, to: payload.to }, payload) : c));
+  // Moving on from where it was changes only its `to`, and whether the token it came from is still written.
+  if (had) return prior.map((c) => (c === had ? movedOn(c, payload) : c));
   const change: Change = {
     prop,
     from: payload.from,
@@ -359,6 +389,11 @@ function putChange(prior: Change[], prop: string, payload: PayloadPair, scope: S
     ...(payload.fromToken && { fromToken: payload.fromToken }),
   };
   return [...prior, withFlags(change, payload)];
+}
+
+function movedOn({ fromToken: _, ...c }: Change, payload: PayloadPair): Change {
+  const { to, fromToken } = payload;
+  return withFlags({ ...c, to, ...(fromToken && { fromToken }) }, payload);
 }
 
 function newEdit(el: ElementSnapshot, changes: Change[], ctx: EditContext, thread: string | undefined): Edit {

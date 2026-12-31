@@ -6,6 +6,7 @@ import { componentsKeys } from './componentsKeys.ts';
 import type { OutlineDomain } from './domains.ts';
 import { LayersTree, useLayersKeys } from './LayersTree.tsx';
 import { BoardList, useBoardList } from './OutlineBody.tsx';
+import { PartBoundary } from './PartBoundary.tsx';
 import { turnAndFocus } from './panelFocus.ts';
 import { listShows, type RightView } from './panels.ts';
 import { RightTabs, tabId } from './RightTabs.tsx';
@@ -19,6 +20,8 @@ interface Props {
   components: ComponentsApi;
   /** How many threads are still open, on the Comments tab. */
   openThreads: number;
+  /** What's selected: a view that failed is drawn again for something else. */
+  resetKey?: unknown;
   /** What Controls or Comments shows. */
   children: ReactNode;
 }
@@ -61,7 +64,31 @@ function BoardCount({ shown, all, filtered }: { shown: number; all: number; filt
   );
 }
 
-export function PanelViews({ panels, outline, components, openThreads, children }: Props) {
+const NAMES: Record<RightView, string> = {
+  board: 'The board list',
+  layers: 'Layers',
+  controls: 'Controls',
+  components: 'Components',
+  comments: 'Comments',
+};
+
+/** The board's list, where that's the view. */
+function BoardView({ board, outline }: { board: ReturnType<typeof useBoardList>; outline: OutlineDomain }) {
+  return (
+    <div className="outline-body">
+      <BoardCount shown={board.shown.length} all={outline.entries.length} filtered={!!board.query.trim()} />
+      <BoardList
+        board={board}
+        entries={outline.entries}
+        selectedId={outline.selectedId}
+        onPlace={outline.place}
+        omittedDocs={outline.omitted}
+      />
+    </div>
+  );
+}
+
+export function PanelViews({ panels, outline, components, openThreads, resetKey, children }: Props) {
   const { board, layers, held, onKeyDown } = useLists(panels, outline, components);
   const id = useId();
   const { view } = panels;
@@ -84,24 +111,16 @@ export function PanelViews({ panels, outline, components, openThreads, children 
         components={components.on}
       />
       <div className="tab-panel" id={id} role="tabpanel" aria-labelledby={tabId(id, view)}>
-        {view === 'board' && (
-          <div className="outline-body">
-            <BoardCount shown={board.shown.length} all={outline.entries.length} filtered={!!board.query.trim()} />
-            <BoardList
-              board={board}
-              entries={outline.entries}
-              selectedId={outline.selectedId}
-              onPlace={outline.place}
-              omittedDocs={outline.omitted}
-            />
-          </div>
-        )}
-        {view === 'layers' && (
-          <div className="outline-body">
-            <LayersTree tree={outline.tree} field={layers.field} list={layers.list} />
-          </div>
-        )}
-        {children}
+        {/* One for each view: what another view did is nothing to this one. */}
+        <PartBoundary key={view} name={NAMES[view]} resetKey={resetKey}>
+          {view === 'board' && <BoardView board={board} outline={outline} />}
+          {view === 'layers' && (
+            <div className="outline-body">
+              <LayersTree tree={outline.tree} field={layers.field} list={layers.list} />
+            </div>
+          )}
+          {children}
+        </PartBoundary>
       </div>
     </section>
   );

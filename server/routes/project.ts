@@ -1,4 +1,5 @@
 import { isRouteChange } from '../../src/shared/routeSetting.ts';
+import { isTokenName } from '../../src/shared/tokens.ts';
 import { BadRequest, fail, json } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { answer, api, at, onBody, type Route } from './route.ts';
@@ -27,6 +28,19 @@ export function projectRoutes(o: RouteOptions): Route[] {
       json(res, o.activity.recent(Math.min(Number(q.get('limit')) || 100, 500), q.get('page') ?? undefined));
     }),
     at(api('context'), (_req, res) => answer(res, o.context())),
+    // Asked as a token the canvas had Claude add is checked: what the stylesheets say now, not the cached context.
+    at(
+      api('tokens/declared'),
+      (req, res) => {
+        const name = new URL(req.url ?? '', 'http://x').searchParams.get('name');
+        if (!isTokenName(name)) return json(res, { error: 'need a token name' }, 400);
+        return answer(
+          res,
+          o.declared(name).then((declared) => ({ declared })),
+        );
+      },
+      'GET',
+    ),
     // Read fresh each time: installing Tailwind or editing @theme shows up on the next load.
     at(api('project'), (_req, res) => answer(res, o.project())),
     // Asked when someone opens Add pages, so a new route file or sitemap entry shows the next time.

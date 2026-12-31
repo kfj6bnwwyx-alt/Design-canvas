@@ -84,7 +84,7 @@ it('shows in Controls for an element picked in a last-seen snapshot, as in a liv
       overriddenProps: () => new Map(),
       change: none,
       resetElement: none,
-      tokens: { rows: [] },
+      tokens: { rows: [], declaredOn: () => true, readAgain: none },
     },
     onScreen: true,
   };

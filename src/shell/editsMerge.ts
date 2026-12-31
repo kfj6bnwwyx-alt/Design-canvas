@@ -8,6 +8,7 @@ import { isObject } from '../shared/guards.ts';
 import { samePage } from '../shared/paths.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { changeKey, isTokenTracked, onPage, onSiblingOf, type TrackedEdit, type ValuePair } from './edits.ts';
+import { withoutToken } from './tokenEdits.ts';
 
 export interface EditsMergeOptions {
   /** Whose value stands where both changed the same property: this tab's (its save is the later one) unless said. */
@@ -226,5 +227,14 @@ export function mergeEdits(
     // One discarded there but changed here since is folded too: a fold is what may have discarded it.
     if (merged) out = foldInto(out, merged, { prefer, isSent, isVerified, pages });
   }
-  return out;
+  return withoutRemoved(out, [...base, ...mine, ...theirs], isVerified);
+}
+
+/** A new token one side removed takes what the other gave it meanwhile, as removing it in one tab does. */
+function withoutRemoved(out: TrackedEdit[], seen: readonly TrackedEdit[], isVerified: (t: TrackedEdit) => boolean) {
+  const kept = new Set(out.map((t) => t.elementId));
+  return seen.reduce((list, t) => {
+    const token = t.edit.token;
+    return token?.added && !kept.has(t.elementId) && !isVerified(t) ? withoutToken(list, token.name) : list;
+  }, out);
 }

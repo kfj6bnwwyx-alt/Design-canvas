@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { pickColor, wellOf } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
@@ -43,7 +44,7 @@ async function openTwoSizes(page: Page) {
   await expect(page.locator('.tokens')).toBeVisible();
 }
 
-const setBrand = (page: Page, hex: string) => row(page, '--brand').locator('input[type="color"]').fill(hex);
+const setBrand = (page: Page, hex: string) => pickColor(row(page, '--brand'), hex);
 
 test('lists the page’s tokens in groups, leaving out a component’s own', async ({ page }) => {
   await openTwoSizes(page);
@@ -116,21 +117,21 @@ test('a named colour and a triplet the page wraps are colours, and a triplet is 
   await openWith(page, '/colors.html', '.swatch');
   // The name is a colour the browser resolves, shown as written and painted as what it comes to.
   await expect(row(page, '--accent').locator('.color-value')).toHaveText('rebeccapurple');
-  await expect(row(page, '--accent').locator('input[type="color"]')).toHaveValue('#663399');
+  await expect(wellOf(row(page, '--accent'))).toHaveAccessibleName('--accent colour, #663399');
   // A triplet used as `hsl(var(--x) / .9)`, `rgb(var(--x))` and `oklch(var(--x))` is one, shown as written.
   await expect(row(page, '--primary').locator('.color-value')).toHaveText('222 47% 11%');
-  await expect(row(page, '--primary').locator('input[type="color"]')).toHaveValue('#0f1729');
-  await expect(row(page, '--edge').locator('input[type="color"]')).toHaveValue('#228b22');
-  await expect(row(page, '--ink').locator('input[type="color"]')).toHaveCount(1);
+  await expect(wellOf(row(page, '--primary'))).toHaveAccessibleName('--primary colour, #0f1729');
+  await expect(wellOf(row(page, '--edge'))).toHaveAccessibleName('--edge colour, #228b22');
+  await expect(wellOf(row(page, '--ink'))).toHaveCount(1);
   // Three numbers the page never wraps are not a colour.
-  await expect(row(page, '--ratio').locator('input[type="color"]')).toHaveCount(0);
+  await expect(wellOf(row(page, '--ratio'))).toHaveCount(0);
 
   // Picking writes the triplet form back, for the function the page uses, in every screen.
-  await row(page, '--primary').locator('input[type="color"]').fill('#ff0000');
+  await pickColor(row(page, '--primary'), '#ff0000');
   await expect.poll(() => tokenIn(page, 1, '--primary')).toBe('0 100% 50%');
-  await row(page, '--edge').locator('input[type="color"]').fill('#0000ff');
+  await pickColor(row(page, '--edge'), '#0000ff');
   await expect.poll(() => tokenIn(page, 1, '--edge')).toBe('0, 0, 255');
-  await row(page, '--accent').locator('input[type="color"]').fill('#00ff00');
+  await pickColor(row(page, '--accent'), '#00ff00');
   await expect.poll(() => tokenIn(page, 1, '--accent')).toBe('#00ff00');
   await expect(page.locator('.edit-list > li')).toHaveCount(3);
   // The triplet's panel row has no alpha: a triplet holds none.
@@ -277,7 +278,7 @@ test('a token declared as a reference is sent as the declaration says, with what
   page,
 }) => {
   await openTwoSizes(page);
-  await row(page, '--link').locator('input[type="color"]').fill('#00ff00');
+  await pickColor(row(page, '--link'), '#00ff00');
   const edit = await sendOne(page);
   expect(edit.token).toEqual({ name: '--link', declaredIn: ['tokens.css'], computed: '#1f6feb' });
   expect(edit.changes).toEqual([{ prop: '--link', from: 'var(--brand)', to: '#00ff00' }]);
@@ -522,7 +523,7 @@ test('a token that points at another says so, goes to it, and takes a reference 
   await expect(b.locator('.token-follows')).toHaveText('var(--ref-a)');
   // The way to the token it points at: its row is shown and its field has the focus.
   await b.getByRole('button', { name: 'Edit --ref-a' }).click();
-  await expect(row(page, '--ref-a').locator('input[type="color"]')).toBeFocused();
+  await expect(wellOf(row(page, '--ref-a'))).toBeFocused();
 
   // A reference to a token the page doesn't have, and one that comes back round to this token, are refused with a reason.
   const typed = b.getByRole('textbox', { name: '--ref-b points at' });
@@ -765,7 +766,7 @@ test('a token the page declares again for some widths says so, is edited for its
   await expect(row(page, '--ref-d').locator('.token-widths')).toHaveCount(0);
   // The value shown is the one these screens have, and a change is made to that one.
   await expect(row(page, '--ref-a').locator('.color-value')).toHaveText('#ff8800');
-  await row(page, '--ref-a').locator('input[type="color"]').fill('#112233');
+  await pickColor(row(page, '--ref-a'), '#112233');
   for (const i of [0, 1]) await expect.poll(() => tokenIn(page, i, '--ref-a')).toBe('#112233');
   const edit = await sendOne(page);
   expect(edit.token).toMatchObject({ name: '--ref-a', media: ['(min-width: 5000px)'] });
@@ -831,17 +832,17 @@ test('names a stylesheet another one imports from another origin, which can’t 
 
 test('a theme switched on the body, or by enabling a stylesheet, is read again', async ({ page }) => {
   await openPage(page, '/switch.html', '.switch-note');
-  const value = (name: string) => row(page, name).locator('input[type="color"]');
-  await expect(value('--switch-brand')).toHaveValue('#111111');
-  await expect(value('--switch-surface')).toHaveValue('#eeeeee');
+  const value = (name: string) => wellOf(row(page, name));
+  await expect(value('--switch-brand')).toHaveAccessibleName('--switch-brand colour, #111111');
+  await expect(value('--switch-surface')).toHaveAccessibleName('--switch-surface colour, #eeeeee');
   await screen(page, 1)
     .locator('body')
     .evaluate((el) => el.classList.add('night'));
-  await expect(value('--switch-brand')).toHaveValue('#222222');
+  await expect(value('--switch-brand')).toHaveAccessibleName('--switch-brand colour, #222222');
   await screen(page, 1)
     .locator('#alt')
     .evaluate((el) => el.removeAttribute('disabled'));
-  await expect(value('--switch-surface')).toHaveValue('#333333');
+  await expect(value('--switch-surface')).toHaveAccessibleName('--switch-surface colour, #333333');
 });
 
 /** What the page's text is painted in: the body's `--tone`, where the body declares it. */
@@ -880,17 +881,17 @@ function declareTone(_html: HTMLElement, value: string) {
   rules.find((r) => r.selectorText === 'body')?.style.setProperty('--tone', value);
 }
 
-const toneColor = (page: Page) => row(page, '--tone').locator('input[type="color"]');
+const toneColor = (page: Page) => wellOf(row(page, '--tone'));
 
 test('a token the body declares is read, previewed on the body, sent as its rule and verified', async ({ page }) => {
   test.setTimeout(60_000);
   await openBodyTokens(page);
-  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await expect(toneColor(page)).toHaveAccessibleName('--tone colour, #2da44e');
   await expect(row(page, '--tone').locator('.token-scope')).toHaveText('On body');
   // A token only the root declares says nothing of the body.
   await expect(row(page, '--tone-pad').locator('.token-scope')).toHaveCount(0);
 
-  await toneColor(page).fill('#ff0000');
+  await pickColor(row(page, '--tone'), '#ff0000');
   await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
   // The root's own declaration is left as it is.
   await expect.poll(() => tokenIn(page, 0, '--tone')).toBe('#1f6feb');
@@ -908,17 +909,17 @@ test('a token the body declares is read, previewed on the body, sent as its rule
 
 test('the row follows a class a script puts on the body, and each body rule is changed by itself', async ({ page }) => {
   await openBodyTokens(page);
-  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await expect(toneColor(page)).toHaveAccessibleName('--tone colour, #2da44e');
   await bodyClass(page, true);
-  await expect(toneColor(page)).toHaveValue('#8250df');
+  await expect(toneColor(page)).toHaveAccessibleName('--tone colour, #8250df');
   await expect(row(page, '--tone').locator('.token-scope')).toHaveText('On body.night');
 
-  await toneColor(page).fill('#ff0000');
+  await pickColor(row(page, '--tone'), '#ff0000');
   await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
   // The page leaves the night: the value for `body.night` is not shown in the day.
   await bodyClass(page, false);
   await expect.poll(() => toneOn(page)).toBe('rgb(45, 164, 78)');
-  await expect(toneColor(page)).toHaveValue('#2da44e');
+  await expect(toneColor(page)).toHaveAccessibleName('--tone colour, #2da44e');
   await bodyClass(page, true);
   await expect.poll(() => toneOn(page)).toBe('rgb(255, 0, 0)');
 });
@@ -926,13 +927,13 @@ test('the row follows a class a script puts on the body, and each body rule is c
 // `:root.dark` outweighs the later `.contrast`, and the unlayered `body` the layered `body.night`.
 test('two themes, and two body rules, that match at once show and edit the one the cascade takes', async ({ page }) => {
   await openPage(page, '/cascade.html', '.cascade-note');
-  const value = (name: string) => row(page, name).locator('input[type="color"]');
-  await expect(value('--mood')).toHaveValue('#00aa00');
+  const value = (name: string) => wellOf(row(page, name));
+  await expect(value('--mood')).toHaveAccessibleName('--mood colour, #00aa00');
   await expect(row(page, '--mood').locator('.token-scope')).toHaveText('In :root.dark');
-  await expect(value('--floor')).toHaveValue('#0000aa');
+  await expect(value('--floor')).toHaveAccessibleName('--floor colour, #0000aa');
   await expect(row(page, '--floor').locator('.token-scope')).toHaveText('On body');
-  await value('--mood').fill('#ff8800');
-  await value('--floor').fill('#00ffff');
+  await pickColor(row(page, '--mood'), '#ff8800');
+  await pickColor(row(page, '--floor'), '#00ffff');
   const note = screen(page, 1).locator('.cascade-note');
   await expect(note).toHaveCSS('color', 'rgb(255, 136, 0)');
   await expect(note).toHaveCSS('background-color', 'rgb(0, 255, 255)');
@@ -946,23 +947,23 @@ test('a change of the system’s colour scheme, a sheet disabled from script and
   page,
 }) => {
   await openPage(page, '/scheme.html', '.scheme-note');
-  const value = (name: string) => row(page, name).locator('input[type="color"]');
-  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  const value = (name: string) => wellOf(row(page, name));
+  await expect(value('--scheme-ink')).toHaveAccessibleName('--scheme-ink colour, #111111');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(value('--scheme-ink')).toHaveValue('#eeeeee');
+  await expect(value('--scheme-ink')).toHaveAccessibleName('--scheme-ink colour, #eeeeee');
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect(value('--scheme-ink')).toHaveValue('#111111');
+  await expect(value('--scheme-ink')).toHaveAccessibleName('--scheme-ink colour, #111111');
   await screen(page, 1)
     .locator('html')
     .evaluate(() => {
       const sheet = (document.querySelector('#off') as HTMLStyleElement).sheet;
       if (sheet) sheet.disabled = true;
     });
-  await expect(value('--scheme-mark')).toHaveValue('#0000ff');
+  await expect(value('--scheme-mark')).toHaveAccessibleName('--scheme-mark colour, #0000ff');
   await screen(page, 1)
     .locator('body')
     .evaluate((el) => el.insertAdjacentHTML('beforeend', '<style>:root { --scheme-mark: #00ff00 }</style>'));
-  await expect(value('--scheme-mark')).toHaveValue('#00ff00');
+  await expect(value('--scheme-mark')).toHaveAccessibleName('--scheme-mark colour, #00ff00');
 });
 
 const partRow = (page: Page, name: string) =>

@@ -8,7 +8,8 @@ import type { TripletFn } from '../shared/tripletColors.ts';
 import type { FrameModel } from './board.ts';
 import { parseColor } from './colors.ts';
 import type { TrackedEdit } from './edits.ts';
-import { tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { removedWith, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
+import { isRaw, usersOf } from './tokenLayers.ts';
 import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
 import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
@@ -67,6 +68,16 @@ export interface TokenRow {
   look?: string;
   /** For a triplet, the function it is written for: a pick is written back as three numbers for it. */
   triplet?: TripletFn;
+  /** The canvas's own new token, not yet verified in the project. */
+  added?: true;
+  /** For an added one, how many changes are given it: removing it puts them back. */
+  uses?: number;
+  /** For an added one, how many tokens were pointed at it: removing it takes their edits too. */
+  pointedBy?: number;
+  /** The tokens that point straight at this one. */
+  usedBy?: string[];
+  /** One the board added, verified since: every screen is still shown it, declared by its page or not. */
+  previewed?: true;
 }
 
 /** How a token whose value isn't a colour in itself is painted: the name's computed colour, or the triplet in its function. */
@@ -75,7 +86,8 @@ function lookOf(token: LiveToken | undefined, shown: string): Pick<TokenRow, 'lo
     const look = tripletColor(token.triplet, shown);
     return look ? { look, triplet: token.triplet } : {};
   }
-  return token?.color && shown === token.value ? { look: token.color } : {};
+  // Only for a value the canvas can't read itself: the browser's own computed form is another notation of it.
+  return token?.color && shown === token.value && !parseColor(shown) ? { look: token.color } : {};
 }
 
 /** The text of a declaration that follows another property, or nothing for a literal. */
@@ -106,7 +118,8 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
   const tokens = new Map(live.map((t) => [t.name, t]));
   const editOf = (name: string, scope: string | undefined) => {
     const t = tokenEdit(edits, name, scope);
-    return t && changeOf(t);
+    const change = t && changeOf(t);
+    return change && { ...change, ...(t.edit.token?.added && { added: true as const }) };
   };
   // What each token holds of its own: an edit's literal over the page's value. A reference's value comes from its target.
   const values = new Map(live.map((t) => [t.name, t.value]));
@@ -129,6 +142,7 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       group: paint.look ? 'colors' : groupOf(shown),
       ...paint,
       edited: !!edit,
+      ...(edit?.added && { added: edit.added, ...removedWith(edits, name) }),
       ...(follows && { follows }),
       ...(target && { pointsAt: target }),
     } satisfies TokenRow;
@@ -157,7 +171,16 @@ export function tokenRows(live: readonly LiveToken[], edits: readonly TrackedEdi
       ...(tokenScopeOf(t) && { scope: tokenScopeOf(t) }),
     });
   }
-  return rows;
+  return withUsers(rows);
+}
+
+/** Each row with the names that point at it, told from every row, before a search narrows them. */
+function withUsers(rows: TokenRow[]): TokenRow[] {
+  const users = usersOf(rows);
+  return rows.map((r) => {
+    const usedBy = users.get(r.name);
+    return usedBy ? { ...r, usedBy } : r;
+  });
 }
 
 /** One media query a row tells of: its condition, and the line that says what the token is declared as there. */
@@ -215,11 +238,26 @@ export function searchRows(rows: readonly TokenRow[], query: string): TokenRow[]
   });
 }
 
+export interface TokenSection {
+  group: TokenGroup;
+  label: string;
+  rows: TokenRow[];
+  /** The raw values of colours and sizes, listed after the tokens that say what they are for. */
+  raw: TokenRow[];
+}
+
 /** Rows sorted into the groups that have any, in the panel's order. */
-export function groupRows(rows: readonly TokenRow[]): { group: TokenGroup; label: string; rows: TokenRow[] }[] {
-  return TOKEN_GROUPS.map(({ group, label }) => ({ group, label, rows: rows.filter((r) => r.group === group) })).filter(
-    (g) => g.rows.length > 0,
-  );
+export function groupRows(rows: readonly TokenRow[]): TokenSection[] {
+  return TOKEN_GROUPS.map(({ group, label }) => {
+    const mine = rows.filter((r) => r.group === group);
+    const layered = group !== 'other';
+    return {
+      group,
+      label,
+      rows: layered ? mine.filter((r) => !isRaw(r)) : mine,
+      raw: layered ? mine.filter(isRaw) : [],
+    };
+  }).filter((g) => g.rows.length + g.raw.length > 0);
 }
 
 /** The union of what several screens report, the first screen's value standing for a token they all have. */
@@ -263,6 +301,13 @@ export interface TokenChoice {
   value: string;
   /** The selector of the part of the page it is set on, for one that only elements there have. */
   part?: string;
+  /** The token it points at, and what it is declared as when that is worked out from another. */
+  pointsAt?: string;
+  follows?: string;
+  /** The tokens that point straight at it. */
+  usedBy?: string[];
+  /** The selected element's page doesn't declare it: another screen's does. */
+  elsewhere?: true;
 }
 
 /** What the fields of the Design panel can choose from: the page's colour tokens, and its single-length size tokens. */
@@ -282,23 +327,50 @@ export function opacityPercent(value: string): string | null {
 }
 
 /** A token as the fields sort it: a page's row, or one from the part of the page the element is in. */
-type Choosable = Pick<TokenRow, 'name' | 'value' | 'group'> & { part?: string };
+type Choosable = Pick<TokenRow, 'name' | 'value' | 'group' | 'pointsAt' | 'follows' | 'usedBy'> & {
+  part?: string;
+  elsewhere?: true;
+};
 
 /** A part's token by what it is on the selected element: a colour as the browser says it, else by its value. */
 function choosablePart({ name, selector, declared, value = declared, color }: PartToken): Choosable {
   return { name, value: color ?? value, group: color ? 'colors' : groupOf(value), part: selector };
 }
 
+/** A page's row, marked where the element's page doesn't declare it. A new token of the canvas's is shown on every page. */
+const marked = (r: TokenRow, declares: (name: string) => boolean): Choosable =>
+  r.added || r.previewed || declares(r.name) ? r : { ...r, elsewhere: true };
+
+/** The tokens the element's page declares, then the rest, each in the order given. */
+export const elsewhereLast = <T extends { elsewhere?: true }>(list: readonly T[]): T[] => [
+  ...list.filter((c) => !c.elsewhere),
+  ...list.filter((c) => c.elsewhere),
+];
+
 /**
  * The tokens sorted for the fields that take one: a colour field, and a number field. `parts`: those set on the part of
  * the page the selected element is in, as its page says. They come first, and stand in for the page's own of the same
- * name, which the element doesn't have.
+ * name, which the element doesn't have. `declares`: whether the element's page declares a token; those it doesn't
+ * come after those it does, marked.
  */
-export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[] = []): TokenChoices {
+export function choicesOf(
+  rows: readonly TokenRow[],
+  parts: readonly PartToken[] = [],
+  declares: (name: string) => boolean = () => true,
+): TokenChoices {
   const here = parts.map(choosablePart);
   const names = new Set(here.map((p) => p.name));
-  const all: Choosable[] = [...here, ...rows.filter((r) => !names.has(r.name))];
-  const choose = ({ name, value, part }: Choosable): TokenChoice => ({ name, value, ...(part && { part }) });
+  const page = rows.filter((r) => !names.has(r.name)).map((r) => marked(r, declares));
+  const all: Choosable[] = [...here, ...elsewhereLast(page)];
+  const choose = ({ name, value, part, pointsAt, follows, usedBy, elsewhere }: Choosable): TokenChoice => ({
+    name,
+    value,
+    ...(part && { part }),
+    ...(pointsAt && { pointsAt }),
+    ...(follows && { follows }),
+    ...(usedBy && { usedBy }),
+    ...(elsewhere && { elsewhere }),
+  });
   return {
     colors: all.filter((r) => r.group === 'colors').map(choose),
     sizes: all.filter((r) => r.group === 'sizes' && r.value.trim().split(/\s+/).length === 1).map(choose),
@@ -312,9 +384,9 @@ export function choicesOf(rows: readonly TokenRow[], parts: readonly PartToken[]
 /** What a list says of a token that is a part of the page's. */
 export const partNote = (part: string): string => `set in ${part}`;
 
-/** How many rows' height a list of choices takes: one of a part has a second, smaller line saying which. */
+/** How many rows' height a list of choices takes: one of a part, or one that points, has a second, smaller line. */
 export const rowsTall = (choices: readonly TokenChoice[]): number =>
-  choices.reduce((tall, c) => tall + (c.part ? 1.5 : 1), 0);
+  choices.reduce((tall, c) => tall + (c.part || c.pointsAt || c.elsewhere ? 1.5 : 1), 0);
 
 /** What the panel says of stylesheets it couldn't read, naming their hosts and the fix; nothing for none. */
 export function unreadableNotice(hosts: readonly string[]): string {

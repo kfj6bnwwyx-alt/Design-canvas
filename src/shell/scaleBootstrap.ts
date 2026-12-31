@@ -6,9 +6,9 @@ import {
   isColorProp,
   type RadiusTable,
   radiusTable,
+  setsAnyCorner,
   setsColor,
   setsOpacity,
-  setsRadius,
   THEME_COLORS,
   themeColorClass,
   themeRadiusClass,
@@ -66,7 +66,7 @@ function currentClass(prop: StyleProp, classes: string, colors: Record<string, s
 /** The class that sets a colour or a corner radius from the theme: null when none, undefined for any other property. */
 function themedClass(prop: StyleProp, list: string[], colors: Record<string, string>): string | null | undefined {
   if (isColorProp(prop)) return colorClasses(prop, list, colors);
-  if (prop === 'border-radius') return list.find(setsRadius) ?? null;
+  if (prop === 'border-radius') return list.filter(setsAnyCorner).join(' ') || null;
   return undefined;
 }
 

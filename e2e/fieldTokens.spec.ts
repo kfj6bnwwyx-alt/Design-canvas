@@ -1,4 +1,4 @@
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screen, screenSettled } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html: fields.html has a card whose fill, padding and corners are each one
@@ -42,8 +42,8 @@ async function selectOn(page: Page, path: string, selector: string, name: string
 const selectCard = (page: Page) => selectOn(page, '/fields.html', '.token-card', 'div.token-card');
 
 const card = (page: Page) => screen(page, 1).locator('.token-card');
-const fill = (page: Page) => page.locator('label.color').filter({ hasText: 'Fill' });
-const textColour = (page: Page) => page.locator('label.color').filter({ hasText: 'Text' });
+const fill = (page: Page) => page.locator('.field.color').filter({ hasText: 'Fill' });
+const textColour = (page: Page) => page.locator('.field.color').filter({ hasText: 'Text' });
 const field = (page: Page, name: string) => page.locator(`input[aria-label="${name}"]`);
 const fieldBox = (page: Page, name: string) => page.locator('label.field').filter({ has: field(page, name) });
 const menuRow = (page: Page, token: string) =>
@@ -96,7 +96,9 @@ test('a colour token is chosen from a menu, shown on the page, and sent by name 
 }) => {
   await selectCard(page);
   await page.getByRole('button', { name: /^Fill token,/ }).click();
-  await expect(page.locator('.token-choices .token-name')).toHaveText(['--brand', '--danger', '--link']);
+  // No name here says it is a fill, so the raw value `--brand`, which `--link` points at, is listed last.
+  await expect(page.locator('.token-choices .token-group')).toHaveText(['Colours', 'Raw values']);
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['--danger', '--link', '--brand']);
   await expect(menuRow(page, '--brand')).toHaveAttribute('aria-checked', 'true');
   await menuRow(page, '--danger').click();
 
@@ -157,7 +159,7 @@ test('a plain value over a token warns that it replaces it, in the field and in 
   expect(edit.changes[0]).toMatchObject({ prop: 'padding-top', fromToken: '--card-pad' });
   expect(edit.changes[0].token).toBeUndefined();
 
-  await fill(page).locator('input[type="color"]').fill('#00ff00');
+  await pickColor(fill(page), '#00ff00');
   await expect(fill(page)).toHaveClass(/is-off-scale/);
   await expect(fill(page)).toHaveAttribute('title', /Replaces the token --brand/);
   // Choosing a token for it takes the warning away.
@@ -194,12 +196,13 @@ test('a size token is picked from a menu opened by the keyboard, smallest first,
   await radius.focus();
   await radius.press('Alt+ArrowDown');
   // `--local` is the card's own, declared by its rule and not on the root.
-  await expect(page.locator('.token-choices .token-name')).toHaveText([
-    'No token',
-    '--local',
-    '--card-radius',
-    '--card-pad',
-  ]);
+  // The radius token alone, with the other sizes closed, and the field's own token under the keyboard.
+  const names = page.locator('.token-choices .token-name');
+  await expect(names).toHaveText(['No token', '--card-radius']);
+  await expect(menuRow(page, '--card-radius')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['No token', '--card-radius', '--local', '--card-pad']);
   await expect(menuRow(page, '--local').locator('.token-part')).toHaveText('set in .token-card');
   await expect(menuRow(page, '--card-radius')).toHaveAttribute('aria-checked', 'true');
   await expect(menuRow(page, '--card-radius').locator('.token-size')).toHaveText('8px');
@@ -207,8 +210,11 @@ test('a size token is picked from a menu opened by the keyboard, smallest first,
   await expect(page.locator('.token-choices')).toHaveCount(0);
   await expect(radius).toBeFocused();
 
+  // Open the list again: from the field's token, down to the other sizes, open them, and down to the second.
   await radius.press('Alt+ArrowDown');
-  for (let row = 0; row < 3; row++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  for (let row = 0; row < 2; row++) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(card(page)).toHaveCSS('border-top-left-radius', '16px');
   await expect(radius).toBeFocused();
@@ -217,6 +223,7 @@ test('a size token is picked from a menu opened by the keyboard, smallest first,
   // The button does the same with the pointer.
   await fieldBox(page, 'Padding top').hover();
   await fieldBox(page, 'Padding top').getByRole('button', { name: 'Padding top token' }).click();
+  await page.getByRole('menuitem', { name: /^Other sizes/ }).click();
   await menuRow(page, '--card-radius').click();
   await expect(card(page)).toHaveCSS('padding-top', '8px');
   const edit = await sendOne(page);
@@ -453,4 +460,137 @@ test('an element in one part of the page is not offered another part’s tokens'
   await field(page, 'Margin top').press('Enter');
   await expect(field(page, 'Margin top')).not.toHaveValue('--part-pad');
   await expect(page.locator('.edit-list li')).toHaveCount(0);
+});
+
+test('a radius field’s list opens on radius tokens, with the other sizes a click or a search away', async ({
+  page,
+}) => {
+  await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
+  const radius = field(page, 'Border radius');
+  const list = page.locator('.token-choices');
+  await radius.focus();
+  await radius.press('Alt+ArrowDown');
+  // `--card-radius` is the first screen's, which this page doesn't declare: it is one of the other sizes.
+  const radii = ['--radius-sm', '--radius-lg'];
+  await expect(list.locator('[role="menuitemradio"] .token-name')).toHaveText(radii);
+
+  await page.getByRole('menuitem', { name: /^Other sizes/ }).click();
+  const last = menuRow(page, '--hero');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await last.click();
+  await expect(screen(page, 1).locator('.scoped')).toHaveCSS('border-top-left-radius', '90px');
+
+  // Reopened, the list is scrolled to the field's own token, which is at its end.
+  await radius.focus();
+  await radius.press('Alt+ArrowDown');
+  await expect(last).toHaveAttribute('aria-checked', 'true');
+  await expect(last).toBeInViewport();
+  await menuRow(page, '--space-2').click();
+  await expect(screen(page, 1).locator('.scoped')).toHaveCSS('border-top-left-radius', '10px');
+
+  // Another field, so *Other sizes* is closed: the search looks through it all the same.
+  const top = field(page, 'Padding top');
+  await top.focus();
+  await top.press('Alt+ArrowDown');
+  await page.getByRole('searchbox', { name: 'Search padding top tokens' }).fill('hero');
+  await expect(list.locator('.token-name')).toHaveText(['--hero']);
+  await expect(list.locator('.token-group, .token-others')).toHaveCount(0);
+});
+
+test('a fill field lists background colours first, with every other colour open below', async ({ page }) => {
+  await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  const headings = ['Background colours', 'Other colours', 'Other pages'];
+  await expect(page.locator('.token-choices .token-group')).toHaveText(headings);
+  // The first screen's colours are offered too, last, under *Other pages*.
+  await expect(page.locator('.token-choices .token-name')).toHaveText(['--surface', '--brand', '--danger', '--link']);
+  await menuRow(page, '--surface').click();
+  await expect(screen(page, 1).locator('.scoped')).toHaveCSS('background-color', 'rgb(255, 238, 221)');
+});
+
+test('a token written in OKLCH is named on the field it fills, and sent with a change that replaces it', async ({
+  page,
+}) => {
+  await selectOn(page, '/oklch.html', '.oklch-card', 'div.oklch-card');
+  await expect(textColour(page).locator('.color-value')).toHaveText('--sea');
+  await expect(fill(page).locator('.color-value')).toHaveText('--clay');
+  await pickColor(fill(page), '#d12f2f');
+  const edit = await sendOne(page);
+  expect(edit.changes).toEqual([
+    { prop: 'background-color', from: 'oklch(0.72 0.11 75)', to: 'bg-[#d12f2f]', fromToken: '--clay' },
+  ]);
+});
+
+test('a raw value offers the token that names its use, and one undo goes back to it', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  const box = screen(page, 1).locator('.layered');
+  await field(page, 'Border radius').press('Alt+ArrowDown');
+  await page.getByRole('menuitem', { name: /Raw values/ }).click();
+  await menuRow(page, '--radius-8').click();
+  await expect(box).toHaveCSS('border-top-left-radius', '8px');
+  await page.getByRole('button', { name: 'Use --radius-control' }).click();
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /--radius-control/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(fieldBox(page, 'Border radius')).toHaveAttribute('title', /--radius-8/);
+  await expect(box).toHaveCSS('border-top-left-radius', '8px');
+});
+
+test('the list keeps raw values apart, and a new token can point at another', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  await page.keyboard.press('Escape');
+  const tokens = page.getByRole('region', { name: 'Design tokens' });
+  await expect(tokens.locator('li[data-token="--clay-500"] .token-users')).toHaveText('Used by 1');
+  await expect(tokens.locator('.tokens-raw').first()).toHaveText('Raw values');
+  await tokens.getByRole('button', { name: 'New colour token' }).click();
+  const form = page.getByRole('dialog', { name: 'New colour token' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('--action-soft');
+  await form.getByRole('radio', { name: 'Another token' }).check();
+  await form.getByRole('combobox', { name: 'Points at' }).fill('--clay-500');
+  await form.getByRole('button', { name: 'Add token' }).click();
+  await expect(form).toHaveCount(0);
+  const sent = await sendOne(page);
+  expect(sent.token).toMatchObject({ name: '--action-soft', added: true });
+  expect(sent.changes).toEqual([{ prop: '--action-soft', from: '', to: 'var(--clay-500)' }]);
+});
+
+test('a token the element’s page doesn’t declare is listed after those it does, and said so', async ({ page }) => {
+  // scope.html has its own radius and colour tokens; the first screen's `--card-radius` and `--danger` aren't among them.
+  await selectOn(page, '/scope.html', '.scoped', 'div.scoped');
+  await field(page, 'Border radius').press('Alt+ArrowDown');
+  const list = page.locator('.token-choices');
+  await expect(list.locator('[role="menuitemradio"] .token-name')).toHaveText(['--radius-sm', '--radius-lg']);
+  await page.getByRole('menuitem', { name: /^Other sizes/ }).click();
+  await expect(menuRow(page, '--card-radius')).toHaveAttribute('title', /Not on this page$/);
+  await expect(menuRow(page, '--hero')).not.toHaveAttribute('title', /Not on this page/);
+  await expect(list.getByRole('group', { name: 'Other sizes' }).locator('.token-name').last()).toHaveText(
+    /^--card-(pad|radius)$/,
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Fill token,/ }).click();
+  await expect(menuRow(page, '--danger')).toHaveAttribute('title', /Not on this page$/);
+  await expect(menuRow(page, '--brand')).not.toHaveAttribute('title', /Not on this page/);
+  // Said in the row too, for a keyboard or a finger, which see no tooltip.
+  await expect(menuRow(page, '--danger').locator('.token-part')).toHaveText('Not on this page');
+  await expect(menuRow(page, '--brand').locator('.token-part')).toHaveCount(0);
+});
+
+test('at the narrowest panel the new token’s two choices each stay on one line', async ({ page }) => {
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  await page.keyboard.press('Escape');
+  await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
+  await page.getByRole('region', { name: 'Design tokens' }).getByRole('button', { name: 'New colour token' }).click();
+  const form = page.getByRole('dialog', { name: 'New colour token' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('--action-soft');
+  await expect(form).toBeInViewport();
+  const inside = await form.boundingBox();
+  for (const words of ['A colour', 'Another token']) {
+    const label = form.locator('.new-token-kind label').filter({ hasText: words });
+    const box = await label.boundingBox();
+    // One line of the small type, the radio beside it.
+    expect(box?.height, words).toBeLessThan(22);
+    expect((box?.x ?? 0) + (box?.width ?? 0), words).toBeLessThanOrEqual((inside?.x ?? 0) + (inside?.width ?? 0));
+  }
+  await form.screenshot({ path: 'test-results/shots/7-form-200.png' });
+  await page.locator('.app > .panel').screenshot({ path: 'test-results/shots/8-panel-200.png' });
 });

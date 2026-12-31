@@ -25,6 +25,24 @@ export function oklabToRgb(l: number, a: number, b: number): Linear {
   ];
 }
 
+/** Linear sRGB as OKLab, the way back from `oklabToRgb`; a channel outside 0 to 1 is kept. */
+export function rgbToOklab([r, g, b]: Linear): [number, number, number] {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** How far outside 0 to 1 a channel may be and still count as one a standard screen shows: the sums' own rounding. */
+const GAMUT_SLACK = 0.0005;
+
+/** Whether a standard (sRGB) screen can show the colour. */
+export const inGamut = (rgb: Linear): boolean => rgb.every((c) => c >= -GAMUT_SLACK && c <= 1 + GAMUT_SLACK);
+
 const LAB_E = 216 / 24389;
 const LAB_K = 24389 / 27;
 const cubedOrLinear = (f: number) => (f ** 3 > LAB_E ? f ** 3 : (116 * f - 16) / LAB_K);
@@ -49,8 +67,9 @@ export const p3ToRgb = (r: number, g: number, b: number): Linear => [
   -0.0196375546 * r - 0.0786360455 * g + 1.0982736001 * b,
 ];
 
-/** A gamma-encoded 0–1 channel as linear light. */
-export const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+/** A gamma-encoded 0–1 channel as linear light; one below 0, which `color(srgb …)` can write, mirrors one above. */
+export const toLinear = (v: number): number =>
+  Math.abs(v) <= 0.04045 ? v / 12.92 : Math.sign(v) * ((Math.abs(v) + 0.055) / 1.055) ** 2.4;
 
 /** Linear sRGB as CIE Lab with a D50 white, the space `lab()` and `lch()` are written in. */
 export function rgbToLab(r: number, g: number, b: number): [number, number, number] {
@@ -69,3 +88,21 @@ export function linearToWide(channel: number): number {
 
 /** The same clipped to the gamut. */
 export const linearToByte = (channel: number): number => linearToWide(Math.max(0, Math.min(1, channel)));
+
+export const round = (n: number, places: number): number => {
+  const k = 10 ** places;
+  return Math.round(n * k) / k;
+};
+
+/** sRGB channels (0–255) as `hsl()` has them: hue in degrees, saturation and lightness 0–100. */
+export function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const [x, y, z] = [r, g, b].map((n) => n / 255);
+  const max = Math.max(x, y, z);
+  const min = Math.min(x, y, z);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l * 100];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === x ? ((y - z) / d) % 6 : max === y ? (z - x) / d + 2 : (x - y) / d + 4;
+  return [(h * 60 + 360) % 360, s * 100, l * 100];
+}

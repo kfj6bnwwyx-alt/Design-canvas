@@ -11,6 +11,7 @@ import { type AskRequest, type AskTarget, DEFAULT_OPTIONS } from '../shared/clau
 import { draftSlug } from '../shared/drafts.ts';
 import { askPrefill } from './askPrefill.ts';
 import { ASK_HEIGHT, askIconSpot, askSpot } from './askTarget.ts';
+import { askDraft, useKeptText } from './claudeDraft.ts';
 import { AskIcon } from './icons.tsx';
 import { OptionCount } from './OptionCount.tsx';
 import { RunPicker } from './RunPicker.tsx';
@@ -153,7 +154,7 @@ function AskBox({ target, left, top, measure, text, setText, choosesRun, onAsk, 
 export function AskBar(props: Props) {
   const { target, box, iconBox, pointerOn, view, stage, unavailable, focusSignal, onAsk, bar } = props;
   const agent = useAgentName();
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText(askDraft);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [measure, height] = useMeasuredHeight(ASK_HEIGHT);
   const icon = useRef<HTMLButtonElement>(null);
@@ -174,7 +175,7 @@ export function AskBar(props: Props) {
     taken.current = prefill.n;
     setText(prefill.text);
     setOpenFor(latestKey.current);
-  }, [prefill, latestKey]);
+  }, [prefill, latestKey, setText]);
   useEffect(() => askPrefill.askable(!unavailable), [unavailable]);
 
   if (!target || !box || !iconBox || !stage) return null;

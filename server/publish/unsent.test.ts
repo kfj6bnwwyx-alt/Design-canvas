@@ -4,8 +4,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ElementEdit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
+import { ADDED_UNUSED } from '../../src/shell/addedCheck.ts';
 import type { Board } from '../../src/shell/board.ts';
 import { formatEditId, recordChange } from '../../src/shell/edits.ts';
+import { recordToken } from '../../src/shell/tokenEdits.ts';
 import type { Plan } from './sources.ts';
 import { readUnsent, withUnsentEdits } from './unsent.ts';
 
@@ -40,6 +42,36 @@ describe('readUnsent', () => {
     const read = await readUnsent(dir);
     expect(read.edits.map((t) => t.edit.id)).toEqual([unsent.edit.id]);
     expect(read.notices).toEqual([]);
+  });
+
+  it('keeps a new token no page uses yet, where an unsent edit uses it', async () => {
+    const ctx = { framework: 'react' as const, css: 'none' as const, idFor: () => formatEditId(7, 'tst0') };
+    const [added] = recordToken([], { name: '--clay', from: '', to: '#cd6f49', added: true }, ctx);
+    const [fill] = recordChange(
+      [],
+      el,
+      'background-color',
+      { from: '#fff', to: 'var(--clay)' },
+      { from: '#fff', to: 'var(--clay)', token: '--clay' },
+      { ...ctx, idFor: () => formatEditId(8, 'tst0') },
+      null,
+      'f_home',
+    );
+    const verified = { ...added.edit, status: 'verified', reason: ADDED_UNUSED };
+    await write('tracked-edits.json', { version: 1, edits: [added, fill] });
+    await write('edits.json', { edits: [verified] });
+    const read = await readUnsent(dir);
+    expect(read.edits.map((t) => t.edit.id)).toEqual([fill.edit.id]);
+    expect(read.borrowed?.map((t) => t.edit.id)).toEqual([added.edit.id]);
+    const board: Board = {
+      frames: [{ id: 'f_home', path: '/', device: 'Laptop', x: 0, y: 0 }],
+      notes: [],
+      connectors: [],
+    };
+    const plans = new Map<string, Plan>([['f_home', { kind: 'capture' } as Plan]]);
+    const out = withUnsentEdits(board, plans, read.edits, read.borrowed);
+    expect(out.plans.get('f_home')).toMatchObject({ tokens: [{ name: '--clay', value: '#cd6f49' }] });
+    expect(out.report.tokens).toBe(0);
   });
 
   it('is nothing with no files, and says so when one cannot be read', async () => {

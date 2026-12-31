@@ -48,7 +48,7 @@ export interface EditsApi {
   /** A design token's value changed: previewed in every screen, and recorded as the token's own edit. */
   setToken: (change: TokenChange) => void;
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-  resetElement: (elementId: string) => void;
+  resetElement: (elementId: string) => string[];
   resetAll: () => void;
   /** Say how far an element's change goes: to its component everywhere, or to this one. */
   setReach: (elementId: string, reach: ComponentReach['reach'], subject?: Omit<ComponentReach, 'reach'>) => void;
@@ -101,6 +101,8 @@ export interface Standing {
   inSource: IsInSource;
   /** Not sent, changed since or failed: what it says of its element may be brought up to date. */
   isOpen: (t: TrackedEdit) => boolean;
+  /** A new token in the source that no page has yet: its preview stays on. */
+  unshown?: (t: TrackedEdit) => boolean;
   isSent: (id: string) => boolean;
 }
 
@@ -130,7 +132,7 @@ export function useEdits(
     pages,
     similarOf: (at) => similarReaches.of(at, pages),
     reachOf: reachStore.reachOf,
-    ...(standing && { verified: standing.verified }),
+    ...(standing && { verified: standing.verified, unshown: standing.unshown }),
   };
   const work: EditWork = { latest, changeEdits, inspectors, frames, previews, scale, context };
 

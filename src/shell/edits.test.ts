@@ -434,3 +434,56 @@ describe('a change that names tokens', () => {
     expect(edits[0].edit.changes.map((x) => x.prop)).toEqual(['font-size']);
   });
 });
+
+describe('a radius changed corner by corner', () => {
+  const card = { ...el('a'), classes: 'rounded-(--r)' };
+  const radius = (edits: TrackedEdit[], value: string, to: string, fromToken?: string) =>
+    recordChange(
+      edits,
+      card,
+      'border-radius',
+      { from: '12px', to: value, ...(fromToken && { fromToken }) },
+      { from: 'rounded-(--r)', to },
+      ctx(),
+    );
+  const kept = '0px var(--r) var(--r)';
+
+  it('remembers the page’s token, and says it is replaced once no corner uses it', () => {
+    let edits = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
+    expect(edits[0].edit.changes[0]).not.toHaveProperty('fromToken');
+    edits = radius(edits, '8px', 'rounded-lg');
+    expect(edits[0].edit.changes[0]).toMatchObject({ from: 'rounded-(--r)', to: 'rounded-lg', fromToken: '--r' });
+  });
+
+  it('keeps the first from, and leaves no edit once set back to the first value', () => {
+    let edits = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
+    edits = radius(edits, '4px var(--r) var(--r)', 'rounded-(--r) rounded-tl-sm');
+    expect(edits[0].edit.changes[0]).toMatchObject({ from: 'rounded-(--r)', to: 'rounded-(--r) rounded-tl-sm' });
+    expect(edits[0].values[changeKey('border-radius', null)]).toMatchObject({ from: '12px' });
+    expect(radius(edits, '12px', 'rounded-xl')).toEqual([]);
+  });
+
+  it('still knows the token once verified, where some corners were left on it', () => {
+    const first = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
+    const edits = recordChange(
+      first,
+      card,
+      'border-radius',
+      same('0px 12px 12px', '12px'),
+      { from: 'rounded-(--r) rounded-tl-none', to: 'rounded-xl' },
+      ctx(() => true),
+    );
+    expect(edits[0].edit.changes[0]).toMatchObject({ to: 'rounded-xl', fromToken: '--r' });
+  });
+
+  it('is nothing once its classes are the ones it came from', () => {
+    const edits = radius([], kept, 'rounded-(--r) rounded-tl-none', '--r');
+    expect(radius(edits, 'var(--r)', 'rounded-(--r)')).toEqual([]);
+  });
+
+  it('stays where a variant’s class is over it, though the classes are the same', () => {
+    const payload = { from: 'rounded-(--r)', to: 'rounded-(--r)', overriddenBy: 'md:rounded-none' };
+    const edits = recordChange([], card, 'border-radius', same('0px', 'var(--r)'), payload, ctx());
+    expect(edits).toHaveLength(1);
+  });
+});

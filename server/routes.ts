@@ -6,6 +6,7 @@ import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import type { StoryList } from '../src/shared/stories.ts';
+import type { TokenDeclaration } from '../src/shared/tokens.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
@@ -67,6 +68,8 @@ export interface RouteOptions {
   activity: ActivityLog;
   context: () => Promise<ProjectContext>;
   project: () => Promise<ProjectInfo>;
+  /** Where the stylesheets declare a token now; null with no project folder. */
+  declared: (name: string) => Promise<TokenDeclaration[] | null>;
   /** Pages the project names itself: its sitemap's and its route files'. */
   pages: () => Promise<PageSuggestion[]>;
   /** The stories of a Storybook target; none for any other. */

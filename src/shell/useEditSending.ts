@@ -62,9 +62,9 @@ export function useEditSending({
 
   // Discarding an edit Claude already has takes it back, so it isn't applied after all.
   const resetElement = (elementId: string) => {
-    const id = edits.edits.find((t) => t.elementId === elementId)?.edit.id;
-    edits.resetElement(elementId);
-    if (id && sentEdits.sent[id]) sentEdits.withdraw([id]);
+    // Every edit that left the list with it: a new token takes the fields that used it along.
+    const gone = edits.resetElement(elementId).filter((id) => sentEdits.sent[id]);
+    if (gone.length) sentEdits.withdraw(gone);
   };
   const resetAll = () => {
     const ids = edits.edits.map((t) => t.edit.id).filter((id) => sentEdits.sent[id]);

@@ -101,6 +101,11 @@ export interface TokenTarget {
    * (`var(--blue-500)`): the value that was on screen, for telling the two apart.
    */
   computed?: string;
+  /**
+   * The project doesn't declare this token yet: Claude adds it, as the base declaration. The change's `from` is empty,
+   * and `declaredIn` holds the one file to add it to, when the canvas could tell.
+   */
+  added?: true;
 }
 
 /**

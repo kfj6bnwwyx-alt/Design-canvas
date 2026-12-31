@@ -1,6 +1,6 @@
 # Controls: tidy the side panels, radius per corner, OKLCH, new colour tokens
 
-**Status: step 1 is built. The other steps are plans to review, not built.** Once approved, each gets its own task list before any code.
+**Status: all four steps are built.**
 
 **Goal:** Let a designer do more of the work in *Controls*: set one corner on its own, pick colours in OKLCH, and add a colour token without leaving the canvas.
 
@@ -11,9 +11,9 @@ Four steps, each a branch and pull request of its own.
 | Step | What | Size | Needs |
 |---|---|---|---|
 | 1 | Tidy the side panels: Activity, Comments and page names | Small to medium | |
-| 2 | Radius per corner | Medium | |
-| 3 | The OKLCH colour picker | Medium | |
-| 4 | New colour tokens | Largest | Step 3's picker |
+| 2 | Radius per corner (built) | Medium | |
+| 3 | The OKLCH colour picker (built) | Medium | |
+| 4 | New colour tokens (built) | Largest | Step 3's picker |
 
 ## Decided
 
@@ -44,7 +44,7 @@ The task list is in [plan-controls-step-1.md](plan-controls-step-1.md).
 
 **Checks:** unit tests for the helper and for which panel shows; a browser flow with a 60-character draft name at the panel's narrowest (200 px) and widest (560 px).
 
-## Step 2: Radius per corner
+## Step 2: Radius per corner (built)
 
 The task list is in [plan-controls-step-2.md](plan-controls-step-2.md).
 
@@ -76,7 +76,7 @@ Rad [ Mixed    ] [⌗]          opened, with corners that differ
 
 **Checks:** unit tests for the classes, shorthand parts and tokens. Browser flows: one corner sent and verified; one corner given a token; all four set from *Mixed*; undo.
 
-## Step 3: The OKLCH colour picker
+## Step 3: The OKLCH colour picker (built)
 
 The task list is in [plan-controls-step-3.md](plan-controls-step-3.md).
 
@@ -113,7 +113,7 @@ The task list is in [plan-controls-step-3.md](plan-controls-step-3.md).
 
 **Checks:** unit tests that go there and back in each format. Browser flows: an OKLCH token stays OKLCH after a pick and after an alpha change; a hex one stays hex; the picker by keyboard alone.
 
-## Step 4: New colour tokens
+## Step 4: New colour tokens (built)
 
 The task list is in [plan-controls-step-4.md](plan-controls-step-4.md). It needs step 3 built first.
 

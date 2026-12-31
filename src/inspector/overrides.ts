@@ -1,4 +1,6 @@
+import { CORNERS } from '../shared/corners.ts';
 import type { StyleProp } from '../shared/protocol.ts';
+import { atOnce } from './atOnce.ts';
 
 interface Declared {
   name: string;
@@ -19,6 +21,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
  */
 const LONGHANDS: Partial<Record<StyleProp, string[]>> = {
   gap: ['row-gap', 'column-gap'],
+  'border-radius': [...CORNERS],
   ...Object.fromEntries(
     (['width', 'style', 'color'] as const).map((part) => [`border-${part}`, SIDES.map((s) => `border-${s}-${part}`)]),
   ),
@@ -98,9 +101,9 @@ export class Overrides {
 
     if (entry.values.size + entry.shared.size) {
       props.set(prop, entry);
-      resolve(el, prop, entry);
+      atOnce(within(el), () => resolve(el, prop, entry));
     } else if (props.delete(prop)) {
-      restore(el, entry.original);
+      atOnce(within(el), () => restore(el, entry.original));
     }
     if (props.size) this.entries.set(el, props);
     else this.entries.delete(el);
@@ -136,7 +139,7 @@ export class Overrides {
     for (const [el, props] of this.entries) {
       for (const [prop, entry] of props) {
         keepUp(el as HTMLElement, prop, entry);
-        resolve(el as HTMLElement, prop, entry);
+        atOnce(within(el), () => resolve(el as HTMLElement, prop, entry));
       }
     }
   }
@@ -149,11 +152,11 @@ export class Overrides {
       if (!layerOf(entry, layer)?.size) continue;
       keepUp(el as HTMLElement, prop, entry);
       takeOff(entry, layer);
-      if (entry.values.size + entry.shared.size) resolve(el as HTMLElement, prop, entry);
-      else {
-        restore(el as HTMLElement, entry.original);
-        props.delete(prop);
-      }
+      const isLeft = entry.values.size + entry.shared.size > 0;
+      atOnce(within(el), () =>
+        isLeft ? resolve(el as HTMLElement, prop, entry) : restore(el as HTMLElement, entry.original),
+      );
+      if (!isLeft) props.delete(prop);
     }
     if (!props.size) this.entries.delete(el);
   }
@@ -168,6 +171,9 @@ export class Overrides {
     this.entries.clear();
   }
 }
+
+/** The element's animations and those inside it, which take what they inherit from it. */
+const within = (el: Element) => () => el.getAnimations?.({ subtree: true });
 
 /**
  * The page may have written the prop itself since (a component drawn again by a hot update sets its new inline style,

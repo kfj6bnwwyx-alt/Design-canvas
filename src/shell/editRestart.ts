@@ -26,8 +26,13 @@ export const startedOver = (t: TrackedEdit, element: Partial<ElementEdit['elemen
 
 /** What the verified edit's change at `key` (`had` in the payload) left in the source, when it had one. */
 export function leftBy(t: TrackedEdit, key: string, had: Change | undefined): Left | undefined {
-  const css = t.values[key]?.to;
-  return css !== undefined && had ? { css, payload: had.to, ...(had.token && { token: had.token }) } : undefined;
+  const value = t.values[key];
+  const css = value?.to;
+  if (css === undefined || !had) return undefined;
+  // A value of several parts may still be on the token it came from in some of them (a radius's corners).
+  const some = value.fromToken && css.includes(`var(${value.fromToken})`) ? value.fromToken : undefined;
+  const token = had.token ?? some;
+  return { css, payload: had.to, ...(token && { token }) };
 }
 
 /**

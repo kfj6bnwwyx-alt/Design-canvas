@@ -310,3 +310,8 @@ describe('a long shadow in a map', () => {
     expect(kept?.styles['box-shadow']).toBe('');
   });
 });
+
+it('leaves the corners’ tokens out of the map', () => {
+  const kept = forMap({ ...el('e1', ['p'], [0, 0, 1, 1]), cornerTokens: { 'border-top-left-radius': '--a' } });
+  expect(kept).not.toHaveProperty('cornerTokens');
+});

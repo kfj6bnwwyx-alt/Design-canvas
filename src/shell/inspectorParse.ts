@@ -5,6 +5,7 @@ import { isProbeAnswer, MAX_PROBE } from '../shared/classProbe.ts';
 import { MOST_PREVIEWED } from '../shared/componentReach.ts';
 import { isSheetRead } from '../shared/componentSheet.ts';
 import { isContents } from '../shared/components.ts';
+import { CORNERS } from '../shared/corners.ts';
 import { isTreeAnswer } from '../shared/elementTree.ts';
 import { isObject } from '../shared/guards.ts';
 import type { Action } from '../shared/input.ts';
@@ -66,8 +67,7 @@ const someProps =
     isObject(v) && Object.entries(v).every(([prop, value]) => styleProp(prop) && check(value));
 
 /** Names for some of the style props or a shape's paint. */
-function someNames(check: Check): Check {
-  const known: readonly unknown[] = [...STYLE_PROPS, ...PAINT_PROPS];
+function someNames(check: Check, known: readonly unknown[] = [...STYLE_PROPS, ...PAINT_PROPS]): Check {
   return (v) => isObject(v) && Object.entries(v).every(([prop, value]) => known.includes(prop) && check(value));
 }
 
@@ -94,6 +94,7 @@ const snapshot = shape({
   likeness: optional(isLikeness),
   // A shape's `fill` and `stroke` are named too.
   tokens: optional(someNames(isTokenName)),
+  cornerTokens: optional(someNames(isTokenName, CORNERS)),
   unreadable: optional(isHostList),
   partTokens: optional(isPartList),
   contents: optional(isContents),

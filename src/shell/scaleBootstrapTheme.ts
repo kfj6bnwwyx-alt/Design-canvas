@@ -122,3 +122,7 @@ export function themeRadiusClass(value: string, table: RadiusTable = DEFAULT_TAB
 
 /** Whether a class sets all four corners (`rounded-top` sets two, so it doesn't). */
 export const setsRadius = (cls: string): boolean => /^rounded(-([0-5]|circle|pill))?$/.test(cls);
+
+/** Whether a class rounds any corner: all four, or one side's two (`rounded-top-0`). */
+export const setsAnyCorner = (cls: string): boolean =>
+  /^rounded(-(top|end|bottom|start))?(-([0-5]|circle|pill))?$/.test(cls);
