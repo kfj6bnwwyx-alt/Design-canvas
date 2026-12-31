@@ -134,3 +134,42 @@ it('leaves an event on no element as it is, a screen’s or a token’s', () => 
   const event = { ...said, text: '--brand' };
   expect(quietEvent(event, NAMES)).toEqual(event);
 });
+
+// A recorder's mark is told by the record alone, so it holds with no `.canvas/private.json` to say anything.
+const UNDER_A_MARK: [string, string][] = [
+  ['section > div.ph-no-capture > b', '<b>zq1 zq2</b>'],
+  ['div.sentry-mask > p', '<p>zq1 zq2</p>'],
+  ['body.fs-exclude.a > main > p:nth-of-type(2)', ''],
+  ['x-card.rr-block >>> p', '<p>zq1 zq2</p>'],
+  ['div > p.a.ph-no-capture:nth-of-type(1)', '<p class="a ph-no-capture">zq1 zq2</p>'],
+  ['div[data-private] > p', '<p>zq1 zq2</p>'],
+  ['div[data-sl="mask"] p', '<p>zq1 zq2</p>'],
+  ['div[data-canvas-private=""] > p#zq1', '<p id="zq1">zq1 zq2</p>'],
+];
+
+it.each(UNDER_A_MARK)('gives in blocks what its selector says is in a marked element: %s', (selector, html) => {
+  for (const leftOut of [undefined, ['.other']])
+    for (const quiet of ways(recorded(selector, html, leftOut), [])) expect(JSON.stringify(quiet)).not.toMatch(/zq/);
+  expect(quietElement(recorded(selector, html)).text).toBe('███ ███');
+});
+
+it('gives in blocks what its classes alone say is marked', () => {
+  const el = quietElement({ ...recorded('main > p', ''), classes: 'a fs-mask' });
+  expect(el).toMatchObject({ text: '███ ███', classes: 'a fs-mask' });
+});
+
+it('takes no class or text that is only like a mark for one', () => {
+  for (const selector of ['div.ph-no-captures > p', 'div#ph-no-capture > p', 'a[title=".ph-no-capture"] > p'])
+    expect(quietElement(recorded(selector, '<p>zq1 zq2</p>')).text).toBe('zq1 zq2');
+});
+
+it('leaves a text out of the classes an old edit kept, once its element is seen to be private', () => {
+  const now = {
+    ...recorded('main > p', '<p class="p-2" data-canvas-masked="">███ ███</p>', NAMES),
+    text: '███ ███',
+    classes: "p-2 before:content-['zqname'] bg-[url(/zq.png)] w-[40px]",
+  };
+  expect(quietElement(now, NAMES).classes).toBe('p-2 w-[40px]');
+  const open = { ...recorded('main > p', '<p>zq1 zq2</p>', NAMES), classes: 'p-2 bg-[#1f6feb]' };
+  expect(quietElement(open, NAMES).classes).toBe('p-2 bg-[#1f6feb]');
+});

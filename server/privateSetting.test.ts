@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { parse } from 'parse5';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { heardIn } from '../scripts/heardIn.ts';
+import { selectedIn } from './privateSelect.ts';
 import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
 
 let root: string;
@@ -50,4 +52,16 @@ it('says a selector no saved page can answer for is a problem, and names it', as
   const { selectors, problem } = await readPrivateSetting(root);
   expect(selectors).toEqual([]);
   expect(problem).toContain('.row:hover .name');
+});
+
+it('says of one that took too long on a page that it did, and not to use what it uses', async () => {
+  const selector = '.q ~ * ~ * ~ div';
+  await fs.writeFile(file(), JSON.stringify({ selectors: ['.name', selector] }));
+  expect((await readPrivateSetting(root)).problem).toBeNull();
+  const page = parse(`<!doctype html><i class="q"></i>${'<div></div>'.repeat(6000)}`);
+  expect(() => selectedIn(page, [selector])).toThrow(/too long/);
+  const { selectors, problem } = await readPrivateSetting(root);
+  expect(selectors).toEqual([]);
+  expect(problem).toContain(`“${selector}”, which took too long to look for in one of your pages`);
+  expect(problem).not.toMatch(/can’t be followed|nth-child/);
 });

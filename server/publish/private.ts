@@ -7,7 +7,7 @@ import { endKey } from '../../src/model/lineEnds.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import type { ElementRef } from '../../src/shared/elementRef.ts';
 import { samePage } from '../../src/shared/paths.ts';
-import { isMasked, openingTag, publicPage, saysPrivate, withoutSecretQuery } from '../../src/shared/privacy.ts';
+import { isMasked, openingTag, publicPage, recordedUnderMark, withoutSecretQuery } from '../../src/shared/privacy.ts';
 import { coversPrivate } from '../../src/shared/privateSelectors.ts';
 import { plural } from '../../src/shared/text.ts';
 import { ownTag, quietElement } from '../privateElement.ts';
@@ -51,7 +51,7 @@ export function placeOnly(selector: string, html: string): string {
  */
 export function publishedElement<T extends ElementRef>(ref: T, name: PageName, hidden = false): T {
   const now = quietElement(ref);
-  const secret = hidden || saysPrivate(now.html);
+  const secret = hidden || recordedUnderMark(ref);
   const was = /^<[^<>]*\sdata-canvas-masked[\s=>]/.test(ref.html);
   return {
     ...now,
@@ -138,7 +138,7 @@ export function countPrivate(
   const sum = (of: 'covered' | 'fields') => [...shots.values()].reduce((n, s) => n + (s.ok ? s[of] : 0), 0);
   return {
     addresses: changedPages(pages, name),
-    elements: refs.filter(({ ref, key }) => hidden(key, ref) || saysPrivate(ref.html)).length,
+    elements: refs.filter(({ ref, key }) => hidden(key, ref) || recordedUnderMark(ref)).length,
     inDrafts,
     covered: sum('covered'),
     fields: sum('fields'),

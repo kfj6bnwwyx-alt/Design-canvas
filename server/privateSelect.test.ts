@@ -1,6 +1,6 @@
 import { parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
-import { selectedIn, unfollowedSelector } from './privateSelect.ts';
+import { selectedIn, slowSelector, unfollowedSelector } from './privateSelect.ts';
 
 const ids = (html: string, ...selectors: string[]) =>
   [...selectedIn(parse(html), selectors)].map((el) => el.attrs.find((a) => a.name === 'id')?.value);
@@ -195,7 +195,25 @@ describe('a selector that would hold the canvas up', () => {
     const many = `<!doctype html><i class="q"></i>${'<div></div>'.repeat(6000)}`;
     const slow = '.q ~ * ~ * ~ div';
     expect(unfollowedSelector([slow])).toBeUndefined();
+    expect(slowSelector([slow])).toBeUndefined();
     expect(() => selectedIn(parse(many), ['.a', slow])).toThrow(`“${slow}”`);
+    expect(slowSelector(['.a', slow])).toBe(slow);
+    // It can be followed: what is wrong with it is told apart.
+    expect(unfollowedSelector([slow])).toBeUndefined();
+  });
+
+  it.each([
+    ['li:nth-child(3)', 1],
+    ['li:nth-last-child(3)', 1],
+    ['li:nth-of-type(2n)', 15_000],
+    ['li:first-child', 1],
+    ['li:last-child', 1],
+    ['li:last-of-type', 1],
+    ['li:not(:first-child)', 29_999],
+  ])('is not a place in a long flat list: %s', (selector, size) => {
+    const items = '<li>a</li>'.repeat(30_000);
+    expect(selectedIn(parse(`<!doctype html><ul>${items}</ul>`), [selector]).size).toBe(size);
+    expect(slowSelector([selector])).toBeUndefined();
   });
 
   it('is not what an ordinary list is, on a large page', () => {
