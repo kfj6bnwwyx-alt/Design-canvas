@@ -523,6 +523,25 @@ test('one made across two pages is put in both, and both are looked at', async (
   );
 });
 
+test('parts that only a tag names are listed apart where one place has more of them', async ({ page }) => {
+  const plain = (...words: string[]) => `<div className="offer">${words.map((w) => `<p>${w}</p>`).join('')}</div>`;
+  const some = [plain('New', 'Lamp'), plain('Desk'), plain('Chair')].join('\n      ');
+  await withFiles(
+    { [HOME]: (home) => home.replace('<NameField />', `${some}\n      <NameField />`) },
+    async () => {
+      await open(page);
+      await openForm(page);
+      await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
+      const varies = makeForm(page).getByRole('group', { name: 'What varies' });
+      for (const values of ['New', 'Lamp', 'Desk, Chair'])
+        await expect(varies.getByText(`${values}; not matched up`, { exact: true })).toBeVisible();
+      await expect(varies).toContainText('nothing says which is which, so those parts are listed apart');
+      await shot(page, 'form-not-matched');
+    },
+    'OrderCard',
+  );
+});
+
 test('a form left while its places are being measured asks Claude for nothing', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (r) => {
