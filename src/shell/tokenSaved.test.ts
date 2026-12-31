@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ctx } from './editFixtures.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 import { recordToken } from './tokenEdits.ts';
 import { tokenStep } from './tokenRows.ts';
 

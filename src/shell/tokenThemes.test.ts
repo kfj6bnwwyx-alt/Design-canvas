@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isThemeSelector, type LiveToken, tokenElementId } from '../shared/tokens.ts';
 import type { FrameModel } from './board.ts';
 import { ctx } from './editFixtures.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 import { renderHook } from './testRender.ts';
 import { recordToken, type TokenChange, tokenEdit, tokenEdits, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { scopeNote, tokenRows } from './tokenRows.ts';

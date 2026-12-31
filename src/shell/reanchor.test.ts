@@ -5,7 +5,7 @@ import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
 import { reachNotes } from './reachRow.ts';
 import { offerable, reanchored } from './reanchor.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 
 const snap = (over: Partial<ElementSnapshot> = {}) =>
   ({

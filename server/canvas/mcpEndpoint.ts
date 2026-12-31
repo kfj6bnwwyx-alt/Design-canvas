@@ -7,7 +7,7 @@ import { knownFrom } from '../../src/shared/routeSetting.ts';
 import type { Story } from '../../src/shared/stories.ts';
 import { parseBoard } from '../../src/shell/boardParse.ts';
 import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
-import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
+import { parseSavedEdits } from '../../src/shell/savedEditsParse.ts';
 import type { AppAddress } from '../appAddress.ts';
 import type { AskedPaths } from '../askedPaths.ts';
 import { answersEveryPath } from '../catchAll.ts';

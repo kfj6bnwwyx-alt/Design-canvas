@@ -2,7 +2,7 @@
 
 import type { Board } from '../../src/shell/board.ts';
 import type { TrackedEdit } from '../../src/shell/edits.ts';
-import { parseSavedEdits } from '../../src/shell/savedEdits.ts';
+import { parseSavedEdits } from '../../src/shell/savedEditsParse.ts';
 import { parseEdits } from '../edits.ts';
 import { canvasFile, readOwnFile } from '../ownFile.ts';
 import { borrowedTokens } from '../unusedTokens.ts';

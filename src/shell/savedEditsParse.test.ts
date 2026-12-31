@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { formatEditId, recordChange } from './edits.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 
 const el = {
   id: 'p1',

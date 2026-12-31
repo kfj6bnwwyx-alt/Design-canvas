@@ -5,7 +5,7 @@ import { ctx, el, same } from './editFixtures.ts';
 import { type EditWork, resetElement } from './editOperations.ts';
 import { recordChange, type TrackedEdit } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEdits.ts';
+import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 import type { SourceLedger } from './sourceLedger.ts';
 import { recordToken, withoutToken } from './tokenEdits.ts';
 import { tokenRows } from './tokenRows.ts';
