@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listenToShell, waitForShell, waitForWelcome } from './handshake.ts';
+import { leaveOut, leavingOut } from './pagePrivate.ts';
 
 const happyDOM = (globalThis as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
 
@@ -99,4 +100,15 @@ describe('waitForWelcome', () => {
     expect(post).toHaveBeenCalledWith({ channel: 'canvas', type: 'hello' }, '*');
     deliver('https://any.example');
   });
+});
+
+it('takes what the project leaves out before it is welcomed, so it never says a word without knowing it', () => {
+  const at: string[][] = [];
+  waitForShell('4410', () => at.push(leavingOut()));
+  const told = { channel: 'canvas', type: 'leave-out', selectors: ['.who'] };
+  deliver('http://evil.example', window.parent, { ...told, selectors: ['.not'] });
+  deliver(SHELL, window.parent, told);
+  deliver(SHELL);
+  expect(at).toEqual([['.who']]);
+  leaveOut([]);
 });

@@ -64,6 +64,12 @@ export function whyNoSavedCopy(page: string, noApp: boolean, keepsSnapshots: boo
   return null;
 }
 
+/** What the answer says of a password's field, and one named like a secret; nothing where none has anything in it. */
+export const fieldsNote = (fields: number): string | null =>
+  fields
+    ? `What is typed in ${plural(fields, 'field')} for a password or another secret isn’t shown: on the page ${fields === 1 ? 'it isn’t' : 'they aren’t'} empty.`
+    : null;
+
 /** What the answer says of the grey boxes on a picture; nothing where there are none. */
 export const coveredNote = (covered: number): string | null =>
   covered

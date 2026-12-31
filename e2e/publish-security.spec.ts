@@ -140,9 +140,11 @@ test('nothing a page marks private is in any file of a published board, nor in i
   expect(files['board.json']).toContain('/private.html?customer=&token=');
   expect(files['drafts/card.html']).toContain('<h1>Card</h1>');
   const said = await fs.readFile(path.join(PUBLISHED_FOLDER, 'private.log'), 'utf8');
-  expect(said).toMatch(/Left out as private:\n +\d+ parts of pictures covered in grey\n +2 parts of drafts/);
+  expect(said).toMatch(
+    /Left out as private:\n +\d+ parts of pictures covered in grey\n +4 fields of pictures drawn with nothing in them\n +2 parts of drafts/,
+  );
 
-  // The page draws what is private in plain red and nothing else: marked, named by the project, in a component, in a
+  // The page draws what is private in plain red and nothing else: typed in a field that isn't marked, marked, named by the project, in a component, in a
   // dialog over the page, in a frame, in a box with no box of its own and in a line of an SVG's text.
   await openBoard(page, 'private');
   type Mapped = { tag: string; html: string; rect: { x: number; y: number; width: number; height: number } };

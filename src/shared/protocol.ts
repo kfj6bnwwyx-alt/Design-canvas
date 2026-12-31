@@ -406,6 +406,12 @@ export type ShellMessage =
       type: 'welcome' /** A published draft's, sent back with every message (src/viewer/draftTickets.ts). */;
       ticket?: string;
     }
+  /**
+   * What the project leaves out of every copy of a page beside what the page marks (`.canvas/private.json`,
+   * privateSelectors.ts): said before `welcome`, whatever the page and whether or not the board keeps snapshots, and
+   * again whenever it changes. `*` is everything, while the setting can't be read.
+   */
+  | { type: 'leave-out'; selectors: string[] }
   | { type: 'set-mode'; mode: InspectMode }
   /** Ask how tall the page's content is (answered by `page-height`), even if it hasn't changed. */
   | { type: 'fit-height' }

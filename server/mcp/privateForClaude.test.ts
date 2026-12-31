@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Thread } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { answerThread, buildPrompt } from '../claude/prompt.ts';
-import { quietBoardNotes, quietEdit, quietElement, quietThread } from '../privateElement.ts';
+import { quietBoardNotes, quietEdit, quietElement, quietName, quietThread } from '../privateElement.ts';
 import { threadForClaude } from './commentTools.ts';
 
 // What is marked private is left out of what Claude is given, for what was saved before the canvas left it out too.
@@ -82,4 +82,12 @@ it('leaves the text out of a line’s end on what the project names', () => {
   const { lines } = quietBoardNotes(notes, NAMES);
   expect(lines[0].from).toMatchObject({ element: { selector: 'p.is-secret', text: '███' } });
   expect(lines[0].to).toEqual(end('p.b'));
+});
+
+it('names an element the project names by its tag alone', () => {
+  const named = { kind: 'element' as const, page: '/', device: 'Mobile', text: 'zq1' };
+  const quiet = quietName({ ...named, name: 'zq1 · / · Mobile', selector: 'main > p.is-secret' }, NAMES);
+  expect(quiet).toMatchObject({ name: 'p · / · Mobile', text: '███', selector: 'main > p.is-secret' });
+  const open = { ...named, name: 'zq1 · / · Mobile', selector: 'main > p.b' };
+  expect(quietName(open, NAMES)).toBe(open);
 });

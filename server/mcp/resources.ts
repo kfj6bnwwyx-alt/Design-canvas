@@ -11,6 +11,7 @@ import type { ActivityLog } from '../activity.ts';
 import { type EditPictures, pictureUri } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import { isPrivate, quietEdit } from '../privateElement.ts';
+import { type LeaveOut, NOTHING } from './editTools.ts';
 import { GUIDE_TOPICS, GUIDES, type GuideTopic } from './instructions.ts';
 import { storiesSoon, storyOn } from './storyTools.ts';
 
@@ -30,11 +31,12 @@ export function registerResources(
   pictures?: Pick<EditPictures, 'get'>,
   stories: () => Promise<Story[]> = async () => [],
   owner?: (el: ElementAsked) => Promise<Owner>,
+  leaveOut: LeaveOut = NOTHING,
 ) {
   registerGuides(server);
   if (activity) registerActivity(server, activity);
   registerProjectContext(server, context);
-  registerEditContext(server, store, context, stories, owner);
+  registerEditContext(server, store, context, stories, leaveOut, owner);
   if (pictures) registerEditPicture(server, pictures);
 }
 
@@ -99,6 +101,7 @@ function registerEditContext(
   store: EditStore,
   context: () => Promise<ProjectContext>,
   stories: () => Promise<Story[]>,
+  leaveOut: LeaveOut,
   owner?: (el: ElementAsked) => Promise<Owner>,
 ) {
   server.registerResource(
@@ -118,7 +121,7 @@ function registerEditContext(
       const e = store.get(String(id));
       if (!e) throw new Error(`No edit with id ${id}.`);
       const [ctx, on, found] = await Promise.all([context(), storiesFor(e, stories), ownerFor(e, owner)]);
-      return resource(uri.href, editContext(e, ctx, on, found));
+      return resource(uri.href, editContext(e, ctx, on, found, leaveOut()));
     },
   );
 }
@@ -161,8 +164,8 @@ function tokenContext(token: NonNullable<Edit['token']>, ctx: ProjectContext) {
 }
 
 /** The edit as Claude is given it, with why something in it is in blocks when it is. */
-function editSaid(e: Edit) {
-  const edit = quietEdit(e);
+function editSaid(e: Edit, leaveOut: readonly string[]) {
+  const edit = quietEdit(e, leaveOut);
   return { edit, ...(isPrivate(edit.element) && { private: PRIVATE_NOTE }) };
 }
 
@@ -219,7 +222,13 @@ function componentChanged({ componentReach: made }: Edit, owner: Owner | null) {
  * What one edit likely touches: components whose names match the element's
  * classes (`card-header` → `CardHeader`), and tokens named in its changes.
  */
-export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [], owner: Owner | null = null) {
+export function editContext(
+  e: Edit,
+  ctx: ProjectContext,
+  stories: Story[] = [],
+  owner: Owner | null = null,
+  leaveOut: readonly string[] = [],
+) {
   const component = componentIn(owner);
   const components = componentsFor(e, ctx.components);
   // The theme variables behind each class, Tailwind 4 style: text-base → --text-base, pt-4 → --spacing.
@@ -247,7 +256,7 @@ export function editContext(e: Edit, ctx: ProjectContext, stories: Story[] = [],
   const folders = ctx.generated?.folders ?? {};
   const hint = sourceHint(e);
   return {
-    ...editSaid(e),
+    ...editSaid(e, leaveOut),
     ...(token && { token }),
     ...(hint && { sourceHint: hint }),
     // The Storybook story its page is, with the files of the component it shows.

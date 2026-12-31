@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { EditPictures, MAX_PICTURE_BYTES, pictureClip, pictureUri } from './editPictures.ts';
+import { NotCovered } from './privateCover.ts';
 
 const edit = (id: string): Edit => ({
   id,
@@ -33,6 +34,22 @@ describe('pictureUri', () => {
 });
 
 describe('EditPictures', () => {
+  it('says why there is none of a page whose private parts can’t be covered, until there is one', async () => {
+    const pictures = new EditPictures();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    pictures.setTaker(async () => {
+      throw new NotCovered('It kept changing.');
+    });
+    pictures.request(edit('e_01'));
+    await pictures.flushed();
+    expect(pictures.why('e_01')).toBe('It kept changing.');
+    pictures.setTaker(async () => Buffer.from('png'));
+    pictures.request(edit('e_01'));
+    await pictures.flushed();
+    expect(pictures.why('e_01')).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+
   it('takes a picture after the request, without the request waiting for it', async () => {
     const pictures = new EditPictures();
     let release: (b: Buffer) => void = () => {};

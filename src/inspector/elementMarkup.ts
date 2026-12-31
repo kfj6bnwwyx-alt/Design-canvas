@@ -16,13 +16,16 @@ const CODE = new Set(['script', 'style', 'noscript', 'template']);
 /** What `saidText` doesn't take as it stands, for telling an ordinary element at once. */
 const TYPED = 'textarea,[contenteditable]:not([contenteditable="false" i]),[role="textbox"]';
 
+/** Typed, or part of what is typed in something editable around it. */
+const isTyped = (el: Element): boolean => typedText(el) || el.closest(TYPED) !== null;
+
 export const normalize = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 const parted = (el: Element) => holdsPrivate(el) || el.querySelector(TYPED) !== null;
 
 /** The element's text, what is marked private in it as blocks and what is typed in it left out. Not normalized. */
 export function saidText(el: Element, hidden = underPrivate(el)): string {
-  if (typedText(el)) return '';
+  if (isTyped(el)) return '';
   if (hidden) return maskText(el.textContent ?? '');
   if (!parted(el)) return el.textContent ?? '';
   let out = '';
@@ -34,7 +37,7 @@ export function saidText(el: Element, hidden = underPrivate(el)): string {
 }
 
 /** Whether `saidText` leaves out some of what the page shows of an element: marked in or around it, or typed. */
-export const saysLess = (el: Element): boolean => underPrivate(el) || typedText(el) || parted(el);
+export const saysLess = (el: Element): boolean => underPrivate(el) || isTyped(el) || parted(el);
 
 /** What the element's copy says in its attributes, by name: what is kept under a mark, or the page's own without its secrets. */
 function keptAttributes(el: Element, hidden: boolean): Map<string, string | null> {
@@ -56,7 +59,7 @@ function copyOf(el: Element, depth: number, hidden: boolean): Element {
   const copy = el.cloneNode(false) as Element;
   writeAttributes(el, copy, hidden);
   const tag = el.localName;
-  if (tag === 'svg' || CODE.has(tag) || typedText(el)) return copy;
+  if (tag === 'svg' || CODE.has(tag) || isTyped(el)) return copy;
   if (depth >= 2 && el.children.length) {
     copy.textContent = '…';
     return copy;

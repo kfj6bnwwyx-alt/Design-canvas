@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // What a picture shows is for a real browser to say (e2e/publish.spec.ts); here, what is found and that it is put back.
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { cover } from './capture.ts';
 import { arePrivate, coverPrivate } from './coverPrivate.ts';
 import { leaveOut } from './pagePrivate.ts';
@@ -40,4 +40,47 @@ it('says which of the elements looked for are private, and takes no picture by a
   document.body.innerHTML = '<div data-private><p id="in">Jane</p></div><p id="out">Hi</p>';
   expect(arePrivate(['#in', '#out', '.none', '[['])).toEqual([true, false, false, false]);
   expect(() => cover(['[[']).count).toThrow(/isn’t a selector/);
+});
+
+it('empties the fields of a picture to publish, and only a password’s and a secret’s of any other', () => {
+  document.body.innerHTML =
+    '<input id="mail" type="email" value="jane@x.test"><input id="pw" type="password" value="hunter2">' +
+    '<input id="key" name="api_key" value="k1"><input id="city" value="Lagos"><textarea id="note">Owes</textarea>' +
+    '<div id="rich" contenteditable><b>Jane</b></div><input id="empty" placeholder="Search"><input id="go" type="submit" value="Go">' +
+    '<input id="tick" type="checkbox" value="on">';
+  const before = document.documentElement.outerHTML;
+  const blank = () =>
+    [...document.querySelectorAll<HTMLElement>('[id]')]
+      .filter((el) => el.style.getPropertyValue('text-shadow') === 'none')
+      .map((el) => el.id);
+  // happy-dom doesn't know the fill, which is what a picture is held to: here, what is set with it stands for it.
+  const computed = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+    const style = computed(el);
+    const fill = (el as HTMLElement).style.getPropertyValue('text-shadow') === 'none' ? 'transparent' : '';
+    vi.spyOn(style, 'getPropertyValue').mockReturnValue(fill);
+    return style;
+  });
+  const published = coverPrivate('all');
+  expect(blank()).toEqual(['mail', 'pw', 'key', 'city', 'note', 'rich']);
+  expect(published).toMatchObject({ count: 0, fields: 6 });
+  expect(published.holds()).toBe(true);
+  (document.getElementById('empty') as HTMLInputElement).value = 'Jane';
+  expect(published.holds()).toBe(false);
+  (document.getElementById('empty') as HTMLInputElement).value = '';
+  published.off();
+  expect(document.documentElement.outerHTML).toBe(before);
+  const own = coverPrivate('secret');
+  expect(blank()).toEqual(['mail', 'pw', 'key']);
+  own.off();
+  vi.restoreAllMocks();
+});
+
+it('says whether a page has anything to cover at all, shown or not', () => {
+  document.body.innerHTML = '<p>Hi</p>';
+  expect(coverPrivate().any).toBe(false);
+  document.body.innerHTML = '<p data-private hidden>Jane</p>';
+  const c = coverPrivate();
+  expect(c.any).toBe(true);
+  c.off();
 });

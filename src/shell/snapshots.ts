@@ -54,7 +54,7 @@ export function lastSeenLabel(takenAt: number, now: number, appUp: boolean | nul
 }
 
 /** What the project leaves out, from the server's list. One that doesn't read right is none, and the server still refuses. */
-function parseLeaveOut(v: unknown): PrivateSetting {
+export function parseLeaveOut(v: unknown): PrivateSetting {
   if (!isObject(v)) return NO_PRIVATE_SETTING;
   return {
     selectors: parsePrivateSelectors(v.selectors) ?? [],

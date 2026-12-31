@@ -16,6 +16,7 @@ import type { BoardEnd, BoardNotes } from '../src/shared/boardNotes.ts';
 import type { AskRequest } from '../src/shared/claude.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
+import type { NamedThing } from '../src/shared/names.ts';
 import { isMasked, MASKED, maskText, saysPrivate } from '../src/shared/privacy.ts';
 import { inside, isElement, isText, maskTree, maskWhole, typedIn, withoutSecrets } from './privateHtml.ts';
 import { selectedIn, withoutPlaces } from './privateSelect.ts';
@@ -156,12 +157,26 @@ export const quietAsk = (ask: AskRequest, selectors: readonly string[] = NONE): 
     ? { ...ask, target: { ...ask.target, element: quietElement(ask.target.element, selectors) } }
     : ask;
 
-/** An element at a line's end, which has no markup: its selector makes one, of what that says it is. */
+/** The text of an element with no markup recorded: its selector makes some, of what that says it is. */
+const quietTextOf = (selector: string, text: string, selectors: readonly string[]): string =>
+  quietElement({ selector, text, html: markupOf(selector) }, selectors).text;
+
+/** An element at a line's end. */
 function quietEnd(end: BoardEnd, selectors: readonly string[]): BoardEnd {
   if (!('element' in end) || !end.element) return end;
-  const { selector, text } = end.element;
-  const quiet = quietElement({ selector, text, html: markupOf(selector) }, selectors);
-  return quiet.text === text ? end : { ...end, element: { selector, text: quiet.text } };
+  const { selector } = end.element;
+  const text = quietTextOf(selector, end.element.text, selectors);
+  return text === end.element.text ? end : { ...end, element: { selector, text } };
+}
+
+/** An element's name on the canvas, which starts with its text: one left out is called by its tag, as the board does. */
+export function quietName(named: NamedThing, selectors: readonly string[] = NONE): NamedThing {
+  const { selector, page, device } = named;
+  if (named.kind !== 'element' || !selector || !named.text) return named;
+  const text = quietTextOf(selector, named.text, selectors);
+  if (text === named.text) return named;
+  const tag = /[^\s>]+$/.exec(selector)?.[0].match(/^[a-z][\w-]*/i)?.[0] ?? 'element';
+  return { ...named, text, name: [tag, page, device].join(' · ') };
 }
 
 function markupOf(selector: string): string {

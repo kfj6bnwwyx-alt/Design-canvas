@@ -85,6 +85,9 @@ async function inBatches<T, R>(items: T[], use: (item: T) => Promise<R>): Promis
   return out;
 }
 
+/** A page that still has what is private in it: refused, and the person is told. */
+export class StillPrivate extends Error {}
+
 export class SnapshotFiles {
   readonly on: boolean;
   private writing: Promise<unknown> = Promise.resolve();
@@ -195,7 +198,7 @@ export class SnapshotFiles {
     if (!coversPrivate(upload.leftOut, selectors))
       throw new Error('This page was written out before the project named what to leave out, so it isn’t kept.');
     if (!leavesOutPrivate(upload.html, selectors))
-      throw new Error('This page still has what it marks private in it, so it isn’t kept.');
+      throw new StillPrivate('This page still has what it marks private in it, so it isn’t kept.');
   }
 
   /**

@@ -62,4 +62,5 @@ export const takenFromLive = (msg: InspectorMessage, snapshotReading: boolean): 
   !snapshotReading || !FROM_SNAPSHOT.has(msg.type);
 
 /** What goes to a snapshot's inspector: what it reads, nothing that would change a page. It's sent where no origin can be named. */
-export const sentToSnapshot = (msg: ShellMessage): boolean => isReadingMessage(msg) || msg.type === 'show-similar';
+export const sentToSnapshot = (msg: ShellMessage): boolean =>
+  isReadingMessage(msg) || msg.type === 'show-similar' || msg.type === 'leave-out';

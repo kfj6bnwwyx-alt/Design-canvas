@@ -65,6 +65,7 @@ const shots = new Map<string, CaptureResult>([
       found: { t_el: { x: 10, y: 20, width: 100, height: 30 } },
       hidden: [],
       covered: 0,
+      fields: 0,
     },
   ],
   ['f_gone', { ok: false, why: 'net::ERR_CONNECTION_REFUSED' }],

@@ -2,6 +2,7 @@
 
 import type { Thread } from '../../src/shared/comment.ts';
 import type { CommentStore } from '../comments.ts';
+import { quietThread } from '../privateElement.ts';
 
 export type ClaudeComments = Pick<CommentStore, 'list' | 'get' | 'wroteHere' | 'reply' | 'setResolved'>;
 
@@ -22,5 +23,21 @@ export function withoutHiddenThreads(store: ClaudeComments, hidden: () => Set<st
     wroteHere: (id) => store.wroteHere(id),
     reply: (id, body, who) => known(id, () => store.reply(id, body, who)),
     setResolved: (id, resolved, who) => known(id, () => store.setResolved(id, resolved, who)),
+  };
+}
+
+/** The threads with what the project leaves out of a page (`.canvas/private.json`) out of what each is on. */
+export function withoutPrivate(store: ClaudeComments, leaveOut: () => readonly string[]): ClaudeComments {
+  const quiet = (t: Thread) => quietThread(t, leaveOut());
+  const said = <T>(result: Thread | T) => (typeof result === 'string' ? result : quiet(result as Thread));
+  return {
+    list: () => store.list().map(quiet),
+    get: (id) => {
+      const t = store.get(id);
+      return t && quiet(t);
+    },
+    wroteHere: (id) => store.wroteHere(id),
+    reply: (id, body, who) => store.reply(id, body, who).then(said),
+    setResolved: (id, resolved, who) => store.setResolved(id, resolved, who).then(said),
   };
 }

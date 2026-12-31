@@ -13,7 +13,7 @@ import { PULLED_FILE, type PulledState, pulledChanged, pulledText, readPulled, w
 import { pushToGithub } from './push.ts';
 import { parseGithubRemote, parseSlug } from './remote.ts';
 import { onCurrentName, savedDocCards } from './renamedDocs.ts';
-import { onSavedPage, savedPages } from './savedPages.ts';
+import { onSavedPage, type SavedScreen, savedScreens } from './savedPages.ts';
 import { markAfter, readFrom } from './since.ts';
 import { GH_COMMENT_CAP, type GhIssue, issueToThread } from './toThreads.ts';
 
@@ -57,7 +57,7 @@ type Outcome = Pick<Merged, 'threadsAdded' | 'messagesAdded' | 'resolved' | 'not
 function threadsFrom(
   issues: GhIssue[],
   cards: ReadonlyMap<string, string>,
-  pages: readonly string[],
+  screens: readonly SavedScreen[],
 ): { threads: Thread[]; skipped: number; leftOut: number } {
   const threads: Thread[] = [];
   let skipped = 0;
@@ -66,7 +66,7 @@ function threadsFrom(
     const pulled = issueToThread(issue);
     if (!pulled) skipped++;
     else {
-      threads.push(onSavedPage(onCurrentName(pulled.thread, pulled.card, cards), pages));
+      threads.push(onSavedPage(onCurrentName(pulled.thread, pulled.card, cards), screens, pulled.screen));
       leftOut += pulled.leftOut;
     }
   }
@@ -223,7 +223,7 @@ async function pull(project: string, repo: string, { check, forget, all }: PullO
   );
   const state = await readState(project);
   if ('problem' in state) return fail(state.problem);
-  const { threads, skipped, leftOut } = threadsFrom(issues, await savedDocCards(project), await savedPages(project));
+  const { threads, skipped, leftOut } = threadsFrom(issues, await savedDocCards(project), await savedScreens(project));
   // An issue forgotten is merged as one never pulled: its thread comes back if the issue is still there.
   const forgetting = forgetPulled(state.before.pulled, forget);
   const merged = mergeThreads(state.have, threads, forgetting.pulled);

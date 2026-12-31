@@ -87,6 +87,7 @@ const shots = new Map<string, CaptureResult>([
       found: { field: {}, marked: {}, open: {} } as never,
       hidden: ['c:from'],
       covered: 3,
+      fields: 1,
       elements: [
         { tag: 'p', page: PAGE, styles: {}, text: '', html: '<p data-canvas-masked>' } as unknown as ElementSnapshot,
       ],
@@ -122,15 +123,28 @@ it('publishes nothing that was marked, typed, or given to an address', () => {
 });
 
 it('says what it left out, and nothing where it left out nothing', () => {
-  expect(made.left).toEqual({ addresses: 2, elements: 2, inDrafts: 2, covered: 3 });
+  expect(made.left).toEqual({ addresses: 2, elements: 2, inDrafts: 2, covered: 3, fields: 1 });
   expect(describePrivate(made.left)).toMatch(
-    /3 parts of pictures[\s\S]*2 parts of drafts[\s\S]*2 comments[\s\S]*2 page addresses/,
+    /3 parts of pictures[\s\S]*1 field of pictures[\s\S]*2 parts of drafts[\s\S]*2 comments[\s\S]*2 page addresses/,
   );
-  expect(describePrivate({ addresses: 0, elements: 0, inDrafts: 0, covered: 0 })).toBe('');
+  expect(describePrivate({ addresses: 0, elements: 0, inDrafts: 0, covered: 0, fields: 0 })).toBe('');
+});
+
+const at = (...paths: string[]) => paths.map((path, i) => ({ id: `s${i}`, path }));
+
+it('puts a comment that comes back on the screen it was left on, of two that differ only in a value', () => {
+  const screens = at('/orders?status=open', '/orders?status=closed', '/moved?to=here');
+  const back = (screen: string | undefined, page: string) =>
+    onSavedPage(thread('x', { kind: 'screen', page, offset }), screens, screen).anchor;
+  expect(back('s1', '/orders?status=')).toMatchObject({ page: '/orders?status=closed' });
+  expect(back('s0', '/orders?status=')).toMatchObject({ page: '/orders?status=open' });
+  // A screen that has gone, or shows another page now, says nothing.
+  expect(back('gone', '/orders?status=')).toMatchObject({ page: '/orders?status=open' });
+  expect(back('s2', '/orders?status=')).toMatchObject({ page: '/orders?status=open' });
 });
 
 it('puts a comment that comes back on the page the saved board has', () => {
-  const back = (page: string) => onSavedPage(thread('x', { kind: 'screen', page, offset }), [PAGE, LIVE]).anchor;
+  const back = (page: string) => onSavedPage(thread('x', { kind: 'screen', page, offset }), at(PAGE, LIVE)).anchor;
   expect(back('/orders?customer=&page=')).toMatchObject({ page: PAGE });
   expect(back('/live?view=list&token=')).toMatchObject({ page: LIVE });
   expect(back('/other')).toMatchObject({ page: '/other' });

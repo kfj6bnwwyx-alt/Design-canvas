@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { leaveOut, leavingOut } from './pagePrivate.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 
 const parts = () => {
@@ -170,4 +171,16 @@ describe('handleShellMessage', () => {
     expect(linkAt).toHaveBeenCalledOnce();
     expect(linkAt).toHaveBeenCalledWith(4, 5);
   });
+});
+
+it('leaves out what the project names from when it is told, and describes what is selected again', () => {
+  const { fakes, all } = parts();
+  const snapshots = { leftOutChanged: vi.fn() };
+  const told = { ...all, snapshots } as unknown as InspectorParts;
+  handleShellMessage({ type: 'leave-out', selectors: ['.big'] }, told);
+  expect(leavingOut()).toEqual(['.big']);
+  handleShellMessage({ type: 'leave-out', selectors: ['.big'] }, told);
+  expect(fakes.picker.report).toHaveBeenCalledTimes(1);
+  expect(snapshots.leftOutChanged).toHaveBeenCalledTimes(1);
+  leaveOut([]);
 });

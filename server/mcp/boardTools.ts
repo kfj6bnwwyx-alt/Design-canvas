@@ -491,6 +491,7 @@ type BoardOptions = Required<
     | 'component'
     | 'taker'
     | 'hiddenDocs'
+    | 'leaveOut'
     | 'components'
     | 'suggest'
     | 'drafts'

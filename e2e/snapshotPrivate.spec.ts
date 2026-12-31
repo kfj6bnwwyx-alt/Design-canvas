@@ -42,7 +42,8 @@ const UNMARKED = `<!doctype html><html><head><title>Team</title></head><body><h1
 const RECORD = `<!doctype html><html><head><title>Jane Okafor, customer</title><meta name="csrf-token" content="T0K3N"></head>
 <body data-session-token="T0K3N"><h1>Customer</h1><p id="plain">Active since May</p>${privateBlock()}
 <form><input type="hidden" name="csrf" value="T0K3N"><a href="/reset?token=T0K3N" aria-labelledby="jane-okafor">Reset</a></form>
-<x-card></x-card><script>
+<section data-canvas-private><x-inner></x-inner></section><x-card></x-card><script>
+document.querySelector('x-inner').attachShadow({ mode: 'open' }).innerHTML = '<style>b { color: red }</style><b title="Jane">Jane</b>';
 document.querySelector('x-card').attachShadow({ mode: 'open' }).innerHTML = '<p class="fs-mask" title="Jane" id="jane">Jane</p>';
 </script></body></html>`;
 
@@ -180,6 +181,8 @@ test('a name is in no attribute, style, title, option or component of a marked b
   expect(html).not.toMatch(SAID);
   expect(html).toContain('Active since May');
   expect(html).toContain('data-canvas-masked');
+  // A component in a marked block is written with its own tree, as blocks: the page is kept, not refused for it.
+  expect(html).toMatch(/<section data-canvas-masked[^>]*><x-inner><template shadowrootmode="open"><b>████<\/b>/);
 });
 
 test('what the project names in .canvas/private.json is blocks too, on a page nothing is marked on, and a page kept before is dropped', async ({

@@ -12,7 +12,7 @@ import {
   MAX_ELEMENTS,
   NAME_PROPS,
 } from '../shared/elementMap.ts';
-import { type Covered, MASKED } from '../shared/privacy.ts';
+import { type Covered, type EmptyFields, MASKED } from '../shared/privacy.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { arePrivate, coverPrivate } from './coverPrivate.ts';
 import { leaveOut, leavingOut, markedPrivate } from './pagePrivate.ts';
@@ -157,11 +157,11 @@ export function wearTokens(tokens: { name: string; value: string; selector?: str
 }
 
 /** Cover what the page marks private and what the project names, before the page's picture is taken. */
-export function cover(selectors: string[], find: string[] = []): Covered {
+export function cover(selectors: string[], find: string[] = [], fields: EmptyFields = 'secret'): Covered {
   leaveOut(selectors);
   const known = leavingOut();
   const bad = selectors.find((s) => !known.includes(s));
   // Named by a person to be left out, so a picture that can't tell what it names isn't taken.
   if (bad !== undefined) throw new Error(`.canvas/private.json has “${bad}”, which isn’t a selector.`);
-  return { ...coverPrivate(), found: arePrivate(find) };
+  return { ...coverPrivate(fields), found: arePrivate(find) };
 }

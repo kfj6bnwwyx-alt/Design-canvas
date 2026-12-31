@@ -78,3 +78,8 @@ describe('isReadingMessage', () => {
     expect(isReadingMessage(msg('describe-at'), true)).toBe(false);
   });
 });
+
+it('takes what the project leaves out for a last-seen page only: a published draft has it left out already', () => {
+  expect(isReadingMessage(msg('leave-out'), true)).toBe(true);
+  expect(isReadingMessage(msg('leave-out'))).toBe(false);
+});

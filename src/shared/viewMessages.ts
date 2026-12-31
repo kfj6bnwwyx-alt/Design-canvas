@@ -25,6 +25,8 @@ const SNAPSHOT_ONLY: ReadonlySet<ShellMessage['type']> = new Set<ShellMessage['t
   'link-at',
   'select-anchored',
   'show-similar',
+  // What it describes goes where a live page's does; a published draft has what is private left out already.
+  'leave-out',
 ]);
 
 /**

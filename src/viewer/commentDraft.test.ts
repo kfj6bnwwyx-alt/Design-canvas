@@ -137,6 +137,15 @@ describe('issueLink', () => {
     }
   });
 
+  it('says which screen it was left on, since two can read alike', () => {
+    const d = draftOnScreen(frame, draft, frame.path, { x: 10, y: 10 }, null);
+    expect(readBack(issueLink(REPO, d, frame, 'https://b.test/', 2))?.screen).toBe(frame.id);
+    expect(issueCommentOf(d, frame, 'https://b.test/', 2).screen).toBe('Checkout (2)');
+    expect(readBack(issueLink(REPO, draftOnCanvas({ x: 0, y: 0 }), undefined, 'https://b.test/'))).not.toHaveProperty(
+      'screen',
+    );
+  });
+
   it('names the screen, the element and the board in the issue', () => {
     const d = draftOnScreen(frame, draft, frame.path, { x: 140, y: 212 }, snapshot());
     expect(issueCommentOf(d, frame, 'https://b.test/')).toMatchObject({

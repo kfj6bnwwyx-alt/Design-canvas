@@ -47,6 +47,7 @@ const removed = (frameId: string) => tellScreen('removed', frameId, HOOKS);
 
 /** Stores of the shell's that hold nothing by a screen's id, or hold it for a reason of their own. */
 const NOT_HERE: Record<string, string> = {
+  leaveOutStore: 'the project’s one setting of what to leave out, whatever screens there are',
   // Replaced from the board on every draw.
   followedScreens: 'replaced from the board',
   screenUse: 'replaced from the board',

@@ -15,6 +15,8 @@ export interface IssueComment {
   breakpoint?: string;
   /** The screen's label. */
   screen: string;
+  /** Its id on the board: two screens can read alike on a published one, where a page's address has no values. */
+  screenId?: string;
   /** A short name for the element, if there is one. */
   element?: string;
   /** The document's title, for a comment on one: said in place of a screen. */
@@ -32,6 +34,8 @@ interface ReadComment {
   anchor: CommentAnchor;
   breakpoint?: string;
   card?: string;
+  /** The id of the screen it was left on. */
+  screen?: string;
   /** What the person wrote, trimmed; empty when they left the invitation as it was. */
   text: string;
 }
@@ -89,6 +93,7 @@ function bodyOf(c: IssueComment, anchor: CommentAnchor): string {
     anchor,
     ...(c.breakpoint && { breakpoint: c.breakpoint }),
     ...(c.card && { card: c.card }),
+    ...(c.screenId && { screen: c.screenId }),
   });
   return `${c.quote ?? ''}${INVITATION}\n\n${footer(c)}\n\n<!-- canvas-comment ${block} -->\n`;
 }
@@ -164,7 +169,8 @@ function readBlock(json: string): Omit<ReadComment, 'text'> | null {
   const bp = data.breakpoint;
   const breakpoint = typeof bp === 'string' && bp && bp.length <= 64 ? bp : undefined;
   const card = isId(data.card) ? data.card : undefined;
-  return { anchor, ...(breakpoint && { breakpoint }), ...(card && { card }) };
+  const screen = isId(data.screen) ? data.screen : undefined;
+  return { anchor, ...(breakpoint && { breakpoint }), ...(card && { card }), ...(screen && { screen }) };
 }
 
 /** The anchor and breakpoint out of an issue's body, and the person's own words; null when there's no block to trust. */

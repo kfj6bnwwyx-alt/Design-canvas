@@ -13,11 +13,12 @@ const flush = async () => {
 };
 
 async function open(leaveOut: unknown) {
-  const server = { leaveOut, bodies: [] as { leftOut?: string[] }[] };
+  const server = { leaveOut, bodies: [] as { leftOut?: string[] }[], refuse: '' };
   const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/app')) return Response.json({ up: true });
     if (init?.method !== 'PUT') return Response.json({ on: true, snapshots: [], leaveOut: server.leaveOut });
     server.bodies.push(JSON.parse(String(init.body)));
+    if (server.refuse) return Response.json({ error: server.refuse }, { status: 422 });
     return Response.json({ id: 's1', page: '/a', width: 1280, takenAt: 1, scrollY: 0 });
   });
   const store = new SnapshotStore(fetchFn as unknown as typeof fetch, () => 100_000, 0);
@@ -59,4 +60,15 @@ it('keeps nothing while the setting has a problem, a selector no browser takes a
   await store.settingChanged();
   expect(store.problem()).toBeNull();
   expect(sent.slice(before)).toEqual([expect.objectContaining({ leaveOut: ['.ok'] }), { type: 'snapshot-again' }]);
+});
+
+it('says why the server wouldn’t keep a page that still has what is private in it, until one is kept', async () => {
+  const { server, store } = await open({ selectors: ['.ok'], problem: null });
+  server.refuse = 'This page still has what it marks private in it, so it isn’t kept.';
+  const refused = vi.fn();
+  store.subscribe(refused);
+  store.save('f1', page, origins.app, origins, 1280);
+  await flush();
+  expect(store.refused()).toBe('No last-seen page is kept of /a: it still has what it marks private in it.');
+  expect(refused).toHaveBeenCalled();
 });

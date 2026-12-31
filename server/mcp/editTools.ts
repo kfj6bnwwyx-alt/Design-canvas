@@ -15,12 +15,21 @@ import { threadForClaude } from './commentTools.ts';
 import { COMMENTS_NOTE, EDITS_NOTE } from './instructions.ts';
 import { error, text } from './replies.ts';
 
+/** The pictures of edited elements, and why one has none where that is for what is private. */
+export type SentPictures = Pick<EditPictures, 'has'> & Partial<Pick<EditPictures, 'why'>>;
+
 /** What `get_pending_edits` returns for one edit: the payload without its status bookkeeping. */
-function forClaude(e: Edit, pictures?: Pick<EditPictures, 'has'>) {
-  const { status: _s, reason: _r, note: _n, ...rest } = quietEdit(e);
+function forClaude(e: Edit, leaveOut: readonly string[], pictures?: SentPictures) {
+  const { status: _s, reason: _r, note: _n, ...rest } = quietEdit(e, leaveOut);
   // The picture is read by reference, so a long list of edits stays short.
-  return pictures?.has(e.id) ? { ...rest, picture: pictureUri(e.id) } : rest;
+  if (pictures?.has(e.id)) return { ...rest, picture: pictureUri(e.id) };
+  const why = pictures?.why?.(e.id);
+  return why ? { ...rest, noPicture: why } : rest;
 }
+
+/** What the project leaves out of what Claude is given of a page (`.canvas/private.json`), as it stands. */
+export type LeaveOut = () => readonly string[];
+export const NOTHING: LeaveOut = () => [];
 
 /** get_pending_edits, mark_applied and mark_failed. */
 export function registerEditTools(
@@ -29,9 +38,13 @@ export function registerEditTools(
   comments: ClaudeComments | undefined,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
-  { pictures, taker = OUTSIDE }: { pictures?: Pick<EditPictures, 'has'>; taker?: Taker } = {},
+  {
+    pictures,
+    taker = OUTSIDE,
+    leaveOut = NOTHING,
+  }: { pictures?: SentPictures; taker?: Taker; leaveOut?: LeaveOut } = {},
 ) {
-  registerGetPendingEdits(server, store, comments, taker, pictures);
+  registerGetPendingEdits(server, store, comments, taker, leaveOut, pictures);
   registerMarkApplied(server, store, setStatus, who, taker);
   registerMarkFailed(server, store, who, taker);
 }
@@ -80,7 +93,8 @@ function registerGetPendingEdits(
   store: EditStore,
   comments: ClaudeComments | undefined,
   taker: Taker,
-  pictures?: Pick<EditPictures, 'has'>,
+  leaveOut: LeaveOut,
+  pictures?: SentPictures,
 ) {
   server.registerTool(
     'get_pending_edits',
@@ -109,7 +123,7 @@ function registerGetPendingEdits(
       const threads = takeThreads(store.takes, comments?.list().filter(awaitingClaude) ?? [], taker);
       const waiting = comments ? threads.mine.map((t) => threadForClaude(t, comments)) : [];
       const { mine, taken } = takeFrom(store, taker);
-      const edits = mine.map((e) => forClaude(e, pictures));
+      const edits = mine.map((e) => forClaude(e, leaveOut(), pictures));
       return text({
         edits,
         ...(edits.length && { editsNote: EDITS_NOTE }),

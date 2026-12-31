@@ -24,6 +24,8 @@ function onlyPrivate(selector: string, root: ParentNode): boolean {
     const bare = selector
       .replace(PSEUDO, '')
       .replace(STATES, '')
+      // What only asked for a state asks for nothing now: `:not(:hover)`.
+      .replace(/:(not|is|where)\([\s,]*\)/g, '')
       .replace(/(^|[\s,>+~])(?=$|[,>+~])/g, '$1*');
     const found = [...root.querySelectorAll(bare)];
     return found.length > 0 && found.every(underPrivate);

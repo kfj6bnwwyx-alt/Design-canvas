@@ -140,3 +140,10 @@ describe('resolveAnchor on another address of the same route', () => {
     expect(resolveAnchor({ ...at, changed: ['py-3'] })).toBeNull();
   });
 });
+
+it('never takes another element for one it knows only as blocks: they say how long a text is, not which', () => {
+  page('<ul><li class="row" data-private>Jane</li><li class="row new" data-private>Mary</li></ul>');
+  const text = '████';
+  expect(resolveAnchor({ selector: 'li:nth-of-type(2)', text })?.how).toBe('exact');
+  expect(resolveAnchor({ selector: 'li.gone.old', text, html: '<li class="row new">' })).toBeNull();
+});

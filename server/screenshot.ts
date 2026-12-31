@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import type { Page } from 'playwright-core';
+import type { EmptyFields } from '../src/shared/privacy.ts';
 import { pictureClip } from './editPictures.ts';
 import { REST, type RestSample, restScripts, waitForRest } from './pageRest.ts';
 import { CAPTURE_GLOBAL, coveredShot } from './privateCover.ts';
@@ -58,6 +59,8 @@ interface Capture {
   elements?: unknown;
   /** How many parts of the page are covered on the picture, being marked private or named by the project. */
   covered?: number;
+  /** How many fields are drawn with nothing in them. */
+  fields?: number;
   /** For each selector asked for, in order: whether its element is private. */
   hidden?: boolean[];
   /** What the page's address answered with, such as 200 or 404; missing when the browser didn't say. */
@@ -87,6 +90,8 @@ export interface CaptureOptions {
   visitor?: VisitorCookie;
   /** What the project leaves out of every copy of a page (`.canvas/private.json`), beside what the page marks. */
   leaveOut?: string[];
+  /** Which fields are drawn with nothing in them: a password's and a secret's, unless it says every one. */
+  fields?: EmptyFields;
 }
 
 /** How the canvas's pictures are taken: of a site on another machine as a visitor (visitor.ts), with what is private covered. */
@@ -269,13 +274,15 @@ async function pictureOf(page: Page, url: string, viewport: Size, options: Captu
   const found = find.length ? await page.evaluate(findRects, find) : [];
   const around = options.ofElement ? pictureClip(found[0]) : null;
   const area = around ? { fullPage: true, clip: around } : shotArea(options);
-  const shot = await coveredShot(page, { selectors: leaveOut, find }, () => page.screenshot(area));
+  const shot = await coveredShot(page, { selectors: leaveOut, find, fields: options.fields }, () =>
+    page.screenshot(area),
+  );
   // After the picture, so nothing it does can show in it. Failing only means the picture can't be inspected.
   const elements = collect
     ? await page.evaluate(collectScript(collect, clip ?? viewport, leaveOut)).catch(() => undefined)
     : undefined;
-  const { png, covered, found: hidden } = shot;
-  return { png, found, covered, hidden, elements, status: answer?.status(), url: page.url() };
+  const { png, covered, fields, found: hidden } = shot;
+  return { png, found, covered, fields, hidden, elements, status: answer?.status(), url: page.url() };
 }
 
 /** A PNG of `url` at this size, in a browser opened for it alone, and where the page ended. */
@@ -285,11 +292,17 @@ export async function takeScreenshot(
   fullPage: boolean,
   wear?: Wear,
   as?: AsSeenByOthers,
-): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number }> {
+): Promise<{ png: Buffer; endedAt: string | undefined; notFound: number; covered: number; fields: number }> {
   const browser = await launchScreenBrowser();
   try {
-    const { png, url: endedAt, found, covered = 0 } = await browser.capture(url, size, { fullPage, ...wear, ...as });
-    return { png, endedAt, notFound: missing(found), covered };
+    const {
+      png,
+      url: endedAt,
+      found,
+      covered = 0,
+      fields = 0,
+    } = await browser.capture(url, size, { fullPage, ...wear, ...as });
+    return { png, endedAt, notFound: missing(found), covered, fields };
   } finally {
     await browser.close();
   }

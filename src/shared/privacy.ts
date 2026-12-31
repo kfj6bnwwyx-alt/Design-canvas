@@ -394,11 +394,18 @@ export const PRIVATE_NOTE =
 export interface PrivateCover {
   /** How many marked parts of the page are covered. */
   count: number;
+  /** How many fields are drawn with nothing in them. */
+  fields: number;
+  /** Whether there is anything to cover, shown or not. */
+  any: boolean;
   /** Whether nothing marked can be seen, what the page has added since included. */
   holds(): boolean;
   /** Put the page back as it was. */
   off(): void;
 }
+
+/** Which fields a picture has nothing in: every one, as a snapshot, or only a password's and those named like a secret. */
+export type EmptyFields = 'all' | 'secret';
 
 /** What a picture's private parts are covered by, and which of the elements looked for are private themselves. */
 export interface Covered extends PrivateCover {

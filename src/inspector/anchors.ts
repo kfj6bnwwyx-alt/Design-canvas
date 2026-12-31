@@ -3,6 +3,7 @@
 // elements this way, since the page's own element ids last one page load.
 
 import { type ElementKind, kindOf, sameKind } from '../shared/elementKind.ts';
+import { isMasked } from '../shared/privacy.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
 import { normalize, saidText } from './elementMarkup.ts';
@@ -51,7 +52,8 @@ export function resolveAnchor(a: AnchorRef): Resolved {
   const ok = (el: Element) => !want || says(el, want);
   const exact = resolveSelector(a.selector);
   if (exact && ok(exact)) return { el: exact, how: 'exact' };
-  if (!want) return null;
+  // Blocks say only how long a private text is: enough to doubt an element by, never to pick one.
+  if (!want || isMasked(want)) return null;
 
   const root = rootFor(a.selector);
   if (!root) return null;

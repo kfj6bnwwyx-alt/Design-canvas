@@ -39,9 +39,11 @@ export function parsePrivateSelectors(v: unknown): string[] | null {
 
 export const NO_PRIVATE_SETTING: PrivateSetting = { selectors: [], problem: null };
 
+const NOT_KEPT = 'so no last-seen pages are kept, and what you pick on a page is given as blocks,';
+
 const stopped = (why: string): PrivateSetting => ({
   selectors: [],
-  problem: `.canvas/${PRIVATE_FILE} ${why}, so no last-seen pages are kept until it’s put right.`,
+  problem: `.canvas/${PRIVATE_FILE} ${why}, ${NOT_KEPT} until it’s put right.`,
 });
 
 export const unreadableSetting = (): PrivateSetting => stopped('can’t be read');
@@ -73,7 +75,7 @@ export function parsePrivateSetting(text: string | null): PrivateSetting {
 
 /** What to say where a picture, or a published board, waits for the setting to be put right. */
 export const nothingTaken = (problem: string): string =>
-  problem.replace('so no last-seen pages are kept', 'so nothing is copied out of a page');
+  problem.replace(NOT_KEPT, 'so nothing is copied out of a page');
 
 /** Whether a page written out leaving out `left` leaves out all that `wanted` names. */
 export const coversPrivate = (left: readonly string[] | undefined, wanted: readonly string[]): boolean =>

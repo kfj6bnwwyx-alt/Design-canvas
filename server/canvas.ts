@@ -35,12 +35,14 @@ import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
 import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
-import { readPrivateSetting, watchPrivateSetting } from './privateSetting.ts';
+import { followPrivate, type PrivateNow } from './privateNow.ts';
+import { readPrivateSetting } from './privateSetting.ts';
 import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
 import { RouteSettingFile } from './routeSetting.ts';
+import { leaveOutSaid } from './routes/snapshots.ts';
 import { canvasRoutes, type RouteOptions } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
@@ -313,7 +315,13 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
 type Project = Awaited<ReturnType<typeof openProject>>;
 
 /** Claude on the canvas, its runs, and the stores they work through; a page that connects is told how they stand. */
-async function startClaude(opts: CanvasOptions, project: Project, events: EventStream, shellPort: () => number) {
+async function startClaude(
+  opts: CanvasOptions,
+  project: Project,
+  events: EventStream,
+  shellPort: () => number,
+  leftOut: PrivateNow,
+) {
   const { proxy, root, config, keepsNothing } = project;
   const claude = new ClaudeOnCanvas(events, undefined, fileQueue(root));
   await claude.docCards.load();
@@ -329,6 +337,7 @@ async function startClaude(opts: CanvasOptions, project: Project, events: EventS
     events,
     claude,
     shellPort,
+    leaveOut: leftOut.selectors,
   });
   const stores = await openStores(root, events, runs);
   const { sourceHere, review, noApp } = opts;
@@ -464,7 +473,7 @@ async function buildServers(parts: Parts) {
     shellPort: parts.shellPort,
   });
   const routes = canvasRoutes({
-    config: () => config,
+    config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
     root,
     direct: config.direct,
     components,
@@ -541,12 +550,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const getShellPort = () => shellPort;
   const project = await openProject(opts, events);
   const { proxy, root, config, person, keepsNothing } = project;
-  const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort);
+  // What the project leaves out of every copy of a page, changed by hand: every tab asks again, and tells its screens.
+  const leftOut = await followPrivate(root, () => events.send('private-setting', {}));
+  const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort, leftOut);
   const context = contextCache(opts.project, !keepsNothing);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
-  // What the project leaves out of them, changed by hand: every tab asks again, and tells its screens.
-  const stopPrivateWatch = watchPrivateSetting(root, () => events.send('private-setting', {}));
   const named = {
     project: () => detectProject(opts.project),
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
@@ -576,6 +585,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     ...(proxy.keepsCookies && { asked }),
     stores,
     snapshots,
+    leftOut,
     context,
     runs,
     appPort: () => config.appPort,
@@ -626,7 +636,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     stores.stopWatching();
     project.code.stop();
     stopDraftWatch();
-    stopPrivateWatch();
+    leftOut.stop();
     stopRouteWatch();
     closeOthers(app, draftsServer, stopStarted);
     if (keepsNothing) refuseWritesIn(root, false);

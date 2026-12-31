@@ -106,6 +106,8 @@ export interface LeftPrivate {
   /** Marked parts of drafts, and of pictures. */
   inDrafts: number;
   covered: number;
+  /** Fields of pictures drawn with nothing in them. */
+  fields: number;
 }
 
 const changedPages = (pages: string[], name: PageName) => new Set(pages.filter((p) => name(p) !== p)).size;
@@ -133,11 +135,13 @@ export function countPrivate(
     ...refs.map((r) => r.ref.page),
     ...threads.flatMap((t) => (t.anchor.kind === 'screen' ? [t.anchor.page] : [])),
   ];
+  const sum = (of: 'covered' | 'fields') => [...shots.values()].reduce((n, s) => n + (s.ok ? s[of] : 0), 0);
   return {
     addresses: changedPages(pages, name),
     elements: refs.filter(({ ref, key }) => hidden.has(key) || saysPrivate(ref.html)).length,
     inDrafts,
-    covered: [...shots.values()].reduce((sum, s) => sum + (s.ok ? s.covered : 0), 0),
+    covered: sum('covered'),
+    fields: sum('fields'),
   };
 }
 
@@ -145,6 +149,8 @@ export function countPrivate(
 export function describePrivate(left: LeftPrivate): string {
   const lines = [
     left.covered && `${plural(left.covered, 'part')} of pictures covered in grey`,
+    left.fields &&
+      `${plural(left.fields, 'field')} of pictures drawn with nothing in ${left.fields === 1 ? 'it' : 'them'}`,
     left.inDrafts && `${plural(left.inDrafts, 'part')} of drafts written as blocks`,
     left.elements &&
       `${plural(left.elements, 'comment or line end', 'comments and line ends')} on something private, or that may be, with no text`,

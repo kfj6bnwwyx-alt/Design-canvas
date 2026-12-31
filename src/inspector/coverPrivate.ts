@@ -3,7 +3,8 @@
 // style of its own that a page's `!important` can't beat, and a plain grey box is drawn where it stood. All of it is
 // taken off again after the picture.
 
-import type { PrivateCover } from '../shared/privacy.ts';
+import type { EmptyFields, PrivateCover } from '../shared/privacy.ts';
+import { filled, isEmptied, LATE_FIELDS, NO_TYPING, writtenIn } from './coverFields.ts';
 import { openRootsIn } from './openRoots.ts';
 import { markedPrivate, privateSelector, underPrivate } from './pagePrivate.ts';
 
@@ -136,13 +137,23 @@ function ruleIn(doc: Document, css: string): () => void {
   };
 }
 
-/** For what the page adds between the cover and the picture. */
-const LATE = `{${HIDE.map(([p, v]) => `${p}:${v}!important`).join(';')}}`;
+type Look = readonly (readonly [string, string])[];
+const block = (look: Look): string => `{${look.map(([p, v]) => `${p}:${v}!important`).join(';')}}`;
 
-/** Hide an element; returns what puts its own style back, as it was written. */
-function hide(el: Styled): () => void {
+/**
+ * For what the page adds between the cover and the picture, and for what a stylesheet writes beside a marked part: in one
+ * with no box of its own, that is drawn whatever the part's opacity.
+ */
+const lateRules = (fields: EmptyFields): string => {
+  const marks = `:is(${privateSelector()})`;
+  const written = [marks, `${marks} *`].flatMap((s) => [`${s}::before`, `${s}::after`]);
+  return privateSelector() + block(HIDE) + written.join(',') + block(HIDE) + LATE_FIELDS[fields] + block(NO_TYPING);
+};
+
+/** Give an element a look; returns what puts its own style back, as it was written. */
+function dress(el: Styled, look: Look): () => void {
   const was = el.getAttribute('style');
-  for (const [prop, value] of HIDE) el.style.setProperty(prop, value, 'important');
+  for (const [prop, value] of look) el.style.setProperty(prop, value, 'important');
   return () => (was === null ? el.removeAttribute('style') : el.setAttribute('style', was));
 }
 
@@ -151,16 +162,23 @@ const isHidden = (el: Element): boolean => {
   return display === 'none' || (opacity === '0' && visibility !== 'visible');
 };
 
-/** Cover everything a page marks private, and what the project names (`leaveOut`). */
-export function coverPrivate(doc: Document = document): PrivateCover {
+/** Cover everything a page marks private, and what the project names (`leaveOut`), and draw `fields` with nothing in them. */
+export function coverPrivate(fields: EmptyFields = 'secret', doc: Document = document): PrivateCover {
   const els = marked(doc);
   const boxes = shownAt(els.flatMap((el) => [el, ...apartIn(el)]));
-  const undo = els.flatMap(partsOf).map(hide);
-  const showLate = ruleIn(doc, privateSelector() + LATE);
+  const typed = filled(rootsOf(doc), fields) as Styled[];
+  const undo = [
+    ...els.flatMap(partsOf).map((el) => dress(el, HIDE)),
+    ...typed.map((el) => dress(el, NO_TYPING)),
+    ...typed.flatMap(writtenIn).map((el) => dress(el as Styled, HIDE)),
+  ];
+  const showLate = ruleIn(doc, lateRules(fields));
   const layer = boxes.length ? drawCovers(doc, boxes) : null;
   return {
     count: boxes.length,
-    holds: () => marked(doc).flatMap(partsOf).every(isHidden),
+    fields: typed.filter(shows).length,
+    any: els.length + typed.length > 0,
+    holds: () => marked(doc).flatMap(partsOf).every(isHidden) && filled(rootsOf(doc), fields).every(isEmptied),
     off: () => {
       // The page's own transitions would bring it back slowly, and it is read next (collect in capture.ts).
       const move = ruleIn(doc, '*{transition:none!important}');

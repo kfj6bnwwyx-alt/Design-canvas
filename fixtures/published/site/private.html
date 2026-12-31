@@ -38,10 +38,17 @@
     <iframe src="/private-inner.html" title="Details" width="200" height="60"></iframe>
     <!-- Not marked: typed and hidden values, and what is named like a secret, are left out all the same. -->
     <form data-session-token="T0K3N">
-      <input id="field" name="note" value="Jane 4111" style="color: transparent" />
+      <input id="field" name="note" value="Jane 4111" style="color: #ff0000" />
+      <input type="password" value="Jane 4111" aria-label="Password" style="color: #ff0000" />
+      <textarea aria-label="About" rows="2" style="color: #ff0000">Jane 4111</textarea>
+      <div contenteditable="true"><b style="color: #ff0000">Jane</b> 4111</div>
       <a id="link" href="/reset?token=T0K3N">Reset</a>
     </form>
+    <!-- Nothing is marked in it, and it never stops loading: no reason to take no picture. -->
+    <iframe id="restless" title="Clock" srcdoc="<p>Clock</p>" width="200" height="40"></iframe>
     <script>
+      const restless = document.getElementById('restless');
+      setInterval(() => (restless.srcdoc = `<p>Clock ${Date.now()}</p>`), 60);
       document.getElementById('card').attachShadow({ mode: 'open' }).innerHTML =
         '<style>p { color: #ff0000; background: #ff0000 }</style><p data-private title="Jane">Jane</p>';
       document.querySelector('dialog').showModal();

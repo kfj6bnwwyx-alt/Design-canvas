@@ -82,7 +82,7 @@ export function describePublish(s: SummaryInput): string {
     'It’s public: anyone with the folder’s address can read all of it, every note, document, line and comment thread ' +
     `with the names on them included.${hidden} ` +
     'What pages mark private, and what .canvas/private.json names, is covered in pictures and left out of drafts, ' +
-    'elements and comments; an address goes without the values in its query, unless its page is framed live. ' +
+    'elements and comments; fields are shown with nothing in them; an address goes without the values in its query, unless its page is framed live. ' +
     'Anything else a page shows is published as it is. ' +
     'A document’s frontmatter goes out as its title and about lines only. Only documents with a card on ' +
     'the board are published; the rest of .canvas/docs/ isn’t. ' +
