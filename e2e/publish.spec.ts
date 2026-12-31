@@ -1015,7 +1015,6 @@ test('starting step through lets go of an open screen and of a comment being sta
 
 test('stepping again starts where it was closed, and P on the bar above ends it', async ({ page }) => {
   await openBoard(page, 'board');
-  // By the button: the board's keys are listened for a moment after it's first drawn.
   await stepButton(page).click();
   const count = stepping(page).locator('.step-count');
   await expect(count).toHaveText('1 of 11');

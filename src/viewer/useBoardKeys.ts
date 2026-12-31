@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useLayoutEffect } from 'react';
 import { keyBelongsToTarget } from '../shared/input.ts';
 import { type ViewerKey, viewerKey } from './keys.ts';
 
@@ -7,7 +7,9 @@ import { type ViewerKey, viewerKey } from './keys.ts';
  * to another listener.
  */
 export function useBoardKeys(run: RefObject<(key: ViewerKey) => boolean>): void {
-  useEffect(() => {
+  // A layout effect, so that the listener is there as soon as the board is: a plain effect runs a moment after it can
+  // be seen, and a key pressed in between is lost.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || keyBelongsToTarget(e.target, e)) return;
       const key = viewerKey(e);
