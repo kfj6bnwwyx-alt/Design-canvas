@@ -5,13 +5,14 @@ import type { DirectAnswer, DirectWrite } from '../shared/directSwap.ts';
 import type { Edit } from '../shared/edit.ts';
 import { isObject } from '../shared/guards.ts';
 import { isWritten } from './directSwaps.ts';
+import { actingAloud } from './pageKey.ts';
 
 const API = '/__canvas/api/edits/direct';
 
 /** The answer, which a refusal is too (409); null when the server didn't answer with one. */
 async function ask<Answer>(path: string, body: unknown): Promise<Answer | null> {
   try {
-    const res = await fetch(API + path, {
+    const res = await actingAloud(API + path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),

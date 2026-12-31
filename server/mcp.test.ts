@@ -13,6 +13,7 @@ import { CANVAS_TOOL_FIELDS } from './agents/devin/canvasTools.ts';
 import { startCanvas } from './canvas.ts';
 import { LOOK_TOOLS, servedToLook } from './claude/lookOnly.ts';
 import { EditStore } from './edits.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 import { createMcpServer } from './mcp/server.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
@@ -50,7 +51,7 @@ async function connect(): Promise<Client> {
 }
 
 const send = (edits: Edit[]) =>
-  fetch(`${origin}/__canvas/api/edits`, {
+  fetchAsPage(`${origin}/__canvas/api/edits`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({ edits }),
@@ -614,7 +615,7 @@ describe('the canvas MCP server', () => {
 
   it('hands Claude the threads it was asked about, and takes its replies and resolutions', async () => {
     const comment = (route: string, body: unknown) =>
-      fetch(`${origin}/__canvas/api/comments${route}`, {
+      fetchAsPage(`${origin}/__canvas/api/comments${route}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin },
         body: JSON.stringify(body),
@@ -671,7 +672,7 @@ describe('the canvas MCP server', () => {
   });
 
   it('forwards suggested edits for an element thread to the open canvas', async () => {
-    const created = await fetch(`${origin}/__canvas/api/comments`, {
+    const created = await fetchAsPage(`${origin}/__canvas/api/comments`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
@@ -714,7 +715,7 @@ describe('the canvas MCP server', () => {
     await reportOutcome(seen.slice(seenBefore), { error: "That element isn't there any more." });
     expect((await gone).isError).toBe(true);
 
-    const screenThread = await fetch(`${origin}/__canvas/api/comments`, {
+    const screenThread = await fetchAsPage(`${origin}/__canvas/api/comments`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Idea' }),

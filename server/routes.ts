@@ -23,6 +23,7 @@ import type { EventStream } from './events.ts';
 import type { FitsFile } from './fitsFile.ts';
 import type { HiddenCopies } from './hiddenCopies.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
+import type { PageKeys } from './pageKeys.ts';
 import type { RouteSettingFile } from './routeSetting.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
@@ -31,9 +32,11 @@ import { componentRoutes } from './routes/components.ts';
 import { directRoutes } from './routes/direct.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
+import { refusedForKey } from './routes/keyless.ts';
+import { pageKeyRoutes } from './routes/pageKey.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { projectImageRoutes } from './routes/projectImage.ts';
-import { answer, api, at, mayAct, type Route } from './routes/route.ts';
+import { acts, answer, api, at, mayAct, type Route } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SaveChain } from './saveChain.ts';
@@ -53,6 +56,8 @@ export interface RouteOptions {
   events: EventStream;
   claude: ClaudeOnCanvas;
   runs: ClaudeRuns;
+  /** What the canvas's own pages act with. */
+  pageKeys: PageKeys;
   devServer: DevServer;
   savedBoard: BoardFile;
   /** Which boards were tabs' saves, for a tab that missed some. */
@@ -91,6 +96,7 @@ export function routeList(o: RouteOptions): Route[] {
   return [
     at(api('config'), (_req, res) => answer(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
+    ...pageKeyRoutes(o),
     ...appRoutes(o),
     ...claudeRoutes(o),
     ...boardRoutes(o),
@@ -107,10 +113,23 @@ export function routeList(o: RouteOptions): Route[] {
 }
 
 /** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
-export const canvasRoutes = (o: RouteOptions): http.RequestListener => answering(routeList(o), o.shell);
+export const canvasRoutes = (o: RouteOptions): http.RequestListener => answering(routeList(o), o.shell, o.pageKeys);
+
+/**
+ * Refuse a request that acts and mustn't, whether its route was added later or not; whether it was. Only the canvas's own
+ * page may act, unless the route says who else. An Origin can be written by any program, a run's included, so what a run
+ * could gain by needs the page's own key as well.
+ */
+function refusedToAct(req: http.IncomingMessage, res: http.ServerResponse, route: Route | undefined, keys: PageKeys) {
+  if (!mayAct(req, route)) {
+    json(res, { error: 'forbidden' }, 403);
+    return true;
+  }
+  return !!route && acts(req) && refusedForKey(req, res, route, keys);
+}
 
 /** Answers with these routes, and with `shell` for anything else under BASE. */
-export function answering(routes: Route[], shell: Connect.NextHandleFunction): http.RequestListener {
+export function answering(routes: Route[], shell: Connect.NextHandleFunction, keys: PageKeys): http.RequestListener {
   return safely((req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -124,8 +143,7 @@ export function answering(routes: Route[], shell: Connect.NextHandleFunction): h
     }
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
-    // And every one that acts, added later or not: only the canvas's own page may, unless the route says who else.
-    if (!mayAct(req, route)) return json(res, { error: 'forbidden' }, 403);
+    if (refusedToAct(req, res, route, keys)) return;
     if (route) return route.handle(req, res);
     if (path.startsWith(api(''))) return json(res, { error: 'not found' }, 404);
     return shell(req, res, () => res.writeHead(404).end());

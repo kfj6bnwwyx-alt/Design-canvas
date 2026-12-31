@@ -54,7 +54,7 @@ const ALSO_WAIT = 15_000;
 
 interface DevServerOptions {
   /** The canvas's own ports, which the app is never followed to. */
-  ownPorts?: () => number[];
+  ownPorts?: () => readonly number[];
   /** In place of `FOLLOW_GRACE`. */
   grace?: number;
   /** Scripts of the project's package.json to start before the app's, named by the person on the command line. */

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
 import { EditStore, parseEdits, threadVerified } from './edits.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
@@ -183,7 +184,7 @@ describe('the edits API', () => {
   });
 
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
-    fetch(base + route, {
+    fetchAsPage(base + route, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...headers },
       body: JSON.stringify(body),

@@ -7,12 +7,14 @@ import type { CodeChange } from '../src/shared/codeChange.ts';
 import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
 import type { ElementAsked } from '../src/shared/components.ts';
 import { draftPage } from '../src/shared/drafts.ts';
+import { PASS_HASH } from '../src/shared/pageKey.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
 import { AskedPaths } from './askedPaths.ts';
 import { stampOf } from './boardStamp.ts';
 import { mcpEndpoint } from './canvas/mcpEndpoint.ts';
+import { ownPorts } from './canvas/ownPorts.ts';
 import { sourceHereNotice, startRuns } from './canvas/runs.ts';
 import { appServer, draftServer, listen, shellServer } from './canvas/servers.ts';
 import { openStores, type Stores } from './canvas/stores.ts';
@@ -32,8 +34,10 @@ import { fileQueue } from './docCardQueue.ts';
 import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
+import { BASE } from './http.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
 import { refuseWritesIn } from './ownFile.ts';
+import { PageKeys } from './pageKeys.ts';
 import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { followPrivate, type PrivateNow } from './privateNow.ts';
 import { readPrivateSetting } from './privateSetting.ts';
@@ -77,6 +81,8 @@ export interface CanvasOptions {
   safe?: { allow: string[] };
   /** Called for each request safe mode refuses, besides telling the shell. */
   onBlocked?: (blocked: BlockedRequest) => void;
+  /** Called with a link that lets a page act though it was refused, for the person alone to see: a run may be going. */
+  onPageRefused?: (link: string) => void;
   /** The target project's source folder, read for framework detection. */
   project: string;
   /** No app at all: the board holds drafts only, and `target` is never fetched. */
@@ -339,6 +345,7 @@ async function startClaude(
     events,
     claude,
     shellPort,
+    ownPorts: ownPorts(shellPort, config),
     leaveOut: leftOut.selectors,
   });
   const stores = await openStores(root, events, runs);
@@ -365,7 +372,7 @@ function startWatchers(
   // The project's dev server, if someone asks the canvas to start it.
   // It reaches the app through the proxy's address, so if the script comes up on another port, the proxy follows.
   const devServer = new DevServer(root, proxy.address, !!opts.noApp, {
-    ownPorts: () => [shellPort(), config.appPort, config.draftPort],
+    ownPorts: ownPorts(shellPort, config),
     also: opts.also,
   });
   // Whatever way the canvas goes, what it started goes with it.
@@ -477,6 +484,10 @@ async function buildServers(parts: Parts) {
   const routes = canvasRoutes({
     config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
     root,
+    pageKeys: new PageKeys({
+      isWorking: () => runs.isWorking(),
+      onRefused: (pass) => opts.onPageRefused?.(`http://localhost:${parts.shellPort()}${BASE}${PASS_HASH}${pass}`),
+    }),
     direct: config.direct,
     components,
     sheets: parts.sheets,

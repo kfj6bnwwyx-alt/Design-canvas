@@ -11,6 +11,7 @@ import { ActivityLog } from './activity.ts';
 import { startCanvas } from './canvas.ts';
 import { formatComments, parseComments } from './comments/format.ts';
 import { CommentStore } from './comments.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
 vi.setConfig({ testTimeout: 30_000 });
@@ -372,7 +373,7 @@ describe('a project with no package.json', () => {
     };
     try {
       const first = await start();
-      const res = await fetch(first.base, {
+      const res = await fetchAsPage(first.base, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: new URL(first.base).origin },
         body: JSON.stringify({ anchor: header, breakpoint: 'Mobile', body: 'Too tight' }),
@@ -414,7 +415,7 @@ describe('the comments API', () => {
   });
 
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
-    fetch(base + route, {
+    fetchAsPage(base + route, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...headers },
       body: JSON.stringify(body),
@@ -450,7 +451,7 @@ describe('the comments API', () => {
     const id = (await (await post('', { anchor: header, body: 'Roomier, please' })).json()).thread.id;
     const editsApi = base.replace('/comments', '/edits');
     const send = (route: string, body: unknown) =>
-      fetch(editsApi + route, {
+      fetchAsPage(editsApi + route, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: new URL(base).origin },
         body: JSON.stringify(body),

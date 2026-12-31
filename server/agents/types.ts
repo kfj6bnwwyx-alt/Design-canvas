@@ -1,5 +1,6 @@
 import type { AgentId } from '../../src/shared/claude.ts';
 import type { RunChoice } from '../../src/shared/runChoice.ts';
+import type { ClosedPorts } from '../canvas/ownPorts.ts';
 import type { RunApprovals } from '../claude/approvals.ts';
 import type { RunEnd } from '../claude/process.ts';
 import type { StreamEvent } from '../claude/stream.ts';
@@ -27,6 +28,8 @@ export interface RunSetup {
   token: string;
   /** The host of the deployed site its screens show, where the source it changes is here; missing for a local app. */
   deployedTo?: string;
+  /** The canvas's own ports, which no run may reach whatever it's allowed (server/claude/runNetwork.ts). */
+  closedPorts: ClosedPorts;
   /** The conversation to carry on, if there is one. */
   sessionId?: string;
   prompt: string;

@@ -8,6 +8,7 @@ import {
   type Turn,
 } from '../shared/claude.ts';
 import type { QuestionAnswer } from '../shared/question.ts';
+import { acting } from './pageKey.ts';
 import { retryLoad } from './retryLoad.ts';
 import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -18,7 +19,7 @@ const API = '/__canvas/api/claude';
 const LOAD_FAILED = "Couldn't load the conversation so far. Trying again.";
 
 async function post(path: string, body?: unknown): Promise<unknown> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await acting(`${API}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body ?? {}),

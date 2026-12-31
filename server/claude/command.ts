@@ -1,6 +1,8 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
+import type { ClosedPorts } from '../canvas/ownPorts.ts';
 import { LOOK_BUILT_IN, LOOK_REFUSED, LOOK_TOOLS, servedToLook } from './lookOnly.ts';
 import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes, LOOK_SYSTEM_PROMPT } from './prompt.ts';
+import { closedInSandbox } from './runNetwork.ts';
 import { SECRET_FILES } from './secretFiles.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
@@ -37,13 +39,15 @@ const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./*
  * themselves. Where there's no sandbox to be had (Windows, Linux without bubblewrap) this does nothing, only the rules
  * are left, and every command is asked about.
  */
-const runSettings = (root: string) => ({
+const runSettings = (root: string, closedPorts: ClosedPorts) => ({
   // A cloned project's hooks would run with no one asked: headless, there's no dialog to trust the folder.
   disableAllHooks: true,
   sandbox: {
     enabled: true,
     autoAllowBashIfSandboxed: false,
     allowUnsandboxedCommands: false,
+    // Refused before the person is asked, and after any yes: the canvas answers for them there (runNetwork.ts).
+    network: { deniedDomains: closedInSandbox(closedPorts) },
     filesystem: {
       // Absolute: a relative pattern here isn't taken from the project, and silently protects nothing in it.
       denyRead: [...SECRET_FILES.flatMap((f) => [`${root}/${f}`, `${root}/**/${f}`]), ...HOME_SECRETS],
@@ -64,6 +68,8 @@ export interface RunSetup {
   sessionId?: string;
   /** The host of the deployed site its screens show, where the source it changes is here (`deployedNotes`). */
   deployedTo?: string;
+  /** The canvas's own ports. */
+  closedPorts?: ClosedPorts;
   /** The model and effort the person chose, each one of the canvas's own list (`parseRunChoice`). */
   choice?: RunChoice;
   /** It was asked only to look, so it's offered nothing that changes anything (lookOnly.ts). */
@@ -95,7 +101,16 @@ function toolFlags(look = false): string[] {
  * defaults apart from secrets, and anything else that needs permission goes through the canvas's tool, which asks in
  * the panel.
  */
-export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice, look }: RunSetup): string[] {
+export function claudeArgs({
+  root,
+  mcpUrl,
+  token,
+  sessionId,
+  deployedTo,
+  closedPorts = [],
+  choice,
+  look,
+}: RunSetup): string[] {
   const mcp = { mcpServers: { canvas: { type: 'http', url: mcpUrl, headers: { [RUN_HEADER]: token } } } };
   return [
     '-p',
@@ -113,7 +128,7 @@ export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice,
     '--permission-prompt-tool',
     `mcp__canvas__${APPROVAL_TOOL}`,
     '--settings',
-    JSON.stringify(runSettings(root)),
+    JSON.stringify(runSettings(root, closedPorts)),
     ...toolFlags(look),
     '--append-system-prompt',
     look

@@ -262,6 +262,10 @@ try {
     direct: !values['no-direct'],
     otherAgents,
     agent: chosenAgent,
+    onPageRefused: (link) =>
+      process.stdout.write(
+        `  A page of the canvas was opened while an agent works, so it can only look. If it was you, open this once: ${link}\n`,
+      ),
     onBlocked: (b) =>
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });

@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { Approval } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER, fileSlug } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
+import type { ClosedPorts } from '../canvas/ownPorts.ts';
 import { changesShown, fileShown, newText } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
 import { changesOf, filesOf, isOrdinary, plainFile } from './fileChanges.ts';
@@ -9,6 +10,7 @@ import { FileClaims } from './fileClaims.ts';
 import { LOOKING_ONLY, readsProject } from './lookOnly.ts';
 import { realPath } from './realPath.ts';
 import { coversCommands, type Grant, grantFor, RunGrants } from './runGrants.ts';
+import { CANVAS_CLOSED, NETWORK_TOOL, namesCanvas, networkDetail } from './runNetwork.ts';
 
 /** What Claude Code expects back from a permission tool. */
 type Decision = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
@@ -63,6 +65,7 @@ export const approvalDetail = (input: Input, root: string, tool = 'Edit'): strin
   withHiddenShown(rawDetail(tool, input, root));
 
 function rawDetail(tool: string, input: Input, root: string): string {
+  if (tool === NETWORK_TOOL && typeof input.host === 'string') return networkDetail(input);
   const changes = tool === 'NotebookEdit' ? [] : changesOf(tool, input);
   const files = changes.length ? changesShown(changes, root, typeof input.command === 'string') : '';
   if (typeof input.command === 'string') return [input.command, files].filter(Boolean).join('\n\n');
@@ -148,6 +151,8 @@ export class Approvals {
     private readonly timeout = APPROVAL_TIMEOUT,
     /** Whether commands run in a sandbox here, which a yes for every command depends on. */
     private readonly sandboxed: () => boolean = () => false,
+    /** The canvas's own ports, which no yes covers. */
+    private readonly ownPorts: () => ClosedPorts = () => [],
   ) {
     this.claims = new FileClaims(root);
   }
@@ -191,6 +196,7 @@ export class Approvals {
     if (run.over) return deny(OVER);
     if (run.refused) return this.whenLooking(run, tool, input);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
+    if (namesCanvas(tool, input, this.ownPorts())) return deny(CANVAS_CLOSED);
     if (this.isTaken(run.id, filesOf(tool, input))) return deny(CLAIMED);
     if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
     if (approvalDetail(input, this.root, tool).length > MAX_DETAIL) return deny(TOO_LONG);

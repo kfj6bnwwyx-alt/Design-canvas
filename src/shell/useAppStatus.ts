@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppStatus } from '../shared/appStatus.ts';
 import { canvasGone, nextMisses } from './canvasReach.ts';
+import { actingAloud } from './pageKey.ts';
 
 const POLL = 2000;
 
@@ -31,7 +32,7 @@ export function useAppStatus(): { status: AppStatus | null; start: () => void; g
     return () => clearInterval(timer);
   }, [read]);
   const start = () => {
-    fetch('/__canvas/api/app/start', { method: 'POST' })
+    actingAloud('/__canvas/api/app/start', { method: 'POST' })
       .then(read)
       .catch(() => {});
   };

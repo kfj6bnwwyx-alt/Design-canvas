@@ -190,6 +190,8 @@ Claude changes drafts freely, but asks in its panel before changing your source 
 
 **Looking only.** *Ask Claude* on a thread whose last comment came from GitHub is not a request in your words, so that run can only read the project, suggest edits and reply in the thread. Anything else it tries is refused without asking you, and listed in its conversation, which says *Looking only*. To have the change made, say so in a reply or a message: that is an ordinary run. With Devin, what it does without asking isn't stopped.
 
+**The network, and answering for you.** When a command wants the network, the card says what a yes allows: every command of that run, to any port of that host, until it ends. In the sandbox the canvas's own three ports stay closed whatever you allow, so a run can't answer its own requests; your dev server's port isn't one of them. Beyond that, only a page you opened can answer, start or stop a run or send edits. If you open the canvas in another browser while a run is working, it says so when you try: open the link the canvas prints in its terminal, or wait for the run to end.
+
 **Two at once.** Two requests to Claude run side by side when they are about different things: two pages, or your edits on one page and a comment on another. The rest wait in line, and each says why in Claude's panel: a run is on the same page or document, or is applying edits; two are going already; or one of them is about the whole project, which is what a message typed with nothing selected is about, so it runs alone. With two going, Claude's panel lists them at the top as *2 runs*, each with what it's doing and its own *Stop*; *Stop all* is at the bottom. Things to know while two go:
 
 - The second starts without the earlier conversation, and its turn says so. The next request carries on the first one's.
@@ -534,7 +536,7 @@ browser ── http://localhost:4400/__canvas/   the canvas: shell UI, API, even
                                  websockets/HMR are tunnelled untouched)
 ```
 
-The canvas, the proxied app and the drafts are separate origins (three ports), so the app's own scripts can't reach the canvas's window, storage or API. Anything on the canvas's port that changes or starts something takes only requests from its own page (its `Origin`), so a script or `curl` that sends none gets a 403; MCP is how other programs work with the canvas. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
+The canvas, the proxied app and the drafts are separate origins (three ports), so the app's own scripts can't reach the canvas's window, storage or API. Anything on the canvas's port that changes or starts something takes only requests from its own page (its `Origin`), so a script or `curl` that sends none gets a 403, and what acts for you (starting, stopping or answering a run, sending or writing edits, running the dev script) also needs a key only an open page has; MCP is how other programs work with the canvas. The shell and each page's inspector talk over `postMessage` with explicit origins, using the types in `src/shared/protocol.ts`; an inspector starts only after a handshake with the canvas.
 
 | Path | What it is |
 |---|---|

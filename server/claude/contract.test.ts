@@ -8,6 +8,7 @@ import readline from 'node:readline';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ClaudeState, Turn } from '../../src/shared/claude.ts';
 import { type CanvasServer, startCanvas } from '../canvas.ts';
+import { fetchAsPage } from '../fetchAsPage.ts';
 import { claudeArgs, claudeEnv } from './command.ts';
 
 // The real `claude`, which everything else here stands in for: the output format and the flags can only drift
@@ -47,7 +48,7 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
 
   const state = async (): Promise<ClaudeState> => (await fetch(`${api}/claude`)).json() as Promise<ClaudeState>;
   const post = (route: string, body: unknown) =>
-    fetch(`${api}/claude/${route}`, {
+    fetchAsPage(`${api}/claude/${route}`, {
       method: 'POST',
       // What the canvas's own page sends. Answering an approval takes it.
       headers: { 'content-type': 'application/json', origin: new URL(api).origin },

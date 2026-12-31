@@ -13,8 +13,10 @@ import { screenGate, watchOwnInput } from './frameShortcuts.ts';
 import { ProjectImages } from './markdownImages.ts';
 import { measuredHeading } from './measureHeadings.ts';
 import { reportCaught } from './PartBoundary.tsx';
+import { startPageKey } from './pageKey.ts';
 import { watchPointerSpot } from './pointerSpot.ts';
 
+startPageKey();
 measureWith(measuredHeading);
 watchOwnInput(screenGate);
 watchFramePointer(screenPointer);

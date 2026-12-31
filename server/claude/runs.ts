@@ -16,6 +16,7 @@ import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, RunEvent } from '../agents/types.ts';
+import type { ClosedPorts } from '../canvas/ownPorts.ts';
 import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { Approvals, type RunApprovals } from './approvals.ts';
@@ -50,6 +51,8 @@ interface RunsOptions {
   bin: string;
   /** Where its MCP config points, known once the canvas is listening. */
   mcpUrl: () => string;
+  /** The canvas's own ports, closed to every run (runNetwork.ts). */
+  ownPorts?: () => ClosedPorts;
   /** What a run about to start marks its MCP requests with, never given twice. */
   newToken?: () => string;
   /** What the project leaves out of what it is told of a page. */
@@ -142,6 +145,7 @@ export class ClaudeRuns {
       () => this.broadcast.now(),
       undefined,
       () => this.sandboxed,
+      o.ownPorts,
     );
     this.saved = new ConversationFile(o.root);
   }
@@ -393,6 +397,7 @@ export class ClaudeRuns {
         token,
         sessionId: resume,
         deployedTo: this.o.deployedTo,
+        closedPorts: this.o.ownPorts?.() ?? [],
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
         ...(choice && { choice }),
         ...(start.look && { look: true }),

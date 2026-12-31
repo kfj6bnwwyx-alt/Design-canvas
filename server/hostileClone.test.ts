@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { freePorts } from '../scripts/packRun.ts';
 import { isEdit } from '../src/shared/editParse.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 import { type HostilePath, hostilePath } from './hostilePath.testing.ts';
 import { hashOf, readSourceFile, swapInSourceFile } from './sourceFile.ts';
 
@@ -128,7 +129,7 @@ describe('a clone that brings something odd', () => {
     const own = `http://localhost:${port}`;
     const post = async (name: string, body: unknown) =>
       (
-        await fetch(`${own}/__canvas/api/edits/${name}`, {
+        await fetchAsPage(`${own}/__canvas/api/edits/${name}`, {
           method: 'POST',
           headers: { origin: own },
           body: JSON.stringify(body),
@@ -177,7 +178,7 @@ describe('a clone that brings something odd', () => {
       const changes = [{ prop: 'padding-top', from: 'p-4', to: 'p-6' }];
       const edit = { id: 'e1', framework: 'unknown', css: 'tailwind', status: 'pending', element, changes };
       const init = { method: 'POST', headers: { origin: own }, body: JSON.stringify({ edit }) };
-      return (await fetch(`${own}/__canvas/api/edits/direct`, init)).json();
+      return (await fetchAsPage(`${own}/__canvas/api/edits/direct`, init)).json();
     };
     const lies = Object.keys(files).filter((file) => !['a.html', 'b.html', 'g.html', 'notes.md'].includes(file));
     for (const file of [...lies, 'none.html', '.canvas/board.json'])

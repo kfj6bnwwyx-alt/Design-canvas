@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { openClaude, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
-// What a run may do that the person didn't ask for in their own words: one started by a stranger's comment only looks
-// (SPEC.md, "Claude from the board"). A canvas of its own, in front of a small
+// What a run may do that the person didn't ask for in their own words: one started by a stranger's comment only looks,
+// and none can act as the canvas's own page (SPEC.md, "Claude from the board"). A canvas of its own, in front of a small
 // app this file serves. `claude` is fixtures/fake-claude.mjs, and `gh` is fixtures/fake-gh.mjs.
 
 const APP = 5376;
@@ -18,6 +18,8 @@ const ORIGIN = `http://localhost:${PORT}`;
 let app: http.Server;
 let canvas: ChildProcess;
 let project: string;
+/** What the canvas has said in its terminal. */
+let printed = '';
 
 test.use({ baseURL: ORIGIN });
 test.setTimeout(60_000);
@@ -32,7 +34,10 @@ test.beforeAll(async () => {
   await fs.writeFile(path.join(project, 'package.json'), '{}');
   const args = ['bin/canvas.js', '--target', `http://localhost:${APP}`, '--port', String(PORT)];
   args.push('--app-port', String(PORT + 1), '--draft-port', String(PORT + 2), '--project', project);
-  canvas = spawn('node', args, { stdio: 'ignore' });
+  canvas = spawn('node', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  canvas.stdout?.on('data', (text) => {
+    printed += text;
+  });
   const up = () =>
     fetch(`${ORIGIN}/__canvas/`).then(
       (r) => r.ok,
@@ -144,4 +149,58 @@ test('Claude asked about a stranger’s comment only looks: what it tries is ref
   await expect(page.locator('.claude-turn').last().locator('.claude-look')).toHaveCount(0);
   await card.getByRole('button', { name: /^(Don't allow|Deny|No)/ }).click();
   await expect(page.locator('.claude-text').last()).toHaveText('Not allowed, so I left it.');
+});
+
+test('while a run goes only the person’s pages act: a reload and another tab do, a new browser by the link printed', async ({
+  page,
+  browser,
+}, info) => {
+  await open(page);
+  await ask(page, 'run commands');
+  const cards = (p: Page) => p.locator('.claude-approval');
+  await expect(cards(page)).toBeVisible();
+
+  // What a command of the run's could send, with the canvas's own Origin.
+  const forged = (name: string, body: object) =>
+    fetch(`${ORIGIN}/__canvas/api/${name}`, {
+      method: 'POST',
+      headers: { origin: ORIGIN },
+      body: JSON.stringify(body),
+    });
+  const { approvals } = await (await fetch(`${ORIGIN}/__canvas/api/claude`)).json();
+  expect((await forged('claude/approve', { id: approvals[0].id, allow: true, forRun: true })).status).toBe(403);
+  expect((await forged('page-key', {})).status).toBe(403);
+  await expect(cards(page)).toBeVisible();
+
+  const allow = (p: Page) => cards(p).getByRole('button', { name: 'Allow', exact: true }).click();
+  await page.reload();
+  await openClaude(page);
+  await expect(cards(page)).toContainText('ls');
+  await allow(page);
+  await expect(cards(page)).toContainText('grep');
+
+  const beside = await page.context().newPage();
+  await open(beside);
+  await allow(beside);
+  // What a yes to the network lets happen is said on the card.
+  await expect(cards(beside)).toContainText('every command of this run connect to example.com, on any port');
+  await beside.screenshot({ path: info.outputPath('network.png') });
+
+  const context = await browser.newContext({ baseURL: ORIGIN });
+  const stranger = await context.newPage();
+  await open(stranger);
+  await allow(stranger);
+  await expect(stranger.getByRole('alert').filter({ hasText: 'An agent is working' })).toBeInViewport();
+  await stranger.screenshot({ path: info.outputPath('refused.png') });
+  await expect(cards(stranger)).toBeVisible();
+  const link = () => /http:\S+#page-key=\S+/.exec(printed)?.[0];
+  await expect.poll(link).toBeTruthy();
+  await stranger.goto('about:blank');
+  await stranger.goto(link() ?? '');
+  await openClaude(stranger);
+  await allow(stranger);
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.locator('.claude-text').last()).toHaveText('Bash allow, Bash allow, SandboxNetworkAccess allow');
+  expect(stranger.url()).not.toContain('page-key');
+  await context.close();
 });

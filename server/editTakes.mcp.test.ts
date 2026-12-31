@@ -10,6 +10,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Edit } from '../src/shared/edit.ts';
 import { startCanvas } from './canvas.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -43,9 +44,9 @@ afterAll(async () => {
 });
 
 const post = (route: string, body: unknown) =>
-  fetch(`${origin}/__canvas/api/${route}`, {
+  fetchAsPage(`${origin}/__canvas/api/${route}`, {
     method: 'POST',
-    // The page's own origin: an approval is taken from nowhere else.
+    // The page's own origin: an approval is taken from nowhere else, and only with its key.
     headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify(body),
   });

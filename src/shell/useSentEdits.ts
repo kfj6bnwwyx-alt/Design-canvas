@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import { type EditHolds, parseHolds } from '../shared/editHolds.ts';
+import { actingAloud, isPageRefused } from './pageKey.ts';
 import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -11,7 +12,7 @@ function byId(list: unknown): Record<string, Edit> {
 }
 
 async function post(path: string, body: unknown): Promise<Record<string, Edit>> {
-  const res = await fetch(API + path, {
+  const res = await actingAloud(API + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -65,7 +66,8 @@ export function useSentEdits(): SentEditsApi {
       setUnreachable(false);
       return list;
     } catch {
-      setUnreachable(true);
+      // Refused for want of the page's key: the server answered, and a notice says what to do.
+      setUnreachable(!isPageRefused());
       return null;
     }
   }, []);

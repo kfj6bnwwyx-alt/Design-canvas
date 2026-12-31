@@ -5,10 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_DRAFT } from '../src/shared/drafts.ts';
+import { PAGE_KEY, PASS_HASH } from '../src/shared/pageKey.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { RUN_HEADER } from './claude/command.ts';
+import { fetchAsPage, pageHeaders } from './fetchAsPage.ts';
+import { KEYLESS, routeName } from './routes/keyless.ts';
 import { type RouteOptions, routeList } from './routes.ts';
 
 // The canvas, the proxied app and the drafts are separate origins (three ports), so the app's
@@ -237,11 +240,7 @@ describe('where an element is written', () => {
 
 describe('answering for the person', () => {
   const approve = (headers: Record<string, string>) =>
-    fetch(`${shell}/__canvas/api/claude/approve`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ id: 'a1', allow: true }),
-    });
+    fetchAs(shell, 'claude/approve', headers, { id: 'a1', allow: true });
 
   it("won't take a yes from anything but the canvas's page", async () => {
     expect((await approve({})).status).toBe(403);
@@ -249,6 +248,12 @@ describe('answering for the person', () => {
     expect((await approve({ origin: shell })).status).toBe(200);
   });
 });
+
+/** As the canvas's own page, with the key it was given, where `headers` say so; as they are for anything else. */
+const fetchAs = (at: string, name: string, headers: Record<string, string>, body: unknown) => {
+  const init = { method: 'POST', headers, body: JSON.stringify(body) };
+  return (headers.origin === at ? fetchAsPage : fetch)(`${at}/__canvas/api/${name}`, init);
+};
 
 describe('an edit written in the source by the canvas itself', () => {
   const CARD = '<div className="card p-4">Hi</div>';
@@ -282,7 +287,7 @@ describe('an edit written in the source by the canvas itself', () => {
     return `http://localhost:${(direct.address() as AddressInfo).port}`;
   };
   const post = (at: string, name: string, headers: Record<string, string>, body: unknown) =>
-    fetch(`${at}/__canvas/api/edits/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    fetchAs(at, `edits/${name}`, headers, body);
   const ask = (at: string, headers: Record<string, string>, body: unknown = { edit }) =>
     post(at, 'direct/find', headers, body);
   const card = () => fs.readFile(path.join(dir, 'Card.tsx'), 'utf8');
@@ -410,18 +415,14 @@ describe('an edit written in the source by the canvas itself', () => {
     await post(own, 'direct', { origin: own }, { edit });
     // The stand-in for Claude waits for good on an edit with this text.
     const held = { ...edit, id: 'e2', element: { ...edit.element, text: 'hold the run' } };
-    const sent = await fetch(`${own}/__canvas/api/edits`, {
-      method: 'POST',
-      headers: { origin: own },
-      body: JSON.stringify({ edits: [held] }),
-    });
+    const sent = await fetchAs(own, 'edits', { origin: own }, { edits: [held] });
     expect(sent.status).toBe(200);
     const refused = { refused: { reason: 'working', count: 0 } };
     const other = { ...edit, id: 'e3', changes: [{ prop: 'padding-top', from: 'p-6', to: 'p-8' }] };
     expect(await (await post(own, 'direct', { origin: own }, { edit: other })).json()).toMatchObject(refused);
     expect(await (await post(own, 'direct/put-back', { origin: own }, { id: 'e1' })).json()).toMatchObject(refused);
     expect(await card()).toBe(CARD.replace('p-4', 'p-6'));
-    await fetch(`${own}/__canvas/api/claude/stop`, { method: 'POST', headers: { origin: own }, body: '{}' });
+    await fetchAs(own, 'claude/stop', { origin: own }, {});
   });
 
   it.each<[string, () => Partial<CanvasOptions>]>([
@@ -464,6 +465,8 @@ describe('acting on the canvas', () => {
     'any config': [],
     'any events': [],
     'any app': [],
+    'POST page-key': [post('page-key')],
+    'POST page-key/leaving': [post('page-key/leaving', { pass: 'x' })],
     'POST app/start': [post('app/start')],
     'GET claude': [],
     'POST claude/ask': [post('claude/ask', { prompt: 'wait forever', mode: 'change' })],
@@ -535,13 +538,33 @@ describe('acting on the canvas', () => {
   /** Who but the canvas's own page may act, and why: each has a proof of its own, which it checks itself. */
   const OTHERS: Record<string, RegExp> = { 'any mcp': /MCP client/ };
 
+  /** What acts for the person, and so needs the key their page was given besides its Origin (server/pageKeys.ts). */
+  const KEYED = [
+    'POST app/start',
+    'POST claude/ask',
+    'POST claude/approve',
+    'POST claude/answer',
+    'POST claude/agent',
+    'POST claude/stop',
+    'POST claude/queue/edit',
+    'POST claude/queue/remove',
+    'POST claude/clear',
+    'POST comments',
+    'POST comments/reply',
+    'POST comments/ask',
+    'POST edits',
+    'POST edits/direct',
+    'POST edits/direct/put-back',
+  ];
+
   const listed = routeList({ claude: {}, runs: {}, direct: true, components: {} } as unknown as RouteOptions);
-  const nameOf = (r: { path: string; method?: string }) =>
-    `${r.method ?? 'any'} ${r.path.replace(/^\/__canvas\/(api\/)?/, '')}`;
+  const nameOf = routeName;
 
   let dir: string;
   let acting: CanvasServer;
   let own: string;
+  /** What the canvas's own page sends. */
+  let page: Record<string, string>;
   /** What anything but the canvas's own page can say of where it comes from. */
   let strangers: [string, Record<string, string>][];
 
@@ -562,6 +585,7 @@ describe('acting on the canvas', () => {
     });
     const at = (s: http.Server) => `http://localhost:${(s.address() as AddressInfo).port}`;
     own = at(acting);
+    page = await pageHeaders(own);
     strangers = [
       ['no Origin', {}],
       ['another site', { origin: 'https://evil.example' }],
@@ -620,6 +644,44 @@ describe('acting on the canvas', () => {
     expect(await everything()).toEqual(before);
   });
 
+  it('needs the page’s key too on every route that acts for the person, and says of any other why not', () => {
+    const acts = listed.map(nameOf).filter((name) => ROUTES[name].length && !OTHERS[name]);
+    // One that is in neither list fails here, and is refused without a key until somebody has decided.
+    expect(acts.filter((name) => !Object.hasOwn(KEYLESS, name)).sort()).toEqual([...KEYED].sort());
+    expect(Object.keys(KEYLESS).filter((name) => !acts.includes(name))).toEqual([]);
+    for (const why of Object.values(KEYLESS)) expect(why.length).toBeGreaterThan(20);
+  });
+
+  it('is refused to a program that only writes the canvas’s Origin, whatever it says its key is', async () => {
+    const before = await everything();
+    const { [PAGE_KEY]: key } = page;
+    const guesses = [
+      '',
+      'null',
+      'undefined',
+      'true',
+      '*',
+      key.slice(1),
+      key.toUpperCase(),
+      `${key} `.repeat(2),
+      `${key},${key}`,
+    ];
+    const forged: Record<string, string>[] = [
+      { origin: own },
+      { origin: own, 'sec-fetch-site': 'same-origin', referer: `${own}/__canvas/` },
+      { origin: own, cookie: `${PAGE_KEY}=${key}`, authorization: `Bearer ${key}` },
+      { origin: own, [RUN_HEADER]: 'a-run' },
+      ...guesses.map((guess) => ({ origin: own, [PAGE_KEY]: guess })),
+      // The key alone is no more than the Origin alone.
+      { [PAGE_KEY]: key },
+    ];
+    for (const headers of forged)
+      for (const name of KEYED)
+        for (const request of ROUTES[name])
+          expect((await send(request, headers)).status, `${name} ${JSON.stringify(headers)}`).toBe(403);
+    expect(await everything()).toEqual(before);
+  });
+
   it('is refused under a rebound hostname, whose page and address agree', async () => {
     const { port } = acting.address() as AddressInfo;
     const host = `evil.example:${port}`;
@@ -639,7 +701,6 @@ describe('acting on the canvas', () => {
   });
 
   it("starts, stops and clears a run for the canvas's own page, and for nothing else", async () => {
-    const page = { origin: own };
     const turns = async () => (await read('claude')).turns.map((t: { status: string }) => t.status);
     expect((await send(ROUTES['POST claude/ask'][0], page)).status).toBe(200);
     await expect.poll(turns).toEqual(['running']);
@@ -653,7 +714,6 @@ describe('acting on the canvas', () => {
   });
 
   it("takes edits, asks and the app's start from the canvas's own page", async () => {
-    const page = { origin: own };
     expect((await send(post('app/start'), page)).status).toBe(200);
     await expect.poll(() => fs.readdir(dir)).toContain('started.txt');
     expect((await send(post('edits', { edits: [edit] }), page)).status).toBe(200);
@@ -664,14 +724,128 @@ describe('acting on the canvas', () => {
   });
 
   it("lets the canvas's own page reach every acting route", async () => {
+    // Asking for a key is refused while a run goes, the last test's included until its process has.
+    await expect.poll(async () => (await send(post('page-key'), page)).status).toBe(200);
     for (const request of Object.values(ROUTES).flat())
-      expect((await send(request, { origin: own })).status, `${request[0]} ${request[1]}`).not.toBe(403);
-    await send(post('claude/stop'), { origin: own });
+      expect((await send(request, page)).status, `${request[0]} ${request[1]}`).not.toBe(403);
+    await send(post('claude/stop'), page);
   });
 
   it('still answers what only reads to a program that names no origin, as another canvas does', async () => {
     for (const name of ['config', 'claude', 'comments', 'edits', 'activity', 'project'])
       expect((await fetch(`${own}/__canvas/api/${name}`)).status).toBe(200);
+  });
+});
+
+describe('a run that reaches the canvas’s port', () => {
+  let dir: string;
+  let running: CanvasServer;
+  let own: string;
+  let page: Record<string, string>;
+  const links: string[] = [];
+
+  const call = (name: string, body: unknown, headers: Record<string, string>) =>
+    fetch(`${own}/__canvas/api/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
+  const claude = async () => (await fetch(`${own}/__canvas/api/claude`)).json();
+
+  beforeEach(async () => {
+    links.length = 0;
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-key-')));
+    await fs.writeFile(path.join(dir, 'package.json'), '{}');
+    running = await startCanvas({
+      target: 'http://127.0.0.1:1',
+      port: 0,
+      dev: false,
+      project: dir,
+      claudeBin: path.resolve('fixtures/fake-claude.mjs'),
+      onPageRefused: (link) => links.push(link),
+    });
+    own = `http://localhost:${(running.address() as AddressInfo).port}`;
+    page = { origin: own };
+    const { key } = await (await call('page-key', {}, page)).json();
+    page[PAGE_KEY] = key;
+    expect((await call('claude/ask', { prompt: 'run commands', mode: 'change' }, page)).status).toBe(200);
+    // A process of its own, which has to start and find the canvas first.
+    await expect.poll(async () => (await claude()).approvals.length, { timeout: 8_000 }).toBe(1);
+  });
+
+  afterEach(async () => {
+    running.close();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it('cannot say yes to itself, by any name this machine has, nor be given what it would take', async () => {
+    const [{ id }] = (await claude()).approvals;
+    const { port } = running.address() as AddressInfo;
+    for (const host of ['localhost', '127.0.0.1', '127.1', 'any.localhost']) {
+      const at = `http://${host}:${port}`;
+      // Every Origin it could think of, that one's own included.
+      for (const origin of [new URL(at).origin, own]) {
+        const ask = (name: string, body: unknown, more = {}) =>
+          fetch(`${at}/__canvas/api/${name}`, {
+            method: 'POST',
+            headers: { origin, ...more },
+            body: JSON.stringify(body),
+          })
+            .then((res) => res.status)
+            // A name this machine's resolver doesn't have.
+            .catch(() => 403);
+        expect(await ask('claude/approve', { id, allow: true, forRun: true })).toBe(403);
+        expect(await ask('claude/answer', { id, answers: [] })).toBe(403);
+        for (const pass of [undefined, '', id, 'x'.repeat(43), { $ne: '' }, ['x']])
+          expect(await ask('page-key', { pass })).toBe(403);
+      }
+    }
+    expect((await claude()).approvals.map((a: { id: string }) => a.id)).toEqual([id]);
+    expect((await call('claude/approve', { id, allow: false }, page)).status).toBe(200);
+  });
+
+  it('finds the key nowhere it can look: no answer, event, file or MCP reply has it', async () => {
+    const { [PAGE_KEY]: key } = page;
+    const events = await fetch(`${own}/__canvas/api/events`);
+    const reader = events.body?.getReader();
+    const first = new TextDecoder().decode((await reader?.read())?.value);
+    await reader?.cancel();
+    const names = [
+      'config',
+      'claude',
+      'app',
+      'activity',
+      'context',
+      'project',
+      'edits',
+      'comments',
+      'agent',
+      'page-key',
+    ];
+    const answers = await Promise.all(names.map(async (name) => (await fetch(`${own}/__canvas/api/${name}`)).text()));
+    const shellPage = await (await fetch(`${own}/__canvas/`)).text();
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${own}/__canvas/mcp`)));
+    const { resources } = await client.listResources();
+    const read = await Promise.all(resources.map(({ uri }) => client.readResource({ uri })));
+    await client.close();
+    const files = (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
+    const texts = await Promise.all(files.map((f) => fs.readFile(path.join(f.parentPath, f.name), 'utf8')));
+    expect(files.length).toBeGreaterThan(1);
+    for (const text of [first, ...answers, shellPage, JSON.stringify(read), ...texts]) expect(text).not.toContain(key);
+  });
+
+  it('leaves the person a way in: the link where they started the canvas, once, and a key again when it is over', async () => {
+    expect((await call('page-key', {}, { origin: own })).status).toBe(403);
+    expect((await call('page-key', {}, { origin: own })).status).toBe(403);
+    // Said once, not each time something asks.
+    expect(links).toHaveLength(1);
+    const link = new URL(links[0]);
+    expect(link.origin + link.pathname).toBe(`${own}/__canvas/`);
+    const pass = link.hash.slice(PASS_HASH.length);
+    const given = await (await call('page-key', { pass }, { origin: own })).json();
+    expect((await call('page-key', { pass }, { origin: own })).status).toBe(403);
+    // And the one that was given reloads the same way.
+    const again = await (await call('page-key', { pass: given.pass }, { origin: own })).json();
+    expect((await call('page-key', { pass: given.pass }, { origin: own })).status).toBe(403);
+    expect((await call('claude/stop', {}, { origin: own, [PAGE_KEY]: again.key })).status).toBe(200);
+    await expect.poll(async () => (await call('page-key', {}, { origin: own })).status, { timeout: 3_000 }).toBe(200);
   });
 });
 

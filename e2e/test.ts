@@ -4,8 +4,10 @@
 // in the way of: a flow that clicks under the bar, or uses the ask icon it stands in for, fails then.
 //
 // What a flow asks of the canvas itself (`request.post('/__canvas/api/…')`) goes as the canvas's own page sends it, with
-// its Origin: nothing else may act there. To ask as another program would, with none, use `fetch`.
-import { type APIRequestContext, type BrowserContext, test as base } from '@playwright/test';
+// its Origin and a key it was given the way a page is: nothing else may act there. To ask as another program would, with
+// neither, use `fetch`.
+import { type APIRequestContext, type APIResponse, type BrowserContext, test as base } from '@playwright/test';
+import { NEEDS_PAGE_KEY, PAGE_KEY } from '../src/shared/pageKey.ts';
 
 export * from '@playwright/test';
 
@@ -27,17 +29,37 @@ export async function barOff(context: BrowserContext): Promise<void> {
 
 type Sent = Parameters<APIRequestContext['post']>[1];
 
-/** What a request to the canvas's API is sent with, as from its own page. MCP is no page's: it refuses an Origin. */
-function fromItsPage(url: string, sent: Sent, baseURL: string | undefined): Sent {
-  const { origin, pathname } = new URL(url, baseURL);
-  return pathname.startsWith('/__canvas/api/') ? { ...sent, headers: { origin, ...sent?.headers } } : sent;
+type Send = (url: string, sent?: Sent) => Promise<APIResponse>;
+
+/** The key given to a flow for each canvas, kept from one flow to the next as a tab left open keeps its own. */
+const keys = new Map<string, string>();
+
+/** The key for the canvas at `origin`, as its page asks for one; none is given while an agent works there. */
+async function keyFor(origin: string, post: Send): Promise<string | undefined> {
+  if (!keys.has(origin)) {
+    const res = await post(`${origin}/__canvas/api/page-key`, { data: {}, headers: { origin } }).catch(() => null);
+    if (res?.ok()) keys.set(origin, (await res.json()).key);
+  }
+  return keys.get(origin);
 }
 
-/** Have what `request` posts, puts and deletes at a canvas come from that canvas's own page. */
+/** Have what `request` posts, puts and deletes at a canvas come from that canvas's own page. MCP is no page's. */
 function asItsPage(request: APIRequestContext, baseURL: string | undefined): void {
+  const post: Send = request.post.bind(request);
   for (const method of ['post', 'put', 'delete'] as const) {
-    const send = request[method].bind(request);
-    request[method] = (url, sent) => send(url, fromItsPage(url, sent, baseURL));
+    const send: Send = request[method].bind(request);
+    request[method] = async (url, sent) => {
+      const { origin, pathname } = new URL(url, baseURL);
+      if (!pathname.startsWith('/__canvas/api/')) return send(url, sent);
+      const withKey = async () => {
+        const key = await keyFor(origin, post);
+        return send(url, { ...sent, headers: { origin, ...(key && { [PAGE_KEY]: key }), ...sent?.headers } });
+      };
+      const res = await withKey();
+      // Another canvas was started at that address since: ask it for one, as the page does.
+      if (!res.headers()[NEEDS_PAGE_KEY] || !keys.delete(origin)) return res;
+      return withKey();
+    };
   }
 }
 

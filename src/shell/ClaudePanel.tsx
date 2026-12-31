@@ -211,7 +211,7 @@ export function ClaudePanel(props: Props) {
   const last = turns.at(-1);
   // Its words as they arrive, then the line under them saying what it took.
   const lastLines = `${last?.parts.at(-1)?.text.length} ${!!last?.cost}`;
-  const follow = useFollowLog(log, end, `${turns.length} ${approvals.length}`, lastLines);
+  const follow = useFollowLog(log, end, `${turns.length} ${approvals.length} ${props.error ?? ''}`, lastLines);
   const rows = runRows(turns, props.sayings);
 
   const send = () => {

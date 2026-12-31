@@ -9,6 +9,7 @@ import { isThisMachine } from '../http.ts';
 import { MCP_PATH } from '../mcp.ts';
 import { isProtectedRoot } from '../protectedRoot.ts';
 import type { ReviewOptions } from '../proxy.ts';
+import type { ClosedPorts } from './ownPorts.ts';
 import { LOOPBACK } from './servers.ts';
 
 interface RunsWiring {
@@ -31,6 +32,8 @@ interface RunsWiring {
   leaveOut?: () => readonly string[];
   /** The canvas's port, known for certain once it's listening. */
   shellPort: () => number;
+  /** All the canvas listens on, which its runs can't reach. */
+  ownPorts: () => ClosedPorts;
 }
 
 type Where = Pick<RunsWiring, 'review' | 'target' | 'noApp' | 'sourceHere'>;
@@ -99,6 +102,7 @@ export async function startRuns(w: RunsWiring): Promise<ClaudeRuns> {
     root: w.root,
     bin: w.claudeBin ?? 'claude',
     mcpUrl: () => `http://${LOOPBACK}:${w.shellPort()}${MCP_PATH}`,
+    ownPorts: w.ownPorts,
     leaveOut: w.leaveOut,
     disabled: whyNoRuns(w),
     others: deployedTo(w) ? [] : w.otherAgents,
