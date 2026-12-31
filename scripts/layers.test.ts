@@ -25,15 +25,18 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 
 const folderOf = (file: string): string => /^(?:src\/)?([^/]+)\//.exec(file)?.[1] ?? '';
 
+/** A module's path as it is written, in any of the three quotes. */
+const QUOTED = /^['"`]([^'"`]+)['"`]$/;
+
 /** Every module a file names: imported, exported again, asked for later, only for its types, or as a worker's address. */
 function namedIn(file: string, code: string): string[] {
-  const { staticImports, staticExports } = parseSync(file, code).module;
+  const { staticImports, staticExports, dynamicImports } = parseSync(file, code).module;
   return [
     ...staticImports.map((i) => i.moduleRequest.value),
     ...staticExports.flatMap((e) => e.entries.map((entry) => entry.moduleRequest?.value ?? '')),
-    ...[...code.matchAll(/\bimport\(\s*['"]([^'"]+)['"]|\bnew URL\(\s*['"]([^'"]+)['"]/g)].map(
-      (m) => m[1] ?? m[2] ?? '',
-    ),
+    ...dynamicImports.map(({ moduleRequest: at }) => QUOTED.exec(code.slice(at.start, at.end))?.[1] ?? ''),
+    // A type's `import()` and a worker's address aren't among what the parser lists.
+    ...[...code.matchAll(/\b(?:import|new URL)\(\s*(['"`][^'"`]+['"`])/g)].map((m) => QUOTED.exec(m[1])?.[1] ?? ''),
   ].filter(Boolean);
 }
 
@@ -82,8 +85,11 @@ describe('the folders', () => {
       "export * from '../shell/a.ts';",
       "import '../shell/a.ts';",
       "const a = () => import('../shell/a.ts');",
+      'const a = () => import(`../shell/a.ts`);',
+      "const a = () => import(/* later */ '../shell/a.ts');",
       "type A = import('../shell/a.ts').A;",
       "const a = new Worker(new URL('../shell/a.ts', import.meta.url));",
+      'const a = new Worker(new URL(`../shell/a.ts`, import.meta.url));',
     ];
     for (const way of ways) expect(breaks('src/model/x.ts', way), way).toEqual(['src/model/x.ts -> src/shell/a.ts']);
     expect(breaks('src/model/x.ts', "import { useState } from 'react';")).toEqual(['src/model/x.ts -> react']);

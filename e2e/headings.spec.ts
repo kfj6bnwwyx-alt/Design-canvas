@@ -1,3 +1,4 @@
+import { FRAME_GAP } from '../src/model/board.ts';
 import { addFromMenu, clearBoardBeforeEach, connectClaude, dragTo, middle, open } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
@@ -129,6 +130,22 @@ test('Duplicate and Delete in its right-click menu', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+z');
   await expect(heading(page)).toHaveCount(2);
 });
+
+// Wide letters, then narrow ones: neither is as wide as a guess by their number would have it. Few
+// of them, since the system's font sets its letters a little closer or wider at another size than the one measured.
+for (const text of ['WWWWWWWW', 'iiiiii']) {
+  test(`${text} takes the room it is drawn in: its copy goes just past it`, async ({ page }) => {
+    await open(page);
+    await addHeading(page, text);
+    const width = await heading(page).evaluate((el) => Number.parseFloat(getComputedStyle(el).width));
+    await heading(page).click({ button: 'right' });
+    await item(page, 'Duplicate').click();
+    await expect(heading(page)).toHaveCount(2);
+    const [[x0, y0], [x1, y1]] = [await placeOf(page, 0), await placeOf(page, 1)];
+    expect(y1).toBe(y0);
+    expect(Math.abs(x1 - x0 - FRAME_GAP - width)).toBeLessThan(1);
+  });
+}
 
 test('Claude puts a heading left of a screen, and reads headings back', async ({ page }) => {
   await open(page);

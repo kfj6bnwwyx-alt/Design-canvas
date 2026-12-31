@@ -1,6 +1,6 @@
 // The fitted heights, kept in the project's `.canvas/fits.json` through the server (fitsParse.ts has the shape): what
 // each screen's page measured, so a new browser starts with them and a published board draws each screen as tall as it
-// was here. Browser storage stays the quick copy (fit.ts).
+// was here. Browser storage stays the quick copy (fitStore.ts).
 
 import type { Fits } from '../model/fit.ts';
 import { parseSavedFits } from '../model/fitsParse.ts';
