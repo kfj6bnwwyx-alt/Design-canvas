@@ -1,4 +1,4 @@
-import type { ShellMessage } from '../shared/protocol.ts';
+import type { ShellMessage } from './protocol.ts';
 
 /**
  * What a published board may ask of the inspector that only reads: pointing, selecting, commenting, following pins

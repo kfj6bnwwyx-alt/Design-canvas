@@ -6,6 +6,7 @@
 import { BOARD_ONLY_ACTIONS } from '../shared/input.ts';
 import { CHANNEL, type InspectMode, type InspectorMessage } from '../shared/protocol.ts';
 import { BOARD_ATTRIBUTE, SNAPSHOT_ATTRIBUTE } from '../shared/published.ts';
+import { isReadingMessage } from '../shared/viewMessages.ts';
 import { boardOrigins, isBoardOrigin } from './boardOrigin.ts';
 import { watchContentHeight } from './contentHeight.ts';
 import { forwardCanvasGestures } from './gestures.ts';
@@ -18,7 +19,6 @@ import { ElementRegistry } from './registry.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
 import { SimilarMarks } from './similarMarks.ts';
 import { reportLinkAt } from './snapshotLinks.ts';
-import { isReadingMessage } from './viewMessages.ts';
 import {
   followFrameResizes,
   holdMotionWhenIdle,

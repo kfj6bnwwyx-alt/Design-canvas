@@ -4,8 +4,8 @@
 
 import { normalizeWheel, type Wheel } from '../shared/input.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { nestedScroller, pageCanScroll } from '../shared/scroll.ts';
 import { routeWheel, WheelLatch } from '../shared/wheelGesture.ts';
-import { nestedScroller, pageCanScroll } from './scroll.ts';
 
 type Send = (msg: InspectorMessage) => void;
 

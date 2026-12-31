@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstancesAsk } from '../shared/instances.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { MAX_MATCHES } from '../shared/similar.ts';
+import { READING } from '../shared/viewMessages.ts';
 import { findInstances, InstanceMarks } from './instances.ts';
-import { READING } from './viewMessages.ts';
 
 const at = (file: string, line: number, column = 1) => `data-canvas-source="${file}:${line}:${column}"`;
 /** An element written in the component's file, lines 1 to 9. */

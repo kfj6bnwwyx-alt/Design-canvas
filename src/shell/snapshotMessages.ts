@@ -3,8 +3,8 @@
 // its own: the browser calls it "null", which any sandboxed page has, so the board goes by the window a message came
 // from (`snapshotWindows.ts`) and names it `SNAPSHOT_FROM` instead of an origin.
 
-import { isReadingMessage } from '../inspector/viewMessages.ts';
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
+import { isReadingMessage } from '../shared/viewMessages.ts';
 
 type Type = InspectorMessage['type'];
 

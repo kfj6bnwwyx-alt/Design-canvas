@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InspectorMessage } from '../shared/protocol.ts';
+import { READING } from '../shared/viewMessages.ts';
 import { parseInspectorMessage } from '../shell/inspectorParse.ts';
 import { readSheet, SheetCells } from './sheetCells.ts';
-import { READING } from './viewMessages.ts';
 
 const cell = (name: string, attributes = 'data-canvas-cell-ready', inside = '<b>1</b>') =>
   `<div data-canvas-cell="${name}" ${attributes}>${inside}</div>`;

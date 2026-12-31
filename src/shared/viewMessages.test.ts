@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import type { ShellMessage } from '../shared/protocol.ts';
+import type { ShellMessage } from './protocol.ts';
 import { isReadingMessage } from './viewMessages.ts';
 
 const msg = (type: string) => ({ type }) as unknown as ShellMessage;

@@ -14,12 +14,6 @@ const MAY: Record<string, readonly string[]> = {
   viewer: ['shared', 'model', 'shell'],
 };
 
-/** What breaks that today, as `file -> file`. It may only get shorter. */
-const KNOWN: string[] = [
-  'src/shell/boardWheel.ts -> src/inspector/scroll.ts',
-  'src/shell/snapshotMessages.ts -> src/inspector/viewMessages.ts',
-];
-
 /** Names only a browser has are unknown to the compiler here; this one is in every runtime. */
 const EVERYWHERE = new Set(['URL']);
 
@@ -77,7 +71,7 @@ function browserNames(): string[] {
 describe('the folders', () => {
   it('import only from those they may', () => {
     const found = files.filter((file) => folderOf(file) in MAY).flatMap((f) => breaks(f, fs.readFileSync(f, 'utf8')));
-    expect(found.sort()).toEqual([...KNOWN].sort());
+    expect(found).toEqual([]);
   });
 
   it('are told apart however a module is named', () => {

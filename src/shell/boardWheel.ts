@@ -4,8 +4,8 @@
 // wheel could give. And the focused screen is told when the board is being wheeled, so a pan that comes onto it
 // carries on rather than catching on the page.
 
-import { scrollerWithin } from '../inspector/scroll.ts';
 import type { Wheel } from '../shared/input.ts';
+import { scrollerWithin } from '../shared/scroll.ts';
 import { WheelBudget } from '../shared/wheelBudget.ts';
 import { routeWheel, WheelLatch, WheelNotice } from '../shared/wheelGesture.ts';
 import { screenPointer } from './framePointer.ts';
