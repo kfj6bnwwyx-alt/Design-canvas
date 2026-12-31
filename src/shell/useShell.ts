@@ -42,6 +42,7 @@ import { useBoardCamera } from './useBoardCamera.ts';
 import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
+import { useClaudeCommands } from './useClaudeCommands.ts';
 import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
@@ -60,7 +61,6 @@ import { useDraftChanges } from './useDraftChanges.ts';
 import { useEditing } from './useEditing.ts';
 import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
-import { useHeadingCommands } from './useHeadingCommands.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
 import { tellInstances, useInstances } from './useInstances.ts';
 import { useKeptScreen } from './useKeptScreen.ts';
@@ -68,12 +68,10 @@ import { useLatest } from './useLatest.ts';
 import { useLayers } from './useLayers.ts';
 import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
-import { useLineCommands } from './useLineCommands.ts';
 import { useMakeComponent } from './useMakeComponent.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
 import { useMovedCheck } from './useMovedCheck.ts';
 import { useNewScreen } from './useNewScreen.ts';
-import { useNoteCommands } from './useNoteCommands.ts';
 import { useOptionCheck } from './useOptionCheck.ts';
 import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
@@ -85,14 +83,12 @@ import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
 import { useRefreshOnTheme } from './useRefreshOnTheme.ts';
 import { useResting } from './useResting.ts';
-import { useScreenCommands } from './useScreenCommands.ts';
 import { useScreenFocus } from './useScreenFocus.ts';
 import { useSelection } from './useSelection.ts';
 import { behindDialog, useShortcuts } from './useShortcuts.ts';
 import { useSimilar } from './useSimilar.ts';
 import { useSimilarLetGo } from './useSimilarLetGo.ts';
 import { useSnapshotReading } from './useSnapshotReading.ts';
-import { useSnapshotRequests } from './useSnapshotRequests.ts';
 import { useStepThrough } from './useStepThrough.ts';
 import { useTrouble } from './useTrouble.ts';
 import { useUiState } from './useUiState.ts';
@@ -432,31 +428,22 @@ export function useShell(): ShellView {
     unavailable: claude.runs.unavailable,
     componentsOn: config.componentsOn,
   });
-  const onLineDescribed = useLineCommands({ boards, inspectors, checkpoint: history.claudeCheckpoint });
+  const { onLineDescribed } = useClaudeCommands({
+    boards,
+    camera,
+    selection,
+    inspectors,
+    connected: status.connected,
+    checkpoint: history.claudeCheckpoint,
+    run: (action) => events.current?.run(action),
+    hideUi: ui.hideUi,
+  });
   const onDescribed = (msg: Described) => {
     onProposalDescribed(msg);
     pointing.onDescribed(msg);
     onLineDescribed(msg);
     direct.onDescribed(msg);
   };
-  useSnapshotRequests({ boards, connected: status.connected });
-  useNoteCommands({
-    boards,
-    view: () => ({ center: camera.worldCenter(), view: camera.safeView() }),
-    checkpoint: history.claudeCheckpoint,
-  });
-  useHeadingCommands({
-    boards,
-    view: () => ({ center: camera.worldCenter() }),
-    checkpoint: history.claudeCheckpoint,
-  });
-  useScreenCommands({
-    boards,
-    selection,
-    checkpoint: history.claudeCheckpoint,
-    run: (action) => events.current?.run(action),
-    hideUi: ui.hideUi,
-  });
   const pickOption = useOptions({
     frames,
     working: claude.runs.working,
