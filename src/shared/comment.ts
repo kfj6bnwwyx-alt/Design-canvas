@@ -4,7 +4,7 @@
 
 import type { Actor } from './activity.ts';
 import { isDocSlug } from './docs.ts';
-import { parseElementRef } from './elementRef.ts';
+import { type ElementRef, parseElementRef } from './elementRef.ts';
 import { isObject, str } from './guards.ts';
 import { isId } from './ids.ts';
 import { isPath } from './paths.ts';
@@ -22,7 +22,7 @@ export interface Offset {
  * a canvas spot is a point on the board, in world px; a document is its card, by the file's slug, wherever it sits.
  */
 export type CommentAnchor =
-  | { kind: 'element'; page: string; selector: string; text: string; html: string; offset: Offset }
+  | (ElementRef & { kind: 'element'; offset: Offset })
   | { kind: 'screen'; page: string; offset: Offset }
   | { kind: 'canvas'; x: number; y: number }
   | { kind: 'doc'; slug: string };

@@ -38,3 +38,13 @@ it('reads it again when it changed, and keeps the last where the server doesn’
   await store.read();
   expect(store.selectors()).toEqual(['.a']);
 });
+
+it('goes by the latest answer, whichever comes last', async () => {
+  const answers: ((r: Response) => void)[] = [];
+  const store = new LeaveOutStore(() => new Promise((resolve) => answers.push(resolve)));
+  const reads = [store.read(), store.read()];
+  answers[1](Response.json({ leaveOut: setting(['.new']) }));
+  answers[0](Response.json({ leaveOut: setting(['.old']) }));
+  await Promise.all(reads);
+  expect(store.selectors()).toEqual(['.new']);
+});

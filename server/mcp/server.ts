@@ -21,6 +21,7 @@ import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
 import type { EditStore } from '../edits.ts';
 import type { Taker } from '../editTakes.ts';
+import { quietEvent } from '../privateElement.ts';
 import { registerApprovalTool } from './approvalTool.ts';
 import { registerBoardTools } from './boardTools.ts';
 import { registerCommentTools } from './commentTools.ts';
@@ -204,7 +205,11 @@ export function createMcpServer(
   if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
   if (approvals) registerApprovalTool(server, approvals);
   const shown = activity && {
-    recent: (n: number) => activity.recent(n).filter((e) => !(e.doc && hiddenDocs().has(e.doc))),
+    recent: (n: number) =>
+      activity
+        .recent(n)
+        .filter((e) => !(e.doc && hiddenDocs().has(e.doc)))
+        .map((e) => quietEvent(e, opts.leaveOut?.())),
   };
   registerResources(server, store, context, shown, pictures, stories, owner, opts.leaveOut);
   return server;

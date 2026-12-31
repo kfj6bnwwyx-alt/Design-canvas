@@ -62,11 +62,11 @@ export function mayBeDirect(t: TrackedEdit, sent: Edit | undefined, held: Readon
  */
 export function asOnPage(
   edit: Edit,
-  el: Pick<ElementSnapshot, 'classes' | 'text' | 'html' | 'similar' | 'source' | 'sourceWithin'>,
+  el: Pick<ElementSnapshot, 'classes' | 'text' | 'html' | 'similar' | 'leftOut' | 'source' | 'sourceWithin'>,
 ): Edit {
   if (!edit.element) return edit;
   const { classes, text, html, similar } = el;
-  return { ...edit, element: { ...edit.element, ...placed(el), classes, text, html, similar } };
+  return { ...edit, element: { ...edit.element, ...placed(el), classes, text, html, leftOut: el.leftOut, similar } };
 }
 
 interface Standing {

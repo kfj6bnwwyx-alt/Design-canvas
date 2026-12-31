@@ -1,6 +1,7 @@
 import type { Corner } from '../shared/corners.ts';
 import { NAME_PROPS } from '../shared/elementMap.ts';
 import { quietClasses } from '../shared/privacy.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import { type ElementSnapshot, type NameProp, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { visibleShadow } from '../shared/shadow.ts';
 import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
@@ -10,7 +11,7 @@ import { resolveColor } from './colorTokens.ts';
 import { contentsOf } from './contents.ts';
 import { normalize, saidText, trimmedHtml } from './elementMarkup.ts';
 import { inLayer } from './inLayer.ts';
-import { underPrivate } from './pagePrivate.ts';
+import { leavingOut, underPrivate } from './pagePrivate.ts';
 import { partsAround } from './partTokens.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
@@ -45,6 +46,7 @@ export function snapshot(
     classes: underPrivate(el) ? quietClasses(classesOf(el)) : classesOf(el),
     text: clip(normalize(saidText(el)), ELEMENT_TEXT_LIMIT),
     html: trimmedHtml(el),
+    ...recordedUnder({ leftOut: leavingOut() }),
     page: location.pathname + location.search + location.hash,
     ...writtenAt(el),
     styles,

@@ -5,6 +5,7 @@ import type { AttachedEnd, FrameModel } from '../model/board.ts';
 import { boxOn, shownPart } from '../model/lineEnds.ts';
 import type { Point, Shape } from '../model/shapes.ts';
 import type { Size } from '../model/viewport.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 
 /** A point of a screen's page, in its client px. */
@@ -47,7 +48,10 @@ export function elementEndOn(
   const shown = element && shownPart(element.rect, size);
   if (!element || !shown || wholeScreen(element.rect, size)) return null;
   const { page, selector, text, html } = element;
-  return { end: { item: frame.id, element: { page, selector, text, html } }, box: boxOn(frame, shown) };
+  return {
+    end: { item: frame.id, element: { page, selector, text, html, ...recordedUnder(element) } },
+    box: boxOn(frame, shown),
+  };
 }
 
 /**

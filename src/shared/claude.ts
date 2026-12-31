@@ -4,6 +4,7 @@ import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { type MakeRequest, parseMake, parseUse, type UseRequest } from './makeComponent.ts';
 import { isPath } from './paths.ts';
+import { parseRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 import { parseQuestions, type Question } from './question.ts';
 import { parseRanWith, type RanWith, type RunChoice } from './runChoice.ts';
 import { parseCost, type RunCost } from './runCost.ts';
@@ -23,7 +24,7 @@ export interface AskTarget {
   height?: number;
   /** What the screen is called on the board. */
   name: string;
-  element?: { selector: string; text: string; html: string };
+  element?: { selector: string; text: string; html: string } & RecordedUnder;
 }
 
 export interface AskRequest {
@@ -184,7 +185,9 @@ function parseTarget(v: unknown): AskTarget | undefined {
     device: text(t.device, 20),
     ...(height !== undefined && { height }),
     name: text(t.name, 200),
-    ...(selector && { element: { selector, text: text(el?.text, 500), html: text(el?.html, 4000) } }),
+    ...(selector && {
+      element: { selector, text: text(el?.text, 500), html: text(el?.html, 4000), ...parseRecordedUnder(el ?? {}) },
+    }),
   };
 }
 

@@ -4,6 +4,7 @@ import { DEVICES } from '../../src/shared/devices.ts';
 import { draftFile, draftPage, draftSlug } from '../../src/shared/drafts.ts';
 import type { MakeRequest, Replaced, Varies } from '../../src/shared/makeComponent.ts';
 import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
+import { recordedUnder } from '../../src/shared/privateSelectors.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { isPrivate, quietElement } from '../privateElement.ts';
 import { ADDS, howToChange, howToExploreComponent, NOTHING_YET, ofComponent } from './componentPrompt.ts';
@@ -255,7 +256,10 @@ function threadTarget({ anchor, breakpoint }: Thread): AskTarget | undefined {
   if (anchor.kind === 'canvas' || anchor.kind === 'doc') return undefined;
   const screen = { page: anchor.page, device: breakpoint ?? '', name: anchor.page };
   if (anchor.kind === 'screen') return screen;
-  return { ...screen, element: { selector: anchor.selector, text: anchor.text, html: anchor.html } };
+  return {
+    ...screen,
+    element: { selector: anchor.selector, text: anchor.text, html: anchor.html, ...recordedUnder(anchor) },
+  };
 }
 
 /** The request behind handing a comment thread to Claude: the last thing a person said, with where and what came before. */

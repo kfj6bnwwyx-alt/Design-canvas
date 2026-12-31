@@ -1,126 +1,87 @@
-// An element as it was recorded for an edit, a comment or a line's end, as others are given it. The inspector leaves out
-// what is private as it writes one down (src/inspector/elementMarkup.ts); this is for what was written before it did,
-// before its page marked it, or before the project named it (`.canvas/private.json`). All there is to go by is the
-// element's own markup and its selector, which names what it is in, so a selector of the project's that asks for more (a
-// place among siblings) can't be answered here: the page is what leaves those out.
+// An element as it was recorded for an edit, a comment, a line's end or the activity log, as others are given it. The
+// inspector leaves out what is private as it writes one down (src/inspector/elementMarkup.ts); this is for what was
+// written before it did, before its page marked it, or before the project named it (`.canvas/private.json`). A mark is in
+// the element's own markup. What a selector of the project's names only its page can say, and that page isn't here, so
+// nothing is worked out: the inspector says with each element what it left out by (`leftOut`), and one recorded under
+// less than is named now is given as blocks until it's picked again.
 
-import { isTraversal, parse as parseCss, type Selector } from 'css-what';
-import {
-  type DefaultTreeAdapterMap,
-  html as html5,
-  parseFragment,
-  serialize,
-  defaultTreeAdapter as tree,
-} from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, parseFragment, serialize } from 'parse5';
+import type { ActivityEvent } from '../src/shared/activity.ts';
 import type { BoardEnd, BoardNotes } from '../src/shared/boardNotes.ts';
 import type { AskRequest } from '../src/shared/claude.ts';
 import type { Thread } from '../src/shared/comment.ts';
 import type { Edit } from '../src/shared/edit.ts';
 import type { NamedThing } from '../src/shared/names.ts';
-import { isMasked, MASKED, maskText, saysPrivate } from '../src/shared/privacy.ts';
-import { inside, isElement, isText, maskTree, maskWhole, typedIn, withoutSecrets } from './privateHtml.ts';
-import { selectedIn, withoutPlaces } from './privateSelect.ts';
+import { isMasked, MASKED, maskText, quietClasses, saysPrivate } from '../src/shared/privacy.ts';
+import { coversPrivate, type RecordedUnder } from '../src/shared/privateSelectors.ts';
+import { inside, isElement, isText, maskNode, maskTree, maskWhole, typedIn, withoutSecrets } from './privateHtml.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
-type Element = DefaultTreeAdapterMap['element'];
-type Fragment = DefaultTreeAdapterMap['documentFragment'];
 
-/** What an element was recorded as; `selector` says what it is in. */
-interface Recorded {
+/** What an element was recorded as. */
+interface Recorded extends RecordedUnder {
   selector?: string;
+  classes?: string;
   text: string;
   html: string;
 }
 
 const NONE: readonly string[] = [];
 
-/* ------------------------------------------------------------------ what it is in, by its selector */
+/** Whether an element was recorded with all that the project names now left out, so that what it says is open. */
+const isKnownOpen = (el: RecordedUnder, selectors: readonly string[]): boolean => coversPrivate(el.leftOut, selectors);
 
-/** An element that has what one level of a recorded selector says: its tag, id and classes. */
-function levelOf(parts: Selector[]): Element {
-  let tag = 'div';
-  const attrs: { name: string; value: string }[] = [];
-  const classes: string[] = [];
-  for (const part of parts) {
-    if (part.type === 'tag') tag = part.name;
-    else if (part.type === 'attribute' && part.name === 'class') classes.push(part.value);
-    else if (part.type === 'attribute') attrs.push({ name: part.name, value: part.value });
-  }
-  if (classes.length) attrs.push({ name: 'class', value: classes.join(' ') });
-  return tree.createElement(tag, html5.NS.HTML, attrs);
+/** Without what it was recorded under, which is the project's to know. */
+function plain<T extends RecordedUnder>(el: T): T {
+  if (el.leftOut === undefined) return el;
+  const { leftOut: _, ...rest } = el;
+  return rest as T;
 }
 
-/** One tree's part of a selector (`section > p.who`), each level in the one before it. */
-function levels(selector: string): Element[] {
-  const out: Selector[][] = [[]];
-  for (const part of parseCss(selector)[0]) {
-    if (isTraversal(part)) out.push([]);
-    else out.at(-1)?.push(part);
-  }
-  return out.map(levelOf);
-}
+/** The tag an element's markup starts with, or `*`. */
+export const ownTag = (html: string): string => /^<([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase() ?? '*';
 
-/** What the element is in, a tree for each shadow root on the way, and the innermost of them; the element itself isn't. */
-function around(selector: string): { trees: Fragment[]; at: Fragment | Element } {
-  const trees: Fragment[] = [];
-  let at: Fragment | Element = tree.createDocumentFragment();
-  try {
-    const scopes = selector.split('>>>').map(levels);
-    scopes.at(-1)?.pop();
-    for (const scope of scopes) {
-      at = tree.createDocumentFragment();
-      trees.push(at);
-      for (const level of scope) {
-        tree.appendChild(at, level);
-        at = level;
-      }
-    }
-  } catch {
-    // Not a selector the canvas wrote: the element's own markup is all there is.
-    trees.push(at as Fragment);
-  }
-  return { trees, at };
-}
+/** A selector without its ids and attributes, which can be a name: tags, classes and places are what finds it. */
+const withoutIds = (selector: string, html = ''): string =>
+  selector
+    .replace(/\[(?:"[^"]*"|[^\]])*\]/g, '')
+    .split(/(\s*>>>\s*|\s*>\s*|\s+)/)
+    .map((part, i, all) =>
+      i % 2
+        ? part
+        : part.replace(/#(?:\\.|[\w-]|[\u0080-\uffff])+/g, '') || (i === all.length - 1 ? ownTag(html) : '*'),
+    )
+    .join('');
 
-/* ------------------------------------------------------------------ the element */
+const maskPart = (node: Node): void => (isElement(node) ? maskWhole(node) : maskNode(node));
 
-/** Leaves out of an element's markup what is private in it, or all of it where what it is in is. */
-function leaveOut(root: Fragment, selector: string, selectors: readonly string[]): void {
-  const named = withoutPlaces(selectors);
-  const { trees, at } = around(selector);
-  for (const child of [...root.childNodes]) {
-    tree.detachNode(child);
-    tree.appendChild(at, child);
-  }
-  const own = new Set(at.childNodes);
-  const outside = trees.flatMap((t) => [...selectedIn(t, named)]).some((el) => !isInside(el, own));
-  if (outside) for (const node of own) if (isElement(node)) maskWhole(node);
-  if (!outside) maskTree(trees.at(-1) as Fragment, named);
-  root.childNodes = [...at.childNodes];
-}
-
-function isInside(el: Element, own: ReadonlySet<Node>): boolean {
-  for (let at: Node | null = el; at; at = 'parentNode' in at ? at.parentNode : null) if (own.has(at)) return true;
-  return false;
-}
-
-/**
- * An element's markup as others are given it: what the inspector writes already, so that comes back as it is, and what
- * was recorded before it did is taken down. `selectors` are the project's.
- */
-export function quietHtml(html: string, selector = '', selectors: readonly string[] = NONE): string {
+/** An element's markup as others are given it: the same again for what the inspector writes already. */
+export function quietHtml(html: string, whole = false): string {
   if (!html) return html;
   const root = parseFragment(html);
   const before = serialize(root);
-  leaveOut(root, selector, selectors);
+  // A `<body>` parsed by itself loses its tag, and with it a mark on it, so its text is on its own here.
+  if (whole || (saysPrivate(html) && !html.includes(MASKED))) for (const node of inside(root)) maskPart(node);
+  else maskTree(root);
   withoutSecrets(root, true);
   const after = serialize(root);
   return after === before ? html : after;
 }
 
-/** An element as it was recorded, its text and markup as others are given them. */
-export function quietElement<T extends Recorded>(el: T, selectors: readonly string[] = NONE): T {
-  const html = quietHtml(el.html, el.selector, selectors);
+/** One that may be private, for all that can be told here: its tag, its classes and its place, and blocks. */
+const inBlocks = <T extends Recorded>(el: T): T => ({
+  ...el,
+  html: quietHtml(el.html, true),
+  text: maskText(el.text),
+  ...(el.selector !== undefined && { selector: withoutIds(el.selector, el.html) }),
+  ...(el.classes !== undefined && { classes: quietClasses(el.classes) }),
+});
+
+/** An element as it was recorded, its text and markup as others are given them. `selectors` are the project's. */
+export function quietElement<T extends Recorded>(recorded: T, selectors: readonly string[] = NONE): T {
+  const el = plain(recorded);
+  if (!isKnownOpen(recorded, selectors)) return inBlocks(el);
+  const html = quietHtml(el.html);
   // Its markup is what says whether the text is of something marked, or has something marked in it.
   const less = html !== el.html || saysPrivate(html);
   if (!less || isMasked(el.text)) return html === el.html ? el : { ...el, html };
@@ -157,38 +118,33 @@ export const quietAsk = (ask: AskRequest, selectors: readonly string[] = NONE): 
     ? { ...ask, target: { ...ask.target, element: quietElement(ask.target.element, selectors) } }
     : ask;
 
-/** The text of an element with no markup recorded: its selector makes some, of what that says it is. */
-const quietTextOf = (selector: string, text: string, selectors: readonly string[]): string =>
-  quietElement({ selector, text, html: markupOf(selector) }, selectors).text;
+/** An element said by its selector and text alone, on a line's end, in a name or in the log. */
+function quietSaid<T extends RecordedUnder & { selector: string; text: string }>(
+  said: T,
+  selectors: readonly string[],
+): T {
+  const el = plain(said);
+  if (isKnownOpen(said, selectors)) return el;
+  return { ...el, selector: withoutIds(el.selector), text: maskText(el.text) };
+}
 
 /** An element at a line's end. */
-function quietEnd(end: BoardEnd, selectors: readonly string[]): BoardEnd {
-  if (!('element' in end) || !end.element) return end;
-  const { selector } = end.element;
-  const text = quietTextOf(selector, end.element.text, selectors);
-  return text === end.element.text ? end : { ...end, element: { selector, text } };
-}
+const quietEnd = (end: BoardEnd, selectors: readonly string[]): BoardEnd =>
+  'element' in end && end.element ? { ...end, element: quietSaid(end.element, selectors) } : end;
 
 /** An element's name on the canvas, which starts with its text: one left out is called by its tag, as the board does. */
 export function quietName(named: NamedThing, selectors: readonly string[] = NONE): NamedThing {
-  const { selector, page, device } = named;
-  if (named.kind !== 'element' || !selector || !named.text) return named;
-  const text = quietTextOf(selector, named.text, selectors);
-  if (text === named.text) return named;
+  const { selector, text, page, device } = named;
+  if (named.kind !== 'element' || !selector || !text) return plain(named);
+  const quiet = quietSaid({ ...named, selector, text }, selectors);
+  if (quiet.text === text) return quiet;
   const tag = /[^\s>]+$/.exec(selector)?.[0].match(/^[a-z][\w-]*/i)?.[0] ?? 'element';
-  return { ...named, text, name: [tag, page, device].join(' · ') };
+  return { ...quiet, name: [tag, page, device].join(' · ') };
 }
 
-function markupOf(selector: string): string {
-  try {
-    const own = levels(selector.split('>>>').at(-1) ?? '').at(-1);
-    const root = tree.createDocumentFragment();
-    if (own) tree.appendChild(root, own);
-    return serialize(root);
-  } catch {
-    return '<div></div>';
-  }
-}
+/** An event of the activity log: what it says of an element, but not who did what, nor their words. */
+export const quietEvent = (e: ActivityEvent, selectors: readonly string[] = NONE): ActivityEvent =>
+  e.selector ? quietSaid(e, selectors) : plain(e);
 
 /** The board's notes and lines, what a line's end is on as Claude is given it. */
 export const quietBoardNotes = <T extends BoardNotes | null>(notes: T, selectors: readonly string[] = NONE): T =>

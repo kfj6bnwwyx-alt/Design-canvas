@@ -3,8 +3,9 @@
 
 import { isObject, str } from './guards.ts';
 import { isPath } from './paths.ts';
+import { parseRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 
-export interface ElementRef {
+export interface ElementRef extends RecordedUnder {
   /** The page it's on. */
   page: string;
   selector: string;
@@ -22,5 +23,5 @@ export function parseElementRef(v: unknown): ElementRef | null {
   if (!isObject(v) || !isPath(v.page)) return null;
   if (!str(v.selector, MAX_SELECTOR) || !v.selector) return null;
   if (!str(v.text, MAX_ELEMENT_TEXT) || !str(v.html, MAX_ELEMENT_TEXT)) return null;
-  return { page: v.page, selector: v.selector, text: v.text, html: v.html };
+  return { page: v.page, selector: v.selector, text: v.text, html: v.html, ...parseRecordedUnder(v) };
 }

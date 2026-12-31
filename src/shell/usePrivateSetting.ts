@@ -23,6 +23,8 @@ export function usePrivateSetting(trouble: Pick<Trouble, 'say' | 'unsay'>): void
     void leaveOutStore.read();
     void snapshotStore.settingChanged();
   });
+  // Another canvas may answer after a restart, and what it said meanwhile went unheard.
+  useServerEvent('board-now', () => void leaveOutStore.read());
   useSaid(useSyncExternalStore(leaveOutStore.subscribe, leaveOutStore.problem), trouble);
   useSaid(useSyncExternalStore(snapshotStore.subscribe, snapshotStore.refused), trouble);
 }

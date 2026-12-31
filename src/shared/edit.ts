@@ -1,5 +1,6 @@
 // The edit payload handed to the LLM. Mirrors "5. Edit payload" in SPEC.md.
 
+import type { RecordedUnder } from './privateSelectors.ts';
 import type { SimilarReach } from './similar.ts';
 
 export type Framework = 'react' | 'vue' | 'angular' | 'svelte' | 'html' | 'unknown';
@@ -11,7 +12,7 @@ export type CssFramework = 'tailwind' | 'bootstrap' | 'none';
  */
 export type EditStatus = 'pending' | 'applied' | 'verified' | 'failed';
 
-export interface EditElement {
+export interface EditElement extends RecordedUnder {
   /**
    * Where the page says the element is written (`src/Card.tsx:12:5`, at the tag's `<`), in a project whose dev build
    * marks its elements (SPEC.md section 4); null in any other. A hint to open and confirm: the page is not trusted.

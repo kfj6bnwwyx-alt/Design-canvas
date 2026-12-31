@@ -1,10 +1,13 @@
 // The comment threads as Claude gets them: all but those on a document the board hides from it.
 
-import type { Thread } from '../../src/shared/comment.ts';
+import type { CommentAnchor, Thread } from '../../src/shared/comment.ts';
 import type { CommentStore } from '../comments.ts';
 import { quietThread } from '../privateElement.ts';
 
-export type ClaudeComments = Pick<CommentStore, 'list' | 'get' | 'wroteHere' | 'reply' | 'setResolved'>;
+export interface ClaudeComments extends Pick<CommentStore, 'list' | 'get' | 'wroteHere' | 'reply' | 'setResolved'> {
+  /** What a thread is on as it was recorded: for the canvas to find it by on its page, never to be given to Claude. */
+  pinnedTo?: (id: string) => CommentAnchor | undefined;
+}
 
 export const isHiddenThread = (t: Pick<Thread, 'anchor'>, hidden: Set<string>): boolean =>
   t.anchor.kind === 'doc' && hidden.has(t.anchor.slug);
@@ -36,6 +39,7 @@ export function withoutPrivate(store: ClaudeComments, leaveOut: () => readonly s
       const t = store.get(id);
       return t && quiet(t);
     },
+    pinnedTo: (id) => store.get(id)?.anchor,
     wroteHere: (id) => store.wroteHere(id),
     reply: (id, body, who) => store.reply(id, body, who).then(said),
     setResolved: (id, resolved, who) => store.setResolved(id, resolved, who).then(said),

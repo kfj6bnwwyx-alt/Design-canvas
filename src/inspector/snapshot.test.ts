@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { STYLE_PROPS } from '../shared/protocol.ts';
+import { leaveOut } from './pagePrivate.ts';
 import { label, parentOf, resolveSelector, snapshot } from './snapshot.ts';
 
 const page = (html: string) => {
@@ -10,6 +11,14 @@ const $ = (selector: string) => document.querySelector(selector) as Element;
 
 afterEach(() => {
   document.body.innerHTML = '';
+});
+
+it('says what the project left out when the element was described, and nothing where it named nothing', () => {
+  page('<p>x</p>');
+  expect(snapshot($('p'), 'e1', [])).not.toHaveProperty('leftOut');
+  leaveOut(['.who', '#b']);
+  expect(snapshot($('p'), 'e1', []).leftOut).toEqual(['.who', '#b']);
+  leaveOut([]);
 });
 
 describe('snapshot selectors', () => {

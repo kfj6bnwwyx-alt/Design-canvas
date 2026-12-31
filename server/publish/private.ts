@@ -8,8 +8,9 @@ import type { Thread } from '../../src/shared/comment.ts';
 import type { ElementRef } from '../../src/shared/elementRef.ts';
 import { samePage } from '../../src/shared/paths.ts';
 import { isMasked, openingTag, publicPage, saysPrivate, withoutSecretQuery } from '../../src/shared/privacy.ts';
+import { coversPrivate } from '../../src/shared/privateSelectors.ts';
 import { plural } from '../../src/shared/text.ts';
-import { quietElement } from '../privateElement.ts';
+import { ownTag, quietElement } from '../privateElement.ts';
 import type { CaptureResult } from './capture.ts';
 import type { Plan } from './sources.ts';
 
@@ -30,7 +31,6 @@ export function pageNames(frames: FrameModel[], plans: ReadonlyMap<string, Plan>
 const isTyped = (html: string) => /^<textarea\b/i.test(html);
 
 const COMBINATOR = /(\s*>>>\s*|\s*>\s*|\s+)/;
-const ownTag = (html: string): string => /^<([a-z][\w-]*)/i.exec(html)?.[1]?.toLowerCase() ?? '*';
 
 /** A selector by tag and place alone, the last by the element's own tag: an id, a class or an attribute can be a name. */
 export function placeOnly(selector: string, html: string): string {
@@ -63,22 +63,22 @@ export function publishedElement<T extends ElementRef>(ref: T, name: PageName, h
 }
 
 /** The threads and line ends whose element is private, or may be, by the names `captureJobs` looks for them by. */
-export type Hidden = Pick<ReadonlySet<string>, 'has'>;
+export type Hidden = (key: string, ref: ElementRef) => boolean;
 
 /**
  * Private is what a picture found to be. Where the project names anything itself, only a page can say what it names, so
- * then an element no picture found (its page is live, a draft or gone, or it isn't on it) may be too, and is taken as such.
+ * then an element recorded while less was named may be too, and is taken as such: even one a picture found and saw to be
+ * open, since it's found by its place, which another may have taken since.
  */
 export function hiddenIn(shots: ReadonlyMap<string, CaptureResult>, named: readonly string[]): Hidden {
-  const taken = [...shots.values()].flatMap((shot) => (shot.ok ? [shot] : []));
-  const hidden = new Set(taken.flatMap((shot) => shot.hidden));
-  const seen = new Set(taken.flatMap((shot) => Object.keys(shot.found).filter((key) => shot.found[key])));
-  return { has: (key) => hidden.has(key) || (named.length > 0 && !seen.has(key)) };
+  const hidden = new Set([...shots.values()].flatMap((shot) => (shot.ok ? shot.hidden : [])));
+  return (key, ref) => hidden.has(key) || !coversPrivate(ref.leftOut, named);
 }
 
 export function publishedThread(thread: Thread, name: PageName, hidden: Hidden): Thread {
   const { anchor } = thread;
-  if (anchor.kind === 'element') return { ...thread, anchor: publishedElement(anchor, name, hidden.has(thread.id)) };
+  if (anchor.kind === 'element')
+    return { ...thread, anchor: publishedElement(anchor, name, hidden(thread.id, anchor)) };
   return anchor.kind === 'screen' ? { ...thread, anchor: { ...anchor, page: name(anchor.page) } } : thread;
 }
 
@@ -86,7 +86,7 @@ function publishedLine(line: Connector, name: PageName, hidden: Hidden): Connect
   const end = (which: 'from' | 'to'): ConnectorEnd => {
     const at = line[which];
     if (!('element' in at) || !at.element) return at;
-    return { ...at, element: publishedElement(at.element, name, hidden.has(endKey(line.id, which))) };
+    return { ...at, element: publishedElement(at.element, name, hidden(endKey(line.id, which), at.element)) };
   };
   return { ...line, from: end('from'), to: end('to') };
 }
@@ -138,7 +138,7 @@ export function countPrivate(
   const sum = (of: 'covered' | 'fields') => [...shots.values()].reduce((n, s) => n + (s.ok ? s[of] : 0), 0);
   return {
     addresses: changedPages(pages, name),
-    elements: refs.filter(({ ref, key }) => hidden.has(key) || saysPrivate(ref.html)).length,
+    elements: refs.filter(({ ref, key }) => hidden(key, ref) || saysPrivate(ref.html)).length,
     inDrafts,
     covered: sum('covered'),
     fields: sum('fields'),

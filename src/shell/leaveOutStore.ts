@@ -6,6 +6,7 @@
 import { isObject } from '../shared/guards.ts';
 import { badSelectorProblem, type PrivateSetting, unreadableSetting } from '../shared/privateSelectors.ts';
 import { isSelectorHere } from '../shared/selectorHere.ts';
+import { latestOnly } from './latestOnly.ts';
 import { parseLeaveOut } from './snapshots.ts';
 
 const CONFIG = '/__canvas/api/config';
@@ -20,6 +21,7 @@ export function checked(setting: PrivateSetting): PrivateSetting {
 
 export class LeaveOutStore {
   private setting: PrivateSetting = parseLeaveOut(undefined);
+  private readonly begin = latestOnly();
   private readonly listeners = new Set<() => void>();
   constructor(private readonly fetchFn: (url: string) => Promise<Response> = (url) => fetch(url)) {}
 
@@ -33,11 +35,15 @@ export class LeaveOutStore {
   }
 
   /** It changed: read it again. */
-  read = (): Promise<void> =>
-    this.fetchFn(CONFIG)
+  read = (): Promise<void> => {
+    const current = this.begin();
+    return this.fetchFn(CONFIG)
       .then((res) => res.json())
-      .then((c: { leaveOut?: unknown }) => this.take(c.leaveOut))
+      .then((c: { leaveOut?: unknown }) => {
+        if (current()) this.take(c.leaveOut);
+      })
       .catch(() => {});
+  };
 
   /** The selectors to leave out. */
   selectors = (): string[] => (this.setting.problem ? EVERYTHING : this.setting.selectors);

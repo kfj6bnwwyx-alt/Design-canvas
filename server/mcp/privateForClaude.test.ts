@@ -1,8 +1,19 @@
 import { expect, it } from 'vitest';
+import type { ActivityEvent } from '../../src/shared/activity.ts';
+import type { BoardNotes } from '../../src/shared/boardNotes.ts';
+import type { AskRequest } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { answerThread, buildPrompt } from '../claude/prompt.ts';
-import { quietBoardNotes, quietEdit, quietElement, quietName, quietThread } from '../privateElement.ts';
+import {
+  quietAsk,
+  quietBoardNotes,
+  quietEdit,
+  quietElement,
+  quietEvent,
+  quietName,
+  quietThread,
+} from '../privateElement.ts';
 import { threadForClaude } from './commentTools.ts';
 
 // What is marked private is left out of what Claude is given, for what was saved before the canvas left it out too.
@@ -43,51 +54,83 @@ it('asks about it with no name in the request', () => {
   expect(prompt).toContain('private');
 });
 
-// The backstop for what a page wrote out before `.canvas/private.json` named it, or without having been told.
-const NAMES = ['.is-secret', '[data-pii]', 'section > .acct:not(.open)', 'li:first-child'];
-const recorded = (selector: string, html: string) => ({ ...element, selector, html, text: 'zq1 zq2', classes: '' });
+// What was recorded before `.canvas/private.json` named what it does: only the page can say whether it is in that.
+const NAMES = ['td.who', 'p:not(.open)'];
+const recorded = (selector: string, html: string, leftOut?: string[]) => ({
+  ...element,
+  selector,
+  html,
+  text: 'zq1 zq2',
+  classes: 'a',
+  ...(leftOut && { leftOut }),
+});
+const ways = (el: ReturnType<typeof recorded>, names: readonly string[]) => {
+  const { selector, text, leftOut } = el;
+  return [
+    quietElement(el, names),
+    quietEdit({ id: 'e', element: el, changes: [] } as unknown as Edit, names),
+    quietThread({ ...thread, anchor: { kind: 'element', offset: { x: 0, y: 0 }, ...el } }, names),
+    quietAsk(
+      { prompt: 'Hi', target: { page: '/', device: '', name: '', element: el } } as unknown as AskRequest,
+      names,
+    ),
+    quietName({ kind: 'element', name: 'zq1 zq2 · /', page: '/', device: 'Any', selector, text, leftOut }, names),
+    quietEvent({ ...said, selector, text, leftOut }, names),
+    quietBoardNotes(notesOn({ selector, text, leftOut }), names),
+  ];
+};
+const said: ActivityEvent = {
+  at: '2026-12-01T10:00:00Z',
+  who: { kind: 'person', name: 'A' },
+  event: 'sent',
+  page: '/',
+  selector: '',
+  text: '',
+  changes: 'gap 1px → 2px',
+};
+const notesOn = (el: { selector: string; text: string; leftOut?: string[] }): BoardNotes => {
+  const end = { screen: 'A', page: '/', element: el };
+  return { notes: [], docs: [], lines: [{ id: 'l', from: end, to: end, arrow: 'end' }] };
+};
 
 it.each([
-  ['itself, by an attribute', 'p', '<p data-pii="zq1">zq1 <b>zq2</b></p>'],
-  ['itself, by its place', 'section.s > p.acct:nth-of-type(2)', '<p class="acct">zq1 zq2</p>'],
-  ['what it is in', 'div.is-secret > ul > li', '<li>zq1 zq2</li>'],
-  ['the host of the root it is in', 'x-a.is-secret >>> p', '<p>zq1 zq2</p>'],
-  ['what is in it', 'main', '<main><i class="is-secret">zq1</i> <i data-pii>zq2</i></main>'],
-])('leaves out what the project names on the server too: %s', (_, selector, html) => {
-  expect(JSON.stringify(quietElement(recorded(selector, html), NAMES))).not.toMatch(/zq/);
-  const edit = { id: 'e', element: recorded(selector, html), changes: [] } as unknown as Edit;
-  expect(JSON.stringify(quietEdit(edit, NAMES))).not.toMatch(/zq/);
-  const t = { ...thread, anchor: { kind: 'element' as const, offset: { x: 0, y: 0 }, ...recorded(selector, html) } };
-  expect(JSON.stringify(quietThread(t, NAMES))).not.toMatch(/zq/);
+  ['itself', 'tr > td.who:nth-of-type(1)', '<td class="who">zq1 zq2</td>'],
+  ['nothing it says', 'body > div:nth-of-type(2) > b', '<b title="zq1">zq1 zq2</b>'],
+  ['its markup cut short', 'ul > li', '<li class="a">zq1 <i class="wh…'],
+  ['no markup kept', 'main > b#zq1 > i', ''],
+  ['the page’s body, whose tag a fragment loses', 'body', '<body class="a">zq1 <!-- zq2 --><p>zq2</p></body>'],
+])('gives in blocks what was recorded under no list, or another, whatever it says: %s', (_, selector, html) => {
+  for (const leftOut of [undefined, ['td.who'], ['.other']])
+    for (const quiet of ways(recorded(selector, html, leftOut), NAMES)) expect(JSON.stringify(quiet)).not.toMatch(/zq/);
 });
 
-it('says an element the project doesn’t name whole, one it can only tell on the page included', () => {
-  for (const [selector, html] of [
-    ['div > p.acct', '<p class="acct">zq1 zq2</p>'],
-    ['section > p.acct', '<p class="acct open">zq1 zq2</p>'],
-    ['ul > li:nth-of-type(3)', '<li>zq1 zq2</li>'],
-  ]) {
-    const el = recorded(selector, html);
-    expect(quietElement(el, NAMES)).toBe(el);
-  }
+it('gives as it was what was recorded with all of the list left out, or more, and says nothing of the list', () => {
+  for (const names of [NAMES, [], ['td.who']])
+    for (const quiet of ways(recorded('main > p.b', '<p class="b">zq1 zq2</p>', [...NAMES, '.more']), names)) {
+      expect(JSON.stringify(quiet)).toContain('zq1 zq2');
+      expect(JSON.stringify(quiet)).not.toMatch(/leftOut|td\.who/);
+    }
 });
 
-it('leaves everything out while what is named can’t be read', () => {
-  expect(JSON.stringify(quietElement(recorded('main > p', '<p title="zq1">zq1 zq2</p>'), ['*']))).not.toMatch(/zq/);
+it('keeps the tag, the classes and the place of one given in blocks, to be found by', () => {
+  const el = quietElement(recorded('main#top > p.a:nth-of-type(2)', '<p class="a" title="zq1">zq1 zq2</p>'), NAMES);
+  expect(el).toMatchObject({ selector: 'main > p.a:nth-of-type(2)', classes: 'a', text: '███ ███' });
+  expect(quietElement(recorded('#zq1', '<p>zq1</p>'), NAMES).selector).toBe('p');
+  expect(el.html).toBe('<p class="a" data-canvas-masked="">███ ███</p>');
 });
 
-it('leaves the text out of a line’s end on what the project names', () => {
-  const end = (selector: string) => ({ screen: 'A', page: '/', element: { selector, text: 'zq1' } });
-  const notes = { notes: [], docs: [], lines: [{ id: 'l', from: end('p.is-secret'), to: end('p.b'), arrow: 'end' }] };
-  const { lines } = quietBoardNotes(notes, NAMES);
-  expect(lines[0].from).toMatchObject({ element: { selector: 'p.is-secret', text: '███' } });
-  expect(lines[0].to).toEqual(end('p.b'));
+it('gives everything in blocks while the list can’t be read, and never throws for one that can’t be followed', () => {
+  for (const names of [['*'], ['.a:hover'], ['p:has(:has(.x))']])
+    for (const quiet of ways(recorded('p', '<p>zq1 zq2</p>', NAMES), names))
+      expect(JSON.stringify(quiet)).not.toMatch(/zq/);
 });
 
-it('names an element the project names by its tag alone', () => {
-  const named = { kind: 'element' as const, page: '/', device: 'Mobile', text: 'zq1' };
-  const quiet = quietName({ ...named, name: 'zq1 · / · Mobile', selector: 'main > p.is-secret' }, NAMES);
-  expect(quiet).toMatchObject({ name: 'p · / · Mobile', text: '███', selector: 'main > p.is-secret' });
-  const open = { ...named, name: 'zq1 · / · Mobile', selector: 'main > p.b' };
-  expect(quietName(open, NAMES)).toBe(open);
+it('gives a marked body in blocks, though its tag is lost where it is read', () => {
+  const el = quietElement(recorded('body', '<body data-private>zq1 <p>zq2</p></body>'));
+  expect(JSON.stringify(el)).not.toMatch(/zq/);
+});
+
+it('leaves an event on no element as it is, a screen’s or a token’s', () => {
+  const event = { ...said, text: '--brand' };
+  expect(quietEvent(event, NAMES)).toEqual(event);
 });

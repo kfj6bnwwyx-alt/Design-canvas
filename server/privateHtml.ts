@@ -89,7 +89,7 @@ export function leavesOutPrivate(html: string, selectors: readonly string[]): bo
 /** Drawn with what is in them, or read as text a browser doesn't show: neither is kept under a mark. */
 const EMPTIED = new Set(['svg', 'math', 'style', 'script', 'noscript', 'template']);
 
-function maskNode(node: Node): void {
+export function maskNode(node: Node): void {
   if (isText(node)) node.value = maskText(node.value);
   if (!isElement(node)) {
     if ('data' in node) node.data = '';

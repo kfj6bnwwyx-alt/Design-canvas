@@ -7,6 +7,7 @@ import {
   MAX_END_TEXT,
 } from '../shared/boardNotes.ts';
 import type { NamedThing } from '../shared/names.ts';
+import { recordedUnder } from '../shared/privateSelectors.ts';
 import { type Board, type ConnectorEnd, type Doc, type Heading, NOTE_SIZE, type Note, sizeOf } from './board.ts';
 import { isAttached } from './connectors.ts';
 import { markedText } from './notes.ts';
@@ -71,7 +72,13 @@ export function boardNotes(
     const on = screen(e.item);
     if (!on) return { ...(slug ? { doc: slug } : { note: e.item }), ...side };
     const { selector, text } = e.element ?? {};
-    return { ...on, ...side, ...(selector && { element: { selector, text: (text ?? '').slice(0, MAX_END_TEXT) } }) };
+    return {
+      ...on,
+      ...side,
+      ...(selector && {
+        element: { selector, text: (text ?? '').slice(0, MAX_END_TEXT), ...recordedUnder(e.element ?? {}) },
+      }),
+    };
   };
   // A document is hidden if any card for it is, as the server judges it: every card for it then goes, with its lines.
   const hiddenDocs = new Set(docs.filter((d) => d.hiddenFromAI).map((d) => d.slug));

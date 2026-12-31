@@ -1,10 +1,11 @@
 // Readable names for screens and elements, shared by the shell (which makes
 // them) and the MCP server (which resolves them for Claude).
 
+import { parseRecordedUnder, type RecordedUnder } from './privateSelectors.ts';
 import { isRoutePattern } from './routePatterns.ts';
 
 /** A named thing on the canvas. */
-export interface NamedThing {
+export interface NamedThing extends RecordedUnder {
   name: string;
   kind: 'screen' | 'element';
   page: string;
@@ -47,12 +48,13 @@ function parseNamed(n: unknown): NamedThing | null {
   const t = n as NamedThing;
   const ok = typeof t.name === 'string' && (t.kind === 'screen' || t.kind === 'element');
   if (!ok || typeof t.page !== 'string' || typeof t.device !== 'string') return null;
-  const { height: reported, set: reportedSet, route: reportedRoute, ...rest } = t;
+  const { height: reported, set: reportedSet, route: reportedRoute, leftOut: _, ...rest } = t;
   const height = t.kind === 'screen' ? heightOf(reported) : undefined;
   const set = t.kind === 'screen' ? setOf(reportedSet) : undefined;
   const route = t.kind === 'screen' && isRoutePattern(reportedRoute) ? reportedRoute : undefined;
   return {
     ...rest,
+    ...parseRecordedUnder({ leftOut: t.leftOut }),
     ...(height !== undefined && { height }),
     ...(set !== undefined && { set }),
     ...(route !== undefined && { route }),

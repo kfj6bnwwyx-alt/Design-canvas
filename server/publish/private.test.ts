@@ -44,6 +44,7 @@ const threads = [
     selector: 'textarea',
     text: 'Dear Jane',
     html: '<textarea class="t" name="jane">Dear Jane</textarea>',
+    leftOut: ['.who'],
     offset,
   }),
   thread('marked', {
@@ -58,6 +59,7 @@ const threads = [
     kind: 'element',
     page: PAGE,
     selector: '#buy',
+    leftOut: ['.who'],
     text: 'Buy',
     html: '<button id="buy" class="btn" data-user="jane">Buy</button>',
     offset,
@@ -83,7 +85,6 @@ const shots = new Map<string, CaptureResult>([
       ok: true,
       png: new Uint8Array([1]),
       capturedAt: '2026-12-01T12:00:00Z',
-      // Where the project names anything, only what a picture found is known not to be it.
       found: { field: {}, marked: {}, open: {} } as never,
       hidden: ['c:from'],
       covered: 3,
@@ -151,7 +152,7 @@ it('puts a comment that comes back on the page the saved board has', () => {
 });
 
 describe('a comment on something only the project names', () => {
-  const said = (id: string, screen: string, page: string) =>
+  const said = (id: string, screen: string, page: string, leftOut?: string[]) =>
     [
       id,
       thread(id, {
@@ -160,6 +161,7 @@ describe('a comment on something only the project names', () => {
         selector: 'section#zq > p.zq-1:nth-of-type(2)',
         text: 'zq8',
         html: '<p class="zq-1" data-pii>zq8</p>',
+        ...(leftOut && { leftOut }),
         offset,
       }),
       screen,
@@ -169,25 +171,35 @@ describe('a comment on something only the project names', () => {
     said('onLive', 'live', LIVE),
     said('onDraft', 'draft', board.frames[2].path),
   ];
-  const publish = (leaveOut: string[], found: string[] = []) =>
+  const publish = (leaveOut: string[], found: string[] = [], on = three, hidden: string[] = []) =>
     assemble({
       title: 'T',
       publishedAt: '2026-12-01T12:00:01Z',
       board: { ...board, connectors: [] },
-      threads: three.map(([, t]) => t),
+      threads: on.map(([, t]) => t),
       plans,
       shots: new Map([
-        ['shot', { ...shots.get('shot'), hidden: [], found: Object.fromEntries(found.map((f) => [f, {}])) } as never],
+        ['shot', { ...shots.get('shot'), hidden, found: Object.fromEntries(found.map((f) => [f, {}])) } as never],
       ]),
       leaveOut,
     });
 
-  it('says nothing it said unless a picture found it and it was not named', () => {
+  it('says nothing of what was recorded before the project named what it does, wherever it is', () => {
     const anchors = publish(['[data-pii]']).board.threads.map((t) => t.anchor);
     expect(JSON.stringify(anchors)).not.toMatch(/zq/);
     expect(anchors[0]).toMatchObject({ selector: 'section > p:nth-of-type(2)', text: '', html: '<p>' });
     expect(publish(['[data-pii]']).left.elements).toBe(3);
-    expect(publish(['.other'], ['gone']).board.threads[0].anchor).toMatchObject({ text: 'zq8' });
+    // A picture finds an element by its place, which another may have taken since.
+    expect(JSON.stringify(publish(['.other'], ['gone']).board.threads)).not.toMatch(/zq/);
+  });
+
+  it('says what was recorded with all of that left out, and nothing of the list, unless a picture shows it is private', () => {
+    const known = [said('gone', 'shot', PAGE, ['.other', '.more']), said('onLive', 'live', LIVE, ['.other'])];
+    const { threads: t } = publish(['.other'], [], known).board;
+    expect(t.map((x) => x.anchor)).toMatchObject([{ text: 'zq8' }, { text: 'zq8' }]);
+    expect(JSON.stringify(t)).not.toMatch(/leftOut|other/);
+    expect(publish(['.other', '.new'], [], known).left.elements).toBe(2);
+    expect(publish(['.other'], ['gone'], known, ['gone']).board.threads[0].anchor).toMatchObject({ text: '' });
   });
 
   it('is published as it was where the project names nothing', () => {

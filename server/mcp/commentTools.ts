@@ -198,7 +198,9 @@ function registerSuggestEdits({ server, comments, suggest, setStatus, who, held 
           'That thread is pinned to a screen or the canvas, not an element: change the source and reply instead.',
         );
       }
-      const { page, selector, text: elText, html } = t.anchor;
+      // Blocks find nothing, so the element is looked for by what was recorded, which goes to its page and no further.
+      const kept = comments.pinnedTo?.(id);
+      const { page, selector, text: elText, html } = kept?.kind === 'element' ? kept : t.anchor;
       const result = await suggest({ thread: id, page, selector, text: elText, html, changes });
       // The note says what's now on the screen, so it only goes up if something is.
       if (typeof result === 'string') return error(result);
