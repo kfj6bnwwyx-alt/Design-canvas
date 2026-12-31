@@ -21,20 +21,16 @@ import {
 import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type Layers, visibleBoard } from './layers.ts';
-import { checkDoors, goToMoved, hearsCode } from './movedDoors.ts';
 import { nameIndex } from './names.ts';
-import { cellRef } from './optionRun.ts';
 import { ownerSubject } from './ownerAsk.ts';
 import { pressListKey } from './panelFocus.ts';
-import { appLayout, componentInView } from './panels.ts';
+import { appLayout } from './panels.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
 import { frameOfSelection, stillDrawn } from './selection.ts';
-import { exploreDoors, optionDoors, sheetDoors } from './sheetDoors.ts';
 import { type ShellEvents, shellEvents } from './shellEvents.ts';
 import { useActivity } from './useActivity.ts';
 import { useActivityView } from './useActivityView.ts';
-import { useAskClaude } from './useAskClaude.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoard } from './useBoard.ts';
 import { useBoardActions } from './useBoardActions.ts';
@@ -43,14 +39,11 @@ import { useBoardHistory } from './useBoardHistory.ts';
 import { useBoardReports } from './useBoardReports.ts';
 import { useCanvasConfig } from './useCanvasConfig.ts';
 import { useClaudeCommands } from './useClaudeCommands.ts';
+import { useClaudeOnComponents, useClaudeShell } from './useClaudeShell.ts';
 import { useClipboardEvents } from './useClipboardEvents.ts';
 import { useCodeChanges } from './useCodeChanges.ts';
 import { useCommentFlow } from './useCommentFlow.ts';
 import { useComments } from './useComments.ts';
-import { useComponentOptions } from './useComponentOptions.ts';
-import { useComponentReach } from './useComponentReach.ts';
-import { useComponentSheet } from './useComponentSheet.ts';
-import { useComponents } from './useComponents.ts';
 import { useContextMenu } from './useContextMenu.ts';
 import type { Described } from './useDescribe.ts';
 import { useDeviceWindows } from './useDeviceWindows.ts';
@@ -62,22 +55,17 @@ import { useEditing } from './useEditing.ts';
 import { useFitOnLoad } from './useFitOnLoad.ts';
 import { useFrameStatus } from './useFrameStatus.ts';
 import { useInspectorSettings } from './useInspectorSettings.ts';
-import { tellInstances, useInstances } from './useInstances.ts';
+import { tellInstances } from './useInstances.ts';
 import { useKeptScreen } from './useKeptScreen.ts';
 import { useLatest } from './useLatest.ts';
 import { useLayers } from './useLayers.ts';
 import { useLayersTab } from './useLayersTab.ts';
 import { useLeftPages } from './useLeftPages.ts';
-import { useMakeComponent } from './useMakeComponent.ts';
 import { useMenuClipboard } from './useMenuClipboard.ts';
-import { useMovedCheck } from './useMovedCheck.ts';
 import { useNewScreen } from './useNewScreen.ts';
-import { useOptionCheck } from './useOptionCheck.ts';
-import { useOptions } from './useOptions.ts';
 import { useOutline } from './useOutline.ts';
 import { useOwner } from './useOwner.ts';
 import { usePanelShift } from './usePanelShift.ts';
-import { usePanels } from './usePanels.ts';
 import { usePointing } from './usePointing.ts';
 import { usePrivateSetting } from './usePrivateSetting.ts';
 import { useBoardProposals } from './useProposals.ts';
@@ -224,39 +212,17 @@ export function useShell(): ShellView {
     behindDialog,
   });
   const menuActions = useMenuClipboard(actions, trouble.say, config.projectKey ?? null);
-  // Claude opens its panel, and whether it can run decides whether that panel starts open: each needs the other.
-  const summonClaude = useRef(() => {});
-  const claude = useAskClaude(() => summonClaude.current(), actions.reloadPage, config.projectKey ?? null);
-  const panels = usePanels(claude.runs.heard ? !claude.runs.unavailable : null, ui.uiHidden);
-  // What brings the panel up is in the conversation, so Activity comes off it.
-  summonClaude.current = () => {
-    activityView.setOpen(false);
-    panels.summonClaude();
-  };
-  const components = useComponents(config.componentsOn, panels.view === 'components', () =>
-    panels.showRight('components'),
-  );
-  const boardFrames = useLatest(frames);
-  const boardDoors = sheetDoors({ frames, actions, claude });
-  const sheet = useComponentSheet({
-    on: config.componentsOn,
-    showing: componentInView(true, panels, ui.uiHidden) === true,
-    open: components.openId,
-    turns: claude.runs.turns,
-    heard: claude.runs.heard,
-    doors: boardDoors,
+  const asking = useClaudeShell({
+    config,
+    frames,
+    selection: selection.selection,
+    inspectors,
+    actions,
+    owner,
+    uiHidden,
+    setActivityOpen: activityView.setOpen,
   });
-  const options = useComponentOptions({
-    turns: claude.runs.turns,
-    sheet,
-    doors: exploreDoors(boardDoors, {
-      frames: () => boardFrames.current,
-      selection: selection.selection,
-      owner,
-    }),
-  });
-  const inView = componentInView(components.open, panels, ui.uiHidden);
-  const instances = useInstances(inspectors, frames, inView);
+  const { claude, panels, components, instances } = asking;
   const direct = useDirectSwaps({
     allowed: config.direct,
     project: config.projectKey,
@@ -344,6 +310,15 @@ export function useShell(): ShellView {
         true,
       ),
   });
+  const outline = useOutline({
+    board,
+    docs: docs.bySlug,
+    sizes,
+    camera,
+    selection: selection.selection,
+    selectItem: selection.selectItem,
+    show,
+  });
   const newScreen = useNewScreen({
     boards,
     selection,
@@ -375,58 +350,24 @@ export function useShell(): ShellView {
     tell: trouble.say,
   });
   const pointing = usePointing(inspectors, status.connected);
-  const reach = useComponentReach({
-    owner,
-    selected: elementSel,
-    inspectors,
+  const onComponents = useClaudeOnComponents({
+    config,
+    asking,
     frames,
-    edits: {
-      ...edits,
-      list: edits.edits,
-      pages: editing.pages,
-      isVerified: (t) => isVerified(t, editing.sentEdits.sent),
-    },
+    elementSel,
+    selectItem: selection.selectItem,
+    inspectors,
+    boards,
+    outline,
+    draftText,
     checkpoint: history.checkpoint,
-  });
-  const hears = hearsCode(config);
-  const doors = useMemo(
-    () =>
-      checkDoors(
-        inspectors,
-        () => boardFrames.current,
-        () => hears,
-      ),
-    [inspectors, boardFrames, hears],
-  );
-  const moved = useMovedCheck({
-    turns: claude.runs.turns,
-    heard: claude.runs.heard,
-    project: config.projectKey ?? null,
-    doors,
-    goTo: (row) => goToMoved(row, outline, inspectors),
-  });
-  const picked = useOptionCheck({
-    turns: claude.runs.turns,
-    heard: claude.runs.heard,
-    project: config.projectKey ?? null,
-    doors: optionDoors(doors, () => boardFrames.current, origins),
-    ask: claude.ask,
-    plan: boardDoors.plan,
-  });
-  const goToCell = (frameId: string, cell: string) =>
-    goToMoved({ frameId, now: cellRef(cell).selector }, outline, inspectors);
-  const make = useMakeComponent({
-    moved,
-    selected: elementSel,
-    owner,
+    edits,
+    sent: editing.sentEdits.sent,
+    pages: editing.pages,
+    sending,
     similar,
-    frames,
-    inspectors,
-    ask: claude.ask,
+    owner,
     say: trouble.say,
-    showControls: () => panels.showRight('controls'),
-    unavailable: claude.runs.unavailable,
-    componentsOn: config.componentsOn,
   });
   const { onLineDescribed } = useClaudeCommands({
     boards,
@@ -444,30 +385,7 @@ export function useShell(): ShellView {
     onLineDescribed(msg);
     direct.onDescribed(msg);
   };
-  const pickOption = useOptions({
-    frames,
-    working: claude.runs.working,
-    checkpoint: history.checkpoint,
-    removeFrames: boards.removeFrames,
-    updateFrame: boards.updateFrame,
-    discardVariant: sending.discardVariant,
-    sendVersion: sending.sendVersion,
-    readDraft: draftText.read,
-    replaceDraft: draftText.replace,
-    select: (id) => selection.selectItem({ kind: 'frame', id }),
-    ask: claude.ask,
-    changeComponent: picked.change,
-  });
   const { refit } = useFitOnLoad(drawn, sizes, camera, uiHidden);
-  const outline = useOutline({
-    board,
-    docs: docs.bySlug,
-    sizes,
-    camera,
-    selection: selection.selection,
-    selectItem: selection.selectItem,
-    show,
-  });
   const placing = useDocPlacing({
     boards,
     docs,
@@ -631,7 +549,7 @@ export function useShell(): ShellView {
     events.current = now;
   });
 
-  const asking = board && askTarget(selection.selection, board);
+  const askingAbout = board && askTarget(selection.selection, board);
   return {
     ready: readyOf(board, drawn, active, origins),
     tidying: boards.tidying,
@@ -672,8 +590,18 @@ export function useShell(): ShellView {
         activityView,
         activityFailed,
       }),
-      selection: selectionDomain(selection, ui, inspectors, similar, similarLetGo, owner, components.show, reach, make),
-      components: { ...components, instances, sheet, options },
+      selection: selectionDomain(
+        selection,
+        ui,
+        inspectors,
+        similar,
+        similarLetGo,
+        owner,
+        components.show,
+        onComponents.reach,
+        onComponents.make,
+      ),
+      components,
       outline: { ...outline, ...placing, tree: elementTree.tree },
       step,
       edits: editsDomain(editing, ui, direct),
@@ -681,10 +609,10 @@ export function useShell(): ShellView {
       claude: claudeDomain(claude, ui, {
         status: agentStatus,
         sayings,
-        target: asking,
-        pickOption,
-        moved,
-        picked: { ...picked, goTo: goToCell },
+        target: askingAbout,
+        pickOption: onComponents.pickOption,
+        moved: onComponents.moved,
+        picked: onComponents.picked,
       }),
     },
   };
