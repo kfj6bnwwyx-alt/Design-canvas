@@ -249,6 +249,42 @@ const KEPT: Record<string, { put: () => void; says: () => unknown }> = {
     says: () => menuPicks.taken('f1', { type: 'selected', element: { id: 'e1' } } as never) !== null,
   },
 };
+/** What each part of the list holds for a screen, in the list's order, and what lets go of it besides the screen going. */
+const HOLDS: [name: string, holds: string, also: ('loaded' | 'leaving')[]][] = [
+  ['sheetReads', 'what a component sheet’s page said of its cells', ['loaded']],
+  ['missingFonts', 'the fonts a page is drawn without', ['loaded']],
+  ['pointer', 'whether the pointer is on its page and selection', ['loaded']],
+  ['textHolds', 'typing in place, and a load that waits for it', ['loaded']],
+  ['heldScreens', 'the pause mark', ['loaded', 'leaving']],
+  ['status', 'connected, the page’s title, previews with no element', ['loaded', 'leaving']],
+  ['restingScreens', 'at rest or waking, and when it loaded, woke and was used', ['loaded']],
+  ['frameHearing', 'whether an inspector answers, and Use anyway', ['loaded']],
+  ['sizes', 'its animated size, fitted height, dialog and watch', ['loaded']],
+  ['pins', 'the pins it was told of, and their boxes', ['loaded']],
+  ['working', 'the marks it was told of', ['loaded']],
+  ['nudges', 'the taller window its page is asked with', []],
+  ['tokenReads', 'what its page left out of its tokens, and those on part of it', []],
+  ['inspectors', 'that it was sent elsewhere', []],
+  ['styleChanges', 'its page’s count of stylesheet changes', []],
+  ['snapshotStore', 'snapshots on their way, and when it last sent one', []],
+  ['snapshotWindows', 'its snapshots’ frames, and what was asked of them', []],
+  ['snapshotTrail', 'the way back, which outlives a load on purpose', []],
+  ['sharpener', 'the zoom its pictures are drawn for', []],
+  ['lateMoves', 'where it was, for a page that moves itself late', []],
+  ['firstAddresses', 'the wait for where it ends up', []],
+  ['clickAgain', 'the line that says to click again', []],
+  ['placedInstances', 'whether its page has any of an edited component', []],
+  ['instanceCounts', 'its count of a component', []],
+  ['reachCounts', 'its count of an edit’s component', []],
+  ['similarCounts', 'its count for Show similar', []],
+  ['screenKeys', 'the last key in it', []],
+  ['screenPresses', 'the last press, if in it', []],
+  ['screenComments', 'the last click for a comment, if in it', []],
+  ['screenHover', 'the pointer resting on it', []],
+  ['selectionRects', 'the box of the element picked in it', []],
+  ['boardWheel', 'its wheel budget, and a scroll it keeps', []],
+  ['menuPicks', 'a menu row waiting for its page', []],
+];
 /** Put there and looked for in tests of their own. */
 const ELSEWHERE = ['firstAddresses', 'boardWheel'];
 /** What the shell's hooks hold in state of their own: each hook's `forget` is tested with it. */
@@ -275,6 +311,14 @@ describe('the list of what is kept for a screen', () => {
     const there = new Set(exported());
     expect([...listed, ...Object.keys(NOT_HERE)].filter((n) => !there.has(n) && !IN_HOOKS.includes(n))).toEqual([]);
     expect(listed.filter((n) => n in NOT_HERE)).toEqual([]);
+  });
+
+  it('does at each moment what it says here, in this order', () => {
+    const every = { pageLoaded: nothing, disconnected: nothing, forget: nothing };
+    const hooks = { pointerLeft: nothing, status: every, sizes: every, pins: every, working: every };
+    const parts = screenParts({ ...hooks, tokenReads: every, inspectors: every });
+    const does = parts.map(({ name, on }) => [name, (['loaded', 'leaving'] as const).filter((m) => on[m])]);
+    expect(does).toEqual(HOLDS.map(([name, , also]) => [name, also]));
   });
 
   it('lets each go as the screen leaves the board, and each is looked at here', () => {

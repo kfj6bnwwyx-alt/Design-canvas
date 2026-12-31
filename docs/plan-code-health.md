@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub, and steps 2, 3, 4 and 5 are built. The other steps are not.**
+**Status: step 1 is written and not yet run on GitHub, and steps 2, 3, 4, 5 and 6 are built. The other steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -23,7 +23,7 @@ Each is a branch of its own.
 | 3. Short instructions (built) | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
 | 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
 | 5. Split `useShell` (built) | One function calls 66 hooks | Before components step 2 |
-| 6. One list of what a screen forgets | Live state in 23 shared objects, each cleared in its own way | After 5 |
+| 6. One list of what a screen forgets (built) | Live state in 23 shared objects, each cleared in its own way | After 5 |
 | 7. Board rules in their own folder | The server imports from the interface's folder | Last, with no other branch open |
 
 ## Two corrections to the review
@@ -197,16 +197,18 @@ export interface PerScreen { name: string; on: Partial<Record<ScreenMoment, (fra
 export function screenLife(parts: PerScreen[]): (moment: ScreenMoment, frameId: string) => void;
 ```
 
-- [ ] **Step 1:** List the 23 objects in a table in the test: what each holds, and what it does today at each moment. Mark those that hold nothing for a screen. Some differences are on purpose: a snapshot's trail outlives a load.
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 1:** List the 23 objects in a table in the test: what each holds, and what it does today at each moment. Mark those that hold nothing for a screen. Some differences are on purpose: a snapshot's trail outlives a load.
+- [x] **Step 2: Write the failing tests**
   - Every object that holds something for a screen is in the list. A new one that isn't fails the test, by looking for exported instances in `src/shell`.
   - After `removed`, none of them remembers that screen. Any that does today is a small leak: fix it and note it.
   - `loaded` and `leaving` do just what they do now, in the same order.
   - A screen removed and brought back by undo starts afresh.
-- [ ] **Step 3: See them fail.** Run: `npx vitest run src/shell/screenLife.test.ts`
-- [ ] **Step 4: Implement.** The objects stay where they are. Only who calls them changes: the calls spread over four files become one list, in order.
-- [ ] **Step 5: See them pass**, with the resting, snapshots and frames flows.
-- [ ] **Step 6: Commit** `refactor: one list of what is kept for a screen`
+- [x] **Step 3: See them fail.** Run: `npx vitest run src/shell/screenLife.test.ts`
+- [x] **Step 4: Implement.** The objects stay where they are. Only who calls them changes: the calls spread over four files become one list, in order.
+- [x] **Step 5: See them pass**, with the resting, snapshots and frames flows.
+- [x] **Step 6: Commit** `refactor: one list of what is kept for a screen`
+
+Built with these differences. The list has 33 parts, since more arrived after the plan was written, and seven of them are state in hooks, handed over by whoever tells the list (`tellScreen`). 28 of the 33 were never let go when a screen left the board, and the other five only in part. `removed` is told by the look in `useResting.ts` that finds a screen gone, so it covers undo and another tab's board as well as Delete; `useBoard.ts` no longer clears sizes itself. `screenActions.ts` is unchanged: a move within a page also ends a snapshot's way back, and only a screen sent elsewhere stops being heard, so neither is one of the three moments. The table of what each holds is in `screenLifeStores.test.ts`, with the stores that don't belong and why.
 
 ---
 
