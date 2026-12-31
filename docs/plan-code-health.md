@@ -24,7 +24,7 @@ Each is a branch of its own.
 | 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
 | 5. Split `useShell` (built) | One function calls 66 hooks | Before components step 2 |
 | 6. One list of what a screen forgets (built) | Live state in 23 shared objects, each cleared in its own way | After 5 |
-| 7. Board rules in their own folder | The server imports from the interface's folder | Last, with no other branch open |
+| 7. Board rules in their own folder (built) | The server imports from the interface's folder | Last, with no other branch open |
 
 ## Two corrections to the review
 
@@ -220,7 +220,7 @@ Built with these differences. The list has 33 parts, since more arrived after th
 
 `src/model/` holds what a board and an edit are, and the rules about them, with no React and no browser. `src/shared/` stays for what's sent between parts.
 
-- [ ] **Step 1: Write the failing test.** `layers.test.ts` reads every import and allows only these:
+- [x] **Step 1: Write the failing test.** `layers.test.ts` reads every import and allows only these:
 
 | Folder | May import from |
 |---|---|
@@ -231,12 +231,14 @@ Built with these differences. The list has 33 parts, since more arrived after th
 | `viewer` | `shared`, `model`, `shell` |
 
   Tests are left out. What breaks the rule today is listed in the test by name, and the list may only get shorter.
-- [ ] **Step 2: Split the four that touch the browser** (`savedEdits.ts`, `viewport.ts`, `headingMeasure.ts`, `fit.ts`): what needs the browser stays in `shell`. One commit each.
-- [ ] **Step 3: Move the rest** with `git mv`, in one commit that changes import paths and nothing else. A script does it, and is thrown away after. Start with `board.ts`, `boardParse.ts`, `edits.ts` and what they need; check whether some of the 31 can stay by moving one function instead.
-- [ ] **Step 4:** `shared/published.ts` and `shared/headingCommands.ts` import board rules today. Move the parts that do into `model`.
-- [ ] **Step 5:** `snapshotMessages.ts` and `boardWheel.ts` import from the inspector. Move what they use to `shared`.
-- [ ] **Step 6:** Run the whole check, and compare the built files' sizes: within 1%.
-- [ ] **Step 7: Commit** `refactor: the board's rules have a folder of their own`
+- [x] **Step 2: Split the four that touch the browser** (`savedEdits.ts`, `viewport.ts`, `headingMeasure.ts`, `fit.ts`): what needs the browser stays in `shell`. One commit each.
+- [x] **Step 3: Move the rest** with `git mv`, in one commit that changes import paths and nothing else. A script does it, and is thrown away after. Start with `board.ts`, `boardParse.ts`, `edits.ts` and what they need; check whether some of the 31 can stay by moving one function instead.
+- [x] **Step 4:** `shared/published.ts` and `shared/headingCommands.ts` import board rules today. Move the parts that do into `model`.
+- [x] **Step 5:** `snapshotMessages.ts` and `boardWheel.ts` import from the inspector. Move what they use to `shared`.
+- [x] **Step 6:** Run the whole check, and compare the built files' sizes: within 1%.
+- [x] **Step 7: Commit** `refactor: the board's rules have a folder of their own`
+
+As built: `src/model/` has every module that fits the rule today (77, not 31), and `viewport.ts` moved whole, since it no longer touches the browser. Its `Size` came from `camera.ts` and `PinRects` from `pins.ts`, both types. What a published board is lives in `src/model/publishedBoard.ts`, a heading's request in `headingRequest.ts`, reading saved edits back in `savedEditsParse.ts`; the browser's share is in `src/shell/fitStore.ts`, `savedEdits.ts` and `measureHeadings.ts`. `layers.test.ts` also compiles the folder with no browser's names.
 
 Do this on a day with no other branch open. It touches about 480 files, and any open branch would conflict.
 

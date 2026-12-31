@@ -12,7 +12,7 @@ An element's selector (`src/inspector/selectorFor.ts`) writes four levels in eac
 
 The selection is measured again once the pointer leaves it and its transitions end (`src/inspector/atRest.ts`, from `picker.ts`), so fields show the resting state and its tokens rather than the hover ones the click found; a flow for it must rest on the element first and let the board's own re-measures pass (`e2e/bootstrap.spec.ts`).
 
-An edit sent and left waiting ten minutes with no run is flagged, with Send again and Withdraw (`src/model/staleEdits.ts`, `StaleNotice.tsx`, `Edit.sentAt`). *Send this version* carries the versions not chosen as `Edit.rejected` (`src/model/rejectedVersions.ts`, `cleanRejected` in `editParse.ts`), context Claude never applies.
+An edit sent and left waiting ten minutes with no run is flagged, with Send again and Withdraw (`src/model/staleEdits.ts`, `src/shell/StaleNotice.tsx`, `Edit.sentAt`). *Send this version* carries the versions not chosen as `Edit.rejected` (`src/model/rejectedVersions.ts`, `cleanRejected` in `editParse.ts`), context Claude never applies.
 
 A sent edit gets a picture of its element after the send (`server/editPictures.ts`, `takeElementPicture` in `server/screenshot.ts`), read as `canvas://edits/{id}/picture`.
 
@@ -20,7 +20,7 @@ A page that took a stylesheet update with no new hello counts, in verification, 
 
 A discarded edit stays discarded across a reload because the copy held in the browser carries what the project had (`known` in `heldEdits`, `withHeld` in `src/model/savedEditsParse.ts`).
 
-Undo over an edit that was sent and is still waiting withdraws it unless someone has taken it, and says which on its row or a line (`src/model/takenBack.ts`, `useTakenBack.ts`, `EditStore.takeBack`, `unlessTaken`; `useUndo`'s `restore` is told whether it was undo; redo sends nothing; one taken and then applied comes back as the put-back edit, `landedSends` and `useLandedSends`; `e2e/undo.spec.ts`).
+Undo over an edit that was sent and is still waiting withdraws it unless someone has taken it, and says which on its row or a line (`src/model/takenBack.ts`, `src/shell/useTakenBack.ts`, `EditStore.takeBack`, `unlessTaken`; `useUndo`'s `restore` is told whether it was undo; redo sends nothing; one taken and then applied comes back as the put-back edit, `landedSends` and `useLandedSends`; `e2e/undo.spec.ts`).
 
 An edit whose element can't be found (`isDetached`) offers likely matches on its row, never picked by itself: `find-candidates` to a screen that lost it (`src/inspector/candidates.ts`, the same tag, scored by shared words, classes and the selector's spot, three at most), `useReanchor.ts`, `DetachedNote.tsx`, and `reanchored` in `src/model/reanchor.ts` moves the edit (same id and changes; a sent one reads *Changed since sent*, since `sendState` compares the selector too); flow in `e2e/reanchor.spec.ts` on `fixtures/tailwind-html/lost.html`.
 

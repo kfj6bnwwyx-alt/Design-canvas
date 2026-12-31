@@ -41,6 +41,7 @@ Each area's file says more, and has rules of its own about behaviour.
 - A page marked private is left out of snapshots; none are kept of a deployed site.
 
 **Code**
+- `src/model/` holds what a board and an edit are, and the rules about them: no React, no browser, imports only from `src/shared/`. The server never imports from `src/shell/`. `scripts/layers.test.ts` holds what each folder may import.
 - Edits are validated in one place, `src/shared/editParse.ts`. An edit's page is compared with `pages.same`, never by path.
 - A token's value is never joined into rule text. Colours a page draws are compared by `sameDrawnColor`, never `sameColor`.
 - View state (panel sizes, resting screens, what is open) is never saved in the board or undo. A new list of things a board holds goes in `COLLECTIONS` (`src/model/boardMerge.ts`).
