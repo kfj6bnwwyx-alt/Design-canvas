@@ -14,7 +14,7 @@ import {
 } from './domains.ts';
 import { type Ready, readyOf } from './ready.ts';
 import { mergePages } from './seenPages.ts';
-import { type ShellEvents, shellEvents } from './shellEvents.ts';
+import { type ShellEvents, type ShellHears, shellEvents } from './shellEvents.ts';
 import { useBlockedNotices } from './useBlockedNotices.ts';
 import { useBoardActing, useBoardSelection, useBoardShell, useBoardUndo } from './useBoardShell.ts';
 import { useBoardViewShell } from './useBoardViewShell.ts';
@@ -141,7 +141,7 @@ export function useShell(): ShellView {
       },
       say,
       interacting: ui.tool === 'interact',
-    },
+    } satisfies ShellHears,
     {
       ...base.does,
       ...chosen.does,
