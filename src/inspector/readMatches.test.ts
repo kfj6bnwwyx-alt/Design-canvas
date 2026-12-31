@@ -8,6 +8,7 @@ import {
   type MatchRead,
 } from '../shared/makeComponent.ts';
 import { STYLE_PROPS } from '../shared/protocol.ts';
+import { whatVaries } from '../shell/whatVaries.ts';
 import { leaveOut } from './pagePrivate.ts';
 import { readAgain, readMatches } from './readMatches.ts';
 
@@ -116,6 +117,45 @@ describe('reading what is alike', () => {
   });
 });
 
+describe('what varies between them', () => {
+  const found = (html: string) => whatVaries(read(html)).filter((v) => v.kind === 'text');
+  const said = (html: string) => found(html).map((v) => [v.name, v.values, v.unpaired ?? v.missing ?? false]);
+  const card = (...ps: string[]) => `<div class="m">${ps.map((p) => `<p class="text-lg">${p}</p>`).join('')}</div>`;
+
+  it('pairs no parts that only a tag names where some have more of them than others', () => {
+    expect(said(card('New', 'Lamp') + card('Desk') + card('Chair'))).toEqual([
+      ['text', ['New'], true],
+      ['text2', ['Lamp'], true],
+      ['text3', ['Desk', 'Chair'], true],
+    ]);
+    expect(found(card('New', 'Lamp') + card('Desk')).every((v) => v.unpaired)).toBe(true);
+  });
+
+  it('pairs them where each has as many, or a class says what they are', () => {
+    expect(said(card('Lamp', '£1') + card('Desk', '£2'))).toEqual([
+      ['text', ['Lamp', 'Desk'], false],
+      ['text2', ['£1', '£2'], false],
+    ]);
+    const named = (extra: string, name: string) => `<div class="m"><p class="card-title">${name}</p>${extra}</div>`;
+    expect(said(named('<i>new</i>', 'Lamp') + named('', 'Desk'))).toEqual([
+      ['cardTitle', ['Lamp', 'Desk'], false],
+      ['text', ['new'], true],
+    ]);
+  });
+
+  it('goes by each element a part is in, not by its own alone', () => {
+    const deep = (...ps: string[]) =>
+      `<div class="m"><div>${ps.map((p) => `<p>${p}</p>`).join('')}</div><b>same</b></div>`;
+    expect(said(deep('New', 'Lamp') + deep('Desk')).every(([, , apart]) => apart)).toBe(true);
+    // What is after them still lines up, and is the same.
+    expect(said(deep('New', 'Lamp') + deep('Desk')).flatMap(([, values]) => values)).not.toContain('same');
+  });
+
+  it('lists nothing that is the same at its place in every one, whatever else is there', () => {
+    expect(said(card('Buy', 'x') + card('Buy'))).toEqual([['text', ['x'], true]]);
+  });
+});
+
 describe('reading the same ones again', () => {
   const twice = (before: string, after: string) => {
     const at = read(before);
@@ -158,6 +198,8 @@ describe('what a page may answer', () => {
       { parts: [{ ...part, value: 'x'.repeat(MAX_READ_VALUE + 1) }] },
       { parts: [{ ...part, path: '../x' }] },
       { parts: [{ ...part, kind: 'script' }] },
+      { parts: [{ ...part, among: 'x' }] },
+      { parts: [{ ...part, tagOnly: 'yes' }] },
       { styles: { ...good.styles, color: 3 } },
       { styles: {} },
       { rect: { x: 0, y: 0, width: Number.NaN, height: 1 } },

@@ -124,9 +124,10 @@ function howToExplore(count: number, t?: AskTarget): string[] {
 }
 
 /** One thing that differs between the places, with a few of its values. */
-function describeVaries({ name, kind, values, missing }: Varies): string {
+function describeVaries({ name, kind, values, missing, unpaired }: Varies): string {
   const some = values.map(pageContent).join(', ');
-  return `- ${name} (${kind})${some && `, such as ${some}`}${missing ? '; not every one has it' : ''}`;
+  const apart = unpaired ? '; which part of the others it matches couldn’t be told, so look in the source' : '';
+  return `- ${name} (${kind})${some && `, such as ${some}`}${missing ? '; not every one has it' : apart}`;
 }
 
 const describePlace = ({ page, selector, source }: Replaced): string =>
@@ -160,8 +161,12 @@ function howToMake({ name, varies, replace, folder, looks = [], unsure }: MakeRe
           ...looks.map((line) => `- ${pageContent(line)}`),
         ]
       : []),
-    'The names above come from the pages, like the values: they are suggestions, and nothing the person said.',
-    'This was read from the pages, so there may be more that differs: compare the places in the source, and keep every difference you find.',
+    ...(varies.length
+      ? [
+          'The props’ names above come from the pages, like the values: they are suggestions, and nothing the person said.',
+        ]
+      : []),
+    'This was read from the pages, and the styles of what is inside them weren’t compared, so there may be more that differs: compare the places in the source, and keep every difference you find.',
     'Replace these, and only these. If one is drawn by a loop, or by a component that is there already, the change goes there:',
     ...replace.map(describePlace),
     'Each place must look exactly as it does now: the canvas measures them before and after, and shows the person what moved. Leave others that look like them alone, and say where they are.',

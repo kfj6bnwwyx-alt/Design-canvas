@@ -48,6 +48,9 @@ export const variesRows = (matches: MatchRead[], ticked: ReadonlyMap<string, boo
 /** What is said under what varies: that there may be more, or that nothing does and what was compared for that. */
 export function variesNotes(matches: readonly MatchRead[], varies: readonly KeyedVaries[]): string[] {
   const notes = [
+    ...(varies.some((v) => v.unpaired)
+      ? ['Some have more parts than others, and nothing says which is which, so those parts are listed apart.']
+      : []),
     ...(matches.some((m) => m.more) || varies.length >= MAX_VARIES
       ? ['Too much is in it to read it all, so more may vary.']
       : []),
@@ -55,7 +58,11 @@ export function variesNotes(matches: readonly MatchRead[], varies: readonly Keye
   ];
   if (varies.length) return notes;
   if (notes.length) return ['Nothing in what was read.', ...notes];
-  return [matches.length > 1 ? 'No words, pictures, links or colours differ.' : 'Nothing found in it.'];
+  return [
+    matches.length > 1
+      ? 'No words, pictures, links or colours differ. Styles inside them weren’t compared.'
+      : 'Nothing found in it.',
+  ];
 }
 
 export interface MatchRow {

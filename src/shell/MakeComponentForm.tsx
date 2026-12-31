@@ -9,10 +9,10 @@ const WARNING = 'This changes several files, and the canvas can’t undo it. Com
 /** A few of the values, for what a tick is about. */
 const MOST_VALUES = 3;
 
-function valuesText({ values, missing }: KeyedVaries): string {
+function valuesText({ values, missing, unpaired }: KeyedVaries): string {
   const some = values.slice(0, MOST_VALUES).join(', ');
   const rest = values.length > MOST_VALUES ? `, and ${values.length - MOST_VALUES} more` : '';
-  return `${some}${rest}${missing ? '; not in every one' : ''}`;
+  return `${some}${rest}${missing ? '; not in every one' : unpaired ? '; not matched up' : ''}`;
 }
 
 function VariesList({

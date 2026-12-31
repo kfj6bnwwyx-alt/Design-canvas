@@ -29,6 +29,10 @@ export interface MatchPart {
   hint: string;
   /** Of a colour, what its element might be called. */
   of?: string;
+  /** How many elements there are at each step of `path`, its own among them; missing for the match itself. */
+  among?: string;
+  /** No class says what its element is: it goes by its tag alone. */
+  tagOnly?: true;
 }
 
 export interface MatchRead {
@@ -50,8 +54,6 @@ export interface MatchRead {
   more?: true;
   /** Something in it is private, or a field, which isn't read. */
   hidden?: true;
-  /** In a dialog, menu or fixed box, which a page loaded again may not have open. */
-  inLayer?: true;
   /** How it looks inside and out, of one that was asked about by what finds it. */
   look?: PlaceLook;
 }
@@ -69,6 +71,8 @@ export interface Varies {
   on: boolean;
   /** Some of the matches have nothing there. */
   missing?: true;
+  /** Some have more parts there than others and only tags to tell them by, so which is which isn't known. */
+  unpaired?: true;
 }
 
 const short = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -85,7 +89,9 @@ const isPart = (v: unknown): v is MatchPart =>
   KINDS.includes(v.kind as MatchPart['kind']) &&
   short(v.value, MAX_READ_VALUE) &&
   short(v.hint, MAX_HINT) &&
-  (v.of === undefined || short(v.of, MAX_HINT));
+  (v.of === undefined || short(v.of, MAX_HINT)) &&
+  (v.among === undefined || (short(v.among, 400) && PATH.test(v.among))) &&
+  flag(v.tagOnly);
 
 const isRect = (v: unknown): boolean =>
   isObject(v) && finite(v.x) && finite(v.y) && finite(v.width) && finite(v.height);
@@ -109,7 +115,6 @@ export const isMatchRead = (v: unknown): v is MatchRead =>
   flag(v.ambiguous) &&
   flag(v.more) &&
   flag(v.hidden) &&
-  flag(v.inLayer) &&
   (v.look === undefined || isPlaceLook(v.look));
 
 /** What a page answers `read-matches` with: null in the place of one it no longer finds. */
@@ -176,7 +181,15 @@ function parseVaries(v: unknown): Varies | null {
   const kind = KINDS.find((k) => k === v.kind);
   if (!kind || typeof name !== 'string' || !PROP.test(name) || !isList(values, MAX_EXAMPLES)) return null;
   if (!values.every((value) => short(value, MAX_READ_VALUE))) return null;
-  return { path, kind, name, values, on: v.on === true, ...(v.missing === true && { missing: true }) };
+  return {
+    path,
+    kind,
+    name,
+    values,
+    on: v.on === true,
+    ...(v.missing === true && { missing: true }),
+    ...(v.unpaired === true && { unpaired: true }),
+  };
 }
 
 function parseReplaced(v: unknown): Replaced | null {

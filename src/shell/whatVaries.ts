@@ -1,6 +1,6 @@
 // What differs between elements that are alike, which is what a component made of them takes as props. What lines up by
 // where it is in each and by what it goes by is compared; what only some have is listed as that, never matched up by
-// guess. Pure.
+// guess. Where some have more parts than others, a tag says too little to go by, and those parts are listed apart. Pure.
 
 import { MAX_EXAMPLES, type MatchPart, type MatchRead, type Varies } from '../shared/makeComponent.ts';
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
@@ -48,35 +48,67 @@ function named(all: { name: string }[]): void {
   }
 }
 
-/**
- * What makes two parts the same one: where they are and what they go by. By where alone, a badge that only some have
- * would be matched up with the title of the others.
- */
-const keyOf = (p: MatchPart): string => [p.path, p.kind, p.hint, p.of ?? ''].join('|');
+/** What a part goes by at its place: by place alone, a badge that only some have would be matched with a title. */
+const placeOf = (p: MatchPart): string => [p.path, p.kind, p.hint, p.of ?? ''].join('|');
+
+/** What makes two parts the same one: a tag alone says so only among as many. */
+const keyOf = (p: MatchPart): string => (p.tagOnly && p.among ? `${placeOf(p)}|${p.among}` : placeOf(p));
+
+/** How many children there are in each element that a part leads through, by that element's path. */
+function countsOf({ path, among }: MatchPart): [string, string][] {
+  const steps = path.split('.');
+  return among ? among.split('.').map((n, i) => [steps.slice(0, i).join('.'), n]) : [];
+}
+
+/** Whether a tag is all that would match this part with those of others, where some have more parts than others. */
+function apartIn(matches: MatchRead[]): (part: MatchPart) => boolean {
+  const seen = new Map<string, Set<string>>();
+  for (const m of matches)
+    for (const [at, n] of m.parts.flatMap(countsOf)) seen.set(at, (seen.get(at) ?? new Set()).add(n));
+  return (part) => !!part.tagOnly && countsOf(part).some(([at]) => (seen.get(at)?.size ?? 0) > 1);
+}
 
 export interface KeyedVaries extends Varies {
   /** What it is kept by, while the matches change. */
   key: string;
 }
 
+/** What the matches have of one part: its values, and which of them have it. */
+interface Had {
+  part: MatchPart;
+  values: Set<string>;
+  in: Set<MatchRead>;
+}
+
+function hadBy(matches: MatchRead[], by: (part: MatchPart) => string): Map<string, Had> {
+  const all = new Map<string, Had>();
+  for (const m of matches) {
+    for (const part of m.parts) {
+      const had = all.get(by(part)) ?? { part, values: new Set(), in: new Set() };
+      had.values.add(part.value);
+      had.in.add(m);
+      all.set(by(part), had);
+    }
+  }
+  return all;
+}
+
 /** What differs, in the order it comes in the first that has it. With one match, all of it, switched off. */
 export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
   const alone = matches.length === 1;
-  const places = new Map<string, { part: MatchPart; values: Set<string>; in: Set<MatchRead> }>();
-  for (const m of matches) {
-    for (const part of m.parts) {
-      const key = keyOf(part);
-      const place = places.get(key) ?? { part, values: new Set(), in: new Set() };
-      place.values.add(part.value);
-      place.in.add(m);
-      places.set(key, place);
-    }
-  }
+  const isApart = apartIn(matches);
+  const places = hadBy(matches, placeOf);
+  // At its place every one has this and says the same, whichever part of it that is.
+  const isSame = (part: MatchPart): boolean => {
+    const there = places.get(placeOf(part));
+    return there?.in.size === matches.length && there.values.size === 1;
+  };
   const varies: KeyedVaries[] = [];
-  for (const [key, { part, values, in: having }] of places) {
+  for (const [key, { part, values, in: having }] of hadBy(matches, keyOf)) {
+    const unpaired = isApart(part);
     // One that wasn't read to its end, or that has something private in it, may have it all the same.
-    const missing = matches.some((m) => !m.more && !m.hidden && !having.has(m));
-    if (!alone && !missing && values.size < 2) continue;
+    const missing = !unpaired && matches.some((m) => !m.more && !m.hidden && !having.has(m));
+    if (!alone && (isSame(part) || (!unpaired && !missing && values.size < 2))) continue;
     varies.push({
       key,
       path: part.path,
@@ -85,6 +117,7 @@ export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
       values: [...values],
       on: !alone,
       ...(missing && { missing }),
+      ...(unpaired && { unpaired }),
     });
   }
   named(varies);

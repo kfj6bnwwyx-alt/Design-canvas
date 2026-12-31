@@ -264,13 +264,32 @@ describe('the form', () => {
     const same = [match('.a', 'Lamp'), match('.b', 'Lamp')];
     const said = (more: Partial<MakeForm>) =>
       shown({ rows: matchRows(same, [], own), varies: [], ...more }).host.querySelector('fieldset')?.textContent;
-    expect(said({})).toBe('What variesNo words, pictures, links or colours differ.');
+    expect(said({})).toBe(
+      'What variesNo words, pictures, links or colours differ. Styles inside them weren’t compared.',
+    );
     expect(said({ looks: [{ of: 'padding-top', line: 'padding-top: 4px, 8px' }] })).toContain(
       'Their look differs, which Claude is told to keep: padding-top.',
     );
     const hidden = matchRows([same[0], { ...same[1], hidden: true }], [], own);
     expect(said({ rows: hidden })).toContain('A field or something private in them isn’t read, so more may vary.');
     expect(said({ rows: hidden })).not.toContain('No words');
+  });
+
+  it('says that parts were not matched up, and why, where that would be a guess', () => {
+    const of = (selector: string, ...words: string[]) =>
+      match(selector, '', {
+        parts: words.map((w, i) => part(`${i}`, w, { hint: 'p', tagOnly: true, among: `${words.length}` })),
+      });
+    const seen = [of('.a', 'New', 'Lamp'), of('.b', 'Desk')];
+    const said = (all: typeof seen) =>
+      shown({ rows: matchRows(all, [], own), varies: variesRows(all, new Map()) }).host.querySelector('fieldset')
+        ?.textContent;
+    expect(said(seen)).toContain('New; not matched up');
+    expect(said(seen)).not.toContain('not in every one');
+    expect(said(seen)).toContain(
+      'Some have more parts than others, and nothing says which is which, so those parts are listed apart.',
+    );
+    expect(said([of('.a', 'Lamp'), of('.b', 'Desk')])).not.toContain('apart');
   });
 
   it('never says nothing varies of what it could not read to its end, nor that one alone is the same', () => {

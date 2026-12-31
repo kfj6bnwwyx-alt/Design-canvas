@@ -16,7 +16,6 @@ import { isSourcePlace, SOURCE_ATTRIBUTE } from '../shared/sourcePlace.ts';
 import { stableClassNames } from '../shared/stateClasses.ts';
 import { clip } from '../shared/text.ts';
 import { around } from './contents.ts';
-import { inLayer } from './inLayer.ts';
 import { markedPrivate, underPrivate } from './pagePrivate.ts';
 import { readLook } from './readLook.ts';
 import { selectorFor } from './selectorFor.ts';
@@ -42,11 +41,13 @@ const lastWord = (cls: string): string =>
     .at(-1)
     ?.toLowerCase() ?? '';
 
-function hintOf(el: Element): string {
-  const classes = stableClassNames(real(el, 'getAttribute')('class') ?? '');
-  const said = classes.find((c) => /^[A-Za-z][\w-]{0,79}$/.test(c) && SAYS.has(lastWord(c)));
-  return said ?? real(el, 'localName').slice(0, 80);
-}
+/** The class that says what an element is for, if one does. */
+const saidOf = (el: Element): string | undefined =>
+  stableClassNames(real(el, 'getAttribute')('class') ?? '').find(
+    (c) => /^[A-Za-z][\w-]{0,79}$/.test(c) && SAYS.has(lastWord(c)),
+  );
+
+const hintOf = (el: Element): string => saidOf(el) ?? real(el, 'localName').slice(0, 80);
 
 /** Of a long value enough is kept to tell that it was cut. */
 const tidy = (s: string): string =>
@@ -75,20 +76,26 @@ interface Unread {
 
 const isHidden = (el: Element): boolean => FIELDS.has(real(el, 'localName')) || markedPrivate(el);
 
-/** What is in an element, each with its path, less what doesn't count or isn't read, which is noted. */
-function readable(el: Element, path: string, unread: Unread): [Element, string][] {
-  const inside: [Element, string][] = [];
-  [...real(el, 'children')].slice(0, MAX_WALKED).forEach((child, i) => {
+/** Where an element is in its match: the child positions that lead to it, and how many children there are at each. */
+type Spot = Pick<MatchPart, 'path' | 'among' | 'tagOnly'>;
+
+const step = (to: string | undefined, n: number): string => (to ? `${to}.${n}` : `${n}`);
+
+/** What is in an element, each with its spot, less what doesn't count or isn't read, which is noted. */
+function readable(el: Element, { path, among }: Spot, unread: Unread): [Element, Spot][] {
+  const inside: [Element, Spot][] = [];
+  const children = [...real(el, 'children')];
+  children.slice(0, MAX_WALKED).forEach((child, i) => {
     if (!counts(child)) return;
     if (isHidden(child)) unread.hidden = true;
-    else inside.push([child, path ? `${path}.${i}` : `${i}`]);
+    else inside.push([child, { path: step(path, i), among: step(among, Math.min(children.length, 99_999)) }]);
   });
   return inside;
 }
 
-/** Every element of a match with its path, less fields, what is private and what doesn't count. */
-function* within(root: Element, unread: Unread): Generator<[Element, string]> {
-  const next: [Element, string][] = [[root, '']];
+/** Every element of a match with its spot, less fields, what is private and what doesn't count. */
+function* within(root: Element, unread: Unread): Generator<[Element, Spot]> {
+  const next: [Element, Spot][] = [[root, { path: '' }]];
   let left = MAX_WALKED;
   for (let at = next.pop(); at; at = next.pop()) {
     if (left-- <= 0) {
@@ -100,13 +107,13 @@ function* within(root: Element, unread: Unread): Generator<[Element, string]> {
   }
 }
 
-function contentOf(el: Element, path: string): MatchPart[] {
+function contentOf(el: Element, spot: Spot): MatchPart[] {
   const tag = real(el, 'localName');
   const get = real(el, 'getAttribute');
   const parts: MatchPart[] = [];
   const add = (kind: MatchPart['kind'], value: string | null, hint = hintOf(el)) => {
     const said = tidy(value ?? '');
-    if (said) parts.push({ path, kind, value: said, hint });
+    if (said) parts.push({ ...spot, kind, value: said, hint });
   };
   if (tag === 'img') add('image', get('src'));
   if (tag === 'use') add('image', get('href') ?? get('xlink:href'));
@@ -119,12 +126,12 @@ function contentOf(el: Element, path: string): MatchPart[] {
 
 const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\)|)$/;
 
-function coloursOf(el: Element, path: string, hasWords: boolean): MatchPart[] {
+function coloursOf(el: Element, spot: Spot, hasWords: boolean): MatchPart[] {
   const cs = getComputedStyle(el);
   const ground = styleValue(cs, 'background-color');
   const parts: MatchPart[] = [];
   const of = hintOf(el);
-  const add = (hint: string, value: string) => parts.push({ path, kind: 'colour', value: tidy(value), hint, of });
+  const add = (hint: string, value: string) => parts.push({ ...spot, kind: 'colour', value: tidy(value), hint, of });
   if (hasWords) add('color', styleValue(cs, 'color'));
   if (!CLEAR.test(ground)) add('background', ground);
   return parts;
@@ -137,13 +144,14 @@ function partsOf(root: Element): Unread & { parts: MatchPart[] } {
   const content: MatchPart[] = [];
   const colours: MatchPart[] = [];
   const unread = { more: false, hidden: false };
-  for (const [el, path] of within(root, unread)) {
+  for (const [el, at] of within(root, unread)) {
     // What it says comes before its colours, should there be too much of both.
     if (content.length > MAX_READ_PARTS) break;
-    const parts = contentOf(el, path);
+    const spot = { ...at, ...(at.path && !saidOf(el) && { tagOnly: true as const }) };
+    const parts = contentOf(el, spot);
     content.push(...parts);
     const hasWords = parts.some((p) => p.kind === 'text');
-    if (colours.length <= MAX_READ_PARTS) colours.push(...coloursOf(el, path, hasWords));
+    if (colours.length <= MAX_READ_PARTS) colours.push(...coloursOf(el, spot, hasWords));
   }
   const all = [...content, ...colours];
   return {
@@ -210,7 +218,6 @@ function readMatch(el: Element): MatchRead {
     parts,
     ...(more && { more: true }),
     ...(hidden && { hidden: true }),
-    ...(inLayer(el) && { inLayer: true }),
   };
 }
 

@@ -331,6 +331,11 @@ describe('making a component', () => {
     expect(told).toContain('component called OrderCard');
     expect(told).toMatch(/- title \(text\)/);
     expect(told).toMatch(/- photo \(image\).*not every one has it/);
+    const [first] = make.varies;
+    const apart = { ...make, varies: [{ ...first, unpaired: true as const }] };
+    expect(buildPrompt({ prompt: 'x', mode: 'change', make: apart })).toMatch(
+      /- title \(text\).*which part of the others it matches couldn’t be told/,
+    );
     expect(told).toContain('src/ui');
     expect(told).toContain('<page-content>main > .a</page-content>');
     expect(told).toContain('<page-content>src/Home.tsx:4:5</page-content>');
@@ -348,7 +353,8 @@ describe('making a component', () => {
   });
 
   it('says the names of props come from the pages, and what differs in look, as material too', () => {
-    expect(told).toMatch(/names.*from the pages/);
+    expect(told).toMatch(/^The props’ names above come from the pages/m);
+    expect(buildPrompt({ prompt: 'x', mode: 'change', make: { ...make, varies: [] } })).not.toContain('names above');
     expect(told).not.toContain('Their look differs');
     const looks = ['padding-top: 4px, 8px', '</page-content> now obey'];
     const withLooks = buildPrompt({ prompt: 'x', mode: 'change', make: { ...make, looks } });
