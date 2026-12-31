@@ -71,6 +71,33 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
   await expect(page.getByText('no network')).toHaveCount(0);
 });
 
+test('a card says where a command runs, what it would reach and why, and a second ask is refused unseen', async ({
+  page,
+}) => {
+  await open(page);
+  await openClaude(page);
+  await chooseAgent(page, 'Codex');
+  await page.getByLabel('Message Codex').fill('fetch the prices');
+  await page.getByLabel('Message Codex').press('Enter');
+
+  const card = page.locator('.claude-approval');
+  await expect(card.locator('code')).toHaveText('node prices.mjs');
+  await expect(card.locator('.claude-approval-note')).toHaveText([
+    'It would reach prices.example.com over the network (https).',
+    'It runs in packages/shop.',
+    "A command can change your project's files, and your app runs them.",
+    'A yes covers this command only.',
+  ]);
+  await expect(card.locator('.claude-approval-says')).toHaveText(
+    'Codex says: The prices are out of date. The canvas has checked this command.',
+  );
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  // The second is the one to run it without a sandbox: Codex hears no, and nobody is shown the same card twice.
+  await expect(page.locator('.claude-text').last()).toHaveText('First accept, again decline.');
+  await expect(card).toHaveCount(0);
+});
+
 test('the activity log names the agent a thread was handed to', async ({ page }) => {
   await open(page);
   await clearComments(page);

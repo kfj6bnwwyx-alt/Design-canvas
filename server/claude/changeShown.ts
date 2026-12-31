@@ -1,6 +1,7 @@
 // A change to files as the person deciding reads it, and as a line in the conversation once it's done.
 
 import path from 'node:path';
+import { unreadIn, unreadShown } from '../agents/knownShape.ts';
 import { type FileChange, goesUp, hasOtherName } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
 
@@ -8,12 +9,33 @@ type Input = Record<string, unknown>;
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
+/** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
+export const withHiddenShown = (text: string) =>
+  text.replace(/[\p{Zl}\p{Zp}\u3164]|[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
+
+const known = () => true;
+
+/** What a card shows of a command some other way (cardNotes.ts), and how long it may take, which changes nothing. */
+const SHOWN_APART = Object.fromEntries(
+  ['command', 'changes', 'description', 'reason', 'cwd', 'network', 'run_in_background', 'dangerouslyDisableSandbox']
+    .concat('timeout')
+    .map((field) => [field, known]),
+);
+
+/** Whatever else came with a command, so that nothing is allowed that the person wasn't shown. */
+export function alsoSaid(input: Input): string {
+  const unread = unreadIn(input, SHOWN_APART);
+  return unread.length ? `It also said:\n${unreadShown(unread)}` : '';
+}
+
 /** What a file tool would change, since the path alone doesn't say: an added `postinstall` is just "package.json". */
 export function newText(input: Input): string {
   if (typeof input.content === 'string') return input.content;
   if (typeof input.old_string !== 'string' && !Array.isArray(input.edits)) return '';
   const edits = Array.isArray(input.edits) ? (input.edits as Input[]) : [input];
-  return edits.map((e) => `- ${text(e.old_string)}\n+ ${text(e.new_string)}`).join('\n\n');
+  const shown = (e: Input) =>
+    `${e.replace_all === true ? '(every match in the file)\n' : ''}- ${text(e.old_string)}\n+ ${text(e.new_string)}`;
+  return edits.map(shown).join('\n\n');
 }
 
 /** Line breaks, tabs and spaces that pass for the plain one: none may make a name look like another, or like two. */

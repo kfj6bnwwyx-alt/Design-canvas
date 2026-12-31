@@ -53,6 +53,19 @@ describe('claudeArgs', () => {
     );
   });
 
+  it.skipIf(process.platform !== 'darwin')('keeps them from writing what would run outside the sandbox', () => {
+    const { denyWrite } = JSON.parse(flag(args, '--settings')).sandbox.filesystem;
+    expect(denyWrite).toEqual(
+      expect.arrayContaining([
+        '/work/app/package.json',
+        '/work/app/.claude',
+        '/work/app/*.config.ts',
+        '/work/app/.canvas/*.*',
+      ]),
+    );
+    expect(denyWrite.every((p: string) => p.startsWith('/work/app/'))).toBe(true);
+  });
+
   it('carries on a conversation only when given one', () => {
     expect(args).not.toContain('--resume');
     expect(claudeArgs({ root: '/work/app', mcpUrl: 'x', token: 't', sessionId: 's' })).toContain('--resume');

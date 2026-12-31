@@ -565,6 +565,18 @@
   font-size: var(--small);
 }
 
+.claude-approval .claude-approval-note,
+.claude-approval .claude-approval-says {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+.claude-approval .claude-approval-says {
+  font-style: italic;
+}
+
 .claude-approval .claude-approval-scope {
   margin: 6px 0 0;
   color: var(--muted);

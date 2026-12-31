@@ -102,6 +102,24 @@ function TurnView({ turn }: { turn: Turn }) {
 /** More than this of a request is cut, with the rest in the title: the line only has to say which one it is. */
 const ASKED_FOR = 100;
 
+/** What the canvas has to say of a request, then why the agent says it wants it, as its own words and nobody else's. */
+function CardLines({ approval: { notes = [], says }, name }: { approval: Approval; name: string }) {
+  return (
+    <>
+      {notes.map((note) => (
+        <p key={note} className="claude-approval-note">
+          {note}
+        </p>
+      ))}
+      {says && (
+        <p className="claude-approval-says">
+          {name} says: <q>{says}</q>
+        </p>
+      )}
+    </>
+  );
+}
+
 function ApprovalCard({
   approval,
   asked,
@@ -130,6 +148,7 @@ function ApprovalCard({
       </p>
       <code>{approval.detail}</code>
       {long && <p className="claude-approval-long">{long}</p>}
+      <CardLines approval={approval} name={name} />
       {beside && <p className="claude-approval-scope">{beside}</p>}
       {approval.forRun && <p className="claude-approval-scope">{runGrantNote(approval.forRun)}</p>}
       <div className="claude-approval-actions">

@@ -232,6 +232,18 @@ if (prompt.includes('They want a page that shows the project’s real components
     answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
   }
   say(answers.join(', '));
+} else if (prompt.includes('run a script change')) {
+  // A yes for the run given to the first covers the third, and never the second, which names what runs outside the sandbox.
+  const answers = [];
+  for (const input of [
+    { command: 'ls src', description: 'Lists the source files' },
+    { command: 'echo "{}" > package.json', description: 'Adds a script' },
+    { command: 'ls' },
+  ]) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Bash', input } });
+    answers.push(JSON.parse(answer.content[0].text).behavior);
+  }
+  say(answers.join(', '));
 } else if (prompt.includes('change a draft file')) {
   // A draft's file needs no yes, unless a deny rule of the person's own names it.
   const input = { file_path: '.canvas/drafts/any.html', content: 'x' };

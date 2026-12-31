@@ -139,6 +139,10 @@ export interface Approval {
    * Missing means this yes is for this one.
    */
   forRun?: string;
+  /** What else the canvas has to say of it, a line each: where it runs, what it would reach, what a yes means. */
+  notes?: string[];
+  /** Why, in the agent's own words, which nothing here vouches for. */
+  says?: string;
   /** What Claude asks the person, when it's a question rather than something it wants to do: answered, not allowed. */
   questions?: Question[];
 }
@@ -315,6 +319,8 @@ function parseApproval(v: unknown): Approval | null {
     tool: v.tool,
     detail: v.detail,
     ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }),
+    ...(Array.isArray(v.notes) && { notes: v.notes.filter(isText) }),
+    ...(isText(v.says) && v.says && { says: v.says }),
     ...(questions && { questions }),
   };
 }

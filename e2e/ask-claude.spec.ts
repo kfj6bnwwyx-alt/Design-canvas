@@ -292,6 +292,35 @@ test('a yes for this run covers every later command, never the network, and a ne
   await page.getByRole('button', { name: 'Stop' }).click();
 });
 
+test('a command that names what runs outside the sandbox asks by itself, whatever was allowed for the run', async ({
+  page,
+}) => {
+  const state = await (await page.request.get('/__canvas/api/claude')).json();
+  test.skip(/no sandbox/i.test(state.notice ?? ''), 'commands are only kept for a run where they are sandboxed');
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('run a script change');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const card = page.locator('.claude-approval');
+  await expect(card.locator('code')).toHaveText('ls src');
+  await expect(card.locator('.claude-approval-note')).toHaveText(
+    "A command can change your project's files, and your app runs them.",
+  );
+  await expect(card.locator('.claude-approval-says')).toHaveText('Claude says: Lists the source files');
+  await expect(card.locator('.claude-approval-scope')).toContainText('without asking again until this run ends');
+  await card.getByRole('button', { name: 'Allow for this run' }).click();
+
+  await expect(card.locator('code')).toContainText('package.json');
+  await expect(card.locator('.claude-approval-note').last()).toHaveText(
+    'It names package.json, which is used outside the sandbox, so a yes covers this command only.',
+  );
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  await card.getByRole('button', { name: "Don't allow" }).click();
+  await expect(page.locator('.claude-text')).toHaveText('allow, deny, allow');
+});
+
 // The person's own Claude settings, in the home the canvas under test is given (playwright.config.ts).
 const HOME = process.env.CANVAS_CLAUDE_HOME ?? '';
 const denies = async (deny: unknown) => {

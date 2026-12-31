@@ -2,16 +2,9 @@ import path from 'node:path';
 import { COMMAND_SCOPE } from '../../src/shared/claude.ts';
 import { isOrdinary, plainFile } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
+import { installs, namesWhatRuns, runsOutside } from './runsOutside.ts';
 
 type Input = Record<string, unknown>;
-
-/**
- * Files whose change does more than it says: it runs on install, in a build, in a shell or in CI, or holds secrets.
- * Each is always asked about, whatever was allowed beside it.
- */
-const NAMES = /^(package(-lock)?\.json|npm-shrinkwrap\.json|.*\.lock|.*\.lockb|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/i;
-const BUILD =
-  /^(dockerfile|makefile|justfile|procfile|.*\.(sh|bash|zsh|fish|ps1|bat|cmd|command)|.*\.config\.[cm]?[jt]s|tsconfig.*\.json)$/i;
 
 /** What a yes for the rest of a run would cover: a kind of change in one folder, or every shell command. */
 export interface Grant {
@@ -31,11 +24,13 @@ export const coversCommands = (grant: Grant): boolean => grant.key === SHELL_TOO
  * A command's yes for the rest of a run: every later `Bash` command, whatever it says. Only offered where commands run
  * in Claude Code's sandbox (`sandboxed`), which keeps secrets from them and sends anything reaching the network, or
  * leaving the sandbox, to the permission tool as a request of its own (some other tool than `Bash`) that still asks
- * every time. A request that names an address or asks to leave the sandbox isn't a plain command: no grant either.
+ * every time. A request that names an address or asks to leave the sandbox isn't a plain command: no grant either, nor
+ * is one that names a file that runs outside the sandbox, or changes packages (`installs`), which always asks by itself.
  */
 function commandGrant(input: Input, sandboxed: boolean): Grant | null {
   if (!sandboxed || typeof input.command !== 'string') return null;
   if ('url' in input || 'host' in input || 'changes' in input || input.dangerouslyDisableSandbox) return null;
+  if (namesWhatRuns(input.command) || installs(input.command)) return null;
   return { key: SHELL_TOOL, scope: COMMAND_SCOPE };
 }
 
@@ -62,7 +57,7 @@ export function grantFor(tool: string, input: Input, root: string, sandboxed = f
   const parts = relative.split(path.sep);
   const name = parts[parts.length - 1];
   if (parts.some((p) => p.startsWith('.') || p.toLowerCase() === 'node_modules')) return null;
-  if (NAMES.test(name) || BUILD.test(name)) return null;
+  if (runsOutside(name)) return null;
   const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '.';
   return {
     key: `${tool}\0${folder}`,

@@ -130,7 +130,7 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the te
   };
   /** What `cat` of `file` gives a command run in `workspace` under the canvas's rules: its text, or ''. */
   const read = (workspace: string, file: string) =>
-    promisify(execFile)('codex', ['sandbox', ...codexFlags(), '--', 'cat', file], { cwd: workspace }).then(
+    promisify(execFile)('codex', ['sandbox', ...codexFlags(workspace), '--', 'cat', file], { cwd: workspace }).then(
       (r) => r.stdout,
       () => '',
     );
@@ -161,3 +161,64 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the te
     LONG,
   );
 });
+
+describe.runIf(process.env.CANVAS_REAL_CODEX && process.platform === 'darwin')(
+  'the real Codex sandbox and writing',
+  () => {
+    const PACKAGE = '{"devDependencies":{"vite":"8"}}';
+    let root: string;
+    const run = (command: string) =>
+      promisify(execFile)('codex', ['sandbox', ...codexFlags(root), '--', '/bin/sh', '-c', command], {
+        cwd: root,
+      }).then(
+        () => true,
+        () => false,
+      );
+
+    beforeAll(async () => {
+      root = await fs.realpath(await fs.mkdtemp(path.join(os.homedir(), '.canvas-codex-writes-')));
+      for (const dir of ['src', 'packages/a', 'node_modules/.bin', 'node_modules/x', '.git/hooks', '.canvas/drafts'])
+        await fs.mkdir(path.join(root, dir), { recursive: true });
+      for (const file of ['package.json', 'packages/a/package.json', '.canvas/board.json', 'src/a.test.mjs'])
+        await fs.writeFile(
+          path.join(root, file),
+          file === 'package.json' ? PACKAGE : file.endsWith('.mjs') ? "import 'node:test';" : '{}',
+        );
+    });
+    afterAll(() => fs.rm(root, { recursive: true, force: true }));
+
+    it.each([
+      ...['package.json', 'PACKAGE.JSON', 'packages/a/package.json', 'vite.config.ts', '.npmrc', '.envrc', '.mcp.json'],
+      ...['CLAUDE.md', 'node_modules/.bin/vite', 'node_modules/x/index.js', '.git/hooks/pre-commit', '.git/config'],
+      ...['.canvas/board.json', '.canvas/private.json'],
+    ])('refuses a command that writes %s', async (file) => {
+      expect(await run(`echo x > ${file}`)).toBe(false);
+    });
+
+    it.each([
+      'mkdir .claude',
+      'mkdir .husky',
+      'mv src/a.test.mjs package.json',
+      'ln package.json src/other && echo x > src/other',
+      'ln -s ../package.json src/link && echo x > src/link',
+      'mv packages gone',
+      'mv node_modules gone',
+      'rm package.json',
+    ])('refuses the way round: %s', async (command) => {
+      expect(await run(command)).toBe(false);
+      expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe(PACKAGE);
+    });
+
+    it.each([
+      'echo x > src/new.ts',
+      'echo x > .canvas/drafts/a.html',
+      'mkdir -p node_modules/.vite && echo x > node_modules/.vite/a',
+      'mkdir -p dist && echo x > dist/package.json',
+      'cat package.json',
+      // Node reads the system's OpenSSL settings as it starts, which Codex's sandbox refuses with or without these rules.
+      `OPENSSL_CONF=/dev/null ${JSON.stringify(process.execPath)} --test src/a.test.mjs`,
+    ])('lets ordinary work go on: %s', async (command) => {
+      expect(await run(command)).toBe(true);
+    });
+  },
+);

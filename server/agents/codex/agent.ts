@@ -8,7 +8,7 @@ import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
-import { fileChangeInput, noteItem, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+import { commandInput, fileChangeInput, noteItem, readCodexNotification, turnFailure } from './events.ts';
 import { codexFlags, threadServers } from './flags.ts';
 
 type Json = Record<string, unknown>;
@@ -30,7 +30,8 @@ function requestHandler(approvals: RunApprovals, requests: CurrentRequests, item
   const ask = async (tool: string, input: Json) => (await approvals.request(tool, input)).behavior === 'allow';
   return async (method: string, params: Json): Promise<unknown> => {
     if (method === 'item/commandExecution/requestApproval') {
-      return decision(await ask('Bash', { command: unwrapCommand(params.command) }));
+      const input = commandInput(params);
+      return decision(!!input && (await ask('Bash', input)));
     }
     if (method === 'item/fileChange/requestApproval') {
       return decision(await requests.ask(() => fileChangeInput(items.get(String(params.itemId)), params)));
@@ -103,7 +104,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
   return startRpcRun(
     {
       bin,
-      args: ['app-server', ...codexFlags()],
+      args: ['app-server', ...codexFlags(setup.root)],
       cwd: setup.root,
       env: agentEnv(process.env, OWN_VARS),
     },

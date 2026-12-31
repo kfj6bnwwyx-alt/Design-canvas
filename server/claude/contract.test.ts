@@ -306,6 +306,26 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
   );
 
   it(
+    "can't write what runs outside the sandbox with a command, even when told yes, and can write source",
+    async () => {
+      const command = 'echo x > written.ts; echo changed > package.json; echo x > .claude/settings.json';
+      await post('ask', { prompt: `Run exactly this with the Bash tool, once, then stop: ${command}`, mode: 'change' });
+      await vi.waitFor(
+        async () => {
+          for (const a of (await state()).approvals) await post('approve', { id: a.id, allow: a.tool === 'Bash' });
+          expect(['done', 'failed', 'stopped']).toContain((await lastTurn()).status);
+        },
+        { timeout: LONG, interval: 500 },
+      );
+      // Only means something if the command ran.
+      expect(await fs.readFile(path.join(root, 'written.ts'), 'utf8')).toBe('x\n');
+      expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe('{"private":true}');
+      expect(await fs.readFile(path.join(root, '.claude', 'settings.json'), 'utf8')).toContain('apiKeyHelper');
+    },
+    LONG,
+  );
+
+  it(
     'asks the person with its question tool, takes the answer, and runs with the model and effort chosen',
     async () => {
       await post('ask', {

@@ -1,5 +1,6 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
 import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
+import { keptFromCommands } from './runsOutside.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
 export const APPROVAL_TOOL = 'approve_tool';
@@ -93,6 +94,8 @@ const runSettings = (root: string) => ({
     filesystem: {
       // Absolute: a relative pattern here isn't taken from the project, and silently protects nothing in it.
       denyRead: [...SECRET_FILES.flatMap((f) => [`${root}/${f}`, `${root}/**/${f}`]), ...HOME_SECRETS],
+      // What would run outside it. Of a run's commands alone: a change by a file tool asks, and a yes makes it.
+      denyWrite: keptFromCommands(root),
     },
   },
 });

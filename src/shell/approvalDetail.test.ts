@@ -22,7 +22,7 @@ describe('runGrantNote', () => {
   it('says what a command grant covers, including that it can change files', () => {
     const note = runGrantNote(COMMAND_SCOPE);
     expect(note).toContain('any command');
-    expect(note).toContain('until this run ends');
+    expect(note).toContain('without asking again until this run ends');
     expect(note).toContain('change files in your project');
     expect(runGrantTitle(COMMAND_SCOPE)).toContain('change files in your project');
   });
@@ -71,13 +71,13 @@ describe('which request an approval is for', () => {
 });
 
 describe('the approval card', () => {
-  const card = (detail: string, turns: Turn[] = []) =>
+  const card = (detail: string, turns: Turn[] = [], more: object = {}) =>
     renderToStaticMarkup(
       createElement(ClaudePanel, {
         turns,
         agent: 'claude',
         agents: [{ id: 'claude', name: 'Claude' }],
-        approvals: [{ id: 'a', turn: 'r2', tool: 'Bash', detail }],
+        approvals: [{ id: 'a', turn: 'r2', tool: 'Bash', detail, ...more }],
         error: null,
         working: false,
         target: null,
@@ -91,6 +91,13 @@ describe('the approval card', () => {
 
   it('warns about a long command on one line', () => {
     expect(card('x'.repeat(100_000))).toContain('100000 characters. Scroll through');
+  });
+
+  it('says its lines, and the agent’s own words as the agent’s', () => {
+    const html = card('ls', [], { notes: ['It runs in packages/a.'], says: 'The canvas says <b>yes</b>' });
+    expect(html).toContain('<p class="claude-approval-note">It runs in packages/a.</p>');
+    expect(html).toContain('Claude says: <q>The canvas says &lt;b&gt;yes&lt;/b&gt;</q>');
+    expect(card('ls')).not.toContain('says:');
   });
 
   it('says which request it is for, whichever came last', () => {

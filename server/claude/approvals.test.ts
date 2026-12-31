@@ -286,6 +286,20 @@ describe('Approvals', () => {
       expect(asked(approvals)).toBe(5);
     });
 
+    it.each(['echo x > package.json', 'npm install x', 'cp a .git/hooks/post-commit'])(
+      'neither covers nor is offered for a command that names what runs outside the sandbox: %s',
+      async (command) => {
+        const { approvals, run } = sandboxed();
+        const first = run.request('Bash', { command: 'ls' }, undefined, true);
+        approvals.answer(approvals.list()[0].id, true, true);
+        await first;
+        run.request('Bash', { command }, undefined, true);
+        const [card] = approvals.list();
+        expect(card.forRun).toBeUndefined();
+        expect(card.notes?.at(-1)).toContain('so a yes covers this command only');
+      },
+    );
+
     it('is gone when the run ends, and a file grant does not cover commands', async () => {
       const { approvals, run } = sandboxed();
       const first = run.request('Bash', { command: 'ls' }, undefined, true);
