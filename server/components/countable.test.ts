@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ReadBudget } from '../readBudget.ts';
 import { countableIn } from './countable.ts';
-import { ReadBudget } from './readBudget.ts';
 import { SourceCode } from './sourceCode.ts';
 
 function of(text: string, file = 'A.tsx') {

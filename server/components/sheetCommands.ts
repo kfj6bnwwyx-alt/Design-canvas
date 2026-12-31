@@ -7,10 +7,13 @@ import path from 'node:path';
 import { SHEET_FOLDER } from '../../src/shared/componentSheet.ts';
 import { asRecord } from '../detect/files.ts';
 import { readProjectFile } from '../ownFile.ts';
+import { goThrough } from '../readBudget.ts';
 import { namesFolder } from './sheetGlobs.ts';
 
 const MAX_TSCONFIG = 64 * 1024;
 const MAX_TSCONFIGS = 20;
+/** How many scripts are followed in all: each may run the others many times over. */
+const MAX_FOLLOWED = 200;
 /** How far one script is followed into the others it runs. */
 const MAX_DEPTH = 5;
 
@@ -89,13 +92,13 @@ const isViteBuild = (words: string[]): boolean => optionsIn(words, VITE)?.rest.l
 
 /** A config's text without its comments, which may name anything. A pattern in a string may look like one. */
 const withoutComments = (text: string): string =>
-  text.replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m.startsWith('"') ? m : ' '));
+  text.replace(/"(?:[^"\\\n]|\\.)*"?|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m.startsWith('"') ? m : ' '));
 
 /** What `extends` says: one config, or a list of them. */
-const EXTENDS = /"extends"\s{0,40}:\s{0,40}("[^"\n]*"|\[[^\]]*\])/g;
+const EXTENDS = /"extends"\s{0,40}:\s{0,40}("[^"\n]*"|\[[^\]]*\]?)/g;
 
 const record = (text: string, name: string): string =>
-  new RegExp(String.raw`"${name}"\s{0,40}:\s{0,40}\[([^\]]*)\]`).exec(text)?.[1] ?? '';
+  new RegExp(String.raw`"${name}"\s{0,40}:\s{0,40}\[([^\]]*)\]?`).exec(text)?.[1] ?? '';
 
 /** The configs a TypeScript config takes in: those it extends, and those it only references. */
 function configsIn(file: string, text: string): string[] {
@@ -110,6 +113,13 @@ function configsIn(file: string, text: string): string[] {
   ];
 }
 
+/** The configs one takes in, or null where it names a folder that may be the sheet's. */
+function takenIn(file: string, written: string): string[] | null {
+  const text = withoutComments(written);
+  const strings = Array.from(text.matchAll(/"([^"\n]*)"/g), (m) => m[1]);
+  return strings.some(namesFolder) ? null : configsIn(file, text);
+}
+
 /** Whether every config TypeScript would read could be read, and none names a hidden folder that may be the sheet's. */
 async function leavesOut(root: string, configs: string[]): Promise<boolean> {
   const files = new Set(
@@ -121,9 +131,9 @@ async function leavesOut(root: string, configs: string[]): Promise<boolean> {
     const written = await readProjectFile(file, MAX_TSCONFIG).catch(() => null);
     // A letter written as its number may be any.
     if (written === null || written.includes('\\u')) return false;
-    const text = withoutComments(written);
-    if (Array.from(text.matchAll(/"([^"\n]*)"/g), (m) => m[1]).some(namesFolder)) return false;
-    for (const next of configsIn(file, text)) files.add(next);
+    const more = goThrough(path.relative(root, file), 'tsconfig', written, (text) => takenIn(file, text), null);
+    if (!more) return false;
+    for (const next of more) files.add(next);
   }
   return true;
 }
@@ -145,6 +155,7 @@ const scriptRun = (words: string[]): string | null =>
 
 export class BuildScripts {
   private readonly scripts: Record<string, unknown>;
+  private followed = 0;
 
   constructor(
     private readonly root: string,
@@ -160,7 +171,7 @@ export class BuildScripts {
 
   /** A script with those npm runs before and after it. */
   private async isKnown(name: string, depth = 0): Promise<boolean> {
-    if (this.textOf(name) === null || depth > MAX_DEPTH) return false;
+    if (this.textOf(name) === null || depth > MAX_DEPTH || ++this.followed > MAX_FOLLOWED) return false;
     for (const one of [`pre${name}`, name, `post${name}`]) {
       const text = this.textOf(one);
       if (text !== null && !(await this.isQuiet(text, depth))) return false;

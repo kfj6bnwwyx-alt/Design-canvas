@@ -1,3 +1,5 @@
+import { spend } from '../readBudget.ts';
+import { cssMarks, unimportant } from '../textScan.ts';
 import { stripComments } from './themeCss.ts';
 
 // What a compiled Bootstrap stylesheet says its utility classes set: read as text from rules whose selector is the one
@@ -12,24 +14,29 @@ const TRANSPARENT = /^@(?:layer|supports)\b/i;
 
 type Declarations = Map<string, string>;
 
+/** A longer value isn't a length or a colour. */
+const MAX_VALUE = 2000;
+
 export class CompiledUtilities {
   readonly root: Declarations = new Map();
   private readonly plain = new Map<string, Declarations>();
   private readonly full = new Map<string, Declarations>();
 
   constructor(css: string) {
+    spend(css.length);
     for (const { selector, body, wide } of rules(stripComments(css))) this.take(selector, body, wide);
   }
 
   private take(selector: string, body: string, wide: boolean): void {
     const list = selector.split(',').map((s) => s.trim());
-    if (!wide && list.some((s) => s === ':root' || s === 'html')) declare(this.root, body);
+    const says = declarationsIn(body);
+    if (!wide && list.some((s) => s === ':root' || s === 'html')) put(this.root, says);
     const into = wide ? this.full : this.plain;
     for (const s of list) {
       const cls = UTILITY.exec(s)?.[1];
       if (!cls) continue;
       const own = into.get(cls) ?? new Map();
-      declare(own, body);
+      put(own, says);
       into.set(cls, own);
     }
   }
@@ -53,24 +60,31 @@ export class CompiledUtilities {
 
   private resolved(text: string, own: Declarations | undefined): string | null {
     let out = text;
-    // A variable may name another, a few deep; one that never ends is no value.
-    for (let i = 0; i < 6 && out.includes('var('); i++) {
+    // A variable may name another, a few deep; one that never ends is no value, nor is one that only grows.
+    for (let i = 0; i < 6 && out.length <= MAX_VALUE && out.includes('var('); i++) {
       out = out.replace(/var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g, (whole, name: string, fallback?: string) => {
-        return own?.get(name) ?? this.root.get(name) ?? fallback?.trim() ?? whole.replace('var(', 'unset(');
+        const value = own?.get(name) ?? this.root.get(name) ?? fallback?.trim();
+        return value === undefined || value.length > MAX_VALUE ? whole.replace('var(', 'unset(') : value;
       });
     }
-    return /var\(|unset\(/.test(out) ? null : out;
+    return out.length > MAX_VALUE || /var\(|unset\(/.test(out) ? null : out;
   }
 }
 
+function put(into: Declarations, says: Declarations): void {
+  spend(says.size);
+  for (const [name, value] of says) into.set(name, value);
+}
+
 /** The declarations of a rule, the last of a name winning. */
-function declare(into: Declarations, body: string): void {
+function declarationsIn(body: string): Declarations {
+  const into: Declarations = new Map();
   for (const piece of body.split(';')) {
     const colon = piece.indexOf(':');
     if (colon < 0) continue;
-    const value = piece.slice(colon + 1).replace(/\s*!important\s*$/i, '');
-    into.set(piece.slice(0, colon).trim(), value.trim());
+    into.set(piece.slice(0, colon).trim(), unimportant(piece.slice(colon + 1)).trim());
   }
+  return into;
 }
 
 interface Rule {
@@ -95,8 +109,7 @@ function* rules(css: string): Generator<Rule> {
   const open: { block: Block; prelude: string; from: number }[] = [];
   let from = 0;
   const outer = (): Block => open.at(-1)?.block ?? 'any';
-  // A string may hold any of the marks.
-  for (const { 0: mark, index } of css.matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[{};]/gs)) {
+  for (const { char: mark, index } of cssMarks(css, 0, false)) {
     if (mark === '{') {
       const prelude = css.slice(from, index).trim();
       open.push({ block: blockOf(prelude, outer()), prelude, from: index + 1 });
@@ -105,6 +118,6 @@ function* rules(css: string): Generator<Rule> {
       if (closed?.block === 'rule')
         yield { selector: closed.prelude, body: css.slice(closed.from, index), wide: outer() === 'wide' };
     }
-    if (mark.length === 1) from = index + 1;
+    from = index + 1;
   }
 }

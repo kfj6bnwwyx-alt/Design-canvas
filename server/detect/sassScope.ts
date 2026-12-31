@@ -1,3 +1,4 @@
+import { spend } from '../readBudget.ts';
 import { DEFAULT_MAPS, DEFAULT_VARIABLES } from './bootstrapDefaults.ts';
 import { evaluate, type Outcome, type Quantity, unread } from './sassExpr.ts';
 import { readMap, type SassMap } from './sassMap.ts';
@@ -15,7 +16,9 @@ export class SassScope {
   constructor(list: Assignment[]) {
     for (const { name, value } of list) {
       this.last.set(name, value);
-      this.all.set(name, [...(this.all.get(name) ?? []), value]);
+      const said = this.all.get(name);
+      if (said) said.push(value);
+      else this.all.set(name, [value]);
     }
   }
 
@@ -31,6 +34,7 @@ export class SassScope {
   /** A variable as a length. */
   length(name: string, seen: string[] = []): Outcome<Quantity> {
     const text = this.text(name);
+    spend(seen.length);
     if (text === undefined || seen.includes(name)) return unread();
     const result = evaluate(text, (other) => this.length(other, [...seen, name]));
     return result.ok || result.blame || !this.isSet(name) ? result : unread(name);
@@ -45,6 +49,7 @@ export class SassScope {
   /** A variable as a plain `#rrggbb`. */
   colorOf(name: string, seen: string[] = []): Outcome<string> {
     const text = this.text(name);
+    spend(seen.length);
     if (text === undefined || seen.includes(name)) return unread();
     const result = this.colorText(text, [...seen, name]);
     return result.ok || result.blame || !this.isSet(name) ? result : unread(name);
@@ -66,6 +71,7 @@ export class SassScope {
 
   /** A map by name: its default if Bootstrap has one, then each of the project's settings in turn. Null when one can't be read. */
   map(name: string, seen: string[] = []): SassMap | null {
+    spend(seen.length + 1);
     if (seen.includes(name)) return null;
     const first = DEFAULT_MAPS[name];
     let current: SassMap | null = first === undefined ? null : readMap(first, () => null);

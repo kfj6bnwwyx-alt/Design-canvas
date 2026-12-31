@@ -3,6 +3,7 @@
 
 import { sameUtility } from '../../src/shared/directSwap.ts';
 import { parseSourcePlace, positionsIn, type SourcePlace } from '../../src/shared/sourcePlace.ts';
+import { NO_METER } from '../readBudget.ts';
 import {
   type ClassLiteral,
   classLiterals,
@@ -14,7 +15,6 @@ import {
   stringsOf,
 } from './classLiterals.ts';
 import { type ClassCall, classCalls } from './helperCalls.ts';
-import { NO_METER } from './meter.ts';
 import { isPhrase, startsWithText } from './ownText.ts';
 import { contentStart, fitsTag, ownTag, tagRound } from './tags.ts';
 
@@ -293,6 +293,7 @@ export class SourceLists {
 
   /** Whether a place is on the tag that opens at exactly this line and column. */
   isOnTagAt({ start, tag }: Candidate, { line, column }: SourcePlace): boolean {
+    this.step();
     const open = tag ? tagRound(this.text, this.attributeAt(start)) : null;
     if (!open) return false;
     const at = positionsIn(this.text)(open.start);

@@ -5,7 +5,7 @@ import { SourceCode } from './components/sourceCode.ts';
 import { readSourceFile } from './sourceFile.ts';
 
 /** What names it without using it: `Button.displayName = …`, `export { Button }`, `export default Button`. */
-const NO_USE = /\bexport\s*(?:type\s*)?\{[^}]*\}|\bexport\s+default\s+[\w$]+\s*(?:;|$)/gm;
+const NO_USE = /\bexport\s*(?:type\s*)?\{[^{}]*\}|\bexport\s+default\s+[\w$]+\s*(?:;|$)/gm;
 
 /** Whether `text` names the component on the lines `line` to `end` anywhere but there. */
 export function namesItself(text: string, name: string, line: number, end: number): boolean {

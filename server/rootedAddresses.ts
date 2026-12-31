@@ -1,6 +1,7 @@
-import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
+import { type DefaultTreeAdapterMap, serialize } from 'parse5';
 import { parseSrcset, writeSrcset } from '../src/shared/srcset.ts';
 import { baseHref } from './namedPaths.ts';
+import { parsePage } from './parsePage.ts';
 import { rewriteCss } from './publish/cssRefs.ts';
 import { type Found, namedIn } from './publish/draftApp.ts';
 
@@ -112,7 +113,7 @@ function changeRest(node: Node, to: To): boolean {
 /** `html`, the page at `page`, with its relative addresses made paths from the root; itself where there are none. */
 export function rootedAddresses(html: string, page: URL): string {
   try {
-    const doc = parse(html);
+    const doc = parsePage(html);
     const to = rootedFrom(new URL(baseHref(doc) ?? page, page), page);
     const { slots, sets, styles } = namedIn(doc);
     const changed = [

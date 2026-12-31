@@ -2,6 +2,11 @@
 // and `math.div`. Anything else (a function, `vw`, a variable nothing sets) is not read, and says which variable it
 // was in so the detection note can name it.
 
+import { spend } from '../readBudget.ts';
+
+/** What working out one number, variable or group costs of a read's share. */
+const PER_FACTOR = 10;
+
 type Unit = '' | 'px' | 'rem';
 
 export interface Quantity {
@@ -17,7 +22,7 @@ const good = (n: number, unit: Unit): Outcome<Quantity> => ({ ok: true, value: {
 /** The value of a variable by name, as a length. */
 export type Resolve = (name: string) => Outcome<Quantity>;
 
-const NUMBER = /-?(?:\d+\.?\d*|\.\d+)(rem|px)?(?![\w%.])/y;
+const NUMBER = /-?(?:\d+(?:\.\d*)?|\.\d+)(rem|px)?(?![\w%.])/y;
 
 /** The sum or difference of two lengths of one unit. */
 function sum(a: Quantity, b: Quantity, sign: 1 | -1): Outcome<Quantity> {
@@ -102,6 +107,7 @@ class Parser {
   }
 
   private factor(): Outcome<Quantity> {
+    spend(PER_FACTOR);
     this.space();
     const rest = this.text.slice(this.pos);
     if (rest.startsWith('(')) return this.parenthesised();

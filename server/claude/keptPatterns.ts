@@ -38,7 +38,9 @@ const absent = (folder: string) => `[${folder[0]}]${folder.slice(1)}`;
 /** Folders that hold packages by what the project's own files say: `packages/*`, `libs/ui/*`. */
 function workspaceParents(root: string): string[] {
   const text = `${textOf(path.join(root, 'package.json'))}\n${textOf(path.join(root, 'pnpm-workspace.yaml'))}`;
-  return [...text.matchAll(/["'\s-]([\w@-]+(?:\/[\w@-]+)*)\/\*{1,2}["'\s,]/g)].map((m) => m[1]);
+  // Word by word, each matched from its start, so no pattern goes back over the text.
+  const words = text.split(/["'\s,]/);
+  return words.flatMap((word) => /^([\w@-]+(?:\/[\w@-]+)*)\/\*{1,2}$/.exec(word)?.[1] ?? []);
 }
 
 const hasPackage = (folder: string) => fs.existsSync(path.join(folder, 'package.json'));

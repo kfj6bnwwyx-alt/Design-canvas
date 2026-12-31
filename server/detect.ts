@@ -5,6 +5,7 @@ import { asRecord, isFile, readJsonReport } from './detect/files.ts';
 import { frameworkNote, frameworkOf, unreadablePackage } from './detect/framework.ts';
 import { detectLoose } from './detect/loose.ts';
 import { detectVersions, versionsNote } from './detect/versions.ts';
+import { notingUnread, unreadNote } from './readBudget.ts';
 
 /**
  * Read the target project's framework and CSS framework from its files
@@ -12,6 +13,12 @@ import { detectVersions, versionsNote } from './detect/versions.ts';
  * names and CSS `@theme` blocks are read as text.
  */
 export async function detectProject(dir: string): Promise<ProjectInfo> {
+  const { value: project, unread } = await notingUnread(() => detect(dir));
+  const note = unreadNote(unread);
+  return note ? { ...project, notes: [...project.notes, note] } : project;
+}
+
+async function detect(dir: string): Promise<ProjectInfo> {
   const root = await findRoot(dir);
   if (!root) return detectWithoutPackage(dir);
 

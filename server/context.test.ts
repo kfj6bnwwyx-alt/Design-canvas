@@ -99,10 +99,23 @@ describe('readTokens by the inspector’s rule', () => {
   });
 });
 
+describe('the tokens of several sheets', () => {
+  it('are the first so many named, each with its last value anywhere', async () => {
+    const names = Array.from({ length: 299 }, (_, i) => `--n${i}:0`).join(';');
+    const dir = await project({
+      'package.json': '{}',
+      'a.css': `:root { --a: 1; ${names} }`,
+      'b.css': ':root { --late: 1; --a: 2 }',
+    });
+    const { tokens } = await contextCache(dir)();
+    expect([Object.keys(tokens).length, tokens['--a'], '--late' in tokens]).toEqual([300, '2', false]);
+  });
+});
+
 describe('tokenFiles', () => {
-  it('names each file that declares a token, in order, and no file for a class’s own property', () => {
+  it('names each file that declares a token, in order, and no file for a class’s own property', async () => {
     expect(
-      tokenFiles([
+      await tokenFiles([
         { file: 'src/base.css', css: ':root { --brand: red; --gap: 4px }' },
         { file: 'src/theme.css', css: '@theme { --brand: blue } .card { --local: 1px }' },
         { file: 'src/none.css', css: '.a { color: red }' },
@@ -110,24 +123,24 @@ describe('tokenFiles', () => {
     ).toEqual({ '--brand': ['src/base.css', 'src/theme.css'], '--gap': ['src/base.css'] });
   });
 
-  it('names a file for a token declared only in a selector list, and none for one only inside a media query', () => {
+  it('names a file for a token declared only in a selector list, and none for one only inside a media query', async () => {
     expect(
-      tokenFiles([
+      await tokenFiles([
         { file: 'a.css', css: ':root, [data-theme=light] { --brand: red }' },
         { file: 'b.css', css: '@media (min-width: 1px) { :root { --wide: 1px } }' },
       ]),
     ).toEqual({ '--brand': ['a.css'] });
   });
 
-  it('names a file whose body rule declares a token, and leaves the project’s root values alone', () => {
+  it('names a file whose body rule declares a token, and leaves the project’s root values alone', async () => {
     const css = 'body { --x: 1px } body.night { --x: 2px; --y: 3px } body .card { --z: 4px }';
-    expect(tokenFiles([{ file: 'a.css', css }])).toEqual({ '--x': ['a.css'], '--y': ['a.css'] });
+    expect(await tokenFiles([{ file: 'a.css', css }])).toEqual({ '--x': ['a.css'], '--y': ['a.css'] });
     expect(readTokens(css)).toEqual({});
   });
 
-  it('keeps ten files at most for one token', () => {
+  it('keeps ten files at most for one token', async () => {
     const files = Array.from({ length: 12 }, (_, i) => ({ file: `f${i}.css`, css: ':root { --x: 1 }' }));
-    expect(tokenFiles(files)['--x']).toHaveLength(10);
+    expect((await tokenFiles(files))['--x']).toHaveLength(10);
   });
 });
 
@@ -320,6 +333,42 @@ describe('what looks generated', () => {
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('contextCache, when the code changes', () => {
+  it('looks again at the next question where a file changed while it looked, once, and gives the new answer', async () => {
+    const dir = await project({ 'package.json': '{}', 'a.css': ':root { --a: 1px }' });
+    let heard = 0;
+    const ask = contextCache(dir, true, () => heard);
+    const during = ask();
+    await fs.writeFile(path.join(dir, 'a.css'), ':root { --a: 2px }');
+    heard++;
+    const [after, beside] = [ask(), ask()];
+    expect(after).not.toBe(during);
+    expect(beside).toBe(after);
+    expect((await after).tokens).toEqual({ '--a': '2px' });
+    // Nothing changed since, so it is kept.
+    expect(ask()).toBe(after);
+  });
+});
+
+describe('a folder read in another order', () => {
+  it('gives the same answer, whatever order the disk names its files in', async () => {
+    const files = Object.fromEntries(['a', 'b', 'c'].map((n) => [`css/${n}.css`, `:root { --x: ${n}; --${n}: 1 }`]));
+    const dir = await project({ 'package.json': '{}', ...files, 'docs/ui-b.md': '', 'docs/ui-a.md': '' });
+    const first = await contextCache(dir)();
+    const readdir = fs.readdir.bind(fs) as (...asked: unknown[]) => Promise<unknown[]>;
+    const spy = vi
+      .spyOn(fs, 'readdir')
+      .mockImplementation((async (...asked: unknown[]) =>
+        (await readdir(...asked)).reverse()) as unknown as typeof fs.readdir);
+    try {
+      expect(JSON.stringify(await contextCache(dir)())).toBe(JSON.stringify(first));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(first.tokens['--x']).toBe('c');
   });
 });
 

@@ -9,11 +9,11 @@ import { isBuildFolder } from '../../src/shared/looksGenerated.ts';
 import { isCodePath } from '../codeWatch.ts';
 import { buildFolderOf, builtProjectFolder, type GeneratedCheck, generatedCheck } from '../detect/generated.ts';
 import { MAX_OUTSIDE, outsideCode } from '../detect/outsideCode.ts';
+import { attempt, Meter } from '../readBudget.ts';
 import { hashOf, isSourceName, readSourceFile } from '../sourceFile.ts';
 import { decodeUtf8 } from '../utf8.ts';
 import { choose, type Found, SourceLists, type Wanted } from './candidates.ts';
 import { lineOf } from './classLiterals.ts';
-import { type Meter, TookTooLong } from './meter.ts';
 import type { SearchOutcome, SolePlace } from './swapPlan.ts';
 import { isCommented } from './tags.ts';
 
@@ -80,7 +80,10 @@ export class SourceWalk {
 
   /** List a folder's files, but for what looks made by a build. */
   async list(base: string): Promise<void> {
-    await this.listIn({ base, generated: await generatedCheck(base) }, '');
+    const generated = await generatedCheck(base);
+    await this.listIn({ base, generated }, '');
+    // What a build makes may be among them, taken for source.
+    if (!generated.isWhole()) this.missed('tooMuch');
   }
 
   private async listIn(tree: Tree, dir: string): Promise<void> {
@@ -189,7 +192,7 @@ export async function listSource(root: string, budget: Budget, now?: () => numbe
 }
 
 /**
- * What holds a search to its time within a file too. A larger file than `most` with one of the classes isn't read
+ * What holds a search to its time within a file. A larger file than `most` with one of the classes isn't read
  * through, and counts as unread; one that goes past the meter's time ends the search.
  */
 export interface FileLimits {
@@ -197,16 +200,9 @@ export interface FileLimits {
   meter: Meter;
 }
 
-/** What a file gives, or null when it had its time. */
-function withinTime<T>(meter: Meter, read: () => T): T | null {
-  meter.start();
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof TookTooLong) return null;
-    throw error;
-  }
-}
+/** For a click: a file is read however large a person's may be, within the time the whole search has. */
+const clickLimits = (budget: Budget): FileLimits => ({ most: MOST_READ, meter: new Meter(budget.ms) });
+const MOST_READ = 8 * 1024 * 1024;
 
 /** Every place in the project's source that may give an element its classes, and why some may have been missed. */
 export async function placesIn(
@@ -214,15 +210,15 @@ export async function placesIn(
   wanted: Wanted,
   budget: Budget = BUDGET,
   now?: () => number,
-  limits?: FileLimits,
+  limits: FileLimits = clickLimits(budget),
 ): Promise<{ found: Found<ReadFile>[]; incomplete: SearchOutcome['incomplete'] }> {
   const walk = await listSource(root, budget, now);
   const found: Found<ReadFile>[] = [];
   /** The text of a file that is to be looked through; null for one that isn't, which has been said. */
   const textOf = (bytes: Buffer): string | null => {
-    if (limits && bytes.length > limits.most) walk.missed('unread');
-    // With limits, the time is looked at between the files of a batch too.
-    if (limits && (bytes.length > limits.most || !walk.goesOn())) return null;
+    if (bytes.length > limits.most) walk.missed('unread');
+    // The time is looked at between the files of a batch too.
+    if (bytes.length > limits.most || !walk.goesOn()) return null;
     const text = decodeUtf8(bytes);
     if (text === null) walk.missed('unread');
     return text;
@@ -232,13 +228,13 @@ export async function placesIn(
     const text = textOf(bytes);
     if (text === null) return;
     const read = { ...file, bytes };
-    const look = (): Found<ReadFile>[] => {
-      const lists = new SourceLists(text, limits?.meter.step);
+    limits.meter.start();
+    const places = attempt(() => {
+      const lists = new SourceLists(text, limits.meter.step);
       return lists.candidates(wanted).map((candidate) => ({ file: read, lists, candidate }));
-    };
-    const places = limits ? withinTime(limits.meter, look) : look();
-    if (!places) return walk.missed('tooMuch');
-    for (const place of places) found.push(place);
+    });
+    if (!places.read) return walk.missed('tooMuch');
+    for (const place of places.value) found.push(place);
   });
   return { found, incomplete: walk.incomplete };
 }
@@ -250,7 +246,12 @@ export async function searchSource(
   budget: Budget = BUDGET,
   now?: () => number,
 ): Promise<SearchOutcome> {
-  const { found, incomplete } = await placesIn(root, wanted, budget, now);
-  const { sole, ...choice } = choose(found, wanted, ({ base, rel }, file) => base === root && rel === file);
+  const limits = clickLimits(budget);
+  const { found, incomplete } = await placesIn(root, wanted, budget, now, limits);
+  limits.meter.start();
+  const chosen = attempt(() => choose(found, wanted, ({ base, rel }, file) => base === root && rel === file));
+  // Too many places to tell apart in the time: nothing is certain.
+  if (!chosen.read) return { count: found.length, conditional: false, incomplete: 'tooMuch', sole: null };
+  const { sole, ...choice } = chosen.value;
   return { ...choice, incomplete, sole: sole && (await lookAt(root, sole, wanted.from)) };
 }

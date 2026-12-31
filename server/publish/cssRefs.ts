@@ -13,9 +13,10 @@ export interface CssRef {
 }
 
 // A comment is matched so that what's in it isn't read. The three strings an address can be in are by `@import`
-// (`"x"`, `'x'`, `url(x)`) and by `url(`. None can nest, so none can take long.
+// (`"x"`, `'x'`, `url(x)`) and by `url(`. None can nest, and an address with no quotes has
+// no bracket in it, so none runs on past where the next could start.
 const TOKENS =
-  /\/\*[\s\S]*?\*\/|(@import\s+)(?:url\(\s*)?(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^\s;)"']+))|\burl\(\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^\s)"'\\]+))\s*\)/gi;
+  /\/\*[\s\S]*?\*\/|(@import\s+)(?:url\(\s*)?(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^\s;)"']+))|\burl\(\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^\s()"'\\]+))\s*\)/gi;
 
 /**
  * The stylesheet up to a comment that never ends, which hides the rest of it anyway. Without this, text made of `/*`

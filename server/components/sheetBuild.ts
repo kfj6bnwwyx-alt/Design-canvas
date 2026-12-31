@@ -11,6 +11,7 @@ import { loadsEachModule } from '../detect/unbundled.ts';
 import { detectVersions } from '../detect/versions.ts';
 import { devBase, returnedObjectAt, VITE_CONFIGS } from '../detect/viteHmr.ts';
 import { readProjectFile } from '../ownFile.ts';
+import { goThrough } from '../readBudget.ts';
 import type { Span } from './codeSpans.ts';
 import { BuildScripts } from './sheetCommands.ts';
 import { SourceCode } from './sourceCode.ts';
@@ -28,6 +29,7 @@ const unsure = (what: string): string =>
   `The canvas can’t tell what this project’s build takes (${what.slice(0, 100)}), so no sheet page is written.`;
 
 const UNREAD = unsure('its Vite config couldn’t be read');
+const MANY = unsure('its Vite config is made of many files');
 
 /** What a Vite config may be made with that is known to add no page to a build. */
 const KNOWN = [
@@ -174,7 +176,8 @@ async function followed(file: string, source: SourceCode): Promise<string[] | st
   if (!names) return unsure('its Vite config');
   const other = names.find((name) => !name.startsWith('.') && !isKnown(name));
   if (other !== undefined) return unsure(`its Vite config uses ${other}`);
-  const own = names.filter((name) => name.startsWith('.') && !name.endsWith('.json'));
+  const own = [...new Set(names)].filter((name) => name.startsWith('.') && !name.endsWith('.json'));
+  if (own.length > MAX_FILES) return MANY;
   const files = await Promise.all(own.map((name) => ownFile(file, name)));
   if (files.includes(null)) return UNREAD;
   const ours = await Promise.all(files.map((f) => f !== null && isOurs(f)));
@@ -194,7 +197,7 @@ async function readConfig(file: string): Promise<ConfigRead> {
     const why = whyFile(text, source) ?? (typeof more === 'string' ? more : null);
     if (why) return { why, code };
     for (const next of more) files.add(next);
-    if (files.size > MAX_FILES) return { why: unsure('its Vite config is made of many files'), code };
+    if (files.size > MAX_FILES) return { why: MANY, code };
     code += source.code;
   }
   return { why: null, code };
@@ -228,7 +231,8 @@ async function placeIn(root: string): Promise<SheetPlace> {
   if (why) return { why };
   const script = await new BuildScripts(root, pkg?.scripts).whichMayTake();
   if (script !== null) return { why: unsure(`its script "${script}" isn’t Vite’s build alone`) };
-  return baseIn((await read(file)) ?? '', code);
+  const text = (await read(file)) ?? '';
+  return goThrough(config, 'base', text, () => baseIn(text, code), { why: UNREAD });
 }
 
 export const sheetPlace = (root: string): Promise<SheetPlace> =>

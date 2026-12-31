@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { cpuNow } from '../../scripts/cpuTime.ts';
 import { removeProject, writeProject } from './project.testing.ts';
 import { BuildScripts } from './sheetCommands.ts';
 
@@ -98,5 +99,13 @@ describe('a project’s build scripts', () => {
     expect(await listed('{"include":["src"]}')).toBeNull();
     expect(await listed('{"include":["src", ".canvas-sheet"]}')).toBe('build');
     expect(await listed('{"include":["\\u002ecanvas-sheet"]}')).toBe('build');
+  });
+
+  it('that run each other over and over are not followed for ever', async () => {
+    const all = (name: string) => Array(30).fill(`npm run ${name}`).join(' && ');
+    const scripts = { build: all('a'), a: all('b'), b: all('c'), c: all('d'), d: 'rm -rf x' };
+    const started = cpuNow();
+    expect(await mayTake(scripts)).toBe('build');
+    expect(cpuNow() - started).toBeLessThan(1000);
   });
 });

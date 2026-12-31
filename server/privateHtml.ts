@@ -2,7 +2,7 @@
 // last-seen snapshot was written without it, taking it out of a draft that is published, and out of an element's
 // markup recorded before the page marked it, before anyone else is given it.
 
-import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
+import { type DefaultTreeAdapterMap, serialize } from 'parse5';
 import {
   hasPrivateMark,
   keptUnderMark,
@@ -13,6 +13,7 @@ import {
   PRIVATE_MARKS,
 } from '../src/shared/privacy.ts';
 import { SCROLL_MARK } from '../src/shared/snapshots.ts';
+import { parsePage } from './parsePage.ts';
 import { selectedIn } from './privateSelect.ts';
 import { withStyle } from './publish/draftStyle.ts';
 
@@ -77,7 +78,7 @@ const MAY_BE_MARKED = new RegExp(
 export function leavesOutPrivate(html: string, selectors: readonly string[]): boolean {
   if (!selectors.length && !MAY_BE_MARKED.test(html)) return true;
   try {
-    const doc = parse(html);
+    const doc = parsePage(html);
     return allMasked(doc, selectedIn(doc, selectors));
   } catch {
     return false; // Too deep to be looked through, so it isn't known to.
@@ -146,7 +147,7 @@ export function withoutSecrets(node: Node, alone = false): void {
  * can't be followed, naming it.
  */
 export function maskedPage(html: string, selectors: readonly string[]): { html: string; masked: number } {
-  const doc = parse(html);
+  const doc = parsePage(html);
   const before = serialize(doc);
   const masked = maskTree(doc, selectors);
   withoutSecrets(doc);
@@ -157,7 +158,7 @@ export function maskedPage(html: string, selectors: readonly string[]): { html: 
 
 /** A page's HTML with none of its scripts: a draft runs none, and they hold what the page was given of a person. */
 export function withoutScripts(html: string): string {
-  const doc = parse(html);
+  const doc = parsePage(html);
   const take = (node: Node): number => {
     const own = 'childNodes' in node ? node.childNodes : [];
     const kept = own.filter((c) => c.nodeName !== 'script');

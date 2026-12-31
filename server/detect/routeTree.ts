@@ -1,6 +1,11 @@
 // The pages a tree of routes makes, whatever router it was read from (React Router, Vue Router): each route has a
 // path relative to its parent's, or none (a layout), and a route is a page to offer only where it has one address.
 
+import { spend } from '../readBudget.ts';
+
+/** What a route costs of the reading's share, besides its path's length, which each under it goes over again. */
+const PER_ROUTE = 20;
+
 export interface RouteNode {
   /** The route's own path; null for a layout with none. */
   path: string | null;
@@ -17,6 +22,7 @@ const isDynamic = (path: string) => /[:*?()[\]$]/.test(path);
 /** `base` and a relative `path` joined; an absolute path stands alone. No trailing slash, none doubled. */
 export function joinPath(base: string, path: string): string {
   const joined = path.startsWith('/') ? path : `${base}/${path}`;
+  spend(joined.length);
   return `/${joined.split('/').filter(Boolean).join('/')}`;
 }
 
@@ -35,6 +41,7 @@ const isUnpatterned = (path: string) => path.split('/').some((part) => isDynamic
 /** `skips`: the routes, by their own path, to leave out with everything under them. */
 function collect(nodes: RouteNode[], base: string, out: Set<string>, skips: (path: string) => boolean): void {
   for (const node of nodes) {
+    spend(PER_ROUTE);
     if (node.unknown) continue;
     if (node.index) {
       out.add(base);
@@ -56,6 +63,7 @@ const isNotFound = (path: string) => path === '*' || path === '/*';
  */
 export function hasDynamicRoute(nodes: RouteNode[]): boolean {
   return nodes.some((node) => {
+    spend(PER_ROUTE);
     const own = node.path ?? '';
     if (node.unknown || (!node.index && isDynamic(own) && !isNotFound(own))) return true;
     return hasDynamicRoute(node.children);

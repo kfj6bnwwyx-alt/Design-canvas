@@ -53,7 +53,7 @@ const BLOCK = '█';
 export const maskText = (text: string): string => text.replace(/\S/g, BLOCK);
 
 /** Whether a text is nothing but blocks: there is nothing in it to call an element by. */
-export const isMasked = (text: string): boolean => /^[█…\s]*█[█…\s]*$/.test(text);
+export const isMasked = (text: string): boolean => text.includes(BLOCK) && /^[█…\s]*$/.test(text);
 
 /* ------------------------------------------------------------------ secrets by name */
 

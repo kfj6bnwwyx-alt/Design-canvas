@@ -8,6 +8,7 @@ import { type CodexNote, withCodexNote } from '../src/shared/codexNote.ts';
 import type { ElementAsked } from '../src/shared/components.ts';
 import { draftPage } from '../src/shared/drafts.ts';
 import { PASS_HASH } from '../src/shared/pageKey.ts';
+import type { ProjectInfo } from '../src/shared/project.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
 import { localPerson } from './activity.ts';
 import type { Agent } from './agents/types.ts';
@@ -37,7 +38,7 @@ import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { oneAddress } from './oneAddress.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
-import { refuseWritesIn } from './ownFile.ts';
+import { clearStaleTemporaries, refuseWritesIn } from './ownFile.ts';
 import { PageKeys } from './pageKeys.ts';
 import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { followPrivate, type PrivateNow } from './privateNow.ts';
@@ -46,6 +47,7 @@ import { watchProjectCode } from './projectCode.ts';
 import { isProtectedRoot, protectedRootNote } from './protectedRoot.ts';
 import { type ReviewOptions, TargetProxy } from './proxy.ts';
 import { appFetcher } from './publish/appFetch.ts';
+import { oneAtATime } from './readBudget.ts';
 import { RouteSettingFile } from './routeSetting.ts';
 import { leaveOutSaid } from './routes/snapshots.ts';
 import { canvasRoutes, type RouteOptions } from './routes.ts';
@@ -175,10 +177,12 @@ export async function projectRoot(project: string): Promise<string> {
 
 /** Safe mode's settings, with what it refuses going to the caller and the shell. */
 function safeMode({ safe, onBlocked }: CanvasOptions, events: EventStream, root: string) {
+  // A page of the app's can open sockets as fast as it likes, and each asks.
+  const hmrPath = oneAtATime(() => viteHmrPath(root));
   return (
     safe && {
       allow: safe.allow,
-      hmrPath: () => viteHmrPath(root),
+      hmrPath,
       onBlocked: (blocked: BlockedRequest) => {
         onBlocked?.(blocked);
         events.send('blocked', blocked);
@@ -310,6 +314,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
+  else await clearStaleTemporaries(root);
   const person = await localPerson(root);
   const config = firstConfig(
     proxy,
@@ -424,6 +429,8 @@ interface Parts {
   claude: ClaudeOnCanvas;
   runs: ClaudeRuns;
   stores: Stores;
+  /** What the project is, as it is now. */
+  detected: () => Promise<ProjectInfo>;
   context: ReturnType<typeof contextCache>;
   drafts: DraftFiles;
   devServer: DevServer;
@@ -511,7 +518,7 @@ async function buildServers(parts: Parts) {
     hiddenCopies: stores.hiddenCopies,
     activity: stores.activity,
     context,
-    project: () => detectProject(opts.project),
+    project: parts.detected,
     declared: parts.declared,
     pages,
     stories: async () => {
@@ -529,12 +536,14 @@ async function buildServers(parts: Parts) {
   return { routes, app, draftsServer, tidiedDrafts };
 }
 
+type Styles = ReturnType<typeof contextCache>['styles'];
+
 /** A token's declarations read now from the folder the context reads; a home or root folder is no project. */
-function declaredNow(project: string, keepsNothing: boolean, styles: ReturnType<typeof contextCache>['styles']) {
+function declaredNow(opts: CanvasOptions, detected: Parts['detected'], keepsNothing: boolean, styles: Styles) {
   return async (name: string) => {
     if (keepsNothing) return null;
-    const { root } = await detectProject(project);
-    return declaredTokens(root ?? path.resolve(project), name, styles);
+    const { root } = await detected();
+    return declaredTokens(root ?? path.resolve(opts.project), name, styles);
   };
 }
 
@@ -571,20 +580,22 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   // What the project leaves out of every copy of a page, changed by hand: every tab asks again, and tells its screens.
   const leftOut = await followPrivate(root, () => events.send('private-setting', {}));
   const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort, leftOut);
-  const context = contextCache(opts.project, !keepsNothing);
+  const context = contextCache(opts.project, !keepsNothing, project.code.stamp);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
+  // However many ask at once, a tab each or a program over and over, the project is gone through once at a time.
+  const detected = oneAtATime(() => detectProject(opts.project));
   const named = {
-    project: () => detectProject(opts.project),
+    project: detected,
     app: () => (opts.noApp || proxy.keepsCookies ? null : { live: proxy.address.live, named: proxy.address.named }),
     fetchApp: appFetcher(SITEMAP_MAX),
   };
-  const pages = pageSuggester(named);
+  const pages = oneAtATime(pageSuggester(named));
   const stories = storyIndexReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
   // Which param routes are one page for edits: what the project's code names, and what the person says of it.
   const routeSetting = new RouteSettingFile(root);
   const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
-  const readRoutes = ownRoutes(named.project);
+  const readRoutes = oneAtATime(ownRoutes(named.project));
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
   const components = config.componentsOn ? new ComponentReader(root, project.code.stamp) : null;
@@ -608,7 +619,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     runs,
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
-    routes: routeKnowledge(named),
+    routes: oneAtATime(routeKnowledge(named)),
     stories: storiesOf(stories),
     editRoutes,
     drafts,
@@ -621,7 +632,8 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     onlyKnownPages: !!opts.sourceHere && proxy.keepsCookies,
   });
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
-    declared: declaredNow(opts.project, keepsNothing, context.styles),
+    detected,
+    declared: declaredNow(opts, detected, keepsNothing, context.styles),
     asked,
     components,
     sheets,

@@ -21,8 +21,8 @@ const NAMED_FILE = /(?:^|[^a-z0-9-])([a-z0-9][a-z0-9-]*)\.html\b/g;
  */
 const BUILT_NAVIGATION =
   /(?:\blocation(?:\.href)?\s*=(?!=)|\.href\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace)\s*\(|\b(?:open|navigate)\s*\(|\b(?:router|history|Router)\s*\.\s*(?:push|replace|pushState|replaceState)\s*\()(?!\s*(["'`])(?:(?!\1)[^$\n\\])*\1\s*(?:[),;\n}]|$))/;
-/** A script's text: a `<script>`'s, or an inline handler's. */
-const SCRIPT_TEXT = /<script\b[^>]*>([\s\S]*?)(?:<\/script|$)|\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+/** A script's text (a tag that never ends holds the rest, and is no script): a `<script>`'s, or an inline handler's. */
+const SCRIPT_TEXT = /<script\b[^>]*(?:>([\s\S]*?)(?:<\/script|$)|$)|\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const STRING = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,200})\1/g;
 const DATA_VALUE = /\sdata-[\w-]+\s*=\s*(?:"([^"]{1,200})"|'([^']{1,200})')/gi;
 /** A refresh's address: `content="0; url=next"`. */

@@ -1,8 +1,9 @@
 // Pointing a draft's links to the app at the copies of those files beside the board (appCopy.ts): the stylesheets and
 // icons it links, its images, and the addresses in its own styles. What is none of the app's is left as it was.
 
-import { type DefaultTreeAdapterMap, parse, serialize } from 'parse5';
+import { type DefaultTreeAdapterMap, serialize } from 'parse5';
 import { parseSrcset, writeSrcset } from '../../src/shared/srcset.ts';
+import { parsePage } from '../parsePage.ts';
 import type { AppCopier } from './appCopy.ts';
 import type { Want } from './appTypes.ts';
 import { copySet } from './setCopy.ts';
@@ -131,7 +132,7 @@ async function pointSet(el: Element, app: AppCopier): Promise<boolean> {
  */
 export async function withAppFiles(html: string, app: AppCopier): Promise<string> {
   try {
-    const doc = parse(html);
+    const doc = parsePage(html);
     const found = namedIn(doc);
     const changed = await Promise.all([
       ...found.slots.map((slot) => pointSlot(slot, app)),

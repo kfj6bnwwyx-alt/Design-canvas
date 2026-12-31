@@ -1,3 +1,4 @@
+import { spend } from '../readBudget.ts';
 import { group, topLevelItems } from './sassSource.ts';
 
 // A Sass map read as text: written out (`(1: 4px, "brand": #123456)`), merged (`map-merge($theme-colors, (…))`) or
@@ -5,7 +6,7 @@ import { group, topLevelItems } from './sassSource.ts';
 
 export type SassMap = Map<string, string>;
 
-const ENTRY = /^\s*(?:"([^"]*)"|'([^']*)'|([\w.-]+))\s*:\s*([\s\S]+?)\s*$/;
+const ENTRY = /^\s*(?:"([^"]*)"|'([^']*)'|([\w.-]+))\s*:([\s\S]+)$/;
 
 /** A map written out, parentheses and all; null when the text isn't one or an entry isn't `key: value`. */
 function literal(text: string): SassMap | null {
@@ -14,7 +15,7 @@ function literal(text: string): SassMap | null {
     if (!item.trim()) continue;
     const entry = ENTRY.exec(item);
     if (!entry) return null;
-    map.set(entry[1] ?? entry[2] ?? entry[3], entry[4]);
+    map.set(entry[1] ?? entry[2] ?? entry[3], entry[4].trim());
   }
   return map;
 }
@@ -36,5 +37,7 @@ export function readMap(text: string, named: Named): SassMap | null {
   const args = topLevelItems(group(t, merge[0].length - 1));
   if (args.length !== 2) return null;
   const [a, b] = args.map((arg) => readMap(arg, named));
-  return a && b ? new Map([...a, ...b]) : null;
+  if (!a || !b) return null;
+  spend(a.size + b.size);
+  return new Map([...a, ...b]);
 }
