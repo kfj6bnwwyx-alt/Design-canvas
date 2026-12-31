@@ -10,7 +10,8 @@ export class PageAnswers<Answer extends { requestId: string }> {
 
   constructor(private readonly prefix: string) {}
 
-  ask(send: (requestId: string) => void): Promise<Answer | null> {
+  /** `within`: how long the page has, in ms, for a question that takes it longer. */
+  ask(send: (requestId: string) => void, within = TIMEOUT): Promise<Answer | null> {
     const requestId = `${this.prefix}${++this.n}`;
     return new Promise((resolve) => {
       const done = (answer: Answer | null) => {
@@ -18,7 +19,7 @@ export class PageAnswers<Answer extends { requestId: string }> {
         this.waiting.delete(requestId);
         resolve(answer);
       };
-      const timer = setTimeout(() => done(null), TIMEOUT);
+      const timer = setTimeout(() => done(null), within);
       this.waiting.set(requestId, done);
       send(requestId);
     });

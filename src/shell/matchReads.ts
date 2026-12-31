@@ -8,6 +8,9 @@ import { restingScreens } from './restingScreens.ts';
 
 export type MatchesRead = Extract<InspectorMessage, { type: 'matches-read' }>;
 
+/** How long a page has to measure its places, in ms: many big ones take a slow machine well over a second. */
+const MEASURE_WITHIN = 5000;
+
 export const matchReads = new PageAnswers<MatchesRead>('m');
 
 /** What a screen has now, or with `again` those same ones; null where it doesn't answer. One at rest is woken first. */
@@ -17,7 +20,8 @@ export const askMatches = async (
   again?: MatchRef[],
 ): Promise<MatchesRead | null> => {
   await restingScreens.whenLive(frameId);
-  return matchReads.ask((requestId) =>
-    inspectors.send(frameId, { type: 'read-matches', requestId, ...(again && { again }) }),
+  return matchReads.ask(
+    (requestId) => inspectors.send(frameId, { type: 'read-matches', requestId, ...(again && { again }) }),
+    again && MEASURE_WITHIN,
   );
 };
