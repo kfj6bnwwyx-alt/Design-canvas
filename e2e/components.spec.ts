@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import type { NamedThing } from '../src/shared/names.ts';
 import { inspectorStarted, screen, screenSettled } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
@@ -948,15 +949,16 @@ const paddings = (page: Page, at: number) =>
     .evaluateAll((all) => all.map((b) => getComputedStyle(b).padding));
 
 /** The button's sheet and three options of it beside the app's own screen, which is the first. */
-async function explore(page: Page) {
+async function explore(page: Page, { wish = 'More room, or less', count = 3, first = async () => {} } = {}) {
   // Three of Claude's runs, and two pages that have to come to rest between them.
   test.setTimeout(90_000);
   await open(page);
   await openPage(page, 'Button');
-  await optionsOf(page).getByRole('textbox', { name: 'What should they try?' }).fill('More room, or less');
+  await optionsOf(page).getByRole('textbox', { name: 'What should they try?' }).fill(wish);
+  await first();
   await optionsOf(page).getByRole('button', { name: 'Explore options' }).click();
-  await expect(page.getByRole('button', { name: 'Pick this' })).toHaveCount(3, { timeout: 40_000 });
-  await expect(screens(page)).toHaveCount(5);
+  await expect(page.getByRole('button', { name: 'Pick this' })).toHaveCount(count, { timeout: 40_000 });
+  await expect(screens(page)).toHaveCount(2 + count);
 }
 
 test('one of three options of a component is picked, and the sheet and the app’s own screen come to look like it', async ({
@@ -992,6 +994,10 @@ test('one of three options of a component is picked, and the sheet and the app�
 
 test('each part of a component that came out unlike the option is listed, and is a way to it', async ({ page }) => {
   await withSheet({ [BUTTON]: toned() }, async () => {
+    let names: NamedThing[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/names')) names = request.postDataJSON().names;
+    });
     await explore(page);
     await labelled(page, 'Compact').getByRole('button', { name: 'Pick this' }).click();
     await expect(compared(page)).toContainText('3 parts differ', { timeout: 40_000 });
@@ -1002,7 +1008,65 @@ test('each part of a component that came out unlike the option is listed, and is
       .getByRole('button', { name: /Button\/loud\/default/ })
       .click();
     await expect(name(page)).toHaveText(/^div/);
+    // It is that example, in the sheet and not in the option, that is picked.
+    const picked = async () => {
+      const at = names.find((n) => n.kind === 'element');
+      if (!at?.selector || at.page !== '/.canvas-sheet/Button.html') return null;
+      return screen(page, 1).locator(at.selector).getAttribute('data-canvas-cell');
+    };
+    await expect.poll(picked).toBe('Button/loud/default');
   });
+});
+
+test('options are explored right after the sheet was asked for, with one sheet and nothing left waiting', async ({
+  page,
+}) => {
+  await withSheet({ [BUTTON]: toned() }, async () => {
+    // Both at once, as two quick clicks are where the project takes long to read.
+    await explore(page, { first: () => showSheet(page).click({ noWaitAfter: true }) });
+    await expect(optionsOf(page).getByRole('button', { name: 'Explore options' })).not.toHaveAttribute('aria-disabled');
+    await expect(page.locator('.device-label', { hasText: 'Button sheet' })).toHaveCount(1);
+  });
+});
+
+test('an option in a weight the sheet doesn’t use is drawn in that font, and one whose font isn’t there says so', async ({
+  page,
+}) => {
+  const fonts = 'fixtures/components/src/fonts';
+  const css = 'fixtures/components/src/style.css';
+  const was = await fs.readFile(css, 'utf8');
+  const face = (weight: number, file: string) =>
+    `@font-face { font-family: Geo; font-weight: ${weight}; src: url('./fonts/${file}') format('truetype'); }\n`;
+  // The heaviest is there for the build and is no font at all.
+  const own = `${face(400, 'geo.ttf')}${face(700, 'geo-bold.ttf')}${face(900, 'geo-black.ttf')}.btn { font-family: Geo, monospace; font-weight: 400; }\n`;
+  try {
+    await fs.mkdir(fonts, { recursive: true });
+    for (const file of ['geo.ttf', 'geo-bold.ttf'])
+      await fs.copyFile('fixtures/tailwind-html/fixture-font.ttf', `${fonts}/${file}`);
+    await fs.writeFile(`${fonts}/geo-black.ttf`, 'not a font');
+    await fs.writeFile(css, `${own}${was}`);
+    await withSheet({ [BUTTON]: toned() }, async () => {
+      await explore(page, { wish: 'Another weight', count: 2 });
+      const loaded = (at: number, weight: string) =>
+        screen(page, at)
+          .locator('body')
+          .evaluate(
+            (_, of) =>
+              [...document.fonts].some((f) => f.family.includes('Geo') && f.weight === of && f.status === 'loaded'),
+            weight,
+          );
+      await expect.poll(() => loaded(2, '700')).toBe(true);
+      await expect(labelled(page, 'Bold')).not.toContainText('Font missing');
+      await expect(labelled(page, 'Heavy')).toContainText('Font missing');
+      await expect(labelled(page, 'Heavy').getByText('Font missing')).toHaveAttribute('title', /Geo 900/);
+      await shot(page, 'option-fonts');
+      await labelled(page, 'Bold').getByRole('button', { name: 'Pick this' }).click();
+      await expect(compared(page)).toContainText('Looks like the option', { timeout: 40_000 });
+    });
+  } finally {
+    await fs.writeFile(css, was);
+    await fs.rm(fonts, { recursive: true, force: true });
+  }
 });
 
 test('keeping the component as it is takes the options away and asks Claude for nothing', async ({ page }) => {

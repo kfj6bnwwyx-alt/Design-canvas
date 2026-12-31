@@ -68,11 +68,19 @@ it('draws none where the sheet didn’t come, and says so', async () => {
   expect(doors.ask).not.toHaveBeenCalled();
 });
 
-it('waits for a sheet that is being made', async () => {
-  const { press, show, now } = setup('B sheet');
+it('follows a sheet that is being made, and says so where that is another’s', async () => {
+  const { press, show, doors, now } = setup('B sheet');
   await press();
-  expect(show).not.toHaveBeenCalled();
+  expect(show).toHaveBeenCalledTimes(1);
+  expect([now().busy, now().notice, doors.ask.mock.calls.length]).toEqual([true, null, 0]);
+  await act(async () => then?.('busy'));
+  expect(now().busy).toBe(false);
   expect(now().notice).toBe('Claude is making the B sheet. Explore options again once it’s there.');
+  // Its own: the options come after it.
+  whole = true;
+  await press();
+  await act(async () => then?.('shown'));
+  expect(doors.ask).toHaveBeenCalledTimes(1);
 });
 
 it('waits for a sheet that is only just being put on the board, and then draws options of it', async () => {
@@ -92,7 +100,7 @@ it('never waits for good: a sheet of another that is being made is said', async 
   await act(async () => then?.('busy'));
   expect([now().busy, now().notice]).toEqual([
     false,
-    'Claude is making another sheet. Explore options of A again once it’s there.',
+    'Claude is making another sheet. Explore options again once it’s there.',
   ]);
   expect(doors.ask).not.toHaveBeenCalled();
 });

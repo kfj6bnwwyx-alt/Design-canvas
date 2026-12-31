@@ -93,10 +93,21 @@ function makeSheet() {
 
 /** How the fixture's button looks in each option of it: `Compact` is built for all but one of its tones. */
 const BUTTON_STYLES = {
-  Roomy: { padding: '14px 28px', borderRadius: '12px' },
+  Roomy: { padding: '14px 28px', borderRadius: '9999px', background: '#155dfc' },
   Compact: { padding: '2px 6px', borderRadius: '0px' },
   Marked: { padding: '8px 16px', borderRadius: '20px' },
 };
+/** In a weight the button isn't in now, of a font with a file for each, and in one whose file isn't there. */
+const WEIGHT_STYLES = { Bold: { fontWeight: '700' }, Heavy: { fontWeight: '900' } };
+const styleOf = (name) => BUTTON_STYLES[name] ?? WEIGHT_STYLES[name];
+/** The same look as it comes from a project's own classes, which write some of it another way. */
+const BUILT_STYLES = {
+  Roomy: { padding: '14px 28px', borderRadius: '3.35544e+07px', background: 'oklch(0.546 0.245 262.881)' },
+};
+const cssOf = (style) =>
+  Object.entries(style)
+    .map(([prop, value]) => `${prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${value}`)
+    .join(';');
 /** The text of the mark that comes after `before`. */
 const marked = (before) => prompt.split(before)[1]?.match(/<page-content>([\s\S]*?)<\/page-content>/)[1];
 
@@ -105,14 +116,13 @@ function drawnButtons(name) {
   const props = new Map(
     JSON.parse(marked('The examples and the props of each')).map((cell) => [cell.name, cell.props]),
   );
-  const { padding, borderRadius } = BUTTON_STYLES[name];
   return marked('Change nothing of the markup round the cells')
     .trim()
     .replace(/<div data-canvas-cell="([^"]+)">/g, (cell, of) => {
       const { tone, disabled, busy } = props.get(of) ?? {};
       const has = [tone && `data-tone="${tone}"`, disabled && 'disabled', busy && 'aria-busy="true"'].filter(Boolean);
       const mark = name === 'Marked' ? '<span aria-hidden="true">*</span> ' : '';
-      return `${cell}<button type="button" class="btn" ${has.join(' ')} style="padding:${padding};border-radius:${borderRadius}">${mark}Example</button>`;
+      return `${cell}<button type="button" class="btn" ${has.join(' ')} style="${cssOf(styleOf(name))}">${mark}Example</button>`;
     });
 }
 
@@ -120,7 +130,7 @@ function drawnButtons(name) {
 function changeButton() {
   const { name } = JSON.parse(marked('The option, as data:'));
   const { file } = JSON.parse(marked('for every use of it: not a copy'));
-  const style = JSON.stringify(BUTTON_STYLES[name]);
+  const style = JSON.stringify(BUILT_STYLES[name] ?? styleOf(name));
   const all = name === 'Compact' ? `tone === 'loud' ? undefined : ${style}` : style;
   const had = readFileSync(file, 'utf8');
   writeFileSync(file, had.replace('className="btn"', `className="btn" style={${all}}`));
@@ -170,7 +180,7 @@ if (prompt.includes('They want a page that shows the project’s real components
 } else if (prompt.includes('They picked an option for one of the project’s components')) {
   say(`I changed it to look like ${changeButton()}.`);
 } else if (prompt.includes('It is about one of the project’s components') && optionOf) {
-  for (const name of Object.keys(BUTTON_STYLES)) {
+  for (const name of Object.keys(prompt.includes('Another weight') ? WEIGHT_STYLES : BUTTON_STYLES)) {
     const answer = await call('draft_screen', {
       name,
       from_page: optionOf,
