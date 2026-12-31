@@ -84,14 +84,43 @@ const NOT_HERE: Record<string, string> = {
   broken: 'for tests',
 };
 
-/** The objects the shell's modules export: `export const name = new Store()`, `= makeStore()` or `= { … }`. */
-function exported(): string[] {
-  const files = readdirSync(import.meta.dirname).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'));
-  const made = /^export const ([a-z]\w*)(?:: [^=]+)? =\s+(?:new \w|\w+(?:<[^(]*>)?\(|\{)/gm;
-  return files.flatMap((f) =>
-    [...readFileSync(join(import.meta.dirname, f), 'utf8').matchAll(made)].map(([, name]) => name),
-  );
-}
+/** Collections a module of the shell's keeps to itself, behind functions: none of these is by a screen. */
+const KEPT_PRIVATE: Record<string, string> = {
+  'classAnswers.waiting': 'by request',
+  'draftCommit.commits': 'by field',
+  'headingMeasure.cache': 'by text',
+  'heldLetters.held': 'by key pressed',
+  'pageLoads.loads': 'pageLoads, above',
+  'probeSession.sessions': 'by project',
+  'styleChanges.counts': 'styleChanges, in the list',
+  'styleChanges.scripts': 'styleChanges, in the list',
+  'styleChanges.waiting': 'by request',
+};
+
+/** What `pattern` finds in the shell's modules, each with its file's name. */
+const inModules = (pattern: RegExp): { file: string; name: string }[] =>
+  readdirSync(import.meta.dirname)
+    .filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))
+    .flatMap((f) =>
+      [...readFileSync(join(import.meta.dirname, f), 'utf8').matchAll(pattern)].map(([, name]) => ({
+        file: f.replace(/\.tsx?$/, ''),
+        name,
+      })),
+    );
+
+/**
+ * The objects the shell's modules export: `export const name = new Store()`, `= makeStore()` or `= { … }`. Read from the
+ * text, so it can't see what a hook keeps in its own state or refs, a lone `let`, a type written over several lines, or
+ * a private object that isn't a Map or a Set made empty (`KEPT_PRIVATE`). Those are for whoever adds one to list.
+ */
+const MADE = /^export const ([a-z]\w*)(?:: .+?)? =\s+(?:new \w|\w+(?:<[^(]*>)?\(|\{)/gm;
+const exported = (): string[] => inModules(MADE).map(({ name }) => name);
+
+/** Private Maps and Sets made empty, to be filled later; those who listen aside. */
+const privates = (): string[] =>
+  inModules(/^const (\w+)(?:: .+?)? =\s+new (?:Weak)?(?:Map|Set)(?:<.*>)?\(\);/gm)
+    .filter(({ name }) => name !== 'listeners' && !/^[A-Z_]+$/.test(name))
+    .map(({ file, name }) => `${file}.${name}`);
 
 const frame = { id: 'f1', path: '/a', device: 'Laptop', x: 0, y: 0 } as FrameModel;
 const edit = { elementId: 'e1', edit: { changes: [] } } as unknown as TrackedEdit;
@@ -305,6 +334,10 @@ describe('the list of what is kept for a screen', () => {
   it('has every store the shell exports, but those named here with why not', () => {
     const known = new Set([...listed, ...Object.keys(NOT_HERE)]);
     expect(exported().filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it('has every Map and Set a module keeps to itself, or it is named here', () => {
+    expect(privates().sort()).toEqual(Object.keys(KEPT_PRIVATE).sort());
   });
 
   it('names only what there is', () => {
