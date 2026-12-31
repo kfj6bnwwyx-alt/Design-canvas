@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { isOpenTurn, type Turn } from '../shared/claude.ts';
 import type { MakeRequest, MatchRef } from '../shared/makeComponent.ts';
 import type { MovedRow } from './movedCheck.ts';
-import { type CheckDoors, type Found, findOut, lookAt, type MadeLook, parseLooks, startOver } from './movedRun.ts';
+import {
+  type CheckDoors,
+  type Found,
+  findOut,
+  keepLooks,
+  lookAt,
+  type MadeLook,
+  parseLooks,
+  startOver,
+} from './movedRun.ts';
 import { useLatest } from './useLatest.ts';
 
 /** How long a request the server has just taken may be missing from what it says is asked, in ms. */
@@ -74,12 +83,7 @@ function useKeptLooks(project: string | null) {
   // The project is only known once the server has said.
   if (kept.project !== project) setKept(read());
   useEffect(() => {
-    try {
-      if (kept.looks.length) sessionStorage.setItem(keyFor(kept.project), JSON.stringify(kept.looks));
-      else sessionStorage.removeItem(keyFor(kept.project));
-    } catch {
-      // Full or refused: they are kept for this load of the tab only.
-    }
+    keepLooks(keyFor(kept.project), kept.looks);
   }, [kept]);
   const change = (how: (looks: MadeLook[]) => MadeLook[]) => setKept((was) => ({ ...was, looks: how(was.looks) }));
   return [kept.looks, change] as const;

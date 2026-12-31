@@ -13,6 +13,7 @@ import { matchKey } from './makeForm.ts';
 const REASONS = {
   gone: 'couldn’t be found again.',
   unseen: 'couldn’t be measured before Claude began.',
+  unkept: 'took more room than the browser keeps for a tab, so how they looked was lost as this one loaded again.',
   late: 'waited for other work, and the code was changing as this began, so how they looked just before isn’t known.',
   offBoard: 'their screen is no longer on the board.',
   resized: 'their screen has another size now.',
@@ -98,8 +99,15 @@ function judged(frameId: string, before: MatchRead, after: MatchRead | null | Wh
 
 const worse = (a: Judged, b: Judged): Judged => (WORST.indexOf(b.is) > WORST.indexOf(a.is) ? b : a);
 
-/** What became of every match asked for, each once, however many sizes of its page are on the board. */
-export function movedOnBoard(looks: readonly Looked[], asked: readonly TakenOut[]): Moved {
+/**
+ * What became of every match asked for, each once, however many sizes of its page are on the board. `noLook` is why
+ * some may have no look from before.
+ */
+export function movedOnBoard(
+  looks: readonly Looked[],
+  asked: readonly TakenOut[],
+  noLook: 'unseen' | 'unkept' = 'unseen',
+): Moved {
   const all = new Map<string, Judged>();
   for (const { frameId, before, after } of looks) {
     before.forEach((match, i) => {
@@ -111,7 +119,7 @@ export function movedOnBoard(looks: readonly Looked[], asked: readonly TakenOut[
   const list = [...all.values()];
   const count = (is: Verdict['is']) => list.filter((j) => j.is === is).length;
   const unseen = new Set(asked.map(matchKey).filter((key) => !all.has(key))).size;
-  const why: Moved['why'] = unseen ? { unseen } : {};
+  const why: Moved['why'] = unseen ? { [noLook]: unseen } : {};
   for (const j of list) if (j.is === 'unchecked' && j.why) why[j.why] = (why[j.why] ?? 0) + 1;
   return {
     same: count('same'),

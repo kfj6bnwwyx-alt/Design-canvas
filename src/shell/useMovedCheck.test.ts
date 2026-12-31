@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Turn } from '../shared/claude.ts';
 import type { MatchRead } from '../shared/makeComponent.ts';
 import { MovedNotice } from './MovedNotice.tsx';
@@ -210,6 +210,60 @@ it('is kept for the tab, so one loaded again after the run still looks', async (
   await t.later(20_000);
   expect(again.result.current.notices).toMatchObject([{ found: { moved: { same: 2 } } }]);
   again.unmount();
+});
+
+describe('looks that are too big to keep for the tab', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  /** A tab's storage that has room for so many characters. */
+  const full = (most: number) => {
+    const items = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.length > most) throw new DOMException('full', 'QuotaExceededError');
+        items.set(key, value);
+      },
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    });
+    return items;
+  };
+
+  it('are compared all the same while the tab stays', async () => {
+    full(400);
+    const t = setup();
+    await t.send();
+    await t.say(turn('running'));
+    await t.say(turn('done'));
+    await t.later(20_000);
+    expect(t.result.current.notices).toMatchObject([{ found: { moved: { same: 2, unchecked: 0 } } }]);
+    t.unmount();
+  });
+
+  it('are said to be lost, never passed over, once it has loaded again', async () => {
+    full(400);
+    const t = setup();
+    await t.send();
+    await t.say(turn('running'));
+    t.unmount();
+    const again = t.mount();
+    await t.later(0);
+    t.state.turns = [turn('done')];
+    again.rerender();
+    await t.later(20_000);
+    expect(again.result.current.notices).toMatchObject([
+      { name: 'OrderCard', found: { moved: { same: 0, unchecked: 2, why: { unkept: 2 } } } },
+    ]);
+    again.unmount();
+  });
+
+  it('are let go of quietly where not even that much can be kept', async () => {
+    const items = full(0);
+    const t = setup();
+    await t.send();
+    expect(items.size).toBe(0);
+    t.unmount();
+  });
 });
 
 const shown = (notice: Partial<MadeNotice>) => {

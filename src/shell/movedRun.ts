@@ -30,6 +30,8 @@ export interface MadeLook {
   screens: ScreenLook[];
   /** The run waited behind another, which may have changed the places. */
   waited?: true;
+  /** There was no room in the tab for how they looked, so `screens` is empty since it loaded again. */
+  unkept?: true;
 }
 
 type Read = (frameId: string, refs: MatchRef[]) => Promise<(MatchRead | null)[] | null>;
@@ -155,7 +157,8 @@ export async function checkMoved(look: MadeLook, doors: CheckDoors): Promise<Mov
       after: left <= 0 || isBusy ? 'changing' : await readUntilStill(screen, changedAt, doors),
     });
     const looks = await inTurns(look.screens, AT_ONCE, read);
-    if (left <= 0 || isBusy || doors.lastChange() === changedAt) return movedOnBoard(looks, look.asked);
+    if (left <= 0 || isBusy || doors.lastChange() === changedAt)
+      return movedOnBoard(looks, look.asked, look.unkept && 'unkept');
   }
 }
 
@@ -224,10 +227,26 @@ const isLook = (v: unknown): v is MadeLook =>
   isComponentName(v.name) &&
   typeof v.sentAt === 'number' &&
   isFlag(v.waited) &&
+  isFlag(v.unkept) &&
   Array.isArray(v.asked) &&
   v.asked.every(isTaken) &&
   Array.isArray(v.screens) &&
   v.screens.every(isScreen);
+
+/** Keep them in the tab's storage. Where there's no room for how they looked, what was asked is kept without it. */
+export function keepLooks(key: string, looks: MadeLook[]): void {
+  const put = (what: MadeLook[]): boolean => {
+    try {
+      if (what.length) sessionStorage.setItem(key, JSON.stringify(what));
+      else sessionStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // Refused even that, they are kept for this load of the tab only.
+  if (!put(looks)) put(looks.map((look) => ({ ...look, screens: [], unkept: true })));
+}
 
 /** The looks kept in the tab's storage. */
 export function parseLooks(stored: string | null | undefined): MadeLook[] {
