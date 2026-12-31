@@ -42,8 +42,23 @@ function withoutNested(body: string): string {
 /** A name is looked for only where one starts: tried at every dash of a long run, reading one would take for ever. */
 const DECLARATION = /(?<![\w-])(--[\w-]+)\s*:\s*([^;]+);?/g;
 
-function declarations(body: string, into: Map<string, string>): void {
+/** What a declaration that is kept costs of the reading's share, besides going over it. */
+const PER_NAME = 10;
+
+/** Whether a name is taken in: a reader that wants only some says which, and none is held for nothing. */
+type Takes = (name: string, into: ReadonlyMap<string, string>) => boolean;
+const ALL: Takes = () => true;
+
+/** Names already there, and new ones while there are fewer than `most`: the first so many, each with its last value. */
+export const firstNames =
+  (most: number): Takes =>
+  (name, into) =>
+    into.size < most || into.has(name);
+
+function declarations(body: string, into: Map<string, string>, takes: Takes): void {
   for (const [, name, value] of withoutNested(body).matchAll(DECLARATION)) {
+    if (!takes(name, into)) continue;
+    spend(PER_NAME);
     into.set(name, value.trim());
   }
 }
@@ -58,6 +73,7 @@ function scan(
   depth: number,
   budget: { blocks: number },
   counts: (prelude: string) => boolean,
+  takes: Takes,
 ): void {
   let at = 0;
   while (at < css.length && budget.blocks-- > 0) {
@@ -67,9 +83,9 @@ function scan(
     const close = closing(css, open);
     const body = css.slice(open + 1, close);
     if (TRANSPARENT.test(prelude)) {
-      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget, counts);
+      if (depth < MAX_DEPTH) scan(body, into, depth + 1, budget, counts, takes);
     } else if (counts(prelude)) {
-      declarations(body, into);
+      declarations(body, into, takes);
     }
     at = close + 1;
   }
@@ -82,17 +98,24 @@ const isRootRule = (prelude: string): boolean =>
 /**
  * The custom properties declared on the root in this CSS, each with the text of its last declaration, in the order first
  * declared. `inlineTheme: false` leaves out `@theme inline`, whose names the page never gets as custom properties.
+ * `before`: what the sheets before this one declared, gone on from in a copy.
  */
-export function rootDeclarations(css: string, { inlineTheme = true } = {}): Map<string, string> {
-  const into = new Map<string, string>();
-  scan(css, into, 0, { blocks: MAX_BLOCKS }, (prelude) =>
-    INLINE_THEME.test(prelude) ? inlineTheme : isRootRule(prelude),
-  );
+export function rootDeclarations(
+  css: string,
+  {
+    inlineTheme = true,
+    takes = ALL,
+    before,
+  }: { inlineTheme?: boolean; takes?: Takes; before?: Map<string, string> } = {},
+): Map<string, string> {
+  const into = new Map(before);
+  const counts = (prelude: string) => (INLINE_THEME.test(prelude) ? inlineTheme : isRootRule(prelude));
+  scan(css, into, 0, { blocks: MAX_BLOCKS }, counts, takes);
   return into;
 }
 
 /** The custom properties declared on the root or the body (`body`, `body.night`), for saying which files declare a token. */
-export function pageDeclarations(css: string): Map<string, string> {
+export function pageDeclarations(css: string, takes: Takes = ALL): Map<string, string> {
   const into = new Map<string, string>();
   scan(
     css,
@@ -100,6 +123,7 @@ export function pageDeclarations(css: string): Map<string, string> {
     0,
     { blocks: MAX_BLOCKS },
     (prelude) => isRootRule(prelude) || (!prelude.startsWith('@') && couldNameBody(prelude)),
+    takes,
   );
   return into;
 }
@@ -131,7 +155,7 @@ function look(css: string, name: string, chain: string[], budget: { blocks: numb
     const close = closing(css, open);
     const body = css.slice(open + 1, close);
     const own = new Map<string, string>();
-    if (!readAsRoot(under)) declarations(body, own);
+    if (!readAsRoot(under)) declarations(body, own, (said) => said === name);
     const value = own.get(name);
     if (value !== undefined) return { value, where: whereOf(under) };
     const inside = under.length <= MAX_DEPTH ? look(body, name, under, budget) : null;

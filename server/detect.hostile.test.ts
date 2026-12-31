@@ -25,7 +25,7 @@ const PACKAGE = JSON.stringify({ dependencies: { tailwindcss: '^4', vite: '^8', 
 const HOSTILE = {
   'package.json': PACKAGE,
   'vite.config.ts': `export default ${over('a:const a ', 200_000)}`,
-  'src/index.css': `@import "tailwindcss";\n@theme{${over('--color-a#:red;--color-a#:initial;', 480_000)}`,
+  'src/index.css': `@import "tailwindcss";\n@theme{${over('--color-a#:red;--color-a#-*:initial;', 480_000)}`,
   'src/router.tsx': `import { createBrowserRouter } from 'react-router';\n${over('routes:[', 200_000)}`,
 };
 
@@ -83,4 +83,30 @@ it('gives a `.gitignore` one share for all the paths asked of it, and says when 
   const context = await contextCache(root)();
   expect(cpuNow() - started).toBeLessThan(3000);
   expect(context.gaps.join('\n')).toContain("Couldn't read .gitignore");
+});
+
+/** The most of the processor's time that went by with nothing else let in, in ms, and all of it. */
+async function heldBy(run: () => Promise<unknown>): Promise<{ held: number; all: number }> {
+  const started = cpuNow();
+  let [last, held, over] = [started, 0, false];
+  const look = () => {
+    const now = cpuNow();
+    [held, last] = [Math.max(held, now - last), now];
+    if (!over) setImmediate(look);
+  };
+  setImmediate(look);
+  await run();
+  over = true;
+  look();
+  return { held, all: last - started };
+}
+
+it('lets others in between the sheets of the context, and keeps no more names than it gives', async () => {
+  const sheet = (i: number) => `:root{${Array.from({ length: 33_000 }, (_, j) => `--t${i}x${j}:1;`).join('')}}`;
+  const files = Object.fromEntries(Array.from({ length: 290 }, (_, i) => [`src/s${i}.css`, sheet(i)]));
+  const ask = contextCache(await project({ 'package.json': '{}', ...files }));
+  const { held, all } = await heldBy(ask);
+  expect(held).toBeLessThan(2000);
+  expect(all).toBeLessThan(8000);
+  expect(Object.keys((await ask()).tokens)).toHaveLength(300);
 });

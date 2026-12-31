@@ -108,7 +108,7 @@ export function asChecked(text: string, inspector: SnapshotInspector): boolean {
  * didn't come out as checked, so the caller serves it with no script at all.
  */
 export function inspectableSnapshot(html: string, inspector: SnapshotInspector): string | null {
-  const made = pageShare(html, () => {
+  const made = pageShare(() => {
     const out = disarmedDraft(html, {
       scripts: true,
       maxTags: MAX_SNAPSHOT_TAGS,

@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { CssFramework } from '../../src/shared/edit.ts';
 import type { BootstrapTheme, BootstrapUnread, TailwindTheme } from '../../src/shared/project.ts';
 import { readProjectFile } from '../ownFile.ts';
-import { bounded, goThrough, noteUnread } from '../readBudget.ts';
+import { bounded, goThrough, letOthersIn, noteUnread } from '../readBudget.ts';
 import { type BootstrapReading, readAssignments } from './bootstrapTheme.ts';
 import { type FromCompiled, filledFromCompiled, readBuild } from './compiledBootstrap.ts';
 import { pageLinksBootstrap } from './loose.ts';
@@ -73,6 +73,7 @@ async function readSass(root: string, files: string[]): Promise<BootstrapReading
   for (const file of files) {
     const text = await readProjectFile(file).catch(() => '');
     said.push(goThrough(path.relative(root, file), 'sass', text, statements, NOTHING_SET));
+    await letOthersIn();
   }
   const all = together(said);
   const length = all.reduce((sum, { name, value }) => sum + name.length + value.length, 0);

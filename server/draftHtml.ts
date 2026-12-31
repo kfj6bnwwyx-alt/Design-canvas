@@ -210,7 +210,7 @@ function untilStable(html: string, o: DisarmOptions): string | null {
 export function disarmedDraft(html: string, o: DisarmOptions = {}): string {
   const { head } = o;
   const whole = (page: string) => (head ? lastPass(page, { ...o, head }) : page);
-  const made = pageShare(html, () => {
+  const made = pageShare(() => {
     const out = disarmed(html, o);
     return 'why' in out ? out : { page: whole(out.page) };
   });
@@ -220,8 +220,14 @@ export function disarmedDraft(html: string, o: DisarmOptions = {}): string {
 }
 
 /** What is shown for a page whose share ran out. The parser and writer recurse, so a deep enough one is out of stack. */
-export const notGoneThrough = (by: RanOutOf, o: DisarmOptions = {}): string =>
-  NOT_SHOWN(by === 'depth' ? 'its markup goes too deep.' : 'its markup takes too long to go through.', o);
+export const notGoneThrough = (by: RanOutOf, o: DisarmOptions = {}): string => NOT_SHOWN(WHY_NOT[by], o);
+
+/** Only tags deep in each other, or marks left open that are made again in each part after them, take all of a page's steps. */
+export const WHY_NOT: Record<RanOutOf, string> = {
+  steps: 'its tags, left open or deep inside each other, make too much to go through.',
+  clock: 'its markup takes too long to go through.',
+  depth: 'its markup goes too deep.',
+};
 
 function disarmed(html: string, o: DisarmOptions): { page: string } | { why: string } {
   if (tooManyTags(html, o.maxTags)) return { why: 'it has too many tags.' };

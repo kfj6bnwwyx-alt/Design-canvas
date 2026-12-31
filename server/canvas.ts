@@ -564,7 +564,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   // What the project leaves out of every copy of a page, changed by hand: every tab asks again, and tells its screens.
   const leftOut = await followPrivate(root, () => events.send('private-setting', {}));
   const { claude, runs, stores } = await startClaude(opts, project, events, getShellPort, leftOut);
-  const context = contextCache(opts.project, !keepsNothing);
+  const context = contextCache(opts.project, !keepsNothing, project.code.stamp);
   const { drafts, devServer, stopDraftWatch, stopStarted } = startWatchers(project, runs, events, opts, getShellPort);
   const snapshots = openSnapshots(opts, project, devServer);
   // However many ask at once, a tab each or a program over and over, the project is gone through once at a time.

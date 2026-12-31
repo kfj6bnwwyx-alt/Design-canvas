@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpuTime } from '../../scripts/cpuTime.ts';
+import { boundedTo } from '../readBudget.ts';
 import { parseThemeCss, readThemeInto, stripComments } from './themeCss.ts';
 
 describe('stripComments', () => {
@@ -25,6 +26,18 @@ describe('parseThemeCss', () => {
     const css = '@theme{--color-z:red;@keyframes a{from{b:c}}--text-a:1.5rem;--color-b:red}';
     expect(parseThemeCss(css)).toEqual({ colors: ['z', 'b'], text: { a: 24 } });
     expect(parseThemeCss('@theme{@keyframes a{}/* x */--spacing:4px}')).toEqual({ spacing: 4 });
+  });
+
+  it('takes one name out at little cost, so an ordinary theme with many resets stays within its own share', () => {
+    const names = Array.from({ length: 300 }, (_, i) => `--color-c${i}: red;`).join('\n');
+    const resets = Array.from({ length: 60 }, (_, i) => `--color-c${i}: initial;`).join('\n');
+    const css = `@theme {\n${names}\n${resets}\n--text-a: 1px; --text-a: initial; }`;
+    const read = boundedTo(css.length * 4 + 5000, () => parseThemeCss(css));
+    expect(read.read && [read.value.colors?.length, read.value.colors?.[0], read.value.text]).toEqual([
+      240,
+      'c60',
+      undefined,
+    ]);
   });
 
   it('reads plain lengths and skips calc(), var() and comments', () => {

@@ -52,6 +52,25 @@ it('still opens an ordinary draft of 2 MB and a snapshot of 4 MB with as many ta
   expect(disarmedSnapshot(page).length).toBeGreaterThan(3.9 * MB);
 });
 
+const old: [string, (n: number) => string][] = [
+  ['a style on each', (n) => `<p><b style="mso-${n}">text</p>`],
+  ['a font on each', (n) => `<p><font size=${n % 7} color=${n % 9}>text`],
+  ['an id on each', (n) => `<div><b id=${n}>text</div>`],
+];
+it.each(old)('still opens a short page of old markup, its marks left open: %s', (_name, line) => {
+  const page = Array.from({ length: 300 }, (_, i) => line(i)).join('');
+  for (const html of [disarmedDraft(page), publishedDraft(page), snapshotPage(page, inspector).body]) {
+    expect(html).toContain('text');
+    expect(html).not.toContain('be shown');
+  }
+});
+
+it('says of a page it refuses what is true of it', () => {
+  const page = padded(100_000, '<p><i a@><b c@>', 2000);
+  for (const html of [disarmedDraft(page), publishedDraft(page), snapshotPage(page, inspector).body])
+    expect(html).toContain('left open or deep inside each other');
+});
+
 it('never throws, wherever in the page’s passes the time runs out', () => {
   const page = honest(200_000, 1000);
   for (let after = 0; after < 40; after++) {

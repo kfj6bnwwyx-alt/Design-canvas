@@ -401,7 +401,7 @@ async function snapshotToShow(
 
 /** The page to answer with, and whether a board can inspect it. */
 export function snapshotPage(html: string, inspector?: SnapshotInspector): { body: string; inspected: boolean } {
-  const made = pageShare(html, () => {
+  const made = pageShare(() => {
     const inspectable = inspector ? inspectableSnapshot(html, inspector) : null;
     return { body: inspectable ?? disarmedSnapshot(html), inspected: inspectable !== null };
   });

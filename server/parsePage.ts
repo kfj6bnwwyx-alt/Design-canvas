@@ -3,7 +3,7 @@
 // tell it by. So what the parser makes and looks at is counted, by the tree it writes to.
 
 import { type DefaultTreeAdapterMap, defaultTreeAdapter, parse, parseFragment, type TreeAdapter } from 'parse5';
-import { boundedTo, type Read, spend, stepsFor, TookTooLong } from './readBudget.ts';
+import { bounded, boundedTo, type Read, spend, TookTooLong } from './readBudget.ts';
 
 type Tree = DefaultTreeAdapterMap;
 
@@ -36,23 +36,24 @@ function counting(): TreeAdapter<Tree> {
   };
 }
 
-/** The most steps a page has, however long: an ordinary tag takes some ten each time it is parsed. */
-const MOST_STEPS = 10_000_000;
+/**
+ * The steps a page has, however long or short: an ordinary tag takes some ten each time it is parsed, and one of old
+ * markup, its marks left open, hundreds.
+ */
+const PAGE_STEPS = 10_000_000;
 
 /** Work on one page, its parsings and what is done between them, in one share. */
-export const pageShare = <T>(html: string, work: () => T): Read<T> =>
-  boundedTo(Math.min(stepsFor(html.length), MOST_STEPS), work);
+export const pageShare = <T>(work: () => T): Read<T> => boundedTo(PAGE_STEPS, work);
 
-function inShare<T>(html: string, read: () => T): T {
-  const made = pageShare(html, read);
+function madeOf<T>(made: Read<T>): T {
   if (made.read) return made.value;
   throw new TookTooLong(made.by);
 }
 
 /** A page's tree. Throws `TookTooLong` for one that takes too much to make. */
 export const parsePage = (html: string): Tree['document'] =>
-  inShare(html, () => parse<Tree>(html, { treeAdapter: counting() }));
+  madeOf(pageShare(() => parse<Tree>(html, { treeAdapter: counting() })));
 
-/** The same for a piece of a page. */
+/** The same for a piece of a page, by its length: a board has many. */
 export const parsePiece = (html: string): Tree['documentFragment'] =>
-  inShare(html, () => parseFragment<Tree>(html, { treeAdapter: counting() }));
+  madeOf(bounded(html.length, () => parseFragment<Tree>(html, { treeAdapter: counting() })));

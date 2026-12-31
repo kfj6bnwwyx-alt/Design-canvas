@@ -10,6 +10,7 @@ import {
   SPARE,
   spend,
   unreadNote,
+  WHOLE,
 } from './readBudget.ts';
 
 it('gives each file a share by its length, with one time behind them all', () => {
@@ -165,6 +166,15 @@ it('gives the files of one look so many steps between them, and the same answer 
     await reads('inside', ['a'], steps(400_000)),
   ]);
   expect(within.value.map((v) => v.unread.length)).toEqual([first.unread.length, 1]);
+});
+
+it('has an end to what one look takes in ordinary shares too, far past any real project', async () => {
+  const text = 'a'.repeat(1_000_000);
+  const takes = Math.floor(WHOLE / 4_000_000);
+  const { unread } = await notingUnread(async () => {
+    for (const f of names(takes + 5)) goThrough(f, 'total', text, steps(4_000_000), null);
+  });
+  expect(unread).toEqual(names(takes + 5).slice(takes));
 });
 
 it('reads an ordinary file whatever else is in the project', async () => {

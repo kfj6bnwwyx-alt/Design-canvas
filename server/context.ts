@@ -7,11 +7,12 @@ import { findGenerated, generatedNotes } from './detect/generated.ts';
 import { projectCss, SASS_FILE, SKIP_DIRS } from './detect/projectCss.ts';
 import { type Statements, statements } from './detect/sassSource.ts';
 import { stripComments } from './detect/themeCss.ts';
+import { byName } from './detect/walkFiles.ts';
 import { detectProject } from './detect.ts';
 import { configValues, sassValues } from './fileValues.ts';
 import { isFileError, readOwnFile, readProjectFile } from './ownFile.ts';
-import { goThrough, notingUnread, unreadNote } from './readBudget.ts';
-import { pageDeclarations, rootDeclarations } from './rootDeclarations.ts';
+import { goThrough, letOthersIn, notingUnread, oneAtATime, unreadNote } from './readBudget.ts';
+import { firstNames, pageDeclarations, rootDeclarations } from './rootDeclarations.ts';
 import { nextOf } from './textScan.ts';
 
 const TAILWIND_BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
@@ -143,7 +144,7 @@ async function gather(
   const fileValues = await readFileValues(root, project, config);
   const where: ProjectFolder = { detected, canvasFiles: saved ? CANVAS_FILES : null };
   gaps.push(...folderGaps(project, where, pkg !== ''));
-  const declaredIn = tokenFiles(styles);
+  const declaredIn = await tokenFiles(styles);
   const components = await componentsByFileName(root, project.framework === 'angular');
   const generated = await findGenerated(root, [...Object.values(declaredIn).flat(), ...components.map((c) => c.file)]);
 
@@ -151,7 +152,7 @@ async function gather(
     project: { ...project, root: detected ? '.' : null, notes: [...project.notes, ...generatedNotes(generated)] },
     folder: where,
     breakpoints,
-    tokens: tokensOf(styles),
+    tokens: await tokensOf(styles),
     ...(fileValues.length > 0 && { fileValues }),
     tokenFiles: declaredIn,
     components,
@@ -168,36 +169,45 @@ async function readFileValues(root: string, project: ProjectInfo, config: string
   for (const sheet of sheets) {
     const text = await readProjectFile(sheet).catch(() => '');
     said.push(goThrough(path.relative(root, sheet), 'sass', text, statements, { found: [], items: [] }));
+    await letOthersIn();
   }
   const theme = project.tailwind?.version === 3 ? goThrough('tailwind.config', 'values', config, configValues, []) : [];
   return [...theme, ...sassValues(said)];
 }
 
 const NONE: ReadonlyMap<string, string> = new Map();
+/** A project may declare any number of names: no more are held than are given. */
+const FIRST = firstNames(MAX_TOKENS);
 
 /** CSS custom properties declared on the root (`:root`, `html`, `@theme`), each with its last declared text; see `rootDeclarations`. */
-export const readTokens = (css: string): Record<string, string> => tokensOf([{ file: '', css }]);
+export const readTokens = (css: string): Record<string, string> => tokensIn(rootDeclarations(css, { takes: FIRST }));
+
+const tokensIn = (all: Map<string, string>): Record<string, string> =>
+  Object.fromEntries([...all].map(([name, value]) => [name, value.slice(0, 200)]));
 
 /** The same of every sheet, a later one's text over an earlier's, each gone through by itself. */
-function tokensOf(styles: { file: string; css: string }[]): Record<string, string> {
-  const all = new Map<string, string>();
+async function tokensOf(styles: { file: string; css: string }[]): Promise<Record<string, string>> {
+  let all = new Map<string, string>();
   for (const { file, css } of styles) {
-    for (const [name, value] of goThrough(file, 'tokens', css, rootDeclarations, NONE)) all.set(name, value);
+    const before = all;
+    all = goThrough(file, 'tokens', css, (text) => rootDeclarations(text, { takes: FIRST, before }), before);
+    await letOthersIn();
   }
-  return Object.fromEntries([...all].slice(0, MAX_TOKENS).map(([name, value]) => [name, value.slice(0, 200)]));
+  return tokensIn(all);
 }
 
 /** Most files one token is said to be declared in. */
 const MAX_DECLARING_FILES = 10;
 
 /** For each token, the files whose `:root`, `html`, `@theme` or `body` rules declare it, in the order given. */
-export function tokenFiles(files: { file: string; css: string }[]): Record<string, string[]> {
+export async function tokenFiles(files: { file: string; css: string }[]): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {};
   for (const { file, css } of files) {
-    for (const name of [...goThrough(file, 'page', css, pageDeclarations, NONE).keys()].slice(0, MAX_TOKENS)) {
+    for (const name of goThrough(file, 'page', css, (text) => pageDeclarations(text, FIRST), NONE).keys()) {
       const where = out[name] ?? [];
       if (where.length < MAX_DECLARING_FILES) out[name] = [...where, file];
     }
+    await letOthersIn();
   }
   return out;
 }
@@ -263,7 +273,11 @@ async function decoratedComponent(root: string, file: string, name: string): Pro
 
 type Component = { name: string; file: string };
 
-const entriesOf = (dir: string) => fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+const entriesOf = (dir: string) =>
+  fs
+    .readdir(dir, { withFileTypes: true })
+    .then((list) => list.sort(byName))
+    .catch(() => []);
 
 /** The component a file holds, by its name or, in an Angular project, by what it declares. */
 async function fileComponent(root: string, file: string, angular: boolean): Promise<string | null> {
@@ -304,7 +318,7 @@ async function findDocs(root: string): Promise<string[]> {
   const found: string[] = [];
   for (const name of DOC_NAMES) if (await isFile(path.join(root, name))) found.push(name);
   const docs = await fs.readdir(path.join(root, 'docs')).catch(() => []);
-  for (const name of docs) if (/^(design|style|ui|brand)[\w-]*\.md$/i.test(name)) found.push(`docs/${name}`);
+  for (const name of docs.sort()) if (/^(design|style|ui|brand)[\w-]*\.md$/i.test(name)) found.push(`docs/${name}`);
   return found;
 }
 
@@ -326,27 +340,38 @@ const CONTEXT_TTL = 5000;
 
 type Styles = Awaited<ReturnType<typeof readStyles>>;
 
-/** A read kept for as long as a context is, and read again when it failed or is old, or for another folder. */
-function keptFor<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
-  let cached: { at: number; key: string; value: Promise<T> } | null = null;
+/**
+ * A read kept for as long as a context is, and read again when it failed or is old, for another folder, or once the
+ * code has changed since it began: what it read before the change and after it are then one answer. `stamp` counts the
+ * changes. Two never go on beside each other: whoever asks for a new one waits for the one going on.
+ */
+function keptFor<T>(read: (key: string) => Promise<T>, stamp: () => number | null): (key: string) => Promise<T> {
+  let cached: { at: number; key: string; stamp: number | null; value: Promise<T> } | null = null;
+  const runs = new Map<string, () => Promise<T>>();
   return (key) => {
-    if (cached && cached.key === key && Date.now() - cached.at < CONTEXT_TTL) return cached.value;
-    const value = read(key);
-    cached = { at: Date.now(), key, value };
-    value.catch(() => (cached = null));
+    const isFresh = cached?.key === key && cached.stamp === stamp() && Date.now() - cached.at < CONTEXT_TTL;
+    if (cached && isFresh) return cached.value;
+    const run = runs.get(key) ?? oneAtATime(() => read(key));
+    runs.set(key, run);
+    const value = run();
+    cached = { at: Date.now(), key, stamp: stamp(), value };
+    value.catch(() => {
+      if (cached?.value === value) cached = null;
+    });
     return value;
   };
 }
 
 /**
  * The project context, rebuilt at most every few seconds, since it reads the project's CSS and file tree. `styles` is
- * the sheets it was built from, for what else asks about them in that time.
+ * the sheets it was built from, for what else asks about them in that time. `stamp` counts the changes heard to the
+ * code, null while none can be.
  */
-export function contextCache(project: string, saved = true) {
-  const styles: (root: string) => Promise<Styles> = keptFor(readStyles);
+export function contextCache(project: string, saved = true, stamp: () => number | null = () => null) {
+  const styles: (root: string) => Promise<Styles> = keptFor(readStyles, stamp);
   const context = keptFor(async (folder) => {
     const info = await detectProject(folder);
     return buildContext(info, info.root ?? path.resolve(folder), saved, styles);
-  });
+  }, stamp);
   return Object.assign((): Promise<ProjectContext> => context(project), { styles });
 }

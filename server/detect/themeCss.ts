@@ -52,6 +52,44 @@ const PER_NAME = 4;
 
 /** `--color-old: initial` or `--color-*: initial`: names declared so far go, and Tailwind's own are noted as gone. */
 function reset(out: Theme, pattern: string): void {
+  if (pattern.endsWith('*')) takeOut(out, pattern);
+  else takeOneOut(out, pattern);
+  // `--spacing-*` and `--*` take `--spacing` itself too, which the numbered steps are made of.
+  if (['spacing', 'spacing-*', '*'].includes(pattern)) {
+    delete out.spacing;
+    out.noSpacing = true;
+  }
+  // Tailwind names no `--spacing-*` of its own: there is nothing more to take away.
+  if (pattern.startsWith('spacing')) return;
+  out.removed ??= [];
+  addTo(out.removed, pattern);
+}
+
+/** Take one name out, where it is: a theme may name hundreds to go. */
+function takeOneOut(out: Theme, full: string): void {
+  for (const key of Object.keys(LISTS) as (keyof typeof LISTS)[]) {
+    const list = out[key];
+    const name = full.slice(LISTS[key].length);
+    if (!list || !full.startsWith(LISTS[key]) || !holds(list).delete(name)) continue;
+    spend(list.length >> 2);
+    list.splice(list.indexOf(name), 1);
+    if (!list.length) delete out[key];
+  }
+  for (const key of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
+    const table = out[key];
+    if (!table || !full.startsWith(TABLES[key])) continue;
+    delete table[full.slice(TABLES[key].length)];
+    if (!hasAny(table)) delete out[key];
+  }
+}
+
+function hasAny(table: object): boolean {
+  for (const _ in table) return true;
+  return false;
+}
+
+/** Take every name a pattern covers out. */
+function takeOut(out: Theme, pattern: string): void {
   for (const key of Object.keys(LISTS) as (keyof typeof LISTS)[]) {
     spend(PER_NAME * (out[key]?.length ?? 0));
     const kept = out[key]?.filter((name) => !covers(pattern, LISTS[key] + name));
@@ -65,15 +103,6 @@ function reset(out: Theme, pattern: string): void {
     if (kept.length) out[key] = Object.fromEntries(kept);
     else delete out[key];
   }
-  // `--spacing-*` and `--*` take `--spacing` itself too, which the numbered steps are made of.
-  if (['spacing', 'spacing-*', '*'].includes(pattern)) {
-    delete out.spacing;
-    out.noSpacing = true;
-  }
-  // Tailwind names no `--spacing-*` of its own: there is nothing more to take away.
-  if (pattern.startsWith('spacing')) return;
-  out.removed ??= [];
-  addTo(out.removed, pattern);
 }
 
 /** One declaration of a theme: a spacing name, whatever its value, a line-height name, and the lengths and colours it sets. */
@@ -109,11 +138,16 @@ function addName(out: Theme, list: keyof typeof LISTS, name: string): void {
 /** What each list holds, as a set: looked for in the list itself, every name costs all those before it. */
 const held = new WeakMap<string[], Set<string>>();
 
+function holds(names: string[]): Set<string> {
+  const has = held.get(names) ?? new Set(names);
+  held.set(names, has);
+  return has;
+}
+
 /** Put a name last in a list of the reading's own, once, while there is room. */
 function addTo(names: string[], name: string): void {
   if (names.length >= MAX_COLORS) return;
-  const has = held.get(names) ?? new Set(names);
-  held.set(names, has);
+  const has = holds(names);
   if (has.has(name)) return;
   has.add(name);
   names.push(name);

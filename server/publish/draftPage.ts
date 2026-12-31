@@ -1,6 +1,6 @@
 import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, SAME_SITE } from '../../src/shared/published.ts';
-import { disarmedDraft } from '../draftHtml.ts';
+import { disarmedDraft, WHY_NOT } from '../draftHtml.ts';
 import { pageShare, parsePage } from '../parsePage.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -55,10 +55,13 @@ const headNodes = () => [element('meta', POLICY), element('meta', NO_PREFETCH), 
 const escapeAttr = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
 /** Published in place of a draft whose page didn't come out as it was checked: its policy and a line, and no script. */
-export const DRAFT_NOT_SHOWN =
+const notShown = (why: string) =>
   `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${escapeAttr(PUBLISHED_DRAFT_CSP)}">` +
-  '<title>Draft</title></head><body><p>This draft couldn’t be shown: its page didn’t come out as it was checked.</p>' +
+  '<title>Draft</title></head><body><p>This draft couldn’t be shown: ' +
+  `${why}</p>` +
   '</body></html>';
+
+export const DRAFT_NOT_SHOWN = notShown('its page didn’t come out as it was checked.');
 
 const isElement = (node: Node): node is Element => 'attrs' in node;
 
@@ -97,9 +100,10 @@ export function asChecked(text: string): boolean {
  * tag put in the same tree, and checked again as written.
  */
 export function publishedDraft(html: string): string {
-  const made = pageShare(html, () => {
+  const made = pageShare(() => {
     const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
     return asChecked(out) ? out : null;
   });
-  return (made.read && made.value) || DRAFT_NOT_SHOWN;
+  if (!made.read) return notShown(WHY_NOT[made.by]);
+  return made.value ?? DRAFT_NOT_SHOWN;
 }

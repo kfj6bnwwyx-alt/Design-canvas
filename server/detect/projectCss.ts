@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { byName } from './walkFiles.ts';
 
 const CSS_DIRS = ['src', 'app', 'styles', 'assets', 'resources', 'css', '.'];
 export const MAX_CSS_FILES = 300;
@@ -52,7 +53,8 @@ async function collectCss(dir: string, depth: number, search: Search): Promise<v
   const { files, seen } = search;
   if (depth < 0 || files.length >= MAX_CSS_FILES) return;
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-  for (const e of entries) {
+  // What is read first can have what the rest don't: the same order wherever the project is.
+  for (const e of entries.sort(byName)) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) await collectCss(full, depth - 1, search);

@@ -107,8 +107,12 @@ export const SPARE = 20_000_000;
 /** The same of the processor's time, in ms. */
 const WHOLE_MS = 30_000;
 
+/** The most of both together, for a project of more text than any real one: 45 MB of stylesheets take under half. */
+export const WHOLE = 150_000_000;
+
 /** What one look has left. */
 interface Whole {
+  steps: number;
   spare: number;
   ms: number;
 }
@@ -128,12 +132,14 @@ function keep(key: string, hash: string, had: number): void {
 
 /** Go through a text with what it may have in this look, unless it is known to take more. */
 function goneThrough<T>(key: string, text: string, read: (text: string) => T): Read<T> {
-  const whole = unreadHere.getStore()?.whole ?? { spare: Number.POSITIVE_INFINITY, ms: Number.POSITIVE_INFINITY };
+  const whole = unreadHere.getStore()?.whole ?? { steps: Infinity, spare: Infinity, ms: Infinity };
   const own = text.length * OWN + OWN_LEAST;
-  const steps = Math.min(stepsFor(text.length), own + whole.spare);
+  const steps = Math.min(stepsFor(text.length), own + whole.spare, whole.steps);
+  if (steps <= 0) return { read: false, by: 'steps' };
   const before = ranOut.get(key);
   if (before && steps <= before.had && before.hash === hashOf(text)) {
     // It counts as it did, so that the files after it have what they had, and the next look says what this one does.
+    whole.steps -= steps;
     whole.spare -= Math.max(0, steps - own);
     return { read: false, by: 'steps' };
   }
@@ -141,6 +147,7 @@ function goneThrough<T>(key: string, text: string, read: (text: string) => T): R
   const started = cpuNow();
   const { result, took } = within(steps, () => read(text), Math.min(READ_MS, whole.ms));
   whole.ms -= cpuNow() - started;
+  whole.steps -= took;
   whole.spare -= Math.max(0, took - own);
   if (result.read) ranOut.delete(key);
   else if (result.by === 'steps') keep(key, hashOf(text), steps);
@@ -175,7 +182,10 @@ export const noteUnread = (name: string): void => void unreadHere.getStore()?.na
 export async function notingUnread<T>(run: () => Promise<T>): Promise<{ value: T; unread: string[] }> {
   const names = new Set<string>();
   const outer = unreadHere.getStore();
-  const value = await unreadHere.run({ names, whole: outer?.whole ?? { spare: SPARE, ms: WHOLE_MS } }, run);
+  const value = await unreadHere.run(
+    { names, whole: outer?.whole ?? { steps: WHOLE, spare: SPARE, ms: WHOLE_MS } },
+    run,
+  );
   for (const name of names) outer?.names.add(name);
   return { value, unread: [...names] };
 }
