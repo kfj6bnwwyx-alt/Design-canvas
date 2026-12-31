@@ -151,6 +151,17 @@ describe('what varies between them', () => {
     expect(said(deep('New', 'Lamp') + deep('Desk')).flatMap(([, values]) => values)).not.toContain('same');
   });
 
+  it('lists no colour that every such part has, and one that some have', () => {
+    const coloured = (...colours: string[]) =>
+      `<div class="m">${colours.map((c) => `<p style="color: ${c}">x</p>`).join('')}</div>`;
+    const colours = (html: string) =>
+      whatVaries(read(html))
+        .filter((v) => v.kind === 'colour')
+        .flatMap((v) => v.values);
+    expect(colours(coloured('red', 'red') + coloured('red'))).toEqual([]);
+    expect(colours(coloured('blue', 'red') + coloured('red'))).toEqual(['blue', 'red', 'red']);
+  });
+
   it('lists nothing that is the same at its place in every one, whatever else is there', () => {
     expect(said(card('Buy', 'x') + card('Buy'))).toEqual([['text', ['x'], true]]);
   });

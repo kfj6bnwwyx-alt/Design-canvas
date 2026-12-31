@@ -51,6 +51,9 @@ function named(all: { name: string }[]): void {
 /** What a part goes by at its place: by place alone, a badge that only some have would be matched with a title. */
 const placeOf = (p: MatchPart): string => [p.path, p.kind, p.hint, p.of ?? ''].join('|');
 
+/** What a colour is of, wherever that is. */
+const colourOf = (p: MatchPart): string => [p.kind, p.hint, p.of ?? ''].join('|');
+
 /** What makes two parts the same one: a tag alone says so only among as many. */
 const keyOf = (p: MatchPart): string => (p.tagOnly && p.among ? `${placeOf(p)}|${p.among}` : placeOf(p));
 
@@ -98,8 +101,10 @@ export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
   const alone = matches.length === 1;
   const isApart = apartIn(matches);
   const places = hadBy(matches, placeOf);
-  // At its place every one has this and says the same, whichever part of it that is.
+  const colours = hadBy(matches, colourOf);
+  // At its place every one has this and says the same, whichever part of it that is; or it's the colour of them all.
   const isSame = (part: MatchPart): boolean => {
+    if (part.kind === 'colour' && isApart(part) && colours.get(colourOf(part))?.values.size === 1) return true;
     const there = places.get(placeOf(part));
     return there?.in.size === matches.length && there.values.size === 1;
   };
