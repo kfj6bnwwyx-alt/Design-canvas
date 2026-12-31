@@ -28,7 +28,8 @@ function hooksPathOf(line: string): string | null {
   const at = line.length > MAX_LINE ? -1 : line.indexOf('=');
   if (at < 0 || line.slice(0, at).trim().toLowerCase() !== 'hookspath') return null;
   const value = line.slice(at + 1).trim();
-  return value.length > 1 && value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
+  // What follows the closing quote, or a mark outside quotes, is a comment.
+  return value.startsWith('"') ? value.slice(1).split('"')[0] : value.split(/[#;]/)[0].trim();
 }
 
 /** The folder of the project's own that git runs hooks from, where its config names one. The last one is git's. */

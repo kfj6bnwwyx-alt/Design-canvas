@@ -28,7 +28,8 @@ const WITHOUT: Record<string, string> = {
   'server/board.ts': `${OURS}; one left with merge markers is read by its lines`,
   'server/claude/conversation.ts': OURS,
   'server/claude/denyRules.ts': "the person's own settings, in their home",
-  'server/claude/projectFolders.ts': "git's own files, by whole lines and with no pattern that goes back",
+  'server/claude/projectFolders.ts':
+    "git's files, `package.json` and `pnpm-workspace.yaml`, by whole lines or words, with no pattern that goes back",
   'server/comments/asked.ts': OURS,
   'server/comments/file.ts': OURS,
   'server/components/sheetServer.ts': 'compared whole with what the app serves',

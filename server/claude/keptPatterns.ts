@@ -27,6 +27,7 @@ const STARTS_AS_BUILD = /^(?:bu|co|di|ou|_)/i;
 /** The folders at the top and the packages in them looked at, for a bound on how many patterns there are. */
 const MAX_TOP = 20;
 const MAX_PARENTS = 6;
+const MAX_NAMED = 100;
 const MAX_PACKAGES = 20;
 
 /**
@@ -61,7 +62,11 @@ function topFolders(root: string) {
     .filter((e) => e.isDirectory() && isOwn(e.name))
     .map((e) => e.name)
     .slice(0, MAX_TOP);
-  const parents = new Set(workspaceParents(root).slice(0, MAX_PARENTS));
+  // A script may name any folder (`eslint src/*`): one that is there and holds no package is no parent.
+  const isParent = (name: string) =>
+    !fs.existsSync(path.join(root, name)) || packagesIn(path.join(root, name)).length > 0;
+  const named = [...new Set(workspaceParents(root))].slice(0, MAX_NAMED).filter(isParent);
+  const parents = new Set(named.slice(0, MAX_PARENTS));
   const packages: string[] = [];
   const source: string[] = [];
   for (const name of top) {
