@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // A stand-in for `codex` in tests: its app server's protocol, and no model. Asked to "run the tests" it asks first and says
-// what it heard back; `gone` in a prompt, carrying on a conversation, is a conversation that no longer exists.
+// what it heard back; "move x to y" is a file change that moves one, made only once it's allowed; `gone` in a prompt, carrying on a conversation, is a conversation that no longer exists.
+import fs from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
@@ -21,7 +23,21 @@ const ask = (method, params) =>
 
 async function turn(threadId, text) {
   const say = (delta) => note('item/agentMessage/delta', { itemId: 'm', delta });
-  if (/\brun (the|them)\b/.test(text)) {
+  const move = /\bmove (\S+) to (\S+)/.exec(text);
+  if (move) {
+    const [from, to] = move.slice(1).map((file) => path.resolve(file));
+    const plain = { path: from, kind: { type: 'update', move_path: null }, diff: '' };
+    const item = { type: 'fileChange', id: 'f1', changes: [plain], status: 'inProgress' };
+    note('item/started', { item });
+    // It starts as an edit of the first file: where it goes comes after, as a patch still being written does.
+    const changes = [{ ...plain, kind: { type: 'update', move_path: to } }];
+    note('item/fileChange/patchUpdated', { threadId, itemId: 'f1', changes });
+    const { decision } = await ask('item/fileChange/requestApproval', { threadId, itemId: 'f1' });
+    const status = decision === 'accept' ? 'completed' : 'declined';
+    if (status === 'completed') fs.renameSync(from, to);
+    note('item/completed', { item: { ...item, changes, status } });
+    say(`The move was ${status}.`);
+  } else if (/\brun (the|them)\b/.test(text)) {
     const item = { type: 'commandExecution', id: 'c1', command: `/bin/zsh -lc 'npm test'`, status: 'inProgress' };
     note('item/started', { item });
     const { decision } = await ask('item/commandExecution/requestApproval', { itemId: 'c1', command: item.command });

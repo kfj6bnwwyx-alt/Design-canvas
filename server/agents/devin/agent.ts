@@ -1,12 +1,11 @@
 import { isObject } from '../../../src/shared/guards.ts';
-import type { RunApprovals } from '../../claude/approvals.ts';
 import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
 import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
-import { chosenOption, devinTool, isCanvasTool, readDevinUpdate } from './events.ts';
+import { chosenOption, devinTool, isCanvasTool, readDevinUpdate, updatedCall } from './events.ts';
 
 type Json = Record<string, unknown>;
 
@@ -22,14 +21,14 @@ const answer = (optionId: string | null) => ({
   outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' },
 });
 
-function requestHandler(approvals: RunApprovals, seen: Map<string, Json>) {
+function requestHandler({ approvals, root }: RunSetup, seen: Map<string, Json>) {
   return async (method: string, params: Json): Promise<unknown> => {
     if (method !== 'session/request_permission') throw new Error(`The canvas doesn't handle ${method}.`);
     const update = isObject(params.toolCall) ? params.toolCall : {};
-    const call = { ...seen.get(String(update.toolCallId)), ...update };
+    const call = updatedCall(seen.get(String(update.toolCallId)), update);
     // The canvas's own tools don't ask: what they do is on the board for all to see.
     if (isCanvasTool(call)) return answer(chosenOption(params.options, true));
-    const { name, input } = devinTool(call);
+    const { name, input } = devinTool(call, root);
     const { behavior } = await approvals.request(name, input);
     return answer(chosenOption(params.options, behavior === 'allow'));
   };
@@ -81,8 +80,10 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
   const onNotification = (method: string, params: Json) => {
     if (method !== 'session/update' || replaying || !isObject(params.update)) return;
     const { update } = params;
-    if (update.sessionUpdate === 'tool_call') seen.set(String(update.toolCallId), update);
-    for (const event of readDevinUpdate(update)) hears.onEvent(event);
+    const id = String(update.toolCallId);
+    if (update.sessionUpdate === 'tool_call') seen.set(id, update);
+    if (update.sessionUpdate === 'tool_call_update') seen.set(id, updatedCall(seen.get(id), update));
+    for (const event of readDevinUpdate(update, seen.get(id))) hears.onEvent(event);
   };
   return startRpcRun(
     {
@@ -91,7 +92,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
       cwd: setup.root,
       env: { ...agentEnv(process.env, OWN_VARS), DEVIN_PERMISSION_MODE: 'normal' },
     },
-    { onRequest: requestHandler(setup.approvals, seen), onNotification },
+    { onRequest: requestHandler(setup, seen), onNotification },
     driveTurn(setup, hears, () => {
       replaying = false;
     }),

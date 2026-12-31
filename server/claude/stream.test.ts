@@ -88,6 +88,18 @@ describe('describeTool', () => {
     expect(describeTool('mcp__canvas__draft_screen', { name: 'Compact' })).toBe('Drew Compact');
   });
 
+  it('says where a file went, that one was deleted, and every one of several', () => {
+    const change = (...changes: object[]) => describeTool('Edit', { changes });
+    const draft = '/a/.canvas/drafts/x.html';
+    expect(change({ kind: 'move', path: draft, to: '/a/vite.config.ts' })).toBe(
+      'Moved drafts/x.html → a/vite.config.ts',
+    );
+    expect(change({ kind: 'delete', path: draft })).toBe('Deleted drafts/x.html');
+    expect(change({ kind: 'edit', path: draft }, { kind: 'edit', path: '/a/b.ts' })).toBe(
+      'Changed 2 files: drafts/x.html, a/b.ts',
+    );
+  });
+
   it('leaves out tools that only report back', () => {
     expect(describeTool('mcp__canvas__set_status', {})).toBeNull();
   });
@@ -96,6 +108,8 @@ describe('describeTool', () => {
 describe('didntHappen', () => {
   it('says what was refused rather than what was tried', () => {
     expect(didntHappen('Changed src/app.css')).toBe("Didn't change src/app.css");
+    expect(didntHappen('Moved a/b.ts → a/c.ts')).toBe("Didn't move a/b.ts → a/c.ts");
+    expect(didntHappen('Deleted a/b.ts')).toBe("Didn't delete a/b.ts");
     expect(didntHappen('Ran npm test')).toBe("Didn't run npm test");
     expect(didntHappen('WebFetch')).toBe("Didn't work: WebFetch");
   });

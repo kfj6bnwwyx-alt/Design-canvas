@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fileChangeInput, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+import { fileChangeInput, noteItem, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+
+const UPDATE = { type: 'update', move_path: null };
 
 describe('unwrapCommand', () => {
   it('takes off the shell a command runs under', () => {
@@ -21,8 +23,8 @@ describe('readCodexNotification', () => {
     expect(started({ type: 'commandExecution', command: 'ls' })).toEqual([
       { type: 'tool', id: 'i', name: 'Bash', input: { command: 'ls' } },
     ]);
-    expect(started({ type: 'fileChange', changes: [{ path: 'a.ts' }] })).toEqual([
-      { type: 'tool', id: 'i', name: 'Edit', input: { file_path: 'a.ts' } },
+    expect(started({ type: 'fileChange', changes: [{ path: 'a.ts', kind: UPDATE, diff: '+x' }] })).toEqual([
+      { type: 'tool', id: 'i', name: 'Edit', input: { file_path: 'a.ts', content: '+x' } },
     ]);
     expect(started({ type: 'mcpToolCall', server: 'canvas', tool: 'set_status', arguments: { text: 'x' } })).toEqual([
       { type: 'tool', id: 'i', name: 'mcp__canvas__set_status', input: { text: 'x' } },
@@ -46,23 +48,45 @@ describe('readCodexNotification', () => {
 
 describe('fileChangeInput', () => {
   it('names the one file, so that a draft stays exempt and the person sees the change', () => {
-    const item = { changes: [{ path: 'a.ts', diff: '+x' }] };
+    const item = { changes: [{ path: 'a.ts', kind: UPDATE, diff: '+x' }] };
     expect(fileChangeInput(item)).toEqual({ tool: 'Edit', input: { file_path: 'a.ts', content: '+x' } });
   });
 
   it('lists several, which no exemption covers', () => {
     const { input } = fileChangeInput({
       changes: [
-        { path: '.canvas/drafts/a.html', diff: '1' },
-        { path: 'b.ts', diff: '2' },
+        { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '1' },
+        { path: 'b.ts', kind: { type: 'delete' }, diff: '2' },
       ],
     });
-    expect(input.file_path).toBeUndefined();
-    expect(input.command).toContain('b.ts');
+    expect(input).toEqual({
+      changes: [
+        { kind: 'edit', path: '.canvas/drafts/a.html', content: '1' },
+        { kind: 'delete', path: 'b.ts', content: '2' },
+      ],
+    });
   });
 
   it('still asks when it cannot see the change', () => {
     expect(fileChangeInput(undefined).input.file_path).toBeUndefined();
+  });
+});
+
+describe('a file change that changed since it started', () => {
+  it('is asked about, and told of, as it is now', () => {
+    const items = new Map();
+    const draft = { path: '.canvas/drafts/a.html', kind: UPDATE, diff: '1' };
+    noteItem(items, 'item/started', { item: { id: 'f', type: 'fileChange', changes: [draft] } });
+    const moved = { ...draft, kind: { type: 'update', move_path: 'vite.config.ts' } };
+    const update = { itemId: 'f', changes: [moved] };
+    noteItem(items, 'item/fileChange/patchUpdated', update);
+    const { input } = fileChangeInput(items.get('f'));
+    expect(input).toEqual({
+      changes: [{ kind: 'move', path: '.canvas/drafts/a.html', to: 'vite.config.ts', content: '1' }],
+    });
+    expect(readCodexNotification('item/fileChange/patchUpdated', update)).toEqual([
+      { type: 'tool', id: 'f', name: 'Edit', input },
+    ]);
   });
 });
 

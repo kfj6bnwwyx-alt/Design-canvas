@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // A stand-in for `devin` in tests: the Agent Client Protocol as its schema has it, and no model. No real Devin has been
-// through this. Asked to "run the tests" it asks first and says what it heard back.
+// through this. Asked to "run the tests" it asks first and says what it heard back; "move x to y" is a call that moves a
+// file, made only once it's allowed.
+import fs from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
@@ -25,7 +28,20 @@ const OPTIONS = [
 
 async function prompt(id, sessionId, text) {
   const say = (t) => update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: t } });
-  if (/\brun (the|them)\b/.test(text)) {
+  const move = /\bmove (\S+) to (\S+)/.exec(text);
+  if (move) {
+    const files = move.slice(1).map((file) => path.resolve(file));
+    const call = { toolCallId: 't2', title: 'Tidy up', kind: 'move', locations: [{ path: files[0] }] };
+    update(sessionId, { sessionUpdate: 'tool_call', status: 'pending', ...call });
+    const locations = files.map((file) => ({ path: file }));
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't2', locations });
+    const toolCall = { toolCallId: 't2' };
+    const { outcome } = await ask('session/request_permission', { sessionId, toolCall, options: OPTIONS });
+    const yes = outcome.optionId === 'once';
+    if (yes) fs.renameSync(...files);
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't2', status: yes ? 'completed' : 'failed' });
+    say(`The move got ${outcome.optionId}.`);
+  } else if (/\brun (the|them)\b/.test(text)) {
     const call = { toolCallId: 't1', title: 'npm test', kind: 'execute', rawInput: { command: 'npm test' } };
     update(sessionId, { sessionUpdate: 'tool_call', status: 'pending', ...call });
     const { outcome } = await ask('session/request_permission', { sessionId, toolCall: call, options: OPTIONS });

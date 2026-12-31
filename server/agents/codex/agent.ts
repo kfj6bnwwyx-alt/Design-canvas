@@ -6,7 +6,7 @@ import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
-import { fileChangeInput, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
+import { fileChangeInput, noteItem, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
 import { codexFlags, threadServers } from './flags.ts';
 
 type Json = Record<string, unknown>;
@@ -31,7 +31,7 @@ function requestHandler(approvals: RunApprovals, items: Map<string, Json>) {
       return decision(await ask('Bash', { command: unwrapCommand(params.command) }));
     }
     if (method === 'item/fileChange/requestApproval') {
-      const { tool, input } = fileChangeInput(items.get(String(params.itemId)));
+      const { tool, input } = fileChangeInput(items.get(String(params.itemId)), params.grantRoot);
       return decision(await ask(tool, input));
     }
     // More access than the sandbox gives isn't something to grant from a panel.
@@ -92,7 +92,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
     finishTurn = (failure) => (failure ? reject(new Error(failure)) : resolve());
   });
   const onNotification = (method: string, params: Json) => {
-    if (method === 'item/started' && isObject(params.item)) items.set(String(params.item.id), params.item);
+    noteItem(items, method, params);
     separate(method, params);
     for (const event of readCodexNotification(method, params)) hears.onEvent(event);
     if (method === 'turn/completed') finishTurn(turnFailure(params));

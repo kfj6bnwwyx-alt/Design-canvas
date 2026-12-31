@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenOption, devinTool, isCanvasTool, readDevinUpdate } from './events.ts';
+import { chosenOption, devinTool, isCanvasTool, readDevinUpdate, updatedCall } from './events.ts';
 
 describe('devinTool', () => {
   it('reads a kind of call as the tool the panel can describe', () => {
@@ -49,6 +49,29 @@ describe('readDevinUpdate', () => {
     expect(at('in_progress')).toEqual([]);
     expect(at('completed')).toEqual([{ type: 'tool-result', id: 't', failed: false }]);
     expect(at('failed')).toEqual([{ type: 'tool-result', id: 't', failed: true }]);
+  });
+});
+
+describe('updatedCall', () => {
+  const diff = (file: string) => ({ type: 'diff', path: file, oldText: '1', newText: '2' });
+  const draft = { toolCallId: 't', kind: 'edit', content: [diff('.canvas/drafts/a.html')] };
+
+  it('is the call with what the update says, which may be more than it began with', () => {
+    const call = updatedCall(draft, { toolCallId: 't', content: [diff('.canvas/drafts/a.html'), diff('b.ts')] });
+    expect(devinTool(call).input.changes).toHaveLength(2);
+    expect(devinTool(updatedCall(draft, { kind: 'delete' })).input).toMatchObject({ changes: [{ kind: 'delete' }] });
+  });
+
+  it('changes nothing by null, and keeps the edits shown when what comes shows none', () => {
+    expect(updatedCall(draft, { kind: null, content: null })).toEqual(draft);
+    const printed = { type: 'content', content: { type: 'text', text: 'ok' } };
+    expect(updatedCall(draft, { content: [printed] }).content).toEqual([...draft.content, printed]);
+  });
+
+  it('is what the panel is told of, when an update says more of what it does', () => {
+    const update = { sessionUpdate: 'tool_call_update', toolCallId: 't', kind: 'move', locations: [{ path: 'b.ts' }] };
+    const [event] = readDevinUpdate(update, updatedCall({ toolCallId: 't', locations: [] }, update));
+    expect(event).toMatchObject({ type: 'tool', id: 't', name: 'Edit', input: { changes: [{ kind: 'move' }] } });
   });
 });
 

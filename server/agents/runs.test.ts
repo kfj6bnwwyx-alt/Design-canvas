@@ -88,6 +88,27 @@ describe.each([
     expect(textOf(r)).toContain(no);
   });
 
+  it('asks before it moves a draft out of the drafts, and leaves both files alone for a no', async () => {
+    const draft = '.canvas/drafts/x.html';
+    await fs.mkdir(path.join(root, '.canvas/drafts'), { recursive: true });
+    await fs.writeFile(path.join(root, draft), 'the draft');
+    await fs.writeFile(path.join(root, 'vite.config.ts'), 'the config');
+    const read = (file: string) => fs.readFile(path.join(root, file), 'utf8');
+    const r = await runs(agent);
+    ask(r, `move ${draft} to vite.config.ts`);
+    expect((await answer(r, false)).detail).toBe(`Move: ${draft} → vite.config.ts`);
+    await settled(r);
+    expect(await read(draft)).toBe('the draft');
+    expect(await read('vite.config.ts')).toBe('the config');
+    expect(textOf(r)).toContain(`Didn't move drafts/x.html → ${path.basename(root)}/vite.config.ts`);
+
+    ask(r, `move ${draft} to vite.config.ts`);
+    await answer(r, true);
+    await settled(r);
+    expect(await read('vite.config.ts')).toBe('the draft');
+    expect(textOf(r)).toContain(`Moved drafts/x.html → ${path.basename(root)}/vite.config.ts`);
+  });
+
   it('carries on its conversation, across a restart too', async () => {
     const r = await runs(agent);
     ask(r, 'first');
