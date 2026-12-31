@@ -2,8 +2,10 @@
 // each screen's page measured, so a new browser starts with them and a published board draws each screen as tall as it
 // was here. Browser storage stays the quick copy (fitStore.ts).
 
+import type { FrameModel } from '../model/board.ts';
 import type { Fits } from '../model/fit.ts';
 import { parseSavedFits } from '../model/fitsParse.ts';
+import { samePage } from '../shared/paths.ts';
 
 const FITS_API = '/__canvas/api/fits';
 
@@ -37,4 +39,13 @@ export const withSavedFits = (here: Fits, project: Fits): Fits => ({ ...project,
 export function fitsOfScreens(fits: Fits, ids: string[]): Fits {
   const on = new Set(ids);
   return Object.fromEntries(Object.entries(fits).filter(([id]) => on.has(id)));
+}
+
+/**
+ * The kept fits less those measured on another page than their screen shows now: the board was changed elsewhere since.
+ * The board is fitted to the window as it opens, so a height that isn't the page's would set its zoom for good.
+ */
+export function withoutOtherPages(kept: Fits, frames: FrameModel[]): Fits {
+  const pages = new Map(frames.map((f) => [f.id, f.path]));
+  return Object.fromEntries(Object.entries(kept).filter(([id, fit]) => samePage(pages.get(id) ?? fit.path, fit.path)));
 }
