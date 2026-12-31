@@ -1,6 +1,6 @@
 # Code health: implementation plan
 
-**Status: step 1 is written and not yet run on GitHub, and steps 2 and 4 are built. The other steps are not.**
+**Status: step 1 is written and not yet run on GitHub, and steps 2, 3 and 4 are built. The other steps are not.**
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Run every executing agent on Sonnet.
 
@@ -20,7 +20,7 @@ Each is a branch of its own.
 |---|---|---|
 | 1. Checks on every change | Nothing tests a pull request. Lint won't start in the main folder | Before the easy install is released |
 | 2. Safe libraries | Three libraries inside the package have known problems | Before the easy install is released |
-| 3. Short instructions | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
+| 3. Short instructions (built) | `CLAUDE.md` is about 36,000 tokens, read by every session | After the side panels merge |
 | 4. Crashes stay small (built) | One panel's error takes the whole canvas away | Any time after 1 |
 | 5. Split `useShell` | One function calls 66 hooks | Before components step 2 |
 | 6. One list of what a screen forgets | Live state in 23 shared objects, each cleared in its own way | After 5 |
@@ -107,21 +107,23 @@ The easy install's licence notices ([plan-install.md](plan-install.md), Task 3) 
 
 **Files:** Modify `CLAUDE.md`. Create `docs/code/*.md`, `scripts/claudeMd.test.ts`. Modify `scripts/publishDocs.ts` and its test, so `docs/code/` stays off the public site.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `CLAUDE.md` is at most 12,000 characters. It's 146,553 today.
   - Every file under `docs/code/` is linked from it, and every link in it leads somewhere.
   - Every file name in backticks in `CLAUDE.md` and `docs/code/` exists. This also finds what has gone out of date.
-- [ ] **Step 2: See it fail.** Run: `npx vitest run scripts/claudeMd.test.ts`
-- [ ] **Step 3: Move the text.** `CLAUDE.md` keeps the principles, *Working in this repo*, the rules that must never be broken, and a map: one line for each area, saying when to read its file.
+- [x] **Step 2: See it fail.** Run: `npx vitest run scripts/claudeMd.test.ts`
+- [x] **Step 3: Move the text.** `CLAUDE.md` keeps the principles, *Working in this repo*, the rules that must never be broken, and a map: one line for each area, saying when to read its file.
   - The areas: board and camera; edits and verification; scales and frameworks; tokens; Claude and its runs; MCP tools; comments; documents and the editor; drafts; snapshots and resting screens; publishing and issues; review and deployed sites; files and safety; tests and ports.
   - The rules that stay whole are those worded *never*, *must* or *only*, such as who may cause a write to the source.
   - Text moves as it is first, in one commit. Shorten it in a second, so a reviewer can tell the two apart.
 - [ ] **Step 4:** A second agent, given only the old and new text, lists every rule in the old one that can't be found in the new. The list must end empty.
 - [ ] **Step 5:** Try it: ask a fresh session to plan a small change to the wheel's behaviour, and one to direct class swaps. Each must find and read the right file without being told.
-- [ ] **Step 6:** Add to *Working in this repo*: a feature's detail goes in its area's file, and `CLAUDE.md` changes only when a rule or the map does.
-- [ ] **Step 7: Commit** `docs: CLAUDE.md is rules and a map`
+- [x] **Step 6:** Add to *Working in this repo*: a feature's detail goes in its area's file, and `CLAUDE.md` changes only when a rule or the map does.
+- [x] **Step 7: Commit** `docs: CLAUDE.md is rules and a map`
 
 This waits for `tidy-panels` to merge, since that branch changes `CLAUDE.md` too.
+
+Built with these differences: components came after this plan was written, so they have a file of their own, `docs/code/components.md`. The area files hold the old text as it was, not shortened, so that nothing is lost; what was shortened is what `CLAUDE.md` says. Steps 4 and 5 need a second agent and a fresh session and are still to do; a script checked instead that every sentence, backticked name and file path of the old text is in the new files.
 
 ---
 
