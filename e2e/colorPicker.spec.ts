@@ -1,4 +1,4 @@
-import { inspectorStarted, openPicker, pickColor, screen, screenSettled, wellOf } from './helpers.ts';
+import { inspectorStarted, openPicker, pickColor, screen, screenSettled, takeBackEdits, wellOf } from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html: oklch.html declares a colour written in OKLCH, one in hex and one
@@ -7,8 +7,7 @@ test.use({ baseURL: 'http://localhost:4411' });
 
 async function clear(request: APIRequestContext) {
   await request.delete('/__canvas/api/board/saved');
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 test.beforeEach(({ request }) => clear(request));
 test.afterEach(({ request }) => clear(request));

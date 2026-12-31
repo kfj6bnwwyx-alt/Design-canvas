@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { editsKept, pickColor, wellOf } from './helpers.ts';
+import { editsKept, pickColor, takeBackEdits, wellOf } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
@@ -8,8 +8,7 @@ test.use({ baseURL: 'http://localhost:4411' });
 const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
 
 async function clearEdits(request: APIRequestContext) {
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 
 test.beforeEach(async ({ request }) => {

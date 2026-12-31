@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // Making a colour token from the Tokens list or a field. Adding one is an edit, which Claude applies: the flows that
@@ -14,8 +14,7 @@ const original = fs.readFileSync(stylesheet, 'utf8');
 
 async function reset(request: APIRequestContext) {
   await request.delete('/__canvas/api/board/saved');
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 
 test.beforeEach(async ({ request }) => {

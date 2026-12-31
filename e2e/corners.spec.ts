@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // A field for each corner of a radius: on fixtures/tailwind-html's card, whose radius is one token, and on the
@@ -11,8 +11,7 @@ const original = fs.readFileSync(css, 'utf8');
 
 async function clear(request: APIRequestContext, base: string) {
   await request.delete(`${base}/__canvas/api/board/saved`);
-  const held = await request.get(`${base}/__canvas/api/edits`).then((r) => r.json());
-  for (const e of held) await request.post(`${base}/__canvas/api/edits/withdraw`, { data: { id: e.id } });
+  await takeBackEdits(request, base);
 }
 
 async function connect(base: string) {

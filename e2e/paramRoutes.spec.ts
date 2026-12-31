@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { inspectorStarted, screen } from './helpers.ts';
+import { inspectorStarted, screen, takeBackEdits } from './helpers.ts';
 import { barOff, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/param-routes, whose code names /orders/:id: /orders/1 and /orders/2 are one page for
@@ -27,8 +27,7 @@ test.afterEach(async ({ request }) => {
   fs.writeFileSync(stylesheet, original);
   fs.writeFileSync(routes, routesOriginal);
   fs.rmSync(setting, { force: true });
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 /** A board with a phone-sized screen on each of these pages, all of them drawn. */

@@ -183,13 +183,23 @@ async function clearStatuses(request: APIRequestContext) {
 
 /**
  * End the last flow's runs. Each flow has a browser of its own, and one that first opens the canvas while an agent works
- * is given no key to act with until that is over, its process gone too.
+ * is given no key to act with until that is over, its process gone too. `at` is the origin of a canvas other than the
+ * flows' usual one: sending an edit starts a run there, so a flow that takes its edits back ends that first.
  */
-async function endRuns(request: APIRequestContext) {
-  await request.post('/__canvas/api/claude/stop', { data: {} });
-  const keysGiven = async () => (await request.post('/__canvas/api/page-key', { data: {} })).ok();
+async function endRuns(request: APIRequestContext, at = '') {
+  await request.post(`${at}/__canvas/api/claude/stop`, { data: {} });
+  const keysGiven = async () => (await request.post(`${at}/__canvas/api/page-key`, { data: {} })).ok();
   // One that doesn't go when it's asked to is killed after five seconds.
   await expect.poll(keysGiven, { timeout: 10_000 }).toBe(true);
+}
+
+/** Take back every edit sent at a canvas, once the run that sending one started is over (`endRuns`). */
+export async function takeBackEdits(request: APIRequestContext, at = '') {
+  const held = await request.get(`${at}/__canvas/api/edits`).then((r) => r.json());
+  if (!held.length) return;
+  await endRuns(request, at);
+  const res = await request.post(`${at}/__canvas/api/edits/withdraw`, { data: {} });
+  expect(res.ok(), await res.text()).toBe(true);
 }
 
 // The board is saved in the project, not per browser, so each test starts by clearing it.

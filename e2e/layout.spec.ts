@@ -2,7 +2,16 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { bumpHeaderFont, clearBoardBeforeEach, clearComments, open, screen, showComments, view } from './helpers.ts';
+import {
+  bumpHeaderFont,
+  clearBoardBeforeEach,
+  clearComments,
+  open,
+  screen,
+  showComments,
+  takeBackEdits,
+  view,
+} from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // Claude's panel on the left and the right panel: what shows, and what opens them. `claude` is
@@ -17,8 +26,7 @@ const clear = async ({ request }: { request: Page['request'] }) => {
 test.beforeEach(clear);
 test.afterEach(async ({ request }) => {
   await clear({ request });
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 const claude = (page: Page) => page.getByRole('complementary', { name: 'Claude' });

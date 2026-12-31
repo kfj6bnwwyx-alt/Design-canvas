@@ -15,6 +15,7 @@ import {
   screen,
   screenSettled,
   showComments,
+  takeBackEdits,
 } from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
@@ -22,10 +23,7 @@ clearBoardBeforeEach();
 
 // Edits sent by an earlier run stay in the canvas's queue and in the list, which these flows count.
 // Nor are this file's left behind for the flows after it, which take the first edit waiting as their own.
-const withdrawEdits = async ({ request }: { request: APIRequestContext }) => {
-  const held: { id: string }[] = await request.get('/__canvas/api/edits').then((r) => r.json());
-  if (held.length) await request.post('/__canvas/api/edits/withdraw', { data: { ids: held.map((e) => e.id) } });
-};
+const withdrawEdits = ({ request }: { request: APIRequestContext }) => takeBackEdits(request);
 test.beforeEach(withdrawEdits);
 test.afterEach(withdrawEdits);
 

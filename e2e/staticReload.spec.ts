@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, pickColor, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screenSettled, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/static-edit, served by a static file server with no live reload: an edit Claude
@@ -20,8 +20,7 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   fs.writeFileSync(stylesheet, original);
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 /** The source as Claude leaves it once it has applied the edit: a stylesheet no open page has loaded again. */

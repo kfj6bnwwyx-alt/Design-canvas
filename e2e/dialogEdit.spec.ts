@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, open, renameScreen, screen } from './helpers.ts';
+import { inspectorStarted, open, renameScreen, screen, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // An edit inside a dialog that the app's own update closes: a hot update that draws it again, or a page reload the
@@ -36,8 +36,7 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   fs.writeFileSync(app, original);
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 async function claudeApplies(page: Page) {

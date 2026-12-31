@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { bumpHeaderFont, inspectorStarted, open, screen } from './helpers.ts';
+import { bumpHeaderFont, inspectorStarted, open, screen, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // An edit whose code change reaches the page as a hot update (Vite and React here: the component draws again, and no
@@ -18,8 +18,7 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   fs.writeFileSync(app, original);
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 async function claudeApplies(page: Page) {
