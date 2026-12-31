@@ -138,9 +138,11 @@ describe('only the command line', () => {
   it('is not turned on by a request', async () => {
     const { at } = await open(false);
     const body = JSON.stringify({ prompt: 'hello', mode: 'change', ...YES });
-    const asked = await fetch(`${at}/api/claude/ask?source-here=1`, { method: 'POST', body });
-    expect(asked.ok).toBe(false);
-    for (const route of ['claude/agent', 'config']) await fetch(`${at}/api/${route}`, { method: 'POST', body });
+    // From the canvas's own page, or it would be refused for that alone.
+    const init = { method: 'POST', headers: { origin: new URL(at).origin }, body };
+    const asked = await fetch(`${at}/api/claude/ask?source-here=1`, init);
+    expect(asked.status).toBe(409);
+    for (const route of ['claude/agent', 'config']) await fetch(`${at}/api/${route}`, init);
     expect((await fetch(`${at}/api/claude`).then((r) => r.json())).unavailable).toContain('another machine');
   });
 

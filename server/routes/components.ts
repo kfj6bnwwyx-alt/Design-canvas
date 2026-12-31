@@ -1,6 +1,6 @@
 import { type ElementAsked, isContents } from '../../src/shared/components.ts';
 import { str } from '../../src/shared/guards.ts';
-import { fromOwnPage, json } from '../http.ts';
+import { json } from '../http.ts';
 import { usedInOwnFile } from '../ownMentions.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, onBody, type Route } from './route.ts';
@@ -21,7 +21,7 @@ const elementOf = (body: Record<string, unknown>): ElementAsked => ({
  * Which component a selected element is in, the project's components, and what one is made of (SPEC.md "The component
  * label" and "The Components view"). For the canvas's own page only, since they answer with the names of the project's
  * files, and not there at all where the screens don't show the project's source. All are posts, so that a browser says
- * which page asks.
+ * which page asks, and `mayAct` refuses any other.
  */
 export function componentRoutes({ components, root, sheets }: RouteOptions): Route[] {
   if (!components) return [];
@@ -33,11 +33,7 @@ export function componentRoutes({ components, root, sheets }: RouteOptions): Rou
         () => json(res, { error: 'The project’s source couldn’t be read.' }, 500),
       ),
     );
-    return at(
-      api(name),
-      (req, res) => (fromOwnPage(req) ? handle(req, res) : json(res, { error: 'forbidden' }, 403)),
-      'POST',
-    );
+    return at(api(name), handle, 'POST');
   };
   const one = async (id: string) => {
     const detail = await components.detail(id);

@@ -33,7 +33,7 @@ import { documentRoutes } from './routes/documents.ts';
 import { editRoutes } from './routes/edits.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { projectImageRoutes } from './routes/projectImage.ts';
-import { api, at } from './routes/route.ts';
+import { api, at, mayAct, type Route } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SaveChain } from './saveChain.ts';
@@ -86,9 +86,9 @@ export interface RouteOptions {
   shell: Connect.NextHandleFunction;
 }
 
-/** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
-export function canvasRoutes(o: RouteOptions): http.RequestListener {
-  const routes = [
+/** Every route on the canvas's port. */
+export function routeList(o: RouteOptions): Route[] {
+  return [
     at(api('config'), (_req, res) => json(res, o.config())),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
     ...appRoutes(o),
@@ -104,6 +104,13 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     ...snapshotRoutes(o),
     ...mcpRoutes(o),
   ];
+}
+
+/** The canvas's port: its API, events and MCP, and the shell UI for anything else under BASE. */
+export const canvasRoutes = (o: RouteOptions): http.RequestListener => answering(routeList(o), o.shell);
+
+/** Answers with these routes, and with `shell` for anything else under BASE. */
+export function answering(routes: Route[], shell: Connect.NextHandleFunction): http.RequestListener {
   return safely((req, res) => {
     // A rebound hostname could read what's here as well as change it: the conversation, the comments, the source's names.
     if (!localHost(req)) return json(res, { error: 'forbidden' }, 403);
@@ -117,8 +124,10 @@ export function canvasRoutes(o: RouteOptions): http.RequestListener {
     }
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
+    // And every one that acts, added later or not: only the canvas's own page may, unless the route says who else.
+    if (!mayAct(req, route)) return json(res, { error: 'forbidden' }, 403);
     if (route) return route.handle(req, res);
     if (path.startsWith(api(''))) return json(res, { error: 'not found' }, 404);
-    return o.shell(req, res, () => res.writeHead(404).end());
+    return shell(req, res, () => res.writeHead(404).end());
   });
 }

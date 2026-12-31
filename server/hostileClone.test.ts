@@ -50,7 +50,7 @@ describe('a clone that brings something odd', () => {
     const { setting } = await (await fetch(at)).json();
     expect(setting).toMatchObject({ apart: [], same: [], problem: expect.stringContaining('can’t be read') });
     const body = JSON.stringify({ route: '/orders/:id', as: 'apart' });
-    const refused = await fetch(`${at}/setting`, { method: 'POST', body });
+    const refused = await fetch(`${at}/setting`, { method: 'POST', headers: { origin: new URL(at).origin }, body });
     expect(refused.status).toBe(409);
     expect(await fs.readFile(outside, 'utf8')).toBe(text);
     expect((await fs.lstat(path.join(root, '.canvas', 'routes.json'))).isSymbolicLink()).toBe(true);

@@ -129,7 +129,16 @@ export function documentRoutes(o: DocRoutes): Route[] {
       'POST',
     ),
     at(api('doc-cards/claim'), claimRoute(o.claude.docCards), 'POST'),
-    { matches: (path, _url, method) => isRename(path) && method === 'POST', handle: renameRoute(o.docs) },
-    { matches: (path) => path.startsWith(DOC_PATH) && !isRename(path), handle: docRoute(o.docs) },
+    {
+      path: api('docs/*/rename'),
+      method: 'POST',
+      matches: (path, _url, method) => isRename(path) && method === 'POST',
+      handle: renameRoute(o.docs),
+    },
+    {
+      path: api('docs/*'),
+      matches: (path) => path.startsWith(DOC_PATH) && !isRename(path),
+      handle: docRoute(o.docs),
+    },
   ];
 }

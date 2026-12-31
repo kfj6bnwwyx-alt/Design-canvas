@@ -11,7 +11,7 @@ import type { Approvals } from '../claude/approvals.ts';
 import type { ClaudeRuns } from '../claude/runs.ts';
 import type { ComponentReader } from '../components/componentReader.ts';
 import type { ComponentSheets } from '../components/sheets.ts';
-import { fromOwnPage, json, readJson, refuse } from '../http.ts';
+import { json, readJson, refuse } from '../http.ts';
 import type { RouteOptions } from '../routes.ts';
 import { api, at, fromBody, type Handler, onBody, type Route } from './route.ts';
 
@@ -118,7 +118,11 @@ async function filledIn(
   return request.component ? toComponent(request, sheets) : toMake(request, components);
 }
 
-/** Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. */
+/**
+ * Claude working from the board: what it's doing, asking it for something, answering it, and stopping it. All but the
+ * first are the person's to do, so they are the canvas's own page's alone, as any route that acts is (`mayAct`): not a
+ * command's that found the port.
+ */
 export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[] {
   /** Ask for what a body says: what's wrong with it, or why it can't be, with its status; null when it's asked. */
   const askFor = async (body: unknown): Promise<[string, number] | null> => {
@@ -137,36 +141,24 @@ export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[
       .catch((err: Error) => refuse(res, err));
   const answerApproval = fromBody((body) => answerFrom(runs.approvals, body));
   // Like a yes, this is the person's to say: it decides what runs on their machine next.
-  const choose: Handler = (req, res) => {
-    if (!fromOwnPage(req)) return json(res, { error: 'forbidden' }, 403);
-    return readJson(req)
+  const choose: Handler = (req, res) =>
+    readJson(req)
       .then(async (body) => {
         const { id } = (body ?? {}) as { id?: unknown };
         const why = await runs.choose(typeof id === 'string' ? id : '');
         json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
       })
       .catch((err: Error) => refuse(res, err));
-  };
-  // Only what's on the canvas's page can say yes for the person, not a command that found the port.
-  const approve: Handler = (req, res) =>
-    fromOwnPage(req) ? answerApproval(req, res) : json(res, { error: 'forbidden' }, 403);
-  const answerQuestion: Handler = (req, res) =>
-    fromOwnPage(req)
-      ? onBody((body, res) => {
-          const answered = typeof body.id === 'string' && runs.answerQuestion(body.id, body.answers);
-          json(res, { answered });
-        })(req, res)
-      : json(res, { error: 'forbidden' }, 403);
+  const answerQuestion = onBody((body, res) => {
+    const answered = typeof body.id === 'string' && runs.answerQuestion(body.id, body.answers);
+    json(res, { answered });
+  });
   /** A change to the queue, which is the person's to make: `use` says why not, or null. */
-  const queued =
-    (use: (id: string, body: Record<string, unknown>) => string | null): Handler =>
-    (req, res) => {
-      if (!fromOwnPage(req)) return json(res, { error: 'forbidden' }, 403);
-      return onBody((body, res) => {
-        const why = use(typeof body.id === 'string' ? body.id : '', body);
-        json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
-      })(req, res);
-    };
+  const queued = (use: (id: string, body: Record<string, unknown>) => string | null): Handler =>
+    onBody((body, res) => {
+      const why = use(typeof body.id === 'string' ? body.id : '', body);
+      json(res, why ? { error: why } : runs.state(), why ? 409 : 200);
+    });
   const reword = queued((id, body) => {
     const prompt = parsePrompt(body.prompt);
     return prompt ? runs.reword(id, prompt) : 'A request needs some text.';
@@ -180,7 +172,7 @@ export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[
   return [
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
     at(api('claude/ask'), ask, 'POST'),
-    at(api('claude/approve'), approve, 'POST'),
+    at(api('claude/approve'), answerApproval, 'POST'),
     at(api('claude/answer'), answerQuestion, 'POST'),
     at(api('claude/agent'), choose, 'POST'),
     at(

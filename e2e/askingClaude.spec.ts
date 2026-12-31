@@ -424,14 +424,15 @@ test.describe('the queue', () => {
     await expect(queue(page)).toHaveCount(0);
   });
 
-  test('is the person’s to change: only the canvas’s own page can', async ({ page }) => {
+  test('is the person’s to change: only the canvas’s own page can', async ({ page, baseURL }) => {
     await withOneWaiting(page);
     const id = await rows(page).first().getAttribute('data-turn');
     for (const [route, data] of [
       ['queue/edit', { id, prompt: 'something else' }],
       ['queue/remove', { id }],
     ] as const) {
-      expect((await page.request.post(`${API}/${route}`, { data })).status()).toBe(403);
+      const asked = await fetch(`${baseURL}${API}/${route}`, { method: 'POST', body: JSON.stringify(data) });
+      expect(asked.status).toBe(403);
     }
     await expect(rows(page).first()).toContainText('say hello, first');
   });
@@ -482,7 +483,7 @@ test.describe('a question', () => {
     await expect(card(page)).toHaveCount(0);
   });
 
-  test('is the person’s to answer: not a script’s click, nor anyone who found the port', async ({ page }) => {
+  test('is the person’s to answer: not a script’s click, nor anyone who found the port', async ({ page, baseURL }) => {
     await openPanel(page);
     await ask(page, 'ask me yourself');
     const choice = card(page).getByRole('button', { name: 'Grid' });
@@ -494,7 +495,8 @@ test.describe('a question', () => {
       .evaluate((el: HTMLElement) => el.click());
     const { approvals } = await (await page.request.get(API)).json();
     const data = { id: approvals[0].id, answers: [{ picks: [0], text: '' }] };
-    expect((await page.request.post(`${API}/answer`, { data })).status()).toBe(403);
+    const answer = await fetch(`${baseURL}${API}/answer`, { method: 'POST', body: JSON.stringify(data) });
+    expect(answer.status).toBe(403);
     await expect(card(page)).toBeVisible();
     await card(page).getByRole('button', { name: 'Answer' }).click();
     await expect(turn(page, 'yourself').locator('.claude-text')).toHaveText('So: Grid');

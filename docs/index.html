@@ -459,7 +459,7 @@ export default { plugins: [canvasSource(), react()] };</code></pre>
 <div class="body">
 <p>These are the main ones. The full list of known gaps is <code>docs/gaps.md</code> in the canvas's own repo.</p>
 <ul>
-  <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, and there's no hosted version. A <a href="#publish">published board</a> is a read-only copy as static files.</li>
+  <li>It's pre-1.0, and for your own machine: it answers only on <code>localhost</code>, only its own page can change or start anything through its API (other programs connect over MCP), and there's no hosted version. A <a href="#publish">published board</a> is a read-only copy as static files.</li>
   <li>A published board has no editing, no asking Claude, and no comments that show at once: they arrive as GitHub issues, and show after <code>canvas issues</code> and a new publish.</li>
   <li>A canvas shows one target, an app or its <a href="#storybook">Storybook</a>, not both.</li>
   <li>Screens show what the dev server serves, so most of it needs the app running. Drafts and <code>--review</code> don't, and with the app down a screen shows its last-seen snapshot, which you can pick elements on and comment on, but not change.</li>

@@ -1,18 +1,38 @@
 import type http from 'node:http';
 import { isObject } from '../../src/shared/guards.ts';
-import { BASE, fail, type Handler, json, readJson, refuse } from '../http.ts';
+import { BASE, fail, fromOwnPage, type Handler, json, readJson, refuse } from '../http.ts';
 
 export type { Handler };
 
 export interface Route {
+  /** What it answers, for the list of them all in server/origins.test.ts: `*` stands for a name, and no method for any. */
+  path: string;
+  method?: string;
   matches: (path: string, url: string, method: string | undefined) => boolean;
   handle: Handler;
+  /**
+   * Why something other than the canvas's own page may act here, for the few that have callers of their own and check
+   * them themselves. Any other route acts for the canvas's own page alone (`mayAct`), without having to ask.
+   */
+  othersMayAct?: string;
 }
+
+/** Whether a request can change or start something. `GET` and `HEAD` only read, so a route never acts on one. */
+const acts = (req: http.IncomingMessage): boolean => req.method !== 'GET' && req.method !== 'HEAD';
+
+/**
+ * Whether a request may do what it asks: one that acts comes from the canvas's own page, unless its route says who
+ * else has a proof of its own. Another program on this machine sends no Origin, and mustn't start a run or a script.
+ */
+export const mayAct = (req: http.IncomingMessage, route: Route | undefined): boolean =>
+  !acts(req) || fromOwnPage(req) || route?.othersMayAct !== undefined;
 
 export const api = (name: string) => `${BASE}api/${name}`;
 
 /** Exactly this path, and optionally this method. Anything else falls through to the next route. */
 export const at = (at: string, handle: Handler, method?: string): Route => ({
+  path: at,
+  method,
   matches: (path, _url, m) => path === at && (!method || m === method),
   handle,
 });

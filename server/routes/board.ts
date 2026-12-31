@@ -221,6 +221,10 @@ export function boardRoutes(o: RouteOptions): Route[] {
     ),
     at(api('fits'), fitsRoute(o.fits)),
     at(api('drafts'), (_req, res) => answer(res, o.drafts.createBlank()), 'POST'),
-    { matches: (path) => path.startsWith(api('drafts/')), handle: draftRoute(o.drafts) },
+    {
+      path: api('drafts/*'),
+      matches: (path) => path.startsWith(api('drafts/')),
+      handle: draftRoute(o.drafts),
+    },
   ];
 }

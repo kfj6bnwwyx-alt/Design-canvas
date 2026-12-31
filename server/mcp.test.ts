@@ -50,7 +50,7 @@ async function connect(): Promise<Client> {
 const send = (edits: Edit[]) =>
   fetch(`${origin}/__canvas/api/edits`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({ edits }),
   });
 
@@ -59,7 +59,7 @@ const reportOutcome = (stream: string, outcome: object) => {
   const requestId = [...stream.matchAll(/"requestId":"(\w+)"/g)].at(-1)?.[1];
   return fetch(`${origin}/__canvas/api/proposal-outcome`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({ requestId, ...outcome }),
   });
 };
@@ -458,7 +458,7 @@ describe('the canvas MCP server', () => {
 
     const res = await fetch(`${origin}/__canvas/api/board`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
         notes: [{ id: 'n1', text: 'Too **cramped**', over: { screen: 'Home · / · Laptop', page: '/' } }, { id: 5 }],
         lines: [
@@ -482,7 +482,7 @@ describe('the canvas MCP server', () => {
   it('lists each screen with the height it has on the board', async () => {
     await fetch(`${origin}/__canvas/api/names`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
         names: [
           { name: 'Home · / · Laptop', kind: 'screen', page: '/', device: 'Laptop', height: 2400.2 },
@@ -504,7 +504,7 @@ describe('the canvas MCP server', () => {
   it('resolves a name the shell registered', async () => {
     await fetch(`${origin}/__canvas/api/names`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
         names: [
           {
@@ -564,7 +564,7 @@ describe('the canvas MCP server', () => {
     const reader = stream.body?.getReader();
     await fetch(`${origin}/__canvas/api/names`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
         names: [{ name: 'Orders · /orders · Laptop', kind: 'screen', page: '/orders', device: 'Laptop' }],
       }),
@@ -593,7 +593,7 @@ describe('the canvas MCP server', () => {
     const comment = (route: string, body: unknown) =>
       fetch(`${origin}/__canvas/api/comments${route}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', origin },
         body: JSON.stringify(body),
       }).then((r) => r.json());
     const anchor = {
@@ -650,7 +650,7 @@ describe('the canvas MCP server', () => {
   it('forwards suggested edits for an element thread to the open canvas', async () => {
     const created = await fetch(`${origin}/__canvas/api/comments`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({
         anchor: {
           kind: 'element',
@@ -693,7 +693,7 @@ describe('the canvas MCP server', () => {
 
     const screenThread = await fetch(`${origin}/__canvas/api/comments`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin },
       body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Idea' }),
     }).then((r) => r.json());
     const refused = await client.callTool({
