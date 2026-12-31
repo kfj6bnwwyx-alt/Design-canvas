@@ -79,8 +79,8 @@ describe.each([
     const before = Date.now();
     await write('src/deep/a.css', 'a{color:red}');
     await isHeard();
-    // A file system may keep whole milliseconds only.
-    expect(heard[0].from).toBeGreaterThanOrEqual(before - 1);
+    // A file's time can be some ms behind the clock: Linux gives it the last tick's. The shell allows for as much.
+    expect(heard[0].from).toBeGreaterThanOrEqual(before - 50);
     expect(heard[0].at).toBeLessThanOrEqual(Date.now());
   });
 

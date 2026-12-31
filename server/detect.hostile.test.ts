@@ -53,7 +53,8 @@ it('has the time of one look for many files that each take a while, not of each'
   const root = await project({ 'package.json': PACKAGE, ...files });
   const started = cpuNow();
   expect(await routeReport(root)).toMatchObject({ read: false });
-  expect(cpuNow() - started).toBeLessThan(6000);
+  // 12 s on a fast machine when each file had a time of its own; a slow one takes 5 s now.
+  expect(cpuNow() - started).toBeLessThan(9000);
 });
 
 const table = (path: string, children: number) =>
@@ -107,6 +108,7 @@ it('lets others in between the sheets of the context, and keeps no more names th
   const ask = contextCache(await project({ 'package.json': '{}', ...files }));
   const { held, all } = await heldBy(ask);
   expect(held).toBeLessThan(2000);
-  expect(all).toBeLessThan(8000);
+  // 22 s on a fast machine when every name was kept; a slow one takes 8.5 s now.
+  expect(all).toBeLessThan(14_000);
   expect(Object.keys((await ask()).tokens)).toHaveLength(300);
 });
