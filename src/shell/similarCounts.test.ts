@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { type EditPages, editPagesFor } from '../model/editPages.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { type EditPages, editPagesFor } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 import { GIVE_UP, reachOf, type ScreenCount, SimilarCounts, type Subject, tally } from './similarCounts.ts';
 import { totalText } from './similarText.ts';

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
+import { placed, type Scope } from '../model/edits.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { BorderGroup, ShadowGroup } from './BorderShadow.tsx';
 import { CopyName } from './CopyName.tsx';
 import type { CopyAsk } from './copyAsk.ts';
-import { placed, type Scope } from './edits.ts';
 import { type GroupInput, groupProps } from './elementFields.ts';
 import { ParentIcon, ResetIcon } from './icons.tsx';
 import { SimilarSection } from './SimilarSection.tsx';

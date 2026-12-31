@@ -1,9 +1,9 @@
 import { type RefObject, useEffect, useRef } from 'react';
 import { deviceOf, type FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { Size, View } from '../model/viewport.ts';
 import { codeChanges } from './codeChanges.ts';
-import type { EditPages } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
 import { GestureQuiet } from './gestureQuiet.ts';
 import { instanceCounts } from './instanceCounts.ts';
 import { pageModules } from './pageModules.ts';

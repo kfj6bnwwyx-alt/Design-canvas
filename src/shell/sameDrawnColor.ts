@@ -2,7 +2,7 @@
 // which asks whether an edit took: two greys of a palette differ by less than the eye sees, and are still the wrong
 // grey. Only what a notation itself rounds away is allowed. Pure.
 
-import { parseWide } from './colors.ts';
+import { parseWide } from '../model/colors.ts';
 
 /**
  * How far apart a channel may be, of 255: a palette's oklch() against its own hex, which is a rounding (0.53 at most in

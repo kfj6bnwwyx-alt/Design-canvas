@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ADDED_UNUSED } from '../../src/model/addedCheck.ts';
+import { editPagesFor, NO_ROUTES } from '../../src/model/editPages.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../../src/model/edits.ts';
+import { recordToken } from '../../src/model/tokenEdits.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
-import { ADDED_UNUSED } from '../../src/shell/addedCheck.ts';
-import { editPagesFor, NO_ROUTES } from '../../src/shell/editPages.ts';
-import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
-import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { dressFor, wearNote } from './waitingEdits.ts';
 
 const el = (selector: string, page = '/') =>

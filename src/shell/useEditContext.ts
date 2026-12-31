@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { type EditContext, formatEditId } from './edits.ts';
+import { type EditContext, formatEditId } from '../model/edits.ts';
 
 /** How edits are described to Claude, with ids that stay the same for an element. */
 export function useEditContext(framework: EditContext['framework'], css: EditContext['css']): EditContext {

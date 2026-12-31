@@ -1,9 +1,9 @@
 // A colour written in a format, and which format a colour is written in (SPEC.md, "The colour picker"): every pick and
 // typed colour goes through `writeColor`, so a change keeps the format the colour had.
 
+import { linearToByte, rgbToHsl, round } from '../model/colorSpaces.ts';
+import { hexByte, parseColor, withAlpha } from '../model/colors.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { linearToByte, rgbToHsl, round } from './colorSpaces.ts';
-import { hexByte, parseColor, withAlpha } from './colors.ts';
 import { fitted, linearOf, type Oklch, toOklch } from './oklch.ts';
 
 export type ColorFormat = 'oklch' | 'hex' | 'rgb' | 'hsl';

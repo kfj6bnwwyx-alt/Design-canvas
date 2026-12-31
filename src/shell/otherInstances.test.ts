@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { DEVICES } from '../model/viewport.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import type { TrackedEdit } from './edits.ts';
 import { differing, expectedOn, type Instance, judged, movesOf, saidOfEvery } from './otherInstances.ts';
 
 const PLACE = 'src/Button.tsx:5:5';

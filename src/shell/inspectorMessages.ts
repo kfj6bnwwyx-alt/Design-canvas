@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { deviceOf, type FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { applyWheel } from '../model/viewport.ts';
 import type { Action } from '../shared/input.ts';
 import { samePage } from '../shared/paths.ts';
@@ -10,7 +11,6 @@ import { classAnswers } from './classAnswers.ts';
 import { clickAgain } from './clickAgain.ts';
 import { type MenuAt, pagePointInWindow } from './contextMenu.ts';
 import { departures } from './departures.ts';
-import type { TrackedEdit } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { frameHearing } from './frameHearing.ts';
 import { type FrameOrigins, frameUrl, pagePath } from './frameOrigins.ts';

@@ -2,15 +2,15 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { recordChange, type TrackedEdit } from '../model/edits.ts';
+import type { Pages } from '../model/reloadForCheck.ts';
+import { recordToken } from '../model/tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK } from '../model/tokenVerify.ts';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { recordChange, type TrackedEdit } from './edits.ts';
-import type { Pages } from './reloadForCheck.ts';
 import { renderHook } from './testRender.ts';
-import { recordToken } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK } from './tokenVerify.ts';
 import { useVerification } from './useVerification.ts';
 
 const frame = { id: 'f1', path: '/', device: 'Laptop', x: 0, y: 0 } as FrameModel;

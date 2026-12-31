@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Scope } from '../model/edits.ts';
 import { cornerClasses } from './cornerClasses.ts';
-import type { Scope } from './edits.ts';
 import { bootstrapScale } from './scaleBootstrap.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 

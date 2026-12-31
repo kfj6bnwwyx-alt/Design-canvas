@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NO_ROUTES } from '../model/editPages.ts';
 import type { ComponentDetail } from '../shared/components.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
-import { NO_ROUTES } from './editPages.ts';
 import { reachAnswered, reachCounts } from './reachStore.ts';
 import type { ElementSelection } from './selection.ts';
 import { renderHook } from './testRender.ts';

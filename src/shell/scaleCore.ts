@@ -1,6 +1,6 @@
+import type { Scope } from '../model/edits.ts';
 import type { CssFramework } from '../shared/edit.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import type { Scope } from './edits.ts';
 import type { NamedShadow } from './shadows.ts';
 import { PROPS } from './styleProps.ts';
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { elementLabel, shownText, tagOf } from './names.ts';
 import { usePageName } from './pageName.ts';
 import type { Match, ReanchorApi } from './useReanchor.ts';

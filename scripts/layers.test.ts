@@ -16,18 +16,6 @@ const MAY: Record<string, readonly string[]> = {
 
 /** What breaks that today, as `file -> file`. It may only get shorter. */
 const KNOWN: string[] = [
-  'server/canvas/mcpEndpoint.ts -> src/shell/editPages.ts',
-  'server/canvas/mcpEndpoint.ts -> src/shell/savedEditsParse.ts',
-  'server/detect/compiledBootstrap.ts -> src/shell/colors.ts',
-  'server/mcp/waitingEdits.ts -> src/shell/editPages.ts',
-  'server/mcp/waitingEdits.ts -> src/shell/editSending.ts',
-  'server/mcp/waitingEdits.ts -> src/shell/edits.ts',
-  'server/publish/unsent.ts -> src/shell/edits.ts',
-  'server/publish/unsent.ts -> src/shell/savedEditsParse.ts',
-  'server/publish/unsentCss.ts -> src/shell/edits.ts',
-  'server/unusedTokens.ts -> src/shell/addedCheck.ts',
-  'server/unusedTokens.ts -> src/shell/edits.ts',
-  'server/unusedTokens.ts -> src/shell/tokenEdits.ts',
   'src/shared/headingCommands.ts -> src/model/headings.ts',
   'src/shared/published.ts -> src/model/board.ts',
   'src/shared/published.ts -> src/model/boardParse.ts',

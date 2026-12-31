@@ -2,10 +2,10 @@
 // the snapshot wouldn't show or the canvas still has to do in the page. Plain functions over what the board holds.
 
 import type { FrameModel } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { spreads } from '../model/placeReach.ts';
 import { draftSlug } from '../shared/drafts.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
-import { spreads } from './placeReach.ts';
 
 export interface Needs {
   frames: readonly FrameModel[];

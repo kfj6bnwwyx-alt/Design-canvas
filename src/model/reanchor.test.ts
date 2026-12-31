@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementSnapshot } from '../shared/protocol.ts';
+import { reachNotes } from '../shell/reachRow.ts';
 import { stampReach } from './editReach.ts';
 import { sendState } from './editSending.ts';
 import type { TrackedEdit } from './edits.ts';
-import { reachNotes } from './reachRow.ts';
 import { offerable, reanchored } from './reanchor.ts';
 import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 

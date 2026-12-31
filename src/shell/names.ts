@@ -2,10 +2,10 @@
 // paste one into Claude and the canvas MCP server's resolve_name finds it.
 
 import { deviceOf, type FrameModel, sizeOf } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { Size } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
 import type { ElementSelection, Selection } from './selection.ts';
 
 export type { NamedThing };

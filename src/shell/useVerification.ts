@@ -1,17 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from '../model/addedCheck.ts';
 import type { FrameModel } from '../model/board.ts';
-import type { Edit, EditStatus } from '../shared/edit.ts';
-import type { InspectorMessage } from '../shared/protocol.ts';
-import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
-import { ADDED_UNUSED, addedVerdict, pageFindings, pageProblems } from './addedCheck.ts';
-import type { Inspectors } from './bridge.ts';
-import { declaredInFiles } from './declaredApi.ts';
-import { DeployLooks, LOOK_FOR } from './deployWait.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import { type SendState, sendState } from './editSending.ts';
-import { isTokenTracked, type TrackedEdit } from './edits.ts';
-import { HeldChecks } from './heldChecks.ts';
-import { DEPLOYED_OTHERS } from './otherInstances.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import { type SendState, sendState } from '../model/editSending.ts';
+import { isTokenTracked, type TrackedEdit } from '../model/edits.ts';
 import {
   afterReload,
   type Finding,
@@ -20,10 +12,18 @@ import {
   type Pages,
   type Seen,
   toReload,
-} from './reloadForCheck.ts';
+} from '../model/reloadForCheck.ts';
+import { tokenNameOf } from '../model/tokenEdits.ts';
+import { NO_SCREEN_TO_CHECK, tokenDifferences, tokenPlan, tokenWant } from '../model/tokenVerify.ts';
+import type { Edit, EditStatus } from '../shared/edit.ts';
+import type { InspectorMessage } from '../shared/protocol.ts';
+import type { LiveToken, TokenDeclaration } from '../shared/tokens.ts';
+import type { Inspectors } from './bridge.ts';
+import { declaredInFiles } from './declaredApi.ts';
+import { DeployLooks, LOOK_FOR } from './deployWait.ts';
+import { HeldChecks } from './heldChecks.ts';
+import { DEPLOYED_OTHERS } from './otherInstances.ts';
 import { graceOver, type SiblingsSaid, siblingAsk, siblingsSaid, worthReload } from './siblingChecks.ts';
-import { tokenNameOf } from './tokenEdits.ts';
-import { NO_SCREEN_TO_CHECK, tokenDifferences, tokenPlan, tokenWant } from './tokenVerify.ts';
 import { useHeldLooks } from './useHeldLooks.ts';
 import { useLatest } from './useLatest.ts';
 import { useOtherInstances } from './useOtherInstances.ts';

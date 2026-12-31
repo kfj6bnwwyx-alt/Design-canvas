@@ -1,12 +1,12 @@
+import { compactRgb, isTransparent, parseColor, wellHex } from '../model/colors.ts';
+import type { Scope } from '../model/edits.ts';
 import type { ProbeAsk } from '../shared/classProbe.ts';
 import { cornersOf, type Four } from '../shared/corners.ts';
 import type { TailwindTheme } from '../shared/project.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import { covers } from '../shared/themeNames.ts';
 import { tokenUse } from '../shared/tokens.ts';
-import { compactRgb, isTransparent, parseColor, wellHex } from './colors.ts';
 import { cornerClasses } from './cornerClasses.ts';
-import type { Scope } from './edits.ts';
 import {
   type CssScale,
   fmt,

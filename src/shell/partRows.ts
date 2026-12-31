@@ -1,8 +1,8 @@
 // The tokens the page declares on part of itself, as the panel lists them: to be read, apart from the rows a change
 // or a field takes (src/shared/partTokens.ts).
 
+import { parseColor } from '../model/colors.ts';
 import { MAX_PARTS, type PartReport, type PartToken } from '../shared/partTokens.ts';
-import { parseColor } from './colors.ts';
 
 export const NO_PARTS: PartReport = { list: [], more: false };
 

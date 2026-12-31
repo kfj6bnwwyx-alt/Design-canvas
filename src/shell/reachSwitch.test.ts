@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { NO_ROUTES } from '../model/editPages.ts';
+import { recordChange } from '../model/edits.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { NO_ROUTES } from './editPages.ts';
-import { recordChange } from './edits.ts';
 import { standsAt, switchNote, switchOn } from './reachSwitch.ts';
 
 const every: ComponentReach = { name: 'Button', file: 'src/ui/Button.tsx', line: 3, reach: 'every' };

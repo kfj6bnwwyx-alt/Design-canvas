@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { changeKey, type TrackedEdit } from '../model/edits.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
 import { editPreviews } from './editPreviews.ts';
-import { changeKey, type TrackedEdit } from './edits.ts';
 
 const frame = (id: string, path: string, variant?: FrameModel['variant']): FrameModel => ({
   id,

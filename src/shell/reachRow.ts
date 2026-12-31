@@ -1,8 +1,8 @@
 // What an edit's row says of how far its change goes: to every one or this one, what another change does to the same, and
 // what is only kept as it was. Pure.
 
+import { changeKey, type TrackedEdit } from '../model/edits.ts';
 import { MOST_PREVIEWED } from '../shared/componentReach.ts';
-import { changeKey, type TrackedEdit } from './edits.ts';
 import { besideIt } from './otherInstances.ts';
 import { reachLine } from './reachWords.ts';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Scope } from '../model/edits.ts';
 import { DEVICES } from '../model/viewport.ts';
 import { UNKNOWN_PROJECT } from '../shared/project.ts';
-import type { Scope } from './edits.ts';
 import { scaleFor } from './scale.ts';
 import { bootstrapScale, bootstrapScaleFor } from './scaleBootstrap.ts';
 import { px, rawCss, stepOnLadder, stepOnScale } from './scaleCore.ts';

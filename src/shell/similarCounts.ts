@@ -3,10 +3,10 @@
 // `restingScreens`. When a screen at rest is woken to be counted is similarWaking.ts.
 
 import type { FrameModel } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
 import { pageKey } from '../shared/paths.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import { boundedReach, type Likeness, type SimilarReach, type TakenOut } from '../shared/similar.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
 import type { ElementSelection } from './selection.ts';
 
 type Found = Extract<InspectorMessage, { type: 'similar-found' }>;

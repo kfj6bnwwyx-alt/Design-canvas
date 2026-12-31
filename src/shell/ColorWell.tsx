@@ -1,9 +1,9 @@
 // The swatch every colour field has: a button that opens the canvas's own picker (SPEC.md, "The colour picker").
 
 import { type CSSProperties, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { isTransparent, wellHex } from '../model/colors.ts';
 import { commitDraft, holdsDraft } from './barFocus.ts';
 import { ColorPicker, type ColorPickerProps } from './ColorPicker.tsx';
-import { isTransparent, wellHex } from './colors.ts';
 import { PreferredSide } from './menuSideContext.ts';
 import { type MenuSide, type MenuSpot, menuSpot } from './menuSpot.ts';
 import { useClosedByMoving } from './TokenMenu.tsx';

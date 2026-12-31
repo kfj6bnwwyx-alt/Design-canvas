@@ -1,11 +1,11 @@
 import type { ComponentProps } from 'react';
+import { sendState } from '../model/editSending.ts';
 import { CommentsPanel } from './CommentsPanel.tsx';
 import { ComponentsView } from './ComponentsView.tsx';
 import { openCount } from './commentsList.ts';
 import { componentPageProps } from './componentPageProps.ts';
 import { DesignPanel } from './DesignPanel.tsx';
 import type { CommentsDomain, EditsDomain, ShellDomains } from './domains.ts';
-import { sendState } from './editSending.ts';
 import { Grabber } from './Grabber.tsx';
 import { PanelViews } from './PanelViews.tsx';
 import type { Ready } from './ready.ts';

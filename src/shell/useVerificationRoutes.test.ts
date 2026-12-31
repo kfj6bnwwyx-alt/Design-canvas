@@ -3,11 +3,11 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { editPagesFor, NO_ROUTES } from '../model/editPages.ts';
+import { recordChange } from '../model/edits.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { editPagesFor, NO_ROUTES } from './editPages.ts';
-import { recordChange } from './edits.ts';
 import { renderHook } from './testRender.ts';
 import { useVerification } from './useVerification.ts';
 import { NO_SIBLING_SHOWS } from './verdict.ts';

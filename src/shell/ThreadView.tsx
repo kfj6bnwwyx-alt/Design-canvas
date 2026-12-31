@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import type { SendState } from '../model/editSending.ts';
 import { describeAnchor, type Thread } from '../shared/comment.ts';
 import type { EditHolds } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { Byline } from './Byline.tsx';
-import type { SendState } from './editSending.ts';
 import { MessageText } from './MentionField.tsx';
 import { usePageName } from './pageName.ts';
 import { ThreadReply } from './ThreadReply.tsx';

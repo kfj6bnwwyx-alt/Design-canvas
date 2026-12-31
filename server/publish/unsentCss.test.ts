@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../../src/model/board.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../../src/model/edits.ts';
+import { recordToken } from '../../src/model/tokenEdits.ts';
 import type { ElementEdit } from '../../src/shared/edit.ts';
 import type { ElementSnapshot } from '../../src/shared/protocol.ts';
-import { formatEditId, recordChange, type TrackedEdit } from '../../src/shell/edits.ts';
-import { recordToken } from '../../src/shell/tokenEdits.ts';
 import { editsFor, safeMedia, safeProperty, safeSelector, safeValue, unsentStyle } from './unsentCss.ts';
 
 const el = (selector: string, page = '/') =>

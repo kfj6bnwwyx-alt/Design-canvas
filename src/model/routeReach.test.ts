@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from '../model/board.ts';
 import type { Edit } from '../shared/edit.ts';
 import { isEdit } from '../shared/editParse.ts';
-import type { Inspectors } from './bridge.ts';
+import type { Inspectors } from '../shell/bridge.ts';
+import { renderHook } from '../shell/testRender.ts';
+import { useRouteReach } from '../shell/useRouteReach.ts';
+import type { FrameModel } from './board.ts';
 import { ctx, el, same } from './editFixtures.ts';
 import { editPagesFor, NO_ROUTES } from './editPages.ts';
 import { recordChange } from './edits.ts';
 import { siblingsToAsk, withAlsoOn, withRoute } from './routeReach.ts';
-import { renderHook } from './testRender.ts';
-import { useRouteReach } from './useRouteReach.ts';
 
 const ORDERS = editPagesFor({ paths: [], patterns: ['/orders/:id'] });
 const editOn = (page: string): Edit =>

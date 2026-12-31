@@ -1,9 +1,9 @@
 import { useState } from 'react';
+import { alphaPercent, compactRgb, isTransparent, parseColor, withAlpha } from '../model/colors.ts';
 import { tokenValueProblem } from '../shared/tokens.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { ColorWell } from './ColorWell.tsx';
 import { type ColorFormat, colorSource, elementFormat } from './colorFormat.ts';
-import { alphaPercent, compactRgb, isTransparent, parseColor, withAlpha } from './colors.ts';
 import { parseField } from './fieldValue.ts';
 import { NumberField } from './NumberField.tsx';
 import { toOklch } from './oklch.ts';

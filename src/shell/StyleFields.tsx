@@ -1,9 +1,9 @@
+import { alphaPercent, compactRgb, isTransparent, parseColor } from '../model/colors.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { AlphaInput } from './AlphaInput.tsx';
 import { sidesDiffer } from './borderShadow.ts';
 import { ColorWell } from './ColorWell.tsx';
 import { colorSource, elementFormat, withAlphaAs, writtenColor } from './colorFormat.ts';
-import { alphaPercent, compactRgb, isTransparent, parseColor } from './colors.ts';
 import { TokenMenu } from './TokenMenu.tsx';
 import { tokenTitle } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { editPagesFor } from '../model/editPages.ts';
+import { formatEditId, recordChange, type TrackedEdit } from '../model/edits.ts';
 import { DEVICES } from '../model/viewport.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { editPagesFor } from './editPages.ts';
-import { formatEditId, recordChange, type TrackedEdit } from './edits.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 import { shadowedBy, unshowable } from './variantOverride.ts';
 import { differences, notFoundOn, plan, sameValue } from './verify.ts';

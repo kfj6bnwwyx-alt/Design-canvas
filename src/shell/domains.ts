@@ -2,6 +2,8 @@
 // plain object of what the board and the panel use, so nothing under them has to know the hooks. The fields are listed
 // one by one so a domain holds no more than its type says.
 
+import type { TrackedEdit } from '../model/edits.ts';
+import type { TakenBackNote } from '../model/takenBack.ts';
 import type { ActivityEvent } from '../shared/activity.ts';
 import type { AgentSaying, AgentStatus } from '../shared/agentStatus.ts';
 import type { AskTarget } from '../shared/claude.ts';
@@ -12,14 +14,12 @@ import type { ClickedElement } from '../shared/protocol.ts';
 import type { BlockedNotice } from './blocked.ts';
 import type { Inspectors } from './bridge.ts';
 import type { RenameDoc } from './docRenaming.ts';
-import type { TrackedEdit } from './edits.ts';
 import type { Layers } from './layers.ts';
 import { menuPicks } from './menuPicks.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { restingScreens } from './restingScreens.ts';
 import { selectEdit, selectIn } from './selectEdit.ts';
-import type { TakenBackNote } from './takenBack.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';

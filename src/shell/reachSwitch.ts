@@ -1,9 +1,9 @@
 // Which edit the switch of a selected element acts on, how it stands, and what it says of that edit. Plain functions.
 
+import type { EditPages } from '../model/editPages.ts';
+import { editFor, isOwn, type TrackedEdit } from '../model/edits.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { EditPages } from './editPages.ts';
-import { editFor, isOwn, type TrackedEdit } from './edits.ts';
 import { elementLabel, tagOf } from './names.ts';
 
 type Reach = ComponentReach['reach'];

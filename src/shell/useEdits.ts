@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Board, FrameModel } from '../model/board.ts';
+import type { EditsCarried } from '../model/carriedEdits.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import { setReach, stampReach } from '../model/editReach.ts';
+import type { EditContext, Scope, TrackedEdit } from '../model/edits.ts';
+import type { TokenChange } from '../model/tokenEdits.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import type { EditsCarried } from './carriedEdits.ts';
 import { changedIn, offScaleIn, overriddenIn, replacedIn } from './editMessages.ts';
 import {
   applyChange,
@@ -23,17 +27,13 @@ import {
   resetEverything,
   restoreList,
 } from './editOperations.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { editPreviews } from './editPreviews.ts';
-import { setReach, stampReach } from './editReach.ts';
-import type { EditContext, Scope, TrackedEdit } from './edits.ts';
 import { placedInstances } from './placedInstances.ts';
 import { reachStore } from './reachStore.ts';
 import { restingScreens } from './restingScreens.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarReaches } from './similarReaches.ts';
-import type { TokenChange } from './tokenEdits.ts';
 import { useChanges } from './useChanges.ts';
 import { useEditContext } from './useEditContext.ts';
 import { useSavedEdits } from './useSavedEdits.ts';

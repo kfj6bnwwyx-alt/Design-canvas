@@ -1,8 +1,8 @@
 // The shadows a framework names, and telling which of them a value is. Tailwind's are its default theme's (v3's and
 // v4's differ), with a project's own `boxShadow` or `--shadow-*` over them; Bootstrap's are its default variables.
 
+import { sameColor } from '../model/colors.ts';
 import { formatShadow, parseShadow, type ShadowLayer, shadowPx, showsLayer } from '../shared/shadow.ts';
-import { sameColor } from './colors.ts';
 
 /** A shadow with a name: what the panel offers it as, and the CSS it is. */
 export interface NamedShadow {

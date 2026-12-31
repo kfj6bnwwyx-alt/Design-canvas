@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
-import type { TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { PlacedInstances } from './placedInstances.ts';
 
 const PLACE = 'src/B.tsx:5:5';

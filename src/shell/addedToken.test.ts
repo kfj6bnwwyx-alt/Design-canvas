@@ -1,15 +1,15 @@
 // An edit that adds a token (docs/plan-controls-step-4.md), through everything that holds edits.
 import { describe, expect, it, vi } from 'vitest';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { recordChange, type TrackedEdit } from '../model/edits.ts';
+import { mergeEdits } from '../model/editsMerge.ts';
+import { EDITS_VERSION, parseSavedEdits } from '../model/savedEditsParse.ts';
+import type { SourceLedger } from '../model/sourceLedger.ts';
+import { recordToken, withoutToken } from '../model/tokenEdits.ts';
+import { rebaseUndone } from '../model/undoRebase.ts';
 import { isEdit } from '../shared/editParse.ts';
-import { ctx, el, same } from './editFixtures.ts';
 import { type EditWork, resetElement } from './editOperations.ts';
-import { recordChange, type TrackedEdit } from './edits.ts';
-import { mergeEdits } from './editsMerge.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
-import type { SourceLedger } from './sourceLedger.ts';
-import { recordToken, withoutToken } from './tokenEdits.ts';
 import { tokenRows } from './tokenRows.ts';
-import { rebaseUndone } from './undoRebase.ts';
 
 const VALUE = 'oklch(0.72 0.11 75)';
 const added = { name: '--clay', from: '', to: VALUE, added: true } as const;

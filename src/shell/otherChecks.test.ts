@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { ComponentDetail } from '../shared/components.ts';
-import type { TrackedEdit } from './edits.ts';
 import { Baselines, lookAtOthers, type OthersDeps } from './otherChecks.ts';
 import type { Instance } from './otherInstances.ts';
 import type { MeasureAt, OthersMeasured } from './otherReads.ts';

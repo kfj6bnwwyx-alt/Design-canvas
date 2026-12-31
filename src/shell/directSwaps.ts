@@ -1,6 +1,8 @@
 // Which edits' rows offer to have the canvas write them, and what each says (SPEC.md section 6b, "Direct class swaps").
 // Pure: `useDirectSwaps` asks the page and the server, `DirectNote` shows it.
 
+import { sendState } from '../model/editSending.ts';
+import { placed, type TrackedEdit } from '../model/edits.ts';
 import {
   type DirectAnswer,
   NOT_A_SWAP,
@@ -14,8 +16,6 @@ import {
 import type { Edit } from '../shared/edit.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import { parseSourcePlace } from '../shared/sourcePlace.ts';
-import { sendState } from './editSending.ts';
-import { placed, type TrackedEdit } from './edits.ts';
 
 /** What the source said of one edit as it stood: its place, or why it's Claude's. */
 export interface Look {

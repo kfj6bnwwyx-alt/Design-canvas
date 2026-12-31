@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { reachNotes } from './reachRow.ts';
 
 const mk = (id: string, reach: 'every' | 'one', values: Record<string, [string, string]>) =>

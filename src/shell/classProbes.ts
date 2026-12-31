@@ -3,10 +3,10 @@
 // tried on the page, and what its property comes to replaces Bootstrap's default for it. A class that did nothing on the
 // page leaves the default. Planning and merging only; asking is `classAnswers.ts`, remembering is `useClassProbes.ts`.
 
+import { wellHex } from '../model/colors.ts';
 import { MAX_PROBE, PROBE_CLASS, type ProbeAsk } from '../shared/classProbe.ts';
 import type { BootstrapRadii, BootstrapTheme, BootstrapUnread } from '../shared/project.ts';
 import type { Heard } from './classAnswers.ts';
-import { wellHex } from './colors.ts';
 
 /** `fs-*` is the size from this window width up; below it the page's own size is scaled down, and is no answer. */
 export const FULL_SIZE_FROM = 1200;

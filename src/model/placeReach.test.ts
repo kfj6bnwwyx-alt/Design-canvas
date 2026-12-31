@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FrameModel } from '../model/board.ts';
 import type { ShellMessage } from '../shared/protocol.ts';
-import type { Inspectors } from './bridge.ts';
-import { editPreviews } from './editPreviews.ts';
+import type { Inspectors } from '../shell/bridge.ts';
+import { editPreviews } from '../shell/editPreviews.ts';
+import { editShows } from '../shell/restingNeeds.ts';
+import type { FrameModel } from './board.ts';
 import type { TrackedEdit } from './edits.ts';
-import { editShows } from './restingNeeds.ts';
 
 const PLACE = 'src/Button.tsx:5:5';
 const frame = (id: string, path: string, variant?: FrameModel['variant']): FrameModel =>

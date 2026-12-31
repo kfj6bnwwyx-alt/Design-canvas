@@ -1,4 +1,9 @@
 import { useState, useSyncExternalStore } from 'react';
+import { needsSending, toPayload } from '../model/editSending.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { Said } from '../model/goneSay.ts';
+import { staleIds } from '../model/staleEdits.ts';
+import { type TakenBackNote, takenBackText } from '../model/takenBack.ts';
 import type { Edit } from '../shared/edit.ts';
 import { type EditHolds, holdOn } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
@@ -6,17 +11,12 @@ import { DirectSwitch } from './DirectNote.tsx';
 import type { EditSink } from './delivery.ts';
 import { EarlierEdit } from './EarlierEdit.tsx';
 import { EditRow } from './EditRow.tsx';
-import { needsSending, toPayload } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
-import type { Said } from './goneSay.ts';
 import { CopyIcon, ResetIcon } from './icons.tsx';
 import { placedInstances } from './placedInstances.ts';
 import type { RouteNotes } from './routeSay.ts';
 import type { CssScale } from './scaleCore.ts';
 import { sendLabel } from './sendLabel.ts';
 import { boardClock } from './slowClock.ts';
-import { staleIds } from './staleEdits.ts';
-import { type TakenBackNote, takenBackText } from './takenBack.ts';
 import type { DirectSwapsApi } from './useDirectSwaps.ts';
 import type { ReanchorApi } from './useReanchor.ts';
 

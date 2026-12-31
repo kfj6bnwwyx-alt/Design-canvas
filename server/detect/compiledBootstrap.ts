@@ -1,5 +1,5 @@
+import { wellHex } from '../../src/model/colors.ts';
 import type { BootstrapRadii, BootstrapTheme, BootstrapUnread } from '../../src/shared/project.ts';
-import { wellHex } from '../../src/shell/colors.ts';
 import { COLOR_NAMES } from './bootstrapColors.ts';
 import { FS_DEFAULT } from './bootstrapSizes.ts';
 import type { BootstrapReading } from './bootstrapTheme.ts';

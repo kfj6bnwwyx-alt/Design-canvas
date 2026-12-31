@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ctx, el } from '../model/editFixtures.ts';
+import { editPagesFor } from '../model/editPages.ts';
+import { recordChange } from '../model/edits.ts';
+import type { Finding } from '../model/reloadForCheck.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import { ctx, el } from './editFixtures.ts';
-import { editPagesFor } from './editPages.ts';
-import { recordChange } from './edits.ts';
-import type { Finding } from './reloadForCheck.ts';
 import { decided, graceOver, siblingAsk, siblingLines, siblingsSaid, worthReload } from './siblingChecks.ts';
 import type { Check } from './verify.ts';
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { TakenOut } from '../shared/similar.ts';
 import type { Inspectors } from './bridge.ts';
-import type { EditPages } from './editPages.ts';
 import { restingScreens } from './restingScreens.ts';
 import type { ElementSelection } from './selection.ts';
 import { reachOf, type ScreenCount, similarCounts, type Tally, tally } from './similarCounts.ts';

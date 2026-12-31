@@ -5,10 +5,10 @@
 // that is said too. Pure; otherChecks.ts does the reading.
 
 import { deviceOf, type FrameModel } from '../model/board.ts';
+import { changeKey, type TrackedEdit } from '../model/edits.ts';
 import { deviceByName } from '../model/viewport.ts';
 import { reachPlace } from '../shared/componentReach.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import { changeKey, type TrackedEdit } from './edits.ts';
 import type { OthersMeasured } from './otherReads.ts';
 import { differences } from './verify.ts';
 

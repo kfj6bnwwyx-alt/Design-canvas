@@ -1,11 +1,11 @@
+import { holdLabel } from '../model/staleEdits.ts';
+import { type TakenBackNote, takenBackText } from '../model/takenBack.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { EditHold } from '../shared/editHolds.ts';
 import { useAgentName } from './agentName.ts';
 import { editName } from './EditRow.tsx';
 import { CloseIcon } from './icons.tsx';
 import { StaleNotice } from './StaleNotice.tsx';
-import { holdLabel } from './staleEdits.ts';
-import { type TakenBackNote, takenBackText } from './takenBack.ts';
 
 // Earlier edits can't be verified here: their previews and elements belong to a page load that's gone.
 const EARLIER_LABEL: Record<Edit['status'], string> = {

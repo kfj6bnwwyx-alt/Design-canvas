@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseColor } from './colors.ts';
+import { parseColor } from '../model/colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 import { tripletColor, writeTriplet } from './tripletColors.ts';
 

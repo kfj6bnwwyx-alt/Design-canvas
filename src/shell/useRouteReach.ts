@@ -1,9 +1,9 @@
 import type { FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
+import { type Sibling, siblingsToAsk, withAlsoOn, withRoute } from '../model/routeReach.ts';
 import type { Edit } from '../shared/edit.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import type { EditPages } from './editPages.ts';
-import { type Sibling, siblingsToAsk, withAlsoOn, withRoute } from './routeReach.ts';
 import { useRequests } from './useRequests.ts';
 
 /** How long a screen has to say whether it has the element: one that doesn't answer isn't named. */

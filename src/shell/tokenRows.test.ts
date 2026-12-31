@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
-import { ctx } from './editFixtures.ts';
-import { recordToken } from './tokenEdits.ts';
+import { ctx } from '../model/editFixtures.ts';
+import { recordToken } from '../model/tokenEdits.ts';
 import {
   choicesOf,
   followed,

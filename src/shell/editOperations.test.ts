@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { ctx, el as fixture, same } from '../model/editFixtures.ts';
+import { changeKey, recordChange, type TrackedEdit } from '../model/edits.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import { ctx, el as fixture, same } from './editFixtures.ts';
 import {
   applyChange,
   changesInScope,
@@ -17,7 +18,6 @@ import {
   restoreList,
 } from './editOperations.ts';
 import { editPreviews } from './editPreviews.ts';
-import { changeKey, recordChange, type TrackedEdit } from './edits.ts';
 import { rawCss } from './scaleCore.ts';
 
 const frame = (id: string, path = '/', variantOf?: string): FrameModel =>

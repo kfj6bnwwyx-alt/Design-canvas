@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Scope } from '../model/edits.ts';
 import type { Change } from '../shared/edit.ts';
 import { changedIn, offScaleIn, overriddenIn, replacedIn, setStyleMessage, valuesFor } from './editMessages.ts';
-import type { Scope } from './edits.ts';
 import { rawCss } from './scaleCore.ts';
 import { tailwindScale } from './scaleTailwind.ts';
 

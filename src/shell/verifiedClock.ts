@@ -2,7 +2,7 @@
 // is in the app's source, and a snapshot taken once it was shows it, so the screen no longer needs its live page for it
 // (restingNeeds.ts). An edit that stops being verified (changed, sent again) is forgotten and starts over.
 
-import type { TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 
 export class VerifiedClock {
   private readonly seen = new Map<string, number>();

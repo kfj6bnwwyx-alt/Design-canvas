@@ -3,11 +3,11 @@
 // about it. Waiting is not sent, or sent and not verified. A version not chosen is never worn, and a variant's edits
 // only once sent. A token's edit belongs to the board, so every page's picture wears it. Plain functions.
 
+import { type EditPages, NO_ROUTES } from '../../src/model/editPages.ts';
+import { sendState } from '../../src/model/editSending.ts';
+import { isTokenTracked, onPage, type TrackedEdit } from '../../src/model/edits.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { kindOf } from '../../src/shared/elementKind.ts';
-import { type EditPages, NO_ROUTES } from '../../src/shell/editPages.ts';
-import { sendState } from '../../src/shell/editSending.ts';
-import { isTokenTracked, onPage, type TrackedEdit } from '../../src/shell/edits.ts';
 import { styleOf } from '../publish/unsentCss.ts';
 import type { ShadowStyle, TokenValue } from '../screenshot.ts';
 import { borrowedTokens } from '../unusedTokens.ts';

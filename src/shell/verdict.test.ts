@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Finding } from './reloadForCheck.ts';
+import type { Finding } from '../model/reloadForCheck.ts';
 import { NO_SCREEN_SHOWS_BASE } from './variantOverride.ts';
 import { LOST_TO_APP_RELOAD, LOST_TO_RELOAD, LOST_TO_UPDATE, NO_SIBLING_SHOWS, verdictOf } from './verdict.ts';
 import type { Check } from './verify.ts';

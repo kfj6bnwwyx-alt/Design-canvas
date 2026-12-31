@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_ROUTES } from './editPages.ts';
+import { NO_ROUTES } from '../model/editPages.ts';
 import { renderHook } from './testRender.ts';
 import { useRoutes } from './useRoutes.ts';
 

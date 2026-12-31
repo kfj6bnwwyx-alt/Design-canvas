@@ -2,10 +2,10 @@
 // (`Edit.similar`), whether it's made with the outlines showing or after they've gone. By page and selector, as an edit
 // names its element: the page's own id for it changes on every load. A param route is one page.
 
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
 import type { Edit } from '../shared/edit.ts';
 import { samePage } from '../shared/paths.ts';
 import type { SimilarReach } from '../shared/similar.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
 
 /** How many elements are remembered: the last counted. */
 const KEPT = 100;

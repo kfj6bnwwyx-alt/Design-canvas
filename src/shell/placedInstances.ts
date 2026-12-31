@@ -2,9 +2,9 @@
 // may rest and isn't woken, and whether there are more than are previewed. View state, for the page a screen is on.
 
 import type { FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { reachPlace } from '../shared/componentReach.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import type { TrackedEdit } from './edits.ts';
 
 type Placed = Extract<InspectorMessage, { type: 'placed' }>;
 type Said = Pick<Placed, 'place' | 'count' | 'capped' | 'settled'>;

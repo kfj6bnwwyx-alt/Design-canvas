@@ -2,11 +2,11 @@
 // change landed, but only the edit's own address can say that it didn't, since another record may have something else
 // where its element is.
 
+import type { EditPages } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import type { Finding } from '../model/reloadForCheck.ts';
 import { kindOf } from '../shared/elementKind.ts';
 import type { StyleProp } from '../shared/protocol.ts';
-import type { EditPages } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
-import type { Finding } from './reloadForCheck.ts';
 import { pagesNamed } from './routeSay.ts';
 import type { Check } from './verify.ts';
 

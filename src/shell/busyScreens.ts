@@ -3,9 +3,9 @@
 // checking an edit in it after it was applied, lets the page run.
 
 import type { FrameModel } from '../model/board.ts';
+import { sendState } from '../model/editSending.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { Edit } from '../shared/edit.ts';
-import { sendState } from './editSending.ts';
-import type { TrackedEdit } from './edits.ts';
 import { type Check, plan } from './verify.ts';
 
 type Plan = (t: TrackedEdit, frames: FrameModel[], connected: Record<string, boolean>) => Check[] | null;

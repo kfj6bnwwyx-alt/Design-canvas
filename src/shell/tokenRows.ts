@@ -2,16 +2,16 @@
 // the rest by what their value is, and narrowed by a search. Plain functions; the hook that holds them is useTokens.ts.
 
 import type { FrameModel } from '../model/board.ts';
+import { parseColor } from '../model/colors.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { removedWith, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from '../model/tokenEdits.ts';
+import { pointsAt, resolvedValue, tokenTexts } from '../model/tokenRefs.ts';
+import { alsoIn, declaredInForce, scopeOf, themeInForce } from '../model/tokenScopes.ts';
 import type { PartToken } from '../shared/partTokens.ts';
 import { samePage } from '../shared/paths.ts';
 import { type LiveToken, MAX_TOKENS, type MediaValue } from '../shared/tokens.ts';
 import type { TripletFn } from '../shared/tripletColors.ts';
-import { parseColor } from './colors.ts';
-import type { TrackedEdit } from './edits.ts';
-import { removedWith, tokenEdit, tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { isRaw, usersOf } from './tokenLayers.ts';
-import { pointsAt, resolvedValue, tokenTexts } from './tokenRefs.ts';
-import { alsoIn, declaredInForce, scopeOf, themeInForce } from './tokenScopes.ts';
 import { tripletColor } from './tripletColors.ts';
 
 export type TokenGroup = 'colors' | 'sizes' | 'other';

@@ -3,13 +3,13 @@
 // component, and puts what is learnt on the element's unsent edits.
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { EditPages } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import type { ComponentDetail, Owner } from '../shared/components.ts';
 import type { ComponentReach } from '../shared/edit.ts';
 import { parseSourcePlace } from '../shared/sourcePlace.ts';
 import type { Inspectors } from './bridge.ts';
 import { askComponent } from './componentsAsk.ts';
-import type { EditPages } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
 import { ofCountable } from './instanceCounts.ts';
 import { askingFor, reachCounts, reachStore } from './reachStore.ts';
 import { type SwitchOn, standsAt, switchNote, switchOn } from './reachSwitch.ts';

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ctx } from '../model/editFixtures.ts';
+import { recordToken } from '../model/tokenEdits.ts';
 import { EditRow } from './EditRow.tsx';
-import { ctx } from './editFixtures.ts';
 import { render } from './testRender.ts';
-import { recordToken } from './tokenEdits.ts';
 
 const views: { unmount: () => void }[] = [];
 afterEach(() => {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import type { Board, FrameModel } from '../model/board.ts';
+import { isInSource, isVerified } from '../model/editSending.ts';
 import type { Size } from '../model/viewport.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { type Inspectors, useInspectors } from './bridge.ts';
 import type { ActionContext } from './canvasActions.ts';
 import { useDocRenaming } from './docRenaming.ts';
-import { isInSource, isVerified } from './editSending.ts';
 import { frameHearing } from './frameHearing.ts';
 import type { MessageContext } from './inspectorMessages.ts';
 import { visibleBoard } from './layers.ts';

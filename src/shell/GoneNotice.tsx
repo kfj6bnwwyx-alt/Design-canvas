@@ -1,4 +1,4 @@
-import type { Said } from './goneSay.ts';
+import type { Said } from '../model/goneSay.ts';
 
 /** On an edit whose element is gone: asks what happened, since the canvas can't tell. Nothing is decided without an answer. */
 export function GoneNotice({ onSay }: { onSay: (said: Said) => void }) {

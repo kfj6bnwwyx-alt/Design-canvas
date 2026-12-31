@@ -4,8 +4,8 @@
 // width; any other (`dark:`, `hover:`) only the page can tell, as it is measured.
 
 import { deviceOf, type FrameModel } from '../model/board.ts';
+import { isTokenTracked, type TrackedEdit } from '../model/edits.ts';
 import type { Change } from '../shared/edit.ts';
-import { isTokenTracked, type TrackedEdit } from './edits.ts';
 import type { CssScale } from './scaleCore.ts';
 import { variantPrefix } from './widthVariants.ts';
 

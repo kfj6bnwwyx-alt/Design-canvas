@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
+import { ctx, el, same } from '../model/editFixtures.ts';
+import { recordChange } from '../model/edits.ts';
 import type { Edit } from '../shared/edit.ts';
-import { ctx, el, same } from './editFixtures.ts';
-import { recordChange } from './edits.ts';
 import { readyText, sendLabel } from './sendLabel.ts';
 
 /** One maker of ids for both, or they would share one. */

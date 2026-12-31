@@ -1,10 +1,10 @@
 import type { FrameModel } from '../model/board.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
+import { changeKey, isTokenTracked, type TrackedEdit } from '../model/edits.ts';
+import { placeFields, spreads } from '../model/placeReach.ts';
+import { tokenNameOf, tokenScopeOf, tokenValueOf } from '../model/tokenEdits.ts';
 import type { StyleProp } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import { changeKey, isTokenTracked, type TrackedEdit } from './edits.ts';
-import { placeFields, spreads } from './placeReach.ts';
-import { tokenNameOf, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 
 /** Where a preview goes: the address the screen is on, if the board doesn't have it yet, and whether it just went there. */
 interface At {

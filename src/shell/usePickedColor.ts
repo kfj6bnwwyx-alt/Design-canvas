@@ -2,8 +2,8 @@
 // picker's own while the person works, since a page reports each pick back late, and as another notation of it.
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { type ColorSlack, sameColor } from '../model/colors.ts';
 import { type ColorFormat, formatOf, writeColor } from './colorFormat.ts';
-import { type ColorSlack, sameColor } from './colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 
 export const NOT_A_COLOR = 'Not a colour the canvas can read';

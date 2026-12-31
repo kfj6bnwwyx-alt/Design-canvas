@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { tokenDifferences } from '../model/tokenVerify.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import { scopeNote, tokenRows } from './tokenRows.ts';
-import { tokenDifferences } from './tokenVerify.ts';
 
 const brand: LiveToken = {
   name: '--brand',

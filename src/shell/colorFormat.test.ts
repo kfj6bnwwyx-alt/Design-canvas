@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parseColor, sameColor, withAlpha } from '../model/colors.ts';
 import { colorSource, elementFormat, formatOf, withAlphaAs, writeColor, writtenColor } from './colorFormat.ts';
-import { parseColor, sameColor, withAlpha } from './colors.ts';
 import { type Oklch, toOklch } from './oklch.ts';
 
 const blue = toOklch('#1f6feb') as Oklch;

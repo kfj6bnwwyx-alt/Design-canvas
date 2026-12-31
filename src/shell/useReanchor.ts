@@ -1,12 +1,12 @@
 import type { FrameModel } from '../model/board.ts';
+import type { EditPages } from '../model/editPages.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { offerable } from '../model/reanchor.ts';
 import { samePage } from '../shared/paths.ts';
 import type { ElementSnapshot, InspectorMessage } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
-import type { EditPages } from './editPages.ts';
-import type { TrackedEdit } from './edits.ts';
 import { askOwner } from './ownerAsk.ts';
 import { reachStore } from './reachStore.ts';
-import { offerable } from './reanchor.ts';
 import type { EditsApi } from './useEdits.ts';
 import type { FrameStatusApi } from './useFrameStatus.ts';
 import { useRequests } from './useRequests.ts';

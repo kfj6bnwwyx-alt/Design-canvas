@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrackedEdit } from './edits.ts';
+import type { TrackedEdit } from '../model/edits.ts';
 import { VerifiedClock } from './verifiedClock.ts';
 
 const edit = (id: string) => ({ edit: { id } }) as unknown as TrackedEdit;

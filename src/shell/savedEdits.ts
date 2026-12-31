@@ -4,10 +4,10 @@
 // the server (`.canvas/edits.json`); here is the canvas's side: the changes, raw CSS values, group and choice. Page
 // element ids don't survive a reload; anchors find the elements again.
 
+import type { TrackedEdit } from '../model/edits.ts';
+import { type HeldEdits, keptOf, parseSavedEdits } from '../model/savedEditsParse.ts';
 import { isObject } from '../shared/guards.ts';
 import { EDITS_VERSION, TRACKED_REVISION } from '../shared/trackedEdits.ts';
-import type { TrackedEdit } from './edits.ts';
-import { type HeldEdits, keptOf, parseSavedEdits } from './savedEditsParse.ts';
 
 const MAX_SAVED = 2_000_000;
 

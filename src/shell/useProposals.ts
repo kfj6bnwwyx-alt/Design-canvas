@@ -1,6 +1,7 @@
 import { addEnd, twinNotice } from '../model/addEnds.ts';
 import type { FrameModel } from '../model/board.ts';
 import type { OptionMark } from '../model/boardChanges.ts';
+import type { Scope } from '../model/edits.ts';
 import { DEFAULT_DEVICE } from '../model/viewport.ts';
 import type { NamedThing } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
@@ -16,7 +17,6 @@ import {
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { parseSuggestion, type Suggestion } from '../shared/suggestion.ts';
 import type { Inspectors } from './bridge.ts';
-import type { Scope } from './edits.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
 import { redrawnAs } from './options.ts';

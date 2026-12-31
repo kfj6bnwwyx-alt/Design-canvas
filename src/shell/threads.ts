@@ -1,8 +1,8 @@
 // How the Comments panel words a thread: where it stands with Claude, the edits it became, its age.
 
+import type { SendState } from '../model/editSending.ts';
 import { awaitingClaude, type Thread } from '../shared/comment.ts';
 import type { EditHold } from '../shared/editHolds.ts';
-import type { SendState } from './editSending.ts';
 
 /**
  * Where a thread stands with Claude: waiting for its answer, answered (Claude

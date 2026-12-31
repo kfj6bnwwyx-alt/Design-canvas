@@ -2,9 +2,9 @@
 // page: only from the screen that was asked, only once, only for the classes asked and with a value that is what the
 // property can be. A screen that says nothing in time is taken as having no answer.
 
+import { parseColor } from '../model/colors.ts';
 import { MAX_PROBE, type ProbeAnswer, type ProbeAsk, type ProbeProp } from '../shared/classProbe.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
-import { parseColor } from './colors.ts';
 
 type Probed = Extract<InspectorMessage, { type: 'classes-probed' }>;
 

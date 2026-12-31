@@ -2,13 +2,20 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import { ctx } from '../model/editFixtures.ts';
+import { EDITS_VERSION, parseSavedEdits } from '../model/savedEditsParse.ts';
+import {
+  recordToken,
+  type TokenChange,
+  tokenEdit,
+  tokenEdits,
+  tokenScopeOf,
+  tokenValueOf,
+} from '../model/tokenEdits.ts';
+import { tokenDifferences, tokenWant } from '../model/tokenVerify.ts';
 import { isThemeSelector, type LiveToken, tokenElementId } from '../shared/tokens.ts';
-import { ctx } from './editFixtures.ts';
-import { EDITS_VERSION, parseSavedEdits } from './savedEditsParse.ts';
 import { renderHook } from './testRender.ts';
-import { recordToken, type TokenChange, tokenEdit, tokenEdits, tokenScopeOf, tokenValueOf } from './tokenEdits.ts';
 import { scopeNote, tokenRows } from './tokenRows.ts';
-import { tokenDifferences, tokenWant } from './tokenVerify.ts';
 import { useTokens } from './useTokens.ts';
 
 /** The base declaration's edit and the theme's, made in one context so each has an id of its own. */

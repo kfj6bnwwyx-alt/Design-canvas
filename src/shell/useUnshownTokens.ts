@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
+import { ADDED_UNUSED } from '../model/addedCheck.ts';
 import type { Edit } from '../shared/edit.ts';
-import { ADDED_UNUSED } from './addedCheck.ts';
 import type { EditsApi } from './useEdits.ts';
 
 /** Takes a new token's preview off once a page declares it: from then on the page's own value is what should show. */

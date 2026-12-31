@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FrameModel } from '../model/board.ts';
+import type { TrackedEdit } from '../model/edits.ts';
+import { type TokenChange, tokenEdit, tokenEdits, tokenNameOf, tokenValueOf } from '../model/tokenEdits.ts';
+import { pointsAt, tokenTexts, typedValue } from '../model/tokenRefs.ts';
+import { declaredInForce, scopeOf } from '../model/tokenScopes.ts';
+import { tokenStart } from '../model/tokenStart.ts';
 import type { PartReport } from '../shared/partTokens.ts';
 import type { LiveToken } from '../shared/tokens.ts';
 import { type TokenDeclaration, tokenElementId, tokenValueProblem } from '../shared/tokens.ts';
 import { declaredInFiles } from './declaredApi.ts';
-import type { TrackedEdit } from './edits.ts';
 import { addTo, kindProblem, nameProblem, type TokenHome } from './newToken.ts';
 import { mergeParts } from './partRows.ts';
 import { ReadPacer } from './readPacer.ts';
-import { type TokenChange, tokenEdit, tokenEdits, tokenNameOf, tokenValueOf } from './tokenEdits.ts';
-import { pointsAt, tokenTexts, typedValue } from './tokenRefs.ts';
 import { mergeLive, screensToRead, type TokenRow, tokenRows } from './tokenRows.ts';
-import { declaredInForce, scopeOf } from './tokenScopes.ts';
-import { tokenStart } from './tokenStart.ts';
 import { useLatest } from './useLatest.ts';
 
 interface Options {

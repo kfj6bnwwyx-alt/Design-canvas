@@ -1,11 +1,7 @@
 // What the edits list can do, each step in order: tell the screens what to preview or drop, and change the list.
 
 import { deviceOf, type FrameModel } from '../model/board.ts';
-import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
-import type { Inspectors } from './bridge.ts';
-import { setStyleMessage, valuesFor } from './editMessages.ts';
-import { type EditPages, NO_ROUTES } from './editPages.ts';
-import type { editPreviews } from './editPreviews.ts';
+import { type EditPages, NO_ROUTES } from '../model/editPages.ts';
 import {
   changeKey,
   type EditContext,
@@ -19,13 +15,17 @@ import {
   recordChange,
   type Scope,
   type TrackedEdit,
-} from './edits.ts';
-import { chooseVersion, forkEdits, unchoose } from './editVersions.ts';
-import { placeFields, spreads } from './placeReach.ts';
-import { reanchored } from './reanchor.ts';
+} from '../model/edits.ts';
+import { chooseVersion, forkEdits, unchoose } from '../model/editVersions.ts';
+import { placeFields, spreads } from '../model/placeReach.ts';
+import { reanchored } from '../model/reanchor.ts';
+import { recordToken, type TokenChange, tokenEdit, withoutToken } from '../model/tokenEdits.ts';
+import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
+import type { Inspectors } from './bridge.ts';
+import { setStyleMessage, valuesFor } from './editMessages.ts';
+import type { editPreviews } from './editPreviews.ts';
 import type { CssScale } from './scaleCore.ts';
 import type { ElementSelection } from './selection.ts';
-import { recordToken, type TokenChange, tokenEdit, withoutToken } from './tokenEdits.ts';
 
 export type IsInSource = (t: TrackedEdit) => boolean;
 

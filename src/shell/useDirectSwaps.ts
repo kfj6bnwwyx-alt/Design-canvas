@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FrameModel } from '../model/board.ts';
+import { onPage, type TrackedEdit } from '../model/edits.ts';
 import { type DirectAnswer, swapsOf } from '../shared/directSwap.ts';
 import type { Edit } from '../shared/edit.ts';
 import { useAgentName } from './agentName.ts';
@@ -16,7 +17,6 @@ import {
   mayBeDirect,
   whyBlocked,
 } from './directSwaps.ts';
-import { onPage, type TrackedEdit } from './edits.ts';
 import { pageLoads } from './pageLoads.ts';
 import { restingScreens } from './restingScreens.ts';
 import { useServerEvent } from './serverEvents.ts';
