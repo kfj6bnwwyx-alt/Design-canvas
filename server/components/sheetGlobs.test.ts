@@ -5,34 +5,41 @@ const glob = (pattern: string, more = '') => `const all = import.meta.glob(${pat
 
 describe('takesSheet', () => {
   it.each([
-    ['src/router.ts', "'./**/*.tsx'"],
-    ['src/router.ts', "'./*.{ts,tsx}'"],
-    ['src/pages/all.ts', "'../**/*.tsx'"],
-    ['src/router.ts', "'/src/**'"],
-    ['src/router.ts', "['./pages/*.tsx', '/**/*.tsx']"],
-    ['src/router.ts', "'@/**/*.tsx'"],
-    ['src/router.ts', "'./canvas-sheet.tsx'"],
-    // Not written out, so it may.
-    ['src/router.ts', '`./$' + '{folder}/*.tsx`'],
-    ['src/router.ts', 'PATTERN'],
-  ])('is so in %s for %s', (file, pattern) => {
-    expect(takesSheet(file, glob(pattern))).toBe(true);
+    glob("'../.canvas-sheet/*.tsx'"),
+    glob("'/.*/**/*.tsx'"),
+    glob("['./pages/*.tsx', '/.canvas*/*.tsx']"),
+    glob("'/{.canvas-sheet,src}/**/*.tsx'"),
+    glob("'/{.c*,src}/**/*.tsx'"),
+    // This one takes hidden folders too.
+    glob("'/**/*.tsx'", ', { exhaustive: true }'),
+    `export const go = (n) => import(\`../.\${n}/sheet.tsx\`);`,
+    "export const go = (n) => import('../.' + n + '/sheet.tsx');",
+    `export const at = (n) => new URL(\`../.\${n}/sheet.tsx\`, import.meta.url);`,
+    "import '../.canvas-sheet/sheet.tsx';",
+  ])('is so for %s', (text) => {
+    expect(takesSheet(text)).toBe(true);
   });
 
   it.each([
-    ['src/router.ts', "'./pages/**/*.tsx'"],
-    ['src/router.ts', "'./**/*.svg'"],
-    ['src/router.ts', "'./**/page.tsx'"],
-    ['src/router.ts', "'!./**/*.tsx'"],
-    ['src/pages/all.ts', "'./*.tsx'"],
-    ['src/i18n.ts', "['./locales/*.json', './more/*.tsx']"],
-  ])('is not in %s for %s', (file, pattern) => {
-    expect(takesSheet(file, glob(pattern, ', { eager: true }'))).toBe(false);
+    glob("'./**/*.tsx'"),
+    glob("'/**/*.tsx'", ', { eager: true }'),
+    glob("['!./**/*.tsx', './*{.ts,.tsx}']"),
+    glob("'./.storybook/*.ts'"),
+    `export const go = (n) => import(\`../\${n}.tsx\`);`,
+    `export const go = (d, n) => import(\`../../\${d}/\${n}.tsx\`);`,
+    "export const go = (n) => import('../' + n + '.tsx');",
+    "export const go = () => import('./pages/Home');",
+    `document.querySelector(\`.\${name}\`); import(\`./\${name}.ts\`);`,
+    "// import.meta.glob('/.*/*.tsx')\n",
+    'const a = 1;',
+  ])('is not for %s', (text) => {
+    expect(takesSheet(text)).toBe(false);
   });
 
-  it('goes by code, not by what a comment or a string says', () => {
-    expect(takesSheet('src/a.ts', "// import.meta.glob('./**/*.tsx')\n")).toBe(false);
-    expect(takesSheet('src/a.ts', 'const a = 1;')).toBe(false);
-    expect(takesSheet('src/a.ts', "import.meta.glob<Page>('./**/*.tsx')")).toBe(true);
+  it('takes no longer than the text is long', () => {
+    const from = Date.now();
+    for (const text of ['import.meta.glob('.repeat(30_000), 'import(`${'.repeat(40_000), 'new URL("'.repeat(50_000)])
+      takesSheet(text);
+    expect(Date.now() - from).toBeLessThan(5000);
   });
 });

@@ -2,7 +2,6 @@
 // label"). Read from source as text within the source search's budget and by its walk, so packages, builds, hidden
 // folders and links are left out as they are there. Only the project's own folder is read, and nothing is run.
 
-import { isSheetFile } from '../../src/shared/componentSheet.ts';
 import type { ComponentIndex, ComponentInfo, ImportedName } from '../../src/shared/components.ts';
 import { importAliases } from '../detect/importAliases.ts';
 import { BUDGET, type Budget, listSource, readAll } from '../direct/sourceSearch.ts';
@@ -52,10 +51,8 @@ async function readFacts(root: string, budget: Budget): Promise<Facts> {
     if (bytes.length > MAX_CODE) return IMPORTS.test(bytes.toString('latin1')) ? walk.missed('unread') : undefined;
     const text = decodeUtf8(bytes);
     if (text === null) return walk.missed('unread');
-    // The canvas's own sheet shows every component, which would make each look like a page's or a page.
-    if (isSheetFile(rel, text)) return;
     files.set(rel, factsOf(rel, text));
-    if (takesSheet(rel, text)) taking.push(rel);
+    if (takesSheet(text)) taking.push(rel);
   });
   const complete = cut === null && walk.incomplete === null;
   return { files, complete, hurried: !complete && Date.now() >= until, takesSheet: taking.sort() };

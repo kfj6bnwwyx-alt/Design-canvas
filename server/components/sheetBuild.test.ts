@@ -72,7 +72,6 @@ describe('sheetPlace', () => {
       why: TAKES_ALL,
     });
     expect(await input("'*.html'")).toEqual({ why: TAKES_ALL });
-    expect(await input("'canvas-sheet.html'")).toEqual({ why: TAKES_ALL });
     expect(await input('pages', 'const pages = make();')).toMatchObject({ why: expect.stringContaining('its input') });
     expect(await withConfig('build: { rollupOptions }', 'const rollupOptions = {};')).toMatchObject({
       why: expect.stringContaining('rollupOptions'),
@@ -107,7 +106,25 @@ describe('sheetPlace', () => {
     expect(await withConfig("publicDir: 'static'")).toEqual({ base: '/' });
   });
 
-  it('is none where the build isn’t known to be Vite’s own', async () => {
+  it('is none where the config finds, copies or puts out files of its own, whatever for', async () => {
+    const fs = "import fs from 'node:fs';\nimport { execSync } from 'node:child_process';";
+    const looks = { why: expect.stringContaining('looks for files') };
+    expect(await withConfig("build: { lib: { entry: fs.globSync('src/*.tsx') } }", fs)).toMatchObject(looks);
+    const plugin = (inside: string) => withConfig(`plugins: [{ name: 'own', generateBundle() { ${inside} } }]`, fs);
+    expect(
+      await plugin("for (const f of fs.readdirSync('src')) this.emitFile({ type: 'chunk', id: f });"),
+    ).toMatchObject(looks);
+    const puts = { why: expect.stringContaining('copies files or runs something') };
+    expect(await plugin("this.emitFile({ type: 'chunk', id: name });")).toMatchObject(puts);
+    expect(await plugin("fs.cpSync('.', 'dist/all', { recursive: true });")).toMatchObject(puts);
+    expect(await plugin("execSync('cp -r . dist');")).toMatchObject(puts);
+    expect(await withConfig("define: { v: execSync('git rev-parse HEAD') }", fs)).toEqual({ base: '/' });
+    expect(await withConfig("define: { v: /a/.exec('a')?.[0] }")).toEqual({ base: '/' });
+    const names = { why: expect.stringContaining('names the sheet’s folder') };
+    expect(await withConfig("build: { rollupOptions: { input: '.canvas-sheet/index.html' } }")).toMatchObject(names);
+  });
+
+  it('is none where a build script isn’t known to be Vite’s own', async () => {
     const build = (script: string) =>
       placed({
         'package.json': JSON.stringify({
@@ -115,22 +132,9 @@ describe('sheetPlace', () => {
           dependencies: { react: '19', 'react-dom': '19' },
         }),
       });
-    expect(await build('nx build app')).toMatchObject({ why: expect.stringContaining('its build script') });
-    expect(await build('vite build --config other.ts')).toMatchObject({ why: expect.any(String) });
-    expect(await build('vite build && cp *.html dist')).toMatchObject({ why: expect.any(String) });
+    expect(await build('node scripts/build.mjs')).toEqual({
+      why: 'The canvas can’t tell what this project’s build takes (its script "build" isn’t Vite’s build alone), so no sheet page is written.',
+    });
     expect(await build('vite build --outDir out')).toEqual({ base: '/' });
-  });
-
-  it('is none where TypeScript may write its own copy of the script', async () => {
-    const pkg = JSON.stringify({
-      scripts: { build: 'tsc && vite build' },
-      dependencies: { react: '19', 'react-dom': '19' },
-    });
-    const tsc = (tsconfig: string) => placed({ 'package.json': pkg, 'tsconfig.json': tsconfig });
-    expect(await tsc('{"compilerOptions":{"noEmit":true},"include":["src"]}')).toEqual({ base: '/' });
-    expect(await tsc('{\n// "noEmit": true\n"include":["src"]}')).toMatchObject({ why: expect.any(String) });
-    expect(await tsc('{"compilerOptions":{"outDir":"dist"},"include":["src"]}')).toMatchObject({
-      why: expect.stringContaining('tsc'),
-    });
   });
 });

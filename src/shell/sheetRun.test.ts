@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
+import { type SheetCan, type SheetPlan, sheetAsked } from '../shared/componentSheet.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Story } from '../shared/stories.ts';
 import type { FrameModel } from './board.ts';
@@ -16,21 +16,36 @@ const frame = (path: string, more: Partial<FrameModel> = {}) =>
   ({ id: path, path, device: 'Mobile', x: 0, y: 0, ...more }) as FrameModel;
 const plan: SheetPlan = {
   title: 'Button sheet',
-  path: '/canvas-sheet.html?show=Button',
+  path: '/.canvas-sheet/Button.html',
   cells: 9,
   left: 0,
   missing: 9,
+  out: 0,
+  broken: null,
+  paged: true,
   why: null,
 };
 
 function doors(
-  more: { can?: SheetCan | null; plan?: SheetPlan | null; frames?: FrameModel[]; noClaude?: string } = {},
+  more: {
+    can?: SheetCan | null;
+    plan?: SheetPlan | null;
+    frames?: FrameModel[];
+    noClaude?: string;
+    list?: Story[] | null;
+  } = {},
 ) {
-  const given = { can: { way: 'page', why: null } as SheetCan, plan, frames: [] as FrameModel[], ...more };
+  const given = {
+    can: { way: 'page', why: null } as SheetCan,
+    plan,
+    frames: [] as FrameModel[],
+    list: stories as Story[] | null,
+    ...more,
+  };
   return {
     way: vi.fn(async () => given.can),
     plan: vi.fn(async () => given.plan),
-    stories: vi.fn(async () => stories),
+    stories: vi.fn(async () => given.list),
     frames: () => given.frames,
     addStories: vi.fn(),
     addScreen: vi.fn(),
@@ -69,13 +84,29 @@ describe('startSheet', () => {
     expect(none).toEqual({ said: 'Storybook has no story of Card.' });
   });
 
+  it('says that Storybook’s stories couldn’t be read, never that there are none', async () => {
+    const on = doors({ can: { way: 'stories', why: null }, list: null });
+    expect(await startSheet(BUTTON, 'k', on, always)).toEqual({
+      said: 'The canvas couldn’t read Storybook’s stories.',
+    });
+    expect(on.addStories).not.toHaveBeenCalled();
+  });
+
+  it('asks Claude to mend one that is broken, or has what the project no longer has, though nothing is missing', async () => {
+    for (const wrong of [{ broken: 'The sheet’s page can’t open.' }, { out: 2 }, { paged: false }]) {
+      const on = doors({ plan: { ...plan, missing: 0, ...wrong } });
+      expect(await startSheet(BUTTON, 'k', on, always)).toEqual({ asked: 'Button sheet' });
+      expect(on.addScreen).not.toHaveBeenCalled();
+    }
+  });
+
   it('asks Claude for a page that isn’t there, by what was pressed', async () => {
     const on = doors();
     expect(await startSheet(BUTTON, 'k', on, always)).toEqual({ asked: 'Button sheet' });
     expect(on.ask).toHaveBeenCalledWith({
       prompt: 'Make the Button sheet',
       mode: 'change',
-      sheet: { key: 'k', component: BUTTON.id, title: '', cells: [], exists: false },
+      sheet: sheetAsked({ key: 'k', component: BUTTON.id }),
     });
     expect(on.addScreen).not.toHaveBeenCalled();
   });
@@ -83,9 +114,9 @@ describe('startSheet', () => {
   it('adds the screen without Claude where the page has it all, or shows the one that is there', async () => {
     const on = doors({ plan: { ...plan, missing: 0 }, noClaude: 'No.' });
     expect(await startSheet(BUTTON, 'k', on, always)).toEqual({});
-    expect(on.addScreen).toHaveBeenCalledWith('/canvas-sheet.html?show=Button', 'Button sheet');
-    const there = frame('/canvas-sheet.html?show=Button');
-    const again = doors({ plan: { ...plan, missing: 0 }, frames: [frame('/canvas-sheet.html'), there] });
+    expect(on.addScreen).toHaveBeenCalledWith('/.canvas-sheet/Button.html', 'Button sheet');
+    const there = frame('/.canvas-sheet/Button.html');
+    const again = doors({ plan: { ...plan, missing: 0 }, frames: [frame('/.canvas-sheet/index.html'), there] });
     await startSheet(BUTTON, 'k', again, always);
     expect(again.reveal).toHaveBeenCalledWith(there);
     expect(again.addScreen).not.toHaveBeenCalled();
@@ -128,7 +159,17 @@ describe('finishSheet, once Claude’s run is over', () => {
     expect(some.addScreen).toHaveBeenCalledOnce();
   });
 
+  it('says that the page can’t open, where it still can’t', async () => {
+    const broken = 'The sheet’s page can’t open: Card is no longer at src/Card.tsx.';
+    expect(await finishSheet(BUTTON.id, 'Button sheet', 'done', doors({ plan: { ...plan, missing: 0, broken } }))).toBe(
+      broken,
+    );
+  });
+
   it('adds nothing where Claude wrote none of it, and says so', async () => {
+    const pageless = doors({ plan: { ...plan, missing: 0, paged: false } });
+    expect(await finishSheet(BUTTON.id, 'Button sheet', 'done', pageless)).toContain('Claude wrote none');
+    expect(pageless.addScreen).not.toHaveBeenCalled();
     const none = doors();
     expect(await finishSheet(BUTTON.id, 'Button sheet', 'done', none)).toBe(
       'Claude wrote none of the Button sheet. What it said is in its panel.',

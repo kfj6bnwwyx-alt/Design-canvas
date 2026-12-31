@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SHEET_MARK } from '../../src/shared/componentSheet.ts';
 import { ownerOf } from './ownerOf.ts';
 import { removeProject, writeProject } from './project.testing.ts';
 import { readProject } from './projectRead.ts';
@@ -343,13 +342,4 @@ describe('ownerOf: a source mark that is out of date', () => {
     );
     expect(await ask({ ...card, source: 'src/X.tsx:2:10' })).toMatchObject({ name: 'Card' });
   });
-});
-
-it('leaves the canvas’s own sheet out of where an element may be written', async () => {
-  const lead = { html: '<p class="lead-text">', classes: 'lead-text', text: 'Some words from the page' };
-  const cell = 'export const cell = <p className="lead-text">Some words from the page</p>;\n';
-  const own = await setup({ ...FILES, 'src/canvas-sheet.tsx': `// ${SHEET_MARK}: more.\n${cell}` });
-  expect(await own.ask(lead)).toEqual(await (await setup()).ask(lead));
-  const other = await setup({ ...FILES, 'src/canvas-sheet.tsx': cell });
-  expect(await other.ask(lead)).toEqual({ kind: 'unknown', why: 'several' });
 });

@@ -5,7 +5,7 @@ import type { AddingActions } from './boardAdding.ts';
 import { askSheet, askSheetWay } from './componentsAsk.ts';
 import type { SheetDoors } from './sheetRun.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
-import { askStories } from './useStories.ts';
+import { askStoriesOrNot } from './useStories.ts';
 import { DEFAULT_DEVICE } from './viewport.ts';
 
 interface Parts {
@@ -17,7 +17,7 @@ interface Parts {
 export const sheetDoors = ({ frames, actions, claude }: Parts): SheetDoors => ({
   way: () => askSheetWay(),
   plan: (component) => askSheet(component),
-  stories: () => askStories().catch(() => []),
+  stories: askStoriesOrNot,
   frames: () => frames,
   addStories: actions.addStories,
   addScreen: (path, name) => actions.addScreens([{ path, device: DEFAULT_DEVICE.name, name }]),

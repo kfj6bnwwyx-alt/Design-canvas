@@ -5,7 +5,7 @@ import type { ProjectContext } from '../src/shared/context.ts';
 import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
-import type { Story } from '../src/shared/stories.ts';
+import type { StoryList } from '../src/shared/stories.ts';
 import type { ActivityLog } from './activity.ts';
 import type { BoardFile } from './board.ts';
 import type { ClaudeRuns } from './claude/runs.ts';
@@ -70,7 +70,7 @@ export interface RouteOptions {
   /** Pages the project names itself: its sitemap's and its route files'. */
   pages: () => Promise<PageSuggestion[]>;
   /** The stories of a Storybook target; none for any other. */
-  stories: () => Promise<Story[]>;
+  stories: () => Promise<StoryList>;
   /** The project's own routes, as its files and code name them: no sitemap, nothing asked of the app. */
   routes: () => Promise<RouteReport & { setting: RouteSetting }>;
   /** What the person says of those routes. */

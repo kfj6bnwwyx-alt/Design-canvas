@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { pageToLoad } from '../../server/mcp/pagePath.ts';
 import {
+  ALL_PAGE,
   cellName,
   cellsOf,
   isSheetText,
@@ -7,9 +9,10 @@ import {
   MAX_CELLS,
   MAX_EACH,
   oneOfEach,
+  pagesOf,
   SHEET_MARK,
+  sheetAt,
   sheetPath,
-  wayOf,
 } from './componentSheet.ts';
 import type { ComponentDetail, Part } from './components.ts';
 
@@ -83,6 +86,14 @@ describe('cellsOf', () => {
     expect(first({ used: [{ value: 'huge', count: 3 }] })).toEqual({ variant: 'primary', size: 'sm' });
   });
 
+  it('gives no value of another variant that is too long to be a name', () => {
+    const size = part('size', 'variant', {
+      values: ['x'.repeat(5000), 'sm'],
+      used: [{ value: 'x'.repeat(5000), count: 1 }],
+    });
+    expect(cellsOf(detail([variant, size])).cells[0].props).toEqual({ variant: 'primary', size: 'sm' });
+  });
+
   it('leaves out a state that is on by default, which nothing here can turn off', () => {
     expect(names(cellsOf(detail([part('open', 'state', { fallback: 'true' })])).cells)).toEqual(['Button/default']);
   });
@@ -148,9 +159,23 @@ describe('oneOfEach', () => {
 });
 
 describe('the page', () => {
-  it('is one, which shows one component or one of each', () => {
-    expect(sheetPath('/', null)).toBe('/canvas-sheet.html');
-    expect(sheetPath('/shop/', 'Button (a&b.tsx)')).toBe('/shop/canvas-sheet.html?show=Button%20(a%26b.tsx)');
+  it('is one for each sheet, at an address a run may open', () => {
+    expect(sheetPath('/', ALL_PAGE)).toBe('/.canvas-sheet/index.html');
+    expect(sheetPath('/shop/', 'Button')).toBe('/shop/.canvas-sheet/Button.html');
+    expect(pageToLoad(true).safeParse(sheetPath('/shop/', 'Button')).success).toBe(true);
+    expect(sheetAt('/shop/.canvas-sheet/Button.html')).toBe('Button');
+    for (const other of ['/Button.html', '/xcanvas-sheet/Button.html', '/.canvas-sheet/sheet.tsx', '/orders'])
+      expect(sheetAt(other)).toBeNull();
+  });
+
+  it('has a name a file and an address can have, which no other has whatever its case', () => {
+    const labels = { a: 'Button', b: 'UrlInput', c: 'URLInput', d: 'Index', e: 'Card (src/[id]/Card.tsx)', f: 'Größe' };
+    const pages = pagesOf(new Map(Object.entries(labels)));
+    expect(pages.get('a')).toBe('Button');
+    expect(pages.get('e')).toMatch(/^Card-src-id-Card-tsx--\w+$/);
+    for (const page of pages.values()) expect(sheetAt(sheetPath('/', page))).toBe(page);
+    const lower = [ALL_PAGE, ...pages.values()].map((page) => page.toLowerCase());
+    expect(new Set(lower).size).toBe(7);
   });
 
   it('is the canvas’s only where it starts by saying so', () => {
@@ -159,10 +184,4 @@ describe('the page', () => {
     expect(isSheetText(`import x;\n// ${SHEET_MARK}`)).toBe(false);
     expect(isSheetText('')).toBe(false);
   });
-});
-
-it('says which way a sheet can be shown', () => {
-  expect(wayOf({ stories: true, page: true })).toBe('stories');
-  expect(wayOf({ stories: false, page: true })).toBe('page');
-  expect(wayOf({ stories: false, page: false })).toBe('none');
 });

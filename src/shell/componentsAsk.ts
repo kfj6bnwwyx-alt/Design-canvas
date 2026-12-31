@@ -79,7 +79,13 @@ export const askSheetWay = async (ask: typeof fetch = fetch): Promise<SheetCan |
   answer(await post('sheet-way', {}, ask), isSheetCan);
 
 const isSheetPlan = (v: unknown): v is SheetPlan =>
-  isObject(v) && str(v.title) && isPath(v.path) && [v.cells, v.left, v.missing].every(Number.isInteger) && isWhy(v.why);
+  isObject(v) &&
+  str(v.title) &&
+  isPath(v.path) &&
+  [v.cells, v.left, v.missing, v.out].every(Number.isInteger) &&
+  typeof v.paged === 'boolean' &&
+  isWhy(v.broken) &&
+  isWhy(v.why);
 
 /** What a sheet of one component would have, or with null one of each; null when there's no such one or no saying. */
 export const askSheet = async (id: string | null, ask: typeof fetch = fetch): Promise<SheetPlan | null> =>

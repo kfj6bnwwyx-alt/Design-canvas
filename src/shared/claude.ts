@@ -1,4 +1,4 @@
-import { parseSheetAsk, type SheetRequest } from './componentSheet.ts';
+import { parseSheetAsk, type SheetRequest, sheetAsked } from './componentSheet.ts';
 import { askedHeight } from './frameHeight.ts';
 import { isObject } from './guards.ts';
 import { type MakeRequest, parseMake } from './makeComponent.ts';
@@ -204,7 +204,7 @@ export function parseAskRequest(data: unknown): AskRequest | null {
   }
   if (a.sheet !== undefined) {
     const asked = parseSheetAsk(a.sheet);
-    return asked && { prompt, mode: 'change', sheet: { ...asked, title: '', cells: [], exists: false } };
+    return asked && { prompt, mode: 'change', sheet: sheetAsked(asked) };
   }
   if (a.mode !== 'explore') {
     const pick = parsePick(a.pick);

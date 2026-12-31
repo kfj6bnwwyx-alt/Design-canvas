@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AskRequest } from '../../src/shared/claude.ts';
 import type { Thread } from '../../src/shared/comment.ts';
+import { sheetAsked } from '../../src/shared/componentSheet.ts';
 import type { Edit } from '../../src/shared/edit.ts';
 import { APPLY_EDITS, answerThread } from './prompt.ts';
 import { overlaps, scopeOf } from './runScope.ts';
@@ -43,7 +44,7 @@ describe('scopeOf', () => {
   });
 
   it('is the whole project for a sheet, whose page has every component', () => {
-    const sheet = { key: 'k', component: null, title: 'Component sheet', cells: [], exists: false };
+    const sheet = { ...sheetAsked({ key: 'k', component: null }), title: 'Component sheet' };
     expect(scopeOf(ask({ target: target('/'), sheet }), [on('/a')])).toBe('whole');
   });
 

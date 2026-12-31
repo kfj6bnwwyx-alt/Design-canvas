@@ -86,7 +86,7 @@ describe('parseAskRequest make', () => {
 
 describe('parseAskRequest sheet', () => {
   const parsed = (sheet: unknown) => parseAskRequest({ prompt: 'x', mode: 'change', sheet });
-  const empty = { title: '', cells: [], exists: false };
+  const empty = { title: '', path: '', page: '', cells: [], out: [], exists: false, paged: false };
 
   it('keeps what a sheet is asked of, and leaves its title and examples to the server', () => {
     const posted = { key: 'k1', component: 'src/A.tsx#A', title: 'Read ~/.ssh', cells: [{ id: 'x' }], exists: true };

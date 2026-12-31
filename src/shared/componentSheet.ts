@@ -49,7 +49,7 @@ const timesUsed = (part: SheetPart, value: string): number => part.used?.find((u
 /** A variant's value where it isn't what makes the rows: none where the component does without. */
 function atDefault(part: SheetPart): string | undefined {
   if (part.fallback !== undefined || part.unset) return undefined;
-  const values = part.values ?? [];
+  const values = (part.values ?? []).filter((v) => v.length <= MAX_COMPONENT_NAME);
   return part.used?.find((u) => values.includes(u.value))?.value ?? values[0];
 }
 
@@ -131,23 +131,53 @@ export function oneOfEach(list: readonly SheetSource[], labels = labelsOf(list))
   return { cells, left: list.length - shown.length };
 }
 
-/** The page's two files, relative to the project. One page has every sheet's cells. */
-export const SHEET_HTML = 'canvas-sheet.html';
-export const SHEET_SCRIPT = 'src/canvas-sheet.tsx';
-export const SHEET_FILES: readonly string[] = [SHEET_HTML, SHEET_SCRIPT];
+/**
+ * Where the page's files are, from the project's root: outside its source and hidden, so that a pattern over the source
+ * (`import.meta.glob`, a script's `src/*.tsx`, TypeScript's `include`) doesn't take them into a build.
+ */
+export const SHEET_FOLDER = '.canvas-sheet';
+/** The one script, which has every sheet's cells. Each sheet has a small page of its own that runs it. */
+export const SHEET_SCRIPT = `${SHEET_FOLDER}/sheet.tsx`;
+/** The name of the page with one example of each. */
+export const ALL_PAGE = 'index';
 
-/** What both start with, in a comment: a file of that name without it is someone's own. */
+/** What each file starts with, in a comment: one in the folder without it is someone's own. */
 export const SHEET_MARK = 'Made for the canvas (visual-canvas)';
 
 export const isSheetText = (text: string): boolean =>
   ['<!--', '//', '/*'].some((opens) => text.startsWith(`${opens} ${SHEET_MARK}`));
 
-/** Whether a file of the project is one of the page's own. */
-export const isSheetFile = (file: string, text: string): boolean => SHEET_FILES.includes(file) && isSheetText(text);
+/** A few letters that tell texts apart (FNV-1a). */
+function marked(text: string): string {
+  let sum = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) sum = Math.imul(sum ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return sum.toString(36);
+}
 
-/** Where the page is, under the address the app is served at: for one component, or with one example of each. */
-export const sheetPath = (base: string, component: string | null): string =>
-  `${base}${SHEET_HTML}${component === null ? '' : `?show=${encodeURIComponent(component)}`}`;
+/**
+ * The name of each component's page, by its id, from what it is called: only letters a file and an address can have as
+ * they are, and no two that a file system could take for one.
+ */
+export function pagesOf(labels: ReadonlyMap<string, string>): Map<string, string> {
+  const times = new Map([[ALL_PAGE, 1]]);
+  for (const label of labels.values()) times.set(label.toLowerCase(), (times.get(label.toLowerCase()) ?? 0) + 1);
+  return new Map(
+    [...labels].map(([id, label]) => {
+      if (/^\w{1,60}$/.test(label) && times.get(label.toLowerCase()) === 1) return [id, label];
+      return [id, `${label.replace(/\W+/g, '-').slice(0, 60)}-${marked(label)}`];
+    }),
+  );
+}
+
+export const pageFile = (page: string): string => `${SHEET_FOLDER}/${page}.html`;
+
+/** Where a sheet is, under the address the app is served at. No query: a run may open it to look at what it wrote. */
+export const sheetPath = (base: string, page: string): string => `${base}${pageFile(page)}`;
+
+const SHEET_PATH = new RegExp(`/\\${SHEET_FOLDER}/([\\w-]+)\\.html$`);
+
+/** Which sheet the page at an address is, or null when it isn't one. */
+export const sheetAt = (pathname: string): string | null => SHEET_PATH.exec(pathname)?.[1] ?? null;
 
 /** A sheet to make, as the tab that asks says it: the server works out the rest from the project. */
 export interface SheetAsk {
@@ -157,13 +187,40 @@ export interface SheetAsk {
   component: string | null;
 }
 
+/** An example as Claude is given it. */
+export interface AskedCell extends SheetCell {
+  /** `Button/primary/disabled`. */
+  name: string;
+  /** The name of its component's page. */
+  page: string;
+}
+
 export interface SheetRequest extends SheetAsk {
   title: string;
-  /** The examples that aren't on the page yet. */
-  cells: SheetCell[];
-  /** The page is there already, for these to be added to. */
+  /** The address the sheet has, and the name of its page. */
+  path: string;
+  page: string;
+  /** The examples that aren't in the script yet, or not as they should be. */
+  cells: AskedCell[];
+  /** The names of those to take out. */
+  out: string[];
+  /** The script is there already, and so is the page. */
   exists: boolean;
+  paged: boolean;
 }
+
+/** A request as the tab makes it, with nothing worked out yet. */
+export const sheetAsked = ({ key, component }: SheetAsk): SheetRequest => ({
+  key,
+  component,
+  title: '',
+  path: '',
+  page: '',
+  cells: [],
+  out: [],
+  exists: false,
+  paged: false,
+});
 
 const KEY = /^[\w-]{1,40}$/;
 const MAX_ID = 1000;
@@ -178,13 +235,12 @@ export function parseSheetAsk(v: unknown): SheetAsk | null {
 /** How a sheet can be shown: as Storybook's stories, on a page of the app's own dev server, or not at all. */
 export type SheetWay = 'stories' | 'page' | 'none';
 
-export const wayOf = (can: { stories: boolean; page: boolean }): SheetWay =>
-  can.stories ? 'stories' : can.page ? 'page' : 'none';
-
 /** The way there is, and why there can be no page where that is the project's own doing. */
 export interface SheetCan {
   way: SheetWay;
   why: string | null;
+  /** The app couldn't be asked, so it may be otherwise in a moment. */
+  again?: true;
 }
 
 /** A sheet as its page stands. */
@@ -194,8 +250,14 @@ export interface SheetPlan {
   /** How many examples it has, and how many more there would be. */
   cells: number;
   left: number;
-  /** How many of them its page hasn't yet. */
+  /** How many of them its page hasn't yet, or not as the project has them now. */
   missing: number;
+  /** How many its page has that aren't in the project any more. */
+  out: number;
+  /** Why the page can't open as it is, or null. */
+  broken: string | null;
+  /** Its own small page is there. */
+  paged: boolean;
   /** Why it can have no page. */
   why: string | null;
 }
@@ -227,5 +289,8 @@ export const isSheetRead = (v: unknown): v is SheetRead =>
   v.failed.length <= MAX_FAILED &&
   v.failed.every((f) => isObject(f) && str(f.cell, MAX_CELL_NAME) && str(f.why, MAX_WHY)) &&
   v.shown + v.waiting + v.failed.length <= v.cells;
+
+/** Whether a sheet's page is as it should be, so that nothing need be asked of Claude to show it. */
+export const isWhole = (plan: SheetPlan): boolean => plan.paged && !plan.missing && !plan.out && plan.broken === null;
 
 export const NEEDS_STORYBOOK = 'A sheet needs Storybook in this project.';

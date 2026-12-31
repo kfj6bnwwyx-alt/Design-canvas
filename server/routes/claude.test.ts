@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CLAUDE } from '../../src/shared/claude.ts';
-import { NEEDS_STORYBOOK } from '../../src/shared/componentSheet.ts';
+import { NEEDS_STORYBOOK, sheetAsked } from '../../src/shared/componentSheet.ts';
 import { answerFrom, stopFrom, toMake, toSheet } from './claude.ts';
 
 describe('answerFrom', () => {
@@ -81,7 +81,7 @@ describe('stopFrom', () => {
 });
 
 describe('toSheet', () => {
-  const sheet = { key: 'k', component: null, title: '', cells: [], exists: false };
+  const sheet = sheetAsked({ key: 'k', component: null });
   const asked = { prompt: 'x', mode: 'change' as const, sheet };
 
   it('is what the project says it is, and is called that', async () => {

@@ -34,32 +34,44 @@ function leftOut({ sheet: { can, plan }, target, total = 0 }: Omit<Props, 'read'
   return can?.way === 'page' ? Math.max(0, total - MAX_EACH) : 0;
 }
 
+/** Why there can be none, '' where that goes without saying. Null where there can, or it isn't known. */
+function whyNone({ can, plan }: ComponentSheetApi): string | null {
+  return can?.way === 'none' ? (can.why ?? '') : (plan?.why ?? null);
+}
+
 /** *Show on a sheet*, for one component or for them all, and what the sheet on the board shows of it. */
 export function SheetSection({ sheet, target, total, read }: Props) {
   const { can, making, starting } = sheet;
-  const none = can?.way === 'none';
+  const none = whyNone(sheet);
   const left = leftOut({ sheet, target, total });
-  const said = showText(read);
+  const broken = sheet.plan?.broken ?? null;
+  // What its page said is from before it broke.
+  const said = broken ? null : showText(read);
   const isBusy = starting || making !== null;
   return (
     <section aria-label="Sheet" className="sheet-section">
       <div className="components-actions">
         <button
           type="button"
-          disabled={!can || none}
+          disabled={!can || none !== null}
           // Not `disabled` meanwhile: it would drop the focus to the page, where ⌫ is the board's.
           aria-disabled={isBusy || undefined}
-          title={none ? NEEDS_STORYBOOK : undefined}
+          title={none === null ? undefined : none || NEEDS_STORYBOOK}
           onClick={() => !isBusy && sheet.show(target)}
         >
           Show on a sheet
         </button>
       </div>
-      {none && can.why && <p className="components-note">{can.why}</p>}
+      {none && <p className="components-note">{none}</p>}
       <p className="components-count" role="status">
         {making ? `Claude is making the ${making}…` : said}
       </p>
-      {read && !read.waiting && <Failed failed={read.failed} />}
+      {broken && !making && (
+        <p className="components-note">
+          {broken} <em>Show on a sheet</em> asks Claude to mend it.
+        </p>
+      )}
+      {!broken && read && !read.waiting && <Failed failed={read.failed} />}
       {left > 0 && (
         <p className="components-note">
           A sheet has room for {target ? MAX_CELLS : MAX_EACH} examples. {left} more {left === 1 ? 'is' : 'are'} left

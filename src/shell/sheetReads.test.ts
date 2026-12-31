@@ -20,5 +20,6 @@ describe('sheetReads', () => {
     expect(showText(read)).toBe('7 of 8 show');
     expect(showText({ ...read, shown: 6, waiting: 1 })).toBe('Drawing…');
     expect(showText(null)).toBeNull();
+    expect(showText({ cells: 0, shown: 0, waiting: 0, failed: [] })).toBe('Its page has opened with nothing on it.');
   });
 });

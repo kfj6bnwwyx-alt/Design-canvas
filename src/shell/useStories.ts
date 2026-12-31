@@ -1,15 +1,22 @@
 import { type RefObject, useEffect, useState } from 'react';
+import { isObject } from '../shared/guards.ts';
 import { parseStories, type Story } from '../shared/stories.ts';
 
 function passFocusOn(row: HTMLElement | null) {
   if (row && row === document.activeElement) (row.nextElementSibling as HTMLElement | null)?.focus();
 }
 
+const askServer = (): Promise<unknown> => fetch('/__canvas/api/stories').then((r) => r.json());
+
 /** The target's stories: none where it isn't a Storybook. */
-export const askStories = (): Promise<Story[]> =>
-  fetch('/__canvas/api/stories')
-    .then((r) => r.json())
-    .then(parseStories);
+export const askStories = (): Promise<Story[]> => askServer().then(parseStories);
+
+/** The same, or null where they couldn't be read, which isn't the same as there being none. */
+export const askStoriesOrNot = (): Promise<Story[] | null> =>
+  askServer().then(
+    (said) => (isObject(said) && Array.isArray(said.stories) && !said.unread ? parseStories(said) : null),
+    () => null,
+  );
 
 /**
  * The target's stories, asked for each time the Add menu opens and kept until the next answer, so the menu has its row

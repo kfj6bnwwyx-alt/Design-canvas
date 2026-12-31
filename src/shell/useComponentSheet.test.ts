@@ -2,17 +2,20 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Turn } from '../shared/claude.ts';
-import type { SheetPlan } from '../shared/componentSheet.ts';
+import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
 import type { SheetDoors } from './sheetRun.ts';
 import { renderHook } from './testRender.ts';
 import { useComponentSheet } from './useComponentSheet.ts';
 
 const plan: SheetPlan = {
   title: 'A sheet',
-  path: '/canvas-sheet.html?show=A',
+  path: '/.canvas-sheet/A.html',
   cells: 2,
   left: 0,
   missing: 2,
+  out: 0,
+  broken: null,
+  paged: true,
   why: null,
 };
 const A = { id: 'a#A', name: 'A', file: 'a' };
@@ -66,8 +69,9 @@ it('knows how one can be shown while the view shows, and what the open component
   await later();
   expect(now().can).toEqual({ way: 'page', why: null });
   expect(now().plan).toMatchObject({ title: 'A sheet' });
+  // The list has a sheet of its own.
   await change({ open: null });
-  expect(now().plan).toBeNull();
+  expect(doors.plan).toHaveBeenLastCalledWith(null);
   expect(doors.way).toHaveBeenCalledTimes(1);
 });
 
@@ -84,7 +88,7 @@ it('adds the screen when Claude’s run for it is over, and not before', async (
   expect(doors.addScreen).not.toHaveBeenCalled();
   // Done though the view was closed meanwhile.
   await change({ turns: [turn('done')], showing: false });
-  expect(doors.addScreen).toHaveBeenCalledWith('/canvas-sheet.html?show=A', 'A sheet');
+  expect(doors.addScreen).toHaveBeenCalledWith('/.canvas-sheet/A.html', 'A sheet');
   expect([now().making, now().notice]).toEqual([null, null]);
 });
 
@@ -123,4 +127,44 @@ it('asks nothing where the component’s page was left while the project was rea
   await later();
   expect(doors.ask).not.toHaveBeenCalled();
   expect([now().starting, now().making, now().notice]).toEqual([false, null, null]);
+});
+
+it('goes on with one that is being asked for where the view is left, and adds its screen', async () => {
+  let post = () => {};
+  const { press, change, turn, doors, later, now } = setup({
+    ask: vi.fn(() => new Promise<boolean>((resolve) => (post = () => resolve(true)))),
+  });
+  await later();
+  await press();
+  await change({ showing: false });
+  // Not to be pressed again meanwhile: both would write the same page.
+  expect(now().starting).toBe(true);
+  await change({ showing: true });
+  await press();
+  expect(doors.ask).toHaveBeenCalledTimes(1);
+  post();
+  await later();
+  expect([now().starting, now().making]).toEqual([false, 'A sheet']);
+  await change({ turns: [turn('done')], missing: 0 });
+  expect(doors.addScreen).toHaveBeenCalledOnce();
+});
+
+it('looks at the page again once Claude’s run for it is over, whose writes nothing tells of', async () => {
+  const { press, change, turn, now, later } = setup();
+  await later();
+  await press();
+  await change({ turns: [turn('done')], missing: 0 });
+  expect(now().plan).toMatchObject({ missing: 0 });
+});
+
+it('asks again how one can be shown while the app couldn’t be asked, and only then', async () => {
+  let can: SheetCan = { way: 'none', why: 'No answer.', again: true };
+  const { doors, later, now } = setup({ way: vi.fn(async () => can) });
+  await later();
+  expect(now().can).toMatchObject({ way: 'none' });
+  can = { way: 'page', why: null };
+  await later(6000);
+  expect(now().can).toEqual(can);
+  await later(30_000);
+  expect(doors.way).toHaveBeenCalledTimes(2);
 });

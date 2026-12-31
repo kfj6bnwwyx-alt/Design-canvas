@@ -43,7 +43,17 @@ describe('asking for a sheet', () => {
     const can = { way: 'none', why: 'It ships.' };
     expect(await askSheetWay(answers(200, can).ask)).toEqual(can);
     expect(await askSheetWay(answers(200, { way: 'other', why: null }).ask)).toBeNull();
-    const plan = { title: 'A sheet', path: '/canvas-sheet.html?show=A', cells: 2, left: 0, missing: 1, why: null };
+    const plan = {
+      title: 'A sheet',
+      path: '/.canvas-sheet/A.html',
+      cells: 2,
+      left: 0,
+      missing: 1,
+      out: 0,
+      broken: null,
+      paged: true,
+      why: null,
+    };
     const a = answers(200, plan);
     expect(await askSheet('a#A', a.ask)).toEqual(plan);
     expect(a.asked[0]).toEqual({ url: '/__canvas/api/components/sheet', body: { id: 'a#A' } });

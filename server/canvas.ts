@@ -20,6 +20,7 @@ import type { ClaudeRuns } from './claude/runs.ts';
 import { ClaudeOnCanvas } from './claudeOnCanvas.ts';
 import { canMarkSource } from './components/canMarkSource.ts';
 import { ComponentReader } from './components/componentReader.ts';
+import { whyNotServed } from './components/sheetServer.ts';
 import { ComponentSheets } from './components/sheets.ts';
 import { contextCache } from './context.ts';
 import type { RouteReport } from './detect/routes.ts';
@@ -43,13 +44,15 @@ import { canvasRoutes } from './routes.ts';
 import type { BlockedRequest } from './safe.ts';
 import { shellAssets } from './shellFiles.ts';
 import { SnapshotFiles, snapshotsOn } from './snapshots.ts';
-import { storyReader } from './stories.ts';
+import { type StoryRead, storiesOf, storyIndexReader } from './stories.ts';
 import { codexTmpNote, isInTempFolder, isUnderTmp, tempFolderNote } from './tempFolder.ts';
 
 /** The most of a sitemap that is read. */
 const SITEMAP_MAX = 512 * 1024;
 /** A Storybook's index.json, which is far longer than a sitemap: some 500 bytes a story. */
 const STORY_INDEX_MAX = 5 * 1024 * 1024;
+/** What is asked of the app to tell that it is the project's own server: Vite's client is the largest. */
+const SHEET_CHECK_MAX = 1024 * 1024;
 
 export interface CanvasOptions {
   /** Whether `--project` was given. When it wasn't, a home or root folder gets no `.canvas/` (protectedRoot.ts). Default: it was. */
@@ -399,11 +402,12 @@ interface Parts {
   devServer: DevServer;
   snapshots: SnapshotFiles;
   pages: ReturnType<typeof pageSuggester>;
-  stories: ReturnType<typeof storyReader>;
+  stories: () => Promise<StoryRead>;
   editRoutes: () => Promise<RouteReport & { setting: RouteSetting }>;
   routeSetting: RouteSettingFile;
   mcp: ReturnType<typeof mcpEndpoint>;
   components: ComponentReader | null;
+  sheets: ComponentSheets | null;
   /** What a site elsewhere has been asked for by its own pages (askedPaths.ts). */
   asked: AskedPaths;
   shellPort: () => number;
@@ -458,7 +462,7 @@ async function buildServers(parts: Parts) {
     root,
     direct: config.direct,
     components,
-    sheets: components && new ComponentSheets(root, components, stories, !proxy.keepsCookies),
+    sheets: parts.sheets,
     events,
     claude,
     runs,
@@ -476,7 +480,10 @@ async function buildServers(parts: Parts) {
     context,
     project: () => detectProject(opts.project),
     pages,
-    stories,
+    stories: async () => {
+      const { stories: list, why } = await stories();
+      return { stories: list, ...(why && { unread: why }) };
+    },
     routes: parts.editRoutes,
     routeSetting: parts.routeSetting,
     mcp,
@@ -530,7 +537,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     fetchApp: appFetcher(SITEMAP_MAX),
   };
   const pages = pageSuggester(named);
-  const stories = storyReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
+  const stories = storyIndexReader({ app: named.app, fetchApp: appFetcher(STORY_INDEX_MAX) });
   // Which param routes are one page for edits: what the project's code names, and what the person says of it.
   const routeSetting = new RouteSettingFile(root);
   const stopRouteWatch = routeSetting.watch(() => events.send('route-setting', {}));
@@ -538,6 +545,12 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const editRoutes = async () => ({ ...(await readRoutes()), setting: await routeSetting.read() });
   const asked = new AskedPaths();
   const components = config.componentsOn ? new ComponentReader(root, project.code.stamp) : null;
+  const askApp = appFetcher(SHEET_CHECK_MAX);
+  const whyNotServedHere = async (base: string) => {
+    const at = named.app();
+    return at ? whyNotServed(root, base, at.live.origin, askApp) : { why: null };
+  };
+  const sheets = components && new ComponentSheets(root, components, { stories, whyNotServed: whyNotServedHere });
   const mcp = mcpEndpoint({
     ...(components && {
       owner: (el: ElementAsked) => components.owner(el),
@@ -552,7 +565,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     appPort: () => config.appPort,
     draftPort: () => config.draftPort,
     routes: routeKnowledge(named),
-    stories,
+    stories: storiesOf(stories),
     editRoutes,
     drafts,
     claude,
@@ -566,6 +579,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
   const { routes, app, draftsServer, tidiedDrafts } = await buildServers({
     asked,
     components,
+    sheets,
     opts,
     project,
     events,

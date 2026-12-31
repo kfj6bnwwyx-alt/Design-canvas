@@ -4,14 +4,15 @@
 
 import { builtinModules } from 'node:module';
 import path from 'node:path';
-import { SHEET_HTML } from '../../src/shared/componentSheet.ts';
-import { asRecord, firstExisting, isFile, readJson } from '../detect/files.ts';
+import { SHEET_FOLDER } from '../../src/shared/componentSheet.ts';
+import { asRecord, firstExisting, readJson } from '../detect/files.ts';
 import { exportedObjectAt, isPartial, type Lit, readLiteralAt } from '../detect/jsLiteral.ts';
 import { loadsEachModule } from '../detect/unbundled.ts';
 import { detectVersions } from '../detect/versions.ts';
 import { devBase, returnedObjectAt, VITE_CONFIGS } from '../detect/viteHmr.ts';
 import { readProjectFile } from '../ownFile.ts';
 import type { Span } from './codeSpans.ts';
+import { BuildScripts } from './sheetCommands.ts';
 import { SourceCode } from './sourceCode.ts';
 
 /** The address the app is served under, or why there can be no page: null where a sheet has nothing to do with Vite. */
@@ -21,7 +22,6 @@ const MAX_CONFIG = 256 * 1024;
 /** The files of the project's own its config is made of. */
 const MAX_FILES = 10;
 const MAX_INPUTS = 50;
-const MAX_TSCONFIG = 32 * 1024;
 
 const TAKES_ALL = 'This project’s build takes every HTML file it has, so a sheet would ship with the app.';
 const unsure = (what: string): string =>
@@ -71,6 +71,9 @@ function importsOf(source: SourceCode): string[] | null {
 
 /** What in one of the config's files may be anything: words that find files, or put another config in. */
 const FINDS = /\b(?:glob|globSync|globby|globbySync|readdir|readdirSync)\b/;
+/** Calls that put files in a build, or run what may: all but asking git something, as for a version. */
+const PUTS =
+  /\bemitFile\b|(?<![.\w])(?:(?:fs|fsp|cp|child_process)\s?\.\s?)?(?:cp|cpSync|copyFile\w*|(?:exec|spawn)\w*|fork)\s?\((?!\s*["'`]git\b)/;
 const HIDDEN_KEY = /["'](?:input|rollupOptions|rolldownOptions|publicDir|root|base)["']\s*:/;
 
 /** What an `input` is made of besides strings: ways to write a path, and the names it gives its pages. */
@@ -84,7 +87,7 @@ function whyInput(source: SourceCode, [from, to]: Span): string | null {
     .replace(WAYS, '');
   if (/[A-Za-z_$`]|\.\.\./.test(said)) return unsure('its input');
   const written = source.written(from, to);
-  return written.includes('*') || written.includes(SHEET_HTML) ? TAKES_ALL : null;
+  return written.includes('*') ? TAKES_ALL : null;
 }
 
 function whyInputs(source: SourceCode): string | null {
@@ -119,6 +122,9 @@ function whyFile(text: string, source: SourceCode): string | null {
   if (source.unsure.length || HIDDEN_KEY.test(text)) return unsure('its Vite config');
   const { code } = source;
   if (/\binput\b|\brollupOptions\b|\brolldownOptions\b/.test(code) && FINDS.test(code)) return TAKES_ALL;
+  if (FINDS.test(code)) return unsure('its Vite config looks for files');
+  if (PUTS.test(text)) return unsure('its Vite config copies files or runs something');
+  if (text.includes(SHEET_FOLDER)) return unsure('its Vite config names the sheet’s folder');
   if (/\bmergeConfig\b/.test(code)) return unsure('mergeConfig');
   const folder = /\bpublicDir\b(?!\s*:\s*false\b)/.exec(code);
   if (folder && !/publicDir\s*:\s*(["'])(?!src\b|\.\/src\b)(?:\.\/)?\w[\w/-]*\1/.test(text)) return unsure('publicDir');
@@ -182,31 +188,6 @@ function baseIn(text: string, code: string): SheetPlace {
   return base === null ? { why: unsure('its base is worked out') } : { base };
 }
 
-const strings = (v: unknown): string[] => Object.values(asRecord(v)).filter((s) => typeof s === 'string');
-
-/** Whether TypeScript, as a config has it, writes nothing out, or nothing of the app's source. */
-function writesNothing(text: string): boolean {
-  const tsconfig = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-  if (/"noEmit"\s*:\s*true|"files"\s*:\s*\[\s*\]/.test(tsconfig)) return true;
-  const include = /"include"\s*:\s*\[([^\]]*)\]/.exec(tsconfig)?.[1];
-  return include !== undefined && !/src|\*|"\.\/?"/.test(include);
-}
-
-/** Why the project's own build may take more than Vite does, or null. */
-async function whyScripts(root: string, scripts: unknown): Promise<string | null> {
-  const all = strings(scripts);
-  const builds = all.filter((s) => /\bvite\s+build\b/.test(s));
-  if (!builds.length && 'build' in asRecord(scripts)) return unsure('its build script');
-  if (builds.some((s) => /\s(?:--config|-c)\b|\.html\b|\s--root\b/.test(s))) return unsure('its build script');
-  if (!all.some((s) => /\btsc\b/.test(s) && !/--noEmit\b/.test(s))) return null;
-  const configs = ['tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'tsconfig.build.json'];
-  const files = configs.map((name) => path.join(root, name));
-  const quiet = await Promise.all(
-    files.map(async (file) => !(await isFile(file)) || writesNothing((await read(file, MAX_TSCONFIG)) ?? '')),
-  );
-  return quiet.every(Boolean) ? null : unsure('tsc may write files');
-}
-
 /** createRoot, which the page draws with, came with React 18. */
 const isOldReact = (version: string | undefined): boolean => version !== undefined && Number.parseInt(version, 10) < 18;
 
@@ -218,8 +199,10 @@ async function placeIn(root: string): Promise<SheetPlace> {
   if (isOldReact((await detectVersions(root, deps)).react?.version)) return { why: null };
   const file = path.join(root, config);
   const { why, code } = await readConfig(file);
-  const not = why ?? (await whyScripts(root, pkg?.scripts));
-  return not ? { why: not } : baseIn((await read(file)) ?? '', code);
+  if (why) return { why };
+  const script = await new BuildScripts(root, pkg?.scripts).whichMayTake();
+  if (script !== null) return { why: unsure(`its script "${script}" isn’t Vite’s build alone`) };
+  return baseIn((await read(file)) ?? '', code);
 }
 
 export const sheetPlace = (root: string): Promise<SheetPlace> =>

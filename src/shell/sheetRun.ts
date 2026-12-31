@@ -2,7 +2,15 @@
 // isn't there yet. Everything it does goes through `SheetDoors`, so it can be tested without the board.
 
 import { type AskRequest, isOpenTurn, type Turn } from '../shared/claude.ts';
-import { NEEDS_STORYBOOK, SHEET_HTML, type SheetCan, type SheetPlan } from '../shared/componentSheet.ts';
+import {
+  ALL_PAGE,
+  isWhole,
+  NEEDS_STORYBOOK,
+  type SheetCan,
+  type SheetPlan,
+  sheetAsked,
+  sheetAt,
+} from '../shared/componentSheet.ts';
 import { samePage } from '../shared/paths.ts';
 import { MAX_SCREENS } from '../shared/proposal.ts';
 import type { Story } from '../shared/stories.ts';
@@ -17,7 +25,7 @@ export interface SheetDoors {
   /** Each null where the server couldn't say. */
   way: () => Promise<SheetCan | null>;
   plan: (component: string | null) => Promise<SheetPlan | null>;
-  stories: () => Promise<Story[]>;
+  stories: () => Promise<Story[] | null>;
   frames: () => FrameModel[];
   addStories: (screens: StoryScreen[]) => void;
   addScreen: (path: string, name: string) => void;
@@ -57,11 +65,12 @@ export function storiesOf(stories: Story[], target: SheetTarget): Story[] {
 export const sheetScreen = (frames: FrameModel[], path: string | null): FrameModel | undefined =>
   frames.find((f) => {
     if (f.variant) return false;
-    const { pathname, searchParams } = new URL(f.path, 'http://canvas.invalid');
-    return path === null ? pathname.endsWith(`/${SHEET_HTML}`) && !searchParams.has('show') : samePage(f.path, path);
+    if (path !== null) return samePage(f.path, path);
+    return sheetAt(new URL(f.path, 'http://canvas.invalid').pathname) === ALL_PAGE;
   });
 
-function placeStories(stories: Story[], target: SheetTarget, doors: SheetDoors): SheetStart {
+function placeStories(stories: Story[] | null, target: SheetTarget, doors: SheetDoors): SheetStart {
+  if (!stories) return { said: 'The canvas couldn’t read Storybook’s stories.' };
   const wanted = storiesOf(stories, target);
   if (!wanted.length)
     return { said: target ? `Storybook has no story of ${target.name}.` : 'Storybook has no stories.' };
@@ -83,7 +92,7 @@ function showScreen({ path, title }: SheetPlan, doors: SheetDoors): SheetStart {
 async function askFor(plan: SheetPlan, target: SheetTarget, key: string, doors: SheetDoors): Promise<SheetStart> {
   const why = doors.noClaude();
   if (why) return { said: `Claude writes the sheet’s page, and can’t be asked: ${why}` };
-  const sheet = { key, component: target?.id ?? null, title: '', cells: [], exists: false };
+  const sheet = sheetAsked({ key, component: target?.id ?? null });
   const isAsked = await doors.ask({ prompt: `Make the ${plan.title}`, mode: 'change', sheet });
   return isAsked ? { asked: plan.title } : {};
 }
@@ -108,7 +117,7 @@ export async function startSheet(
   if (!plan) return { said: `${target?.name ?? 'It'} is no longer in the project’s code, or couldn’t be read.` };
   if (plan.why) return { said: plan.why };
   if (!plan.cells) return { said: 'The project has no components to show.' };
-  return plan.missing ? askFor(plan, target, key, doors) : showScreen(plan, doors);
+  return isWhole(plan) ? showScreen(plan, doors) : askFor(plan, target, key, doors);
 }
 
 /** Whether a run asked for `age` ms ago is over: one that isn't there may only not have been told of yet. */
@@ -125,11 +134,12 @@ export async function finishSheet(
   const plan = await doors.plan(component);
   if (!plan) return `The canvas couldn’t look at the ${title}: the project’s source couldn’t be read.`;
   if (plan.why) return plan.why;
-  if (plan.missing === plan.cells) {
+  if (!plan.paged || plan.missing === plan.cells) {
     if (ended === 'stopped') return `Claude was stopped before it wrote any of the ${title}.`;
     return `Claude wrote none of the ${title}. What it said is in its panel.`;
   }
   const { said } = showScreen(plan, doors);
   if (said) return said;
+  if (plan.broken) return plan.broken;
   return plan.missing ? `The ${title}’s page has ${plan.cells - plan.missing} of its ${plan.cells} examples.` : null;
 }

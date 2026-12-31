@@ -71,7 +71,7 @@ describe('SheetCells', () => {
 
   it('tells a sheet’s page once the page has cells, and again only when something changed', async () => {
     document.body.innerHTML = '';
-    const told = start('/shop/canvas-sheet.html');
+    const told = start('/shop/.canvas-sheet/Button.html');
     await vi.advanceTimersByTimeAsync(1000);
     expect(told).toEqual([]);
     document.body.innerHTML = cell('Button/default', '');
@@ -83,6 +83,19 @@ describe('SheetCells', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(told.at(-1)).toEqual({ type: 'sheet-cells', sheet: { cells: 1, shown: 1, waiting: 0, failed: [] } });
     expect(told).toHaveLength(2);
+  });
+
+  it('says so of a page that has had no cell for a while, as when Vite can’t serve its script', async () => {
+    document.body.innerHTML = '<vite-error-overlay></vite-error-overlay>';
+    const told = start('/.canvas-sheet/index.html');
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2000);
+    const none = { cells: 0, shown: 0, waiting: 0, failed: [] };
+    expect(told).toEqual([{ type: 'sheet-cells', sheet: none }]);
+    document.body.innerHTML = cell('Button/default');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(told.at(-1)).toMatchObject({ sheet: { cells: 1, shown: 1 } });
   });
 
   it('looks at no other page', async () => {

@@ -27,5 +27,6 @@ export const sheetReads = sheetReadsStore();
 /** How many show, once every cell has said. */
 export function showText(read: SheetRead | null): string | null {
   if (!read) return null;
+  if (!read.cells) return 'Its page has opened with nothing on it.';
   return read.waiting ? 'Drawing…' : `${read.shown} of ${read.cells} show`;
 }

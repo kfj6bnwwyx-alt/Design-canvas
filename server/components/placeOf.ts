@@ -2,7 +2,6 @@
 // once the file agrees, or the one with its classes, when its own text is there too (SPEC.md "The component label").
 
 import path from 'node:path';
-import { isSheetFile } from '../../src/shared/componentSheet.ts';
 import type { ElementAsked, UnknownWhy } from '../../src/shared/components.ts';
 import type { SourcePlace } from '../../src/shared/sourcePlace.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
@@ -106,11 +105,9 @@ export async function searchedPlace(root: string, el: ElementAsked): Promise<Pla
   // A file too large to be one that is written by hand is not read through: it counts as unread.
   const meter = new Meter();
   const search = await placesIn(root, wanted, BUDGET, undefined, { most: MAX_CODE, meter });
-  // An example on the canvas's own sheet is no place the page's elements are written.
-  const found = search.found.filter(({ file }) => !isSheetFile(file.rel, file.bytes.toString('utf8', 0, 200)));
   meter.start();
   try {
-    return certain(root, { ...search, found }, wanted);
+    return certain(root, search, wanted);
   } catch (error) {
     // Too many places to tell apart in the time: the same as one that may have been missed.
     if (error instanceof TookTooLong) return { why: 'incomplete' };

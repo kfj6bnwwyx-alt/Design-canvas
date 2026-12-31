@@ -2,12 +2,13 @@
 // a project's source itself. Only the examples, `CELLS`, are about the project. The rest keeps each in its own box, and
 // has the page say of each whether it shows (src/inspector/sheetCells.ts reads that).
 
-import { SHEET_HTML, SHEET_MARK, SHEET_SCRIPT } from '../../src/shared/componentSheet.ts';
+import { ALL_PAGE, SHEET_FOLDER, SHEET_MARK } from '../../src/shared/componentSheet.ts';
 
 /** The line of the script that the examples go in place of. */
 export const CELLS_HERE = '  // The examples go here.';
 export const STYLES_HERE = "// The app's own stylesheets go here, imported as its entry imports them.";
 
+/** Every sheet's page is the same: the script goes by the name it is under. */
 export const SHEET_PAGE = `<!-- ${SHEET_MARK}: this project's components, for development only. No build should take it. -->
 <!doctype html>
 <html lang="en">
@@ -18,13 +19,17 @@ export const SHEET_PAGE = `<!-- ${SHEET_MARK}: this project's components, for de
   </head>
   <body>
     <div id="canvas-sheet"></div>
-    <script type="module" src="/${SHEET_SCRIPT}"></script>
+    <script
+      type="module"
+      src="./sheet.tsx"
+      onerror="document.getElementById('canvas-sheet').textContent = 'This sheet does not open: its script, or a file it takes in, is gone or has an error.'"
+    ></script>
   </body>
 </html>
 `;
 
 export const SHEET_CODE = `// ${SHEET_MARK}: this project's components, for development only. No build should take it.
-// Delete it and ${SHEET_HTML} whenever you like: the canvas asks for them again when a sheet is wanted.
+// Delete the folder ${SHEET_FOLDER} whenever you like: the canvas asks for them again when a sheet is wanted.
 // @ts-nocheck
 /* eslint-disable */
 // biome-ignore-all lint: made for the canvas
@@ -48,10 +53,13 @@ const LAYOUT =
   '[data-canvas-all]_[data-canvas-rows]{justify-content:stretch}' +
   '[data-canvas-cell]{contain:paint;position:relative;box-sizing:border-box;padding:12px;min-height:48px}';
 
+/** The name of the page this is on, which says what to show. */
+const PAGE = location.pathname.split('/').pop().replace('.html', '') || '${ALL_PAGE}';
+const isAll = PAGE === '${ALL_PAGE}';
+
 /** The examples to show: one component's, or the one that stands for each. */
 function examples() {
-  const wanted = new URLSearchParams(location.search).get('show');
-  if (wanted !== null) return CELLS.filter((cell) => cell.component === wanted);
+  if (!isAll) return CELLS.filter((cell) => cell.page === PAGE);
   const standing = new Map();
   for (const cell of CELLS) {
     const had = standing.get(cell.component);
@@ -78,6 +86,14 @@ function keepStorage() {
   Storage.prototype.clear = function () {
     for (const key of [...Object.keys(this), ...(kept.get(this)?.keys() ?? [])]) put(this, key, null);
   };
+}
+
+/** A component that goes to another page as it opens would take the whole sheet with it. */
+function keepPage() {
+  history.pushState = history.replaceState = () => {};
+  window.navigation?.addEventListener('navigate', (event) => {
+    if (event.navigationType !== 'reload' && event.cancelable) event.preventDefault();
+  });
 }
 
 /** Nothing takes the focus until someone presses something here; the cell that tried says so. */
@@ -116,14 +132,14 @@ function InCell({ into, id, children }) {
 
 let drewOutside = false;
 
-/** What would be drawn over the whole page stays in its cell, or is hidden where the cell can't be told. */
+/** What would be drawn over the whole page stays in its cell, or is kept from showing where the cell can't be told. */
 function keepInCells(root) {
   ReactDOM.createPortal = (children, into, id) => React.createElement(InCell, { into, id }, children);
   HTMLDialogElement.prototype.showModal = function () {
     this.show();
   };
   HTMLElement.prototype.showPopover = function () {
-    this.style.setProperty('display', 'block');
+    this.style.cssText += ';display:block';
   };
   HTMLElement.prototype.hidePopover = function () {
     this.style.setProperty('display', 'none');
@@ -131,7 +147,7 @@ function keepInCells(root) {
   const isOurs = (el) =>
     el === root || !(el instanceof HTMLElement) || /^(script|style|link|template|noscript|canvas-.*|vite-.*)$/.test(el.localName);
   const hide = (el) => {
-    if (isOurs(el) || getComputedStyle(el).visibility === 'hidden') return;
+    if (isOurs(el) || !el.checkVisibility({ visibilityProperty: true })) return;
     el.style.setProperty('display', 'none', 'important');
     drewOutside = true;
   };
@@ -149,8 +165,8 @@ function paints(el) {
   if (hasText(el)) return true;
   const look = getComputedStyle(el);
   if (!isClear(look.backgroundColor) || look.backgroundImage !== 'none' || look.boxShadow !== 'none') return true;
-  return ['Top', 'Right', 'Bottom', 'Left'].some(
-    (side) => parseFloat(look['border' + side + 'Width']) > 0 && !isClear(look['border' + side + 'Color']),
+  return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'].some(
+    (side) => parseFloat(look[side + 'Width']) > 0 && !isClear(look[side + 'Color']),
   );
 }
 
@@ -170,7 +186,7 @@ const shows = (box) =>
 /** Room for what is placed over the page, or hangs below what opens it. */
 function giveRoom(box) {
   const inside = [...box.querySelectorAll('*')].filter((el) => el.checkVisibility());
-  const isOver = inside.some((el) => el.localName === 'dialog' || getComputedStyle(el).position === 'fixed');
+  const isOver = inside.some((el) => el.localName === 'dialog' || /^fix/.test(getComputedStyle(el).position));
   const top = box.getBoundingClientRect().top;
   const reach = Math.max(0, ...inside.map((el) => el.getBoundingClientRect().bottom - top + 12));
   const room = Math.min(640, isOver ? Math.max(480, reach) : reach);
@@ -179,7 +195,7 @@ function giveRoom(box) {
 
 const EMPTY = 'It draws nothing as it opens here.';
 const WAITING = 'It is still waiting for something, such as data.';
-const OUTSIDE = 'It draws nothing in its cell. Something on this page drew outside every cell, and is hidden.';
+const OUTSIDE = 'It draws nothing in its cell. Something on this page drew outside every cell, and is kept from showing.';
 
 /** Null while it isn't known, then whether it shows, looked at again for a while: some take their time. */
 function useAnswer(box, isDrawn) {
@@ -203,9 +219,6 @@ function useAnswer(box, isDrawn) {
 /** One that fails says why, and takes no other with it. */
 class Boundary extends React.Component {
   state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
   componentDidCatch(error) {
     this.props.onFail(String(error?.message ?? error).slice(0, 200) || 'It failed.');
   }
@@ -213,6 +226,8 @@ class Boundary extends React.Component {
     return this.state.failed ? null : this.props.children;
   }
 }
+
+Boundary.getDerivedStateFromError = () => ({ failed: true });
 
 function Drawn({ onDrawn, children }) {
   React.useEffect(onDrawn, []);
@@ -251,9 +266,10 @@ function Cell({ cell }) {
     import.meta.hot?.on('vite:afterUpdate', again);
     return () => import.meta.hot?.off('vite:afterUpdate', again);
   }, [why === null]);
+  const needs = [cell.needs ?? []].flat();
   const said = [
     why !== null && "Doesn't show here: " + why,
-    cell.needs?.length > 0 && 'Shown inside ' + cell.needs.join(', ') + '.',
+    needs.length > 0 && 'Shown inside ' + needs.join(', ') + '.',
     cell.unread && "Not all of its props could be read, so it's drawn with what is known.",
     tookFocus && 'It took the focus as it opened, and the page took it back.',
   ].filter(Boolean);
@@ -318,7 +334,6 @@ function Component({ name, cells, isOne }) {
 function Sheet() {
   const cells = examples();
   const names = [...new Set(cells.map((cell) => cell.component))];
-  const isAll = !new URLSearchParams(location.search).has('show');
   return (
     <div data-canvas-sheet="" data-canvas-all={isAll ? '' : undefined}>
       <style>{LAYOUT.replaceAll('_', ' ')}</style>
@@ -335,6 +350,7 @@ else if (import.meta.env.DEV) {
   window.canvasSheet = true;
   const root = document.getElementById('canvas-sheet');
   keepStorage();
+  keepPage();
   keepFocus();
   keepInCells(root);
   createRoot(root).render(<Sheet />);

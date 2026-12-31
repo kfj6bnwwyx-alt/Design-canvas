@@ -2,19 +2,14 @@
 // and why it failed or shows nothing. A cell is counted as showing only when it has said so and something in it is
 // measured to show. Everything the page says is untrusted, and is cut.
 
-import {
-  isSheetRead,
-  MAX_CELL_NAME,
-  MAX_FAILED,
-  MAX_WHY,
-  SHEET_HTML,
-  type SheetRead,
-} from '../shared/componentSheet.ts';
+import { isSheetRead, MAX_CELL_NAME, MAX_FAILED, MAX_WHY, type SheetRead, sheetAt } from '../shared/componentSheet.ts';
 import type { InspectorMessage } from '../shared/protocol.ts';
 
 const CELL = '[data-canvas-cell]';
 const SAYS = ['data-canvas-cell', 'data-canvas-cell-ready', 'data-canvas-cell-error', 'data-canvas-cell-empty'];
 const LOOK_MS = 300;
+/** How long a page may have no cell before it is taken for one that didn't open. */
+const NOTHING_MS = 8000;
 /** A look may take a tenth of the time at most. */
 const COST_FACTOR = 10;
 
@@ -78,6 +73,9 @@ export function readSheet(doc: Document, shows = showsIn): SheetRead {
 export class SheetCells {
   private readonly watching: MutationObserver | null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private giveUp: ReturnType<typeof setTimeout> | undefined;
+  /** Its script should have run by now: a page with no cell is one that didn't open. */
+  private isLate = false;
   private told = '';
   private cost = 0;
 
@@ -86,15 +84,21 @@ export class SheetCells {
     path = location.pathname,
     private readonly shows: (cell: Element) => boolean = showsIn,
   ) {
-    const isSheet = path.endsWith(`/${SHEET_HTML}`);
+    const isSheet = sheetAt(path) !== null;
     this.watching = isSheet ? new MutationObserver(() => this.lookLater()) : null;
     this.watching?.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: SAYS });
-    if (isSheet) this.lookLater();
+    if (!isSheet) return;
+    this.lookLater();
+    this.giveUp = setTimeout(() => {
+      this.isLate = true;
+      this.look();
+    }, NOTHING_MS);
   }
 
   stop(): void {
     this.watching?.disconnect();
     clearTimeout(this.timer);
+    clearTimeout(this.giveUp);
   }
 
   private lookLater(): void {
@@ -107,7 +111,7 @@ export class SheetCells {
     const sheet = readSheet(document, this.shows);
     this.cost = performance.now() - from;
     const told = JSON.stringify(sheet);
-    if (!sheet.cells || told === this.told || !isSheetRead(sheet)) return;
+    if ((!sheet.cells && !this.isLate) || told === this.told || !isSheetRead(sheet)) return;
     this.told = told;
     this.send({ type: 'sheet-cells', sheet });
   }

@@ -110,22 +110,19 @@ describe('stories over MCP', () => {
     return { stories, addScreen };
   };
 
+  it('are said not to have been read where the app couldn’t be asked, never that there are none', async () => {
+    const stories = () => Promise.reject(new Error('the app answered 500'));
+    const reply = await call(await connect({ stories }), 'list_stories');
+    expect(reply.text).toContain("couldn't be asked for its stories (the app answered 500)");
+    expect(reply.text).not.toContain('may not be a Storybook');
+  });
+
   it('are listed by list_stories, which only reads', async () => {
     const client = await connect(opts());
     const { tools } = await client.listTools();
     expect(tools.find((t) => t.name === 'list_stories')?.annotations).toMatchObject({ readOnlyHint: true });
     const reply = await call(client, 'list_stories', { query: 'input' });
     expect(JSON.parse(reply.text)).toMatchObject([{ component: 'Forms/Input' }]);
-    await client.close();
-  });
-
-  it('are listed as none where they can’t be read', async () => {
-    const client = await connect({
-      stories: async () => {
-        throw new Error('no');
-      },
-    });
-    expect(JSON.parse((await call(client, 'list_stories')).text).note).toMatch(/No stories were found/);
     await client.close();
   });
 

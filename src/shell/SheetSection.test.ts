@@ -6,7 +6,17 @@ import { SheetSection } from './SheetSection.tsx';
 import { render } from './testRender.ts';
 
 const target = { id: 'a#Button', name: 'Button', file: 'a' };
-const plan: SheetPlan = { title: 'Button sheet', path: '/x', cells: 40, left: 12, missing: 0, why: null };
+const plan: SheetPlan = {
+  title: 'Button sheet',
+  path: '/x',
+  cells: 40,
+  left: 12,
+  missing: 0,
+  out: 0,
+  broken: null,
+  paged: true,
+  why: null,
+};
 const read: SheetRead = { cells: 8, shown: 7, waiting: 0, failed: [{ cell: 'Button/calm/busy', why: 'No router' }] };
 
 type More = { can?: SheetCan | null; making?: string; plan?: SheetPlan; read?: SheetRead; total?: number };
@@ -43,7 +53,12 @@ describe('SheetSection', () => {
     none.unmount();
     const ships = section({ can: { way: 'none', why: 'This project’s build takes every HTML file it has.' } });
     expect(ships.said()).toContain('takes every HTML file');
+    expect(ships.button.title).toContain('takes every HTML file');
     ships.unmount();
+    // As where a file of this component's own page isn't the canvas's.
+    const own = section({ plan: { ...plan, why: 'A.html is already in the project.' } });
+    expect([own.button.disabled, own.said()]).toEqual([true, expect.stringContaining('A.html is already')]);
+    own.unmount();
     const unknown = section({ can: null });
     expect(unknown.button.disabled).toBe(true);
     unknown.unmount();
@@ -66,6 +81,16 @@ describe('SheetSection', () => {
     const stories = section({ total: 103, can: { way: 'stories', why: null } });
     expect(stories.said()).not.toContain('left out');
     stories.unmount();
+  });
+
+  it('says that the sheet is broken and by what, in place of what its page said before', () => {
+    const broken = 'The sheet’s page can’t open: Card is no longer at src/Card.tsx.';
+    const { said, button, unmount } = section({ plan: { ...plan, broken }, read });
+    expect(said()).toContain(`${broken} Show on a sheet asks Claude to mend it.`);
+    expect(said()).not.toContain('7 of 8');
+    expect(said()).not.toContain('No router');
+    expect(button.disabled).toBe(false);
+    unmount();
   });
 
   it('says how many show, which don’t and why, and how many were left out', () => {
