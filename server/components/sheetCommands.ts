@@ -1,6 +1,7 @@
 // Whether a project's own build scripts are known to leave a hidden folder of it out (SPEC.md "The component sheet"):
 // Vite's build, with TypeScript where no config of its names the folder, and what only looks at the source or removes
-// something. Anything else a script runs may copy or bundle what it likes, so it isn't known. The scripts are read as text and never run.
+// something. Anything else a script runs may copy or bundle what it likes, so it isn't known. The scripts are read as
+// text and never run.
 
 import path from 'node:path';
 import { SHEET_FOLDER } from '../../src/shared/componentSheet.ts';
