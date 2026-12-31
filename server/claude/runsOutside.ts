@@ -31,7 +31,15 @@ export const NAMES = [
   ...['dockerfile', 'dockerfile.*', 'docker-compose*.y*ml', 'compose*.y*ml', 'makefile', 'justfile', 'procfile'],
   ...['turbo.json', 'nx.json', 'project.json', 'angular.json', 'nodemon.json', 'wrangler.toml', 'wrangler.json*'],
   ...['netlify.toml', 'vercel.json', 'firebase.json', 'mise.toml', '.mise.toml', '.tool-versions', '.node-version'],
-  ...['.gitmodules', '.gitlab-ci.yml', '.pre-commit-config.yaml', 'lefthook*.y*ml', '.lefthook*.y*ml'],
+  ...[
+    '.gitmodules',
+    '.gitlab-ci.yml',
+    '.pre-commit-config.yaml',
+    'lefthook*.y*ml',
+    '.lefthook*.y*ml',
+    'lefthook*.toml',
+    'lefthook*.json',
+  ],
   ...['*.conf.?s', '*.conf.?js', 'vitest.workspace.*', 'config-overrides.js', 'gatsby-*.*s'],
   ...['gulpfile.*', 'gruntfile.*', ...SCRIPTS],
 ];

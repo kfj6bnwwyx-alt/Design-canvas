@@ -11,6 +11,8 @@ describe('cantRun', () => {
     ...['yarn --frozen-lockfile', 'yarn workspace a add x', 'bun add x', 'bun install', 'bun remove x'],
     ...['npm pkg set scripts.dev=x', 'npm audit fix', 'npm version patch', 'npm uninstall x; npm test'],
     ...['npx storybook init', 'npx --yes storybook@latest init', 'pnpm dlx storybook init', '"npm" install x'],
+    ...['npm clean-install', 'npm it', 'npm prune', 'npm --loglevel silent i x', 'npm --registry u i x', 'sudo npm i'],
+    ...['time env A=b npm ci', 'yarn global add x', 'bun a x'],
     ...['npm test\nnpm install x', 'echo a | npm install x'],
   ])('knows no package can be changed by %s', (command) => {
     expect(why(command)).toBe('packages');
@@ -35,6 +37,8 @@ describe('cantRun', () => {
     ...['git commit -m "npm install docs"', 'echo "npm install x"', "git commit -m 'x && npm install y'"],
     ...['git checkout -- src/a.ts', 'git checkout src/a.ts', 'git checkout .', 'git checkout HEAD src/a.ts'],
     ...['git config --get user.name', 'git config user.name', 'git config --list', 'git config get a.b'],
+    ...['git checkout deleted.ts', 'git merge --abort', 'git rebase --abort', 'git config -f .foo.ini a.b c'],
+    ...['sudo ls', 'time npm test', 'yarn global list', 'git config --file=x a.b c'],
     ...['git stash list', 'git merge-base a b', 'git status', 'git remote -v', 'git log --merge'],
     ...['npm run install', 'npm test', 'npm ls', 'npm install --help', 'npm install --dry-run x', 'npm version'],
     ...['yarn build', 'yarn --version', 'yarn workspace a build', 'pnpm -r build', 'pnpm --filter add build'],

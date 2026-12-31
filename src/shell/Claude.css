@@ -595,11 +595,10 @@
   overflow-wrap: anywhere;
 }
 
-.claude-refused code {
+/* Whole, however long: what's under a fold would be run unread. */
+.claude-refused > code {
   align-self: stretch;
-  max-height: 120px;
   padding: 6px 8px;
-  overflow: auto;
   border-radius: 6px;
   background: var(--bg-input);
   font-size: var(--small);
@@ -608,6 +607,7 @@
 }
 
 /* What the agent named, in the canvas's own line: plainly not the canvas's words. */
+.claude-refused p code,
 .claude-approval .claude-approval-note code {
   display: inline;
   padding: 1px 4px;

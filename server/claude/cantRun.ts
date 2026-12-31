@@ -1,5 +1,5 @@
-// Commands that can't work from a run, so that nobody is asked to allow one: the sandbox keeps `package.json`,
-// `node_modules` and git's settings from a command (runsOutside.ts), and a yes can't lift it. Read from the start of each
+// Commands nobody is asked to allow in a run: the sandbox keeps `package.json`, `node_modules` and git's settings from a
+// command (runsOutside.ts), and a yes can't lift it, so an install fails, and a change of branch may leave files behind. Read from the start of each
 // command in a chain, so `git commit -m "npm install docs"` isn't taken for one. Whatever isn't certain is null, and asks
 // as any command does.
 
@@ -55,7 +55,7 @@ function commandsIn(line: string): Words[] | null {
 
 /** Options that take the next word as their value, so that it isn't taken for what the command is to do. */
 const TAKES_VALUE: Record<string, string[]> = {
-  npm: ['--prefix', '-w', '--workspace', '-C'],
+  npm: ['--prefix', '-w', '--workspace', '-C', '--loglevel', '--registry'],
   pnpm: ['-C', '--dir', '-F', '--filter'],
   yarn: ['--cwd'],
   bun: ['--cwd'],
@@ -85,10 +85,29 @@ const INSTALLS = new Set(
     'update',
     'up',
     'upgrade',
-  ].concat('link', 'ln', 'rebuild', 'rb', 'dedupe', 'import'),
+  ].concat(
+    'link',
+    'ln',
+    'rebuild',
+    'rb',
+    'dedupe',
+    'import',
+    'prune',
+    'clean-install',
+    'ic',
+    'install-test',
+    'it',
+    'cit',
+  ),
 );
 /** They print something and change nothing. */
 const ONLY_SAYS = new Set(['-h', '--help', '--dry-run', '-v', '--version']);
+
+/** What npm alone does to `package.json` or its lock file. */
+function onlyNpm(does: string, what: string | undefined): boolean {
+  if (does === 'pkg') return what === 'set' || what === 'delete' || what === 'fix';
+  return (does === 'audit' && what === 'fix') || (does === 'version' && what !== undefined);
+}
 
 function changesPackages(tool: string, words: Words): boolean {
   if (words.some((word) => ONLY_SAYS.has(word))) return false;
@@ -96,10 +115,8 @@ function changesPackages(tool: string, words: Words): boolean {
   // `yarn` alone installs, and so does `yarn --frozen-lockfile`.
   if (does === undefined) return tool === 'yarn';
   if (tool === 'yarn' && does === 'workspace') return changesPackages(tool, rest.length ? rest : ['run']);
-  if (INSTALLS.has(does)) return true;
-  if (tool !== 'npm') return false;
-  if (does === 'pkg') return ['set', 'delete', 'fix'].includes(what);
-  return (does === 'audit' && what === 'fix') || (does === 'version' && what !== undefined);
+  if (tool === 'yarn' && does === 'global') return changesPackages(tool, [what ?? 'run']);
+  return INSTALLS.has(does) || (tool === 'bun' && does === 'a') || (tool === 'npm' && onlyNpm(does, what));
 }
 
 /** `npx storybook@latest init` and its like. */
@@ -117,6 +134,8 @@ const WRITES_CONFIG = /^--(?:add|unset|unset-all|replace-all|edit|rename-section
 const CONFIG_VERBS = new Set(['set', 'unset', 'edit', 'rename-section', 'remove-section']);
 
 function writesConfig(words: Words): boolean {
+  // A file of its own, which may be any.
+  if (words.some((word) => /^(?:-f|--file(?:=.*)?)$/.test(word))) return false;
   if (words.some((word) => WRITES_CONFIG.test(word)) || CONFIG_VERBS.has(words[0])) return true;
   const reads = words.some((word) => /^--(?:get|list)|^-l$/.test(word)) || words[0] === 'get' || words[0] === 'list';
   return !reads && words.filter((word) => !word.startsWith('-')).length > 1;
@@ -125,7 +144,9 @@ function writesConfig(words: Words): boolean {
 function changesBranch(words: Words, isThere: IsThere): boolean {
   if (words.some((word) => /^-[bB]$|^--orphan$/.test(word))) return true;
   const named = words.filter((word) => !word.startsWith('-') || word === '-');
-  return !words.includes('--') && named.length === 1 && named[0] !== '.' && !isThere(named[0]);
+  // A name with an ending is a file, maybe one that was deleted and is wanted back.
+  const isFile = (name: string) => name === '.' || /\.[a-z]\w*$/i.test(name) || isThere(name);
+  return !words.includes('--') && named.length === 1 && !isFile(named[0]);
 }
 
 const STASH_READS = new Set(['list', 'show']);
@@ -138,12 +159,15 @@ function changesGit(words: Words, isThere: IsThere): boolean {
   if (does === 'remote') return ['add', 'remove', 'rm', 'rename', 'set-url'].includes(rest[0]);
   if (does === 'checkout') return changesBranch(rest, isThere);
   if (does === 'stash') return !STASH_READS.has(rest[0]);
-  return MOVES.has(does);
+  return MOVES.has(does) && !rest.some((word) => word === '--abort' || word === '--quit');
 }
 
+/** What only runs the command after it. */
+const RUNS_THE_REST = new Set(['sudo', 'time', 'env', 'corepack']);
+
 function whyNot(words: Words, isThere: IsThere): CantRun | null {
-  // `CI=1 npm ci` is `npm ci`.
-  const from = words.findIndex((word) => !/^\w+=/.test(word));
+  // `CI=1 npm ci` is `npm ci`, and so is `sudo npm ci`.
+  const from = words.findIndex((word) => !/^\w+=/.test(word) && !RUNS_THE_REST.has(word));
   const [tool, ...rest] = from < 0 ? [] : words.slice(from);
   if (tool === 'git') return changesGit(rest, isThere) ? 'git' : null;
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(tool) && changesPackages(tool, rest)) return 'packages';

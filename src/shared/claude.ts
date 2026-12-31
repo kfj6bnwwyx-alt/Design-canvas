@@ -93,8 +93,14 @@ export type Refused = (typeof REFUSED)[number];
 /** A command refused so, for the person to run themselves if they want it. */
 export interface RefusedCommand {
   kind: 'refused';
-  /** The command as it was asked for, with what doesn't show in it written out. */
+  /** The agent's command, with what doesn't show in it written out; or, with `copy`, the canvas's own (plainCommand.ts). */
   text: string;
+  /** It's one plain command, made again by the canvas from what it knows, so it can be offered to copy. */
+  copy?: true;
+  /** There was more of it than is shown. */
+  cut?: true;
+  /** The folder it was to run in, where that isn't the project's top one. */
+  in?: string;
   why: Refused;
   /** What it was for, in the agent's own words. */
   says?: string;
@@ -289,7 +295,15 @@ function parsePart(v: unknown): TurnPart | null {
   if (v.kind === 'text' || v.kind === 'tool') return { kind: v.kind, text: v.text };
   const why = REFUSED.find((w) => w === v.why);
   return v.kind === 'refused' && why
-    ? { kind: 'refused', text: v.text, why, ...(isText(v.says) && v.says && { says: v.says }) }
+    ? {
+        kind: 'refused',
+        text: v.text,
+        why,
+        ...(v.copy === true && { copy: true }),
+        ...(v.cut === true && { cut: true }),
+        ...(isText(v.in) && { in: v.in }),
+        ...(isText(v.says) && v.says && { says: v.says }),
+      }
     : null;
 }
 

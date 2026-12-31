@@ -128,6 +128,19 @@ const TOOLS = ['vite', 'vitest', 'next', 'nuxt', 'astro', 'svelte', 'postcss', '
   .map((name) => ({ name, config: `${name}.config` }))
   .concat({ name: 'gulp', config: 'gulpfile' }, { name: 'grunt', config: 'gruntfile' });
 
+/** What a git hook of a tool's reads its commands from, which a project with that hook in place may not have yet. */
+const HOOK_TOOLS = [
+  { name: 'lefthook', configs: ['lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml'] },
+  { name: 'pre-commit', configs: ['.pre-commit-config.yaml'] },
+  { name: 'simple-git-hooks', configs: ['.simple-git-hooks.js', '.simple-git-hooks.json'] },
+  { name: 'lint-staged', configs: ['.lintstagedrc', '.lintstagedrc.json', 'lint-staged.config.js'] },
+];
+
+function hookConfigs(root: string): string[] {
+  const has = ['package.json', '.git/hooks/pre-commit'].map((at) => textOf(path.join(root, at))).join('\n');
+  return HOOK_TOOLS.filter(({ name }) => has.includes(name)).flatMap(({ configs }) => configs);
+}
+
 /** The configs of the tools this project has, by the names each goes by, the usual ones of every tool first. */
 function toolConfigs(root: string): string[] {
   const has = textOf(path.join(root, 'package.json'));
@@ -197,6 +210,7 @@ export function keptByPath(root: string, isShut: (at: string) => boolean, platfo
     ...gitHooks(root),
     ...gits.slice(0, MAX_GITS),
     ...['package.json', '.mcp.json', 'claude.md', 'agents.md'],
+    ...hookConfigs(root),
     ...toolConfigs(root),
     ...TELLS_AGENTS,
     ...usual,

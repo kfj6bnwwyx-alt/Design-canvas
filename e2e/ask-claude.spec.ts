@@ -333,6 +333,7 @@ test('an install is refused with nobody asked, and shown once to copy into a ter
   const refused = page.locator('.claude-refused');
   await expect(refused.locator('code')).toHaveText('npm install recharts');
   await expect(refused).toContainText('Packages are installed by you, not from here.');
+  await expect(refused).toContainText("Check the package's name before you run it.");
   await expect(refused).toContainText('Claude says: Installs a charting library');
   await expect(page.locator('.claude-text')).toHaveText(
     "deny, deny. Packages can't be installed or changed from the canvas.",

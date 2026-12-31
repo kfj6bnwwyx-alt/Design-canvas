@@ -105,8 +105,9 @@ test('a command that needs the network is never a yes from Codex, but one to run
   await page.getByLabel('Message Codex').press('Enter');
 
   const refused = page.locator('.claude-refused');
-  await expect(refused).toContainText('Commands from here have no network.');
-  await expect(refused.locator('code')).toHaveText('node prices.mjs');
+  await expect(refused).toContainText("This can't run from here.");
+  await expect(refused.getByRole('button')).toHaveCount(0);
+  await expect(refused.locator('> code')).toHaveText('node prices.mjs');
   await expect(page.locator('.claude-text').last()).toHaveText('First decline, again decline.');
   await expect(page.locator('.claude-approval')).toHaveCount(0);
 });

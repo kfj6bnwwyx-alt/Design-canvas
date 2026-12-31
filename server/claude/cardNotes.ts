@@ -17,7 +17,7 @@ export const MAX_NAME = 80;
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
 /** A folder or a host as the agent gave it, on one line with nothing hidden, for a place of its own beside a line. */
-const named = (name: string) => clip(withHiddenShown(name).replace(/\s+/g, ' '), MAX_NAME);
+export const named = (name: string) => clip(withHiddenShown(name).replace(/\s+/g, ' '), MAX_NAME);
 
 /**
  * The agent's words on one line, without the characters that don't show, that turn the text around them, that end the

@@ -68,6 +68,13 @@ describe('keptByPath', () => {
     expect(codex('linux').closed).not.toContain('.mcp.json');
   });
 
+  it('closes what a git hook reads its commands from, there or not', () => {
+    expect(codex().closed).not.toContain('lefthook.yaml');
+    write('.git/hooks/post-commit', 'x');
+    write('.git/hooks/pre-commit', 'exec lefthook run pre-commit');
+    expect(codex().closed).toEqual(expect.arrayContaining(['lefthook.yml', 'lefthook.yaml', '.lefthook.yaml']));
+  });
+
   it('gives no place that matters to files a command could make by the dozen', () => {
     lookThrough(root);
     for (let i = 0; i < 60; i++) {

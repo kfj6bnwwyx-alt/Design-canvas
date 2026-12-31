@@ -82,7 +82,8 @@ describe('fromReply', () => {
     const once = withRefused(refused)(turn('a', 'running'));
     expect(once.parts).toEqual([refused]);
     expect(withRefused(refused)(once)).toBe(once);
-    expect(withRefused({ ...refused, text: 'npm i y' })(once).parts).toHaveLength(2);
+    const many = Array.from({ length: 9 }, (_, i) => withRefused({ ...refused, text: `npm i ${i}` }));
+    expect(many.reduce((t, add) => add(t), once).parts).toHaveLength(5);
   });
 
   it('holds a tool line until its result, and gives it the failed wording if it failed', () => {

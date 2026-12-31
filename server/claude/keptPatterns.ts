@@ -86,7 +86,7 @@ const beforeNames = ({ parents, packages, source }: Top): string[] => [
   ...packages
     .filter((p) => !p.includes('/'))
     .flatMap((p) => [...(STARTS_AS_BUILD.test(p) ? [`${p}/`] : []), `${p}/${absent('src')}/**/`]),
-  ...parents.flatMap((p) => [`${p}/${SHOWN}/`, `${p}/${SHOWN}/src/**/`]),
+  ...parents.flatMap((p) => [`${p}/?*/`, `${p}/${SHOWN}/src/**/`]),
 ];
 
 /** `node_modules` at the top and down to three folders in, never in a hidden one, where a build puts packages of its own. */
@@ -110,7 +110,12 @@ const whole = (root: string, { packages }: Top): string[] => [
   ...(fs.lstatSync(path.join(root, '.git'), { throwIfNoEntry: false })?.isFile()
     ? ['.git']
     : GIT.map((name) => `.git/${name}`)),
-  ...packages.slice(0, MAX_PACKAGES).map((p) => `${p}/package.json`),
+  ...packages
+    .slice(0, MAX_PACKAGES)
+    .flatMap((p) => [
+      `${p}/package.json`,
+      ...[`${p}/node_modules/.bin`].filter((at) => fs.existsSync(path.join(root, at))),
+    ]),
 ];
 
 /** The rules, each from the root. */
@@ -121,7 +126,8 @@ export function keptPatterns(root: string): string[] {
     ...beforeNames(top).flatMap((before) => IN_BUILDS.map((name) => before + name)),
     ...[...NAMES, ...FOLDERS.filter((name) => name !== '.canvas')].map((name) => `**/${name}`),
     // A repository inside this one, or a submodule's pointer to one: its config names commands git runs.
-    `${SHOWN}/**/.git`,
+    // In any folder at all, a hidden one too, but not the project's own at the top.
+    '?*/**/.git',
     ...PACKAGE_FOLDERS.flatMap((folder) => IN_PACKAGES.map((name) => `${folder}/${name}`)),
     ...PACKAGE_FOLDERS.slice(0, 3).flatMap((folder) => COMPILED.map((name) => `${folder}/${name}`)),
     ...IN_CANVAS,
