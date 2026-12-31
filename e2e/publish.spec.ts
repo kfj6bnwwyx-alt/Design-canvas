@@ -1035,13 +1035,39 @@ test('starting step through lets go of an open screen and of a comment being sta
   await useTool(page, 'Comment');
   await waitForInspector(page, 'f_draft');
   await waitForMode(page, 'f_draft', 'comment');
+  // Closed at once, a step leaves the camera on its way to its screen: a point worked out before it's there isn't on
+  // the button when it's clicked, and a click on the board beside the screen starts a comment too.
+  await arrived(page);
   await clickAt(page, await pointIn(page, 'f_draft', '#buy'));
   await expect(page.getByRole('link', { name: 'Comment on GitHub' })).toBeFocused();
+  await expect(page.locator('.viewer-popover-screen')).toHaveText(/Home draft/);
   await page.keyboard.press('p');
   await expect(stepping(page)).toBeVisible();
   await expect(page.locator('.viewer-popover')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(stepping(page)).toHaveCount(0);
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+});
+
+test('a click the browser aims at a screen’s frame, which its page never hears, starts a comment on the screen', async ({
+  page,
+}) => {
+  await openBoard(page, 'board');
+  await useTool(page, 'Comment');
+  await waitForInspector(page, 'f_draft');
+  // As Chrome does while the board moves under the pointer.
+  const aim = () =>
+    page.locator('[data-screen-id=f_draft] iframe').evaluate((el) => {
+      const { x, y } = el.getBoundingClientRect();
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x + 20, clientY: y + 20 }));
+    });
+  await aim();
+  await expect(page.getByRole('link', { name: 'Comment on GitHub' })).toBeFocused();
+  await expect(page.locator('.viewer-popover-screen')).toHaveText(/Home draft/);
+  // With Inspect it picks nothing: only the page could say what was there.
+  await useTool(page, 'Inspect');
+  await expect(page.locator('.viewer-popover')).toHaveCount(0);
+  await aim();
   await expect(page.locator('.viewer-popover')).toHaveCount(0);
 });
 
