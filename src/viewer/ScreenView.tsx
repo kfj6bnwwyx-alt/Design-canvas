@@ -16,7 +16,7 @@ interface Props {
   width: number;
   height: number;
   /** Its number among the screens that read alike. */
-  nth?: number;
+  nth: number | undefined;
   open: boolean;
   /** What's over the page, if anything, and so what a click on it does. */
   shield: ShieldKind | null;
@@ -161,7 +161,7 @@ export const ScreenView = memo(function ScreenView(props: Props) {
       data-screen-id={frame.id}
       style={{ left: frame.x, top: frame.y, width, height }}
     >
-      <Label frame={frame} source={source} width={width} height={height} />
+      <Label frame={frame} source={source} width={width} height={height} nth={props.nth} />
       <Page frame={frame} source={source} register={props.register} onFrameLoad={props.onFrameLoad} layer={layer} />
       {shield && (
         <button
