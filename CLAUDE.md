@@ -6,14 +6,12 @@ A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain
 
 ## Principles
 
-- Stay framework-agnostic: act on the DOM through the proxy. Don't add per-framework code unless it's an optional source-mapping plugin.
+- Stay framework-agnostic: act on the DOM through the proxy. No per-framework code but an optional source-mapping plugin.
 - Respect the project's CSS framework: write changes in its vocabulary (Tailwind/Bootstrap classes) and snap to its scale.
 - Live previews must never mutate the target app's state; they can be thrown away.
 - The LLM applies edits to source, except a pure class swap the person asks the canvas to write, where it finds the one place with certainty (off until they turn it on). The payload must find the element without `file:line`.
 
 ## Rules that are never broken
-
-Each area's file has more.
 
 **Writing the project's source**
 - Source is written only through `server/sourceFile.ts`, which can only put one class where another was. Never give it a function that takes text to write; never write through a link, in a hidden folder or in `node_modules`, or a file that changed since it was searched.
@@ -45,7 +43,7 @@ Each area's file has more.
 - Text from an issue is never the request, whoever wrote it, but quoted (`server/comments/outside.ts`).
 - A run is known by its own token: one unknown or stopped gets no approvals, and an ended run's approvals refuse everything. A deny rule that can't be read refuses all its tool does. Only a lone draft page's edit (`fileSlug`) goes unasked. `draft_screen` and `promote_draft` claim the draft's file (`RunAccess.claim`), as a yes to Claude's write does.
 - Only a person's trusted click answers Claude's question; an allow-for-run never covers the network, a fetch, another tool or a file that runs, and covers commands only where they run in the sandbox; the person's own deny rules come first on what it asks for; tests never read the real `~/.claude` (`CANVAS_CLAUDE_HOME`).
-- A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. One that loads a page asks `whyNotKnown` first.
+- A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. One that loads a page asks `whyNotKnown` first (`server/mcp/knownPages.ts`).
 - `--source-here` and `--also` come from the command line only, never from a file, the environment or a request.
 - A new post that can start a run sends the chosen `run`, and its route checks it with `parseRunChoice`.
 - Claude stays the default agent: don't change how it runs to suit the others.
@@ -56,7 +54,7 @@ Each area's file has more.
 - Edits are validated in one place, `src/shared/editParse.ts`. An edit's page is compared with `pages.same`, never by path.
 - The preview never joins a token's value into rule text; where publish must, it passes `isTokenValue` first. What components draw is compared by `sameDrawnColor`, never `sameColor`.
 - Nothing uncertain is claimed: an owner of a component, or that nothing moved.
-- View state (panel sizes, resting screens, what is open) is never saved in the board or undo. A new list of things a board holds goes in `COLLECTIONS` (`src/model/boardMerge.ts`).
+- View state (panel sizes, resting screens, what is open) is never saved in the board or undo. A new list a board holds goes in `COLLECTIONS` (`src/model/boardMerge.ts`).
 - Resting takes a screen as gone only when `restingScreens.rest()` returns it as newly at rest, never because the plan chose it. Never read a frame's nodes from a record given to a callback of the page around it (`docObserver.ts`). Never `flushSync` from an effect.
 - The inspector's own frames go through `nextFrame`, or they are held with the page's; it writes timers bare (the build puts `ownTimers.ts` in), never `window.setTimeout`, or its polling counts as the page changing and lets held loops run.
 - The tree of a page's elements is the *element tree*; `layers.ts` is the show/hide settings. What a turn took is shown as time and tokens, never money.
@@ -67,18 +65,18 @@ Each area's file has more.
 
 ## Map
 
-Read the file for the area before you change it.
+Read an area's file before you change it.
 
 - [Board and camera](docs/code/board.md): camera, screens, panels, keys, wheel, menus, undo, notes, lines, headings, layers tree, element bar, saving.
-- [Edits and verification](docs/code/edits.md): tracked edits, verification, saved and merged edits, Show similar, param routes, finding an element.
+- [Edits and verification](docs/code/edits.md): tracked, saved and merged edits, Show similar, param routes, finding an element.
 - [Scales and frameworks](docs/code/scales.md): Tailwind, Bootstrap and plain CSS detection, class scales, the project context, radius, border, shadow, the colour picker.
 - [Tokens](docs/code/tokens.md): reading, editing, previewing, themes, menus.
 - [Claude and its runs](docs/code/claude.md): runs from the board, approvals, the queue, two runs, who takes an edit, activity, other agents.
-- [MCP tools](docs/code/mcp.md): screens, notes, pictures, page suggestions, claimed commands. A tool is registered in `server/mcp/server.ts` and told of in `server/mcp/instructions.ts`; one that loads a page asks `whyNotKnown` (`server/mcp/knownPages.ts`) and waits for the page to settle (`waitForRest`, `server/pageRest.ts`); `takeElementPicture` (`server/screenshot.ts`) already pictures one element, and `server/canvas/mcpEndpoint.ts` gives it the app or draft port and the visitor cookie.
+- [MCP tools](docs/code/mcp.md): screens, notes, pictures, page suggestions, claimed commands. A tool is registered in `server/mcp/server.ts` and told of in `server/mcp/instructions.ts`; one that loads a page waits for it to settle (`waitForRest`, `server/pageRest.ts`); `takeElementPicture` (`server/screenshot.ts`) already pictures one element, and `server/canvas/mcpEndpoint.ts` gives it the app or draft port and the visitor cookie.
 - [Comments](docs/code/comments.md): threads, pins, mentions, on documents.
 - [Documents and the editor](docs/code/documents.md): Markdown, the formatted editor, the outline.
-- [Drafts](docs/code/drafts.md): draft screens, `draft_screen`, `promote_draft`, typing in a draft.
-- [Snapshots and resting screens](docs/code/snapshots.md): last-seen snapshots, resting screens, hearing the code change.
+- [Drafts](docs/code/drafts.md): `draft_screen`, `promote_draft`, typing in a draft.
+- [Snapshots and resting screens](docs/code/snapshots.md): last-seen snapshots, resting, hearing the code change.
 - [Publishing and issues](docs/code/publishing.md): `canvas publish`, the viewer, `canvas issues`.
 - [Review and deployed sites](docs/code/review.md): `--review`, `--source-here`, a target on another machine.
 - [Files and safety](docs/code/safety.md): origins, proxy, safe mode, the canvas's files, writing source, starting and installing.
@@ -88,10 +86,10 @@ Read the file for the area before you change it.
 ## Working in this repo
 
 - `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. README.md "Developing the canvas" says what each covers, and the code conventions.
-- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, and its token only reads. It also runs `npm run audit:shipped` (known problems in bundled packages). Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and the licence notices `npm run build` writes into the package and `dist/viewer` (`scripts/notices.mjs`; a package with no licence file fails the build). Never `npm audit fix`.
-- `README.md` and `docs/index.html` explain how to use the canvas, to people and agents. Change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies what is committed there to the public `Design-canvas-docs` repo (GitHub Pages), leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
-- A panel, view, card, overlay or dialog fails by itself (`PartBoundary.tsx`; `CardBoundary.tsx` for what's on the board): mount a new one inside a boundary, name it as the person would, and keep what must not be lost outside it (`claudeDraft.ts`); a `resetKey` must stay the same between renders where nothing changed, and `data-part` stand-ins (`testParts.ts`) test a new mount. Screens' frames are never wrapped in one with something else.
+- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, its token only reads, and it runs `npm run audit:shipped` (known problems in bundled packages). Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and the licence notices `npm run build` writes into the package and `dist/viewer` (`scripts/notices.mjs`; a package with no licence file fails the build). Never `npm audit fix`.
+- `README.md` and `docs/index.html` explain the canvas's use to people and agents: change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies its committed files to the public `Design-canvas-docs` repo (GitHub Pages), leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
+- A panel, view, card, overlay or dialog fails by itself (`PartBoundary.tsx`; `CardBoundary.tsx` for what's on the board): mount a new one inside a boundary, name it as the person would, and keep what must not be lost outside it (`claudeDraft.ts`); a `resetKey` stays the same while nothing changed, and `data-part` stand-ins (`testParts.ts`) test a new mount. Screens' frames are never wrapped in one with something else.
 - Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; put new logic in a plain module with a unit test, or in the hook that owns that state. `npm run lint` refuses a function over cognitive complexity 15.
-- Add a Playwright flow in `e2e/` for any new user-facing flow that crosses the shell/inspector boundary.
-- The gaps are listed in [docs/gaps.md](docs/gaps.md); update it when you close or find one.
+- Add a Playwright flow in `e2e/` for any new user flow that crosses the shell/inspector boundary.
+- [docs/gaps.md](docs/gaps.md) lists the gaps; update it when you close or find one.
 - A feature's detail goes in its area's file under `docs/code/`, not here. `scripts/claudeMd.test.ts` holds its length, its links and the files both name.
