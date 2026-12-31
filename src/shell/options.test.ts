@@ -18,16 +18,31 @@ const ids = (fs: FrameModel[]) => fs.map((f) => f.id);
 
 describe('an option drawn again', () => {
   const component = { id: 'src/B.tsx#B', name: 'B' };
-  const was = { component, adds: ['icon'] };
+  const was = { optionOf: 's', component, adds: ['icon'] };
+  const redrawn = (said: Parameters<typeof redrawnAs>[1], had: Partial<FrameModel> = was, others: FrameModel[] = []) =>
+    redrawnAs('s', said, frame('o', '/__canvas-draft/o', had), others);
   it('is of the component it was of, whether or not that is said again', () => {
-    expect(redrawnAs('s', {}, was)).toEqual({ optionOf: 's', ...was });
-    expect(redrawnAs('s', {}, {})).toEqual({ optionOf: 's', component: undefined, adds: undefined });
+    expect(redrawn({})).toEqual(was);
+    expect(redrawn({}, { optionOf: 's' })).toEqual({ optionOf: 's', component: undefined, adds: undefined });
     const other = { id: 'src/C.tsx#C', name: 'C' };
-    expect(redrawnAs('s', { component: other }, was)).toMatchObject({ component: other });
+    expect(redrawn({ component: other })).toMatchObject({ component: other });
   });
   it('adds what it says it adds, nothing where it says nothing is, and what it did where it doesn’t say', () => {
-    expect(redrawnAs('s', { adds: ['size'] }, was).adds).toEqual(['size']);
-    expect(redrawnAs('s', { adds: [] }, was).adds).toEqual([]);
+    expect(redrawn({ adds: ['size'] }).adds).toEqual(['size']);
+    expect(redrawn({ adds: [] }).adds).toEqual([]);
+  });
+  it('drawn for another page is of that page’s component, or of none, and never of the one it was', () => {
+    const elsewhere = { ...was, optionOf: 'home' };
+    expect(redrawn({}, elsewhere)).toEqual({ optionOf: 's', component: undefined, adds: undefined });
+    const other = { id: 'src/C.tsx#C', name: 'C' };
+    expect(redrawn({ component: other, adds: ['size'] }, elsewhere)).toMatchObject({
+      component: other,
+      adds: ['size'],
+    });
+    const beside = frame('p', '/__canvas-draft/p', { optionOf: 's', component: other });
+    expect(redrawn({}, elsewhere, [beside])).toMatchObject({ component: other, adds: undefined });
+    // One it is drawn of again that never was an option.
+    expect(redrawn({}, {}, [beside])).toMatchObject({ component: other });
   });
 });
 

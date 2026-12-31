@@ -37,7 +37,7 @@ export const MAX_SNAPSHOT_IMAGES = 1_500_000;
 export const REQUESTS_FAILED = 424;
 /** And what the fonts the page uses may take, as data, the smallest faces first: a face past it stays a link. */
 export const MAX_SNAPSHOT_FONTS = 600_000;
-/** One image bigger than this stays a link: it would take the room of many. */
+/** What the rules of the page's other faces may take, in characters: kept beside a snapshot for drafts made of the page. */
 export const MAX_SNAPSHOT_FACES = 60_000;
 /** Whether it is rules of fonts and nothing else, which is all that may be put in a draft's stylesheet unread. */
 export const isFaceRules = (v: unknown): v is string =>
@@ -46,6 +46,7 @@ export const isFaceRules = (v: unknown): v is string =>
   v.length <= MAX_SNAPSHOT_FACES &&
   !v.includes('<') &&
   /^(?:\s*@font-face\s*\{(?:[^{}"']|"[^"{}]*"|'[^'{}]*')*\})+\s*$/.test(v);
+/** One image bigger than this stays a link: it would take the room of many. */
 export const MAX_SNAPSHOT_IMAGE = 400_000;
 /** A page with more elements than this isn't kept: writing it out would hold the page up, and serving it the canvas. */
 export const MAX_SNAPSHOT_ELEMENTS = 12_000;

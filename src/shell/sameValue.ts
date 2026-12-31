@@ -2,7 +2,7 @@
 // built from it often are: a hex and an oklch() colour, 0 and 0px, 9999px and a pill's own radius. Pure.
 
 import { isShortened } from '../shared/placeLook.ts';
-import { sameColor } from './colors.ts';
+import { sameDrawnColor } from './sameDrawnColor.ts';
 import { type BoxSize, fourOf, sameRadius } from './sameRadius.ts';
 
 /** What an element has that says how a value of it is drawn. */
@@ -35,7 +35,7 @@ function sameNumber(a: string, b: string): boolean {
 }
 
 const sameToken = (a: string, b: string): boolean =>
-  a === b || (COLOR.test(a) && COLOR.test(b) ? sameColor(a, b) === true : sameNumber(a, b));
+  a === b || (COLOR.test(a) && COLOR.test(b) ? sameDrawnColor(a, b) : sameNumber(a, b));
 
 const sameTokens = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((one, i) => sameToken(one, b[i]));

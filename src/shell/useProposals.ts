@@ -115,8 +115,8 @@ function useProposals(opts: Options): (msg: Described) => void {
 
   const showAgain = (shown: FrameModel, r: ScreenRequest, source: FrameModel | undefined) => {
     const o = latest.current;
-    if (source && shown.id !== source.id) o.tagOption(shown, redrawnAs(source.id, r, shown));
-    else if (shown.optionOf && r.adds) o.tagOption(shown, redrawnAs(shown.optionOf, r, shown));
+    if (source && shown.id !== source.id) o.tagOption(shown, redrawnAs(source.id, r, shown, o.frames));
+    else if (shown.optionOf && r.adds) o.tagOption(shown, redrawnAs(shown.optionOf, r, shown, o.frames));
     if (r.name) o.rename(shown, r.name);
     if (r.height !== undefined) o.setHeight(shown.id, r.height);
     o.reload(shown);

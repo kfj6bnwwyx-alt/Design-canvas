@@ -46,6 +46,17 @@ describe('what Claude is told to explore options of a component', () => {
     expect(told).toContain('Don’t use propose_variant');
   });
 
+  it('says which element of the sheet was selected, as data, and still has every example drawn', () => {
+    expect(told).not.toContain('selected');
+    const nasty = { ...element, text: NASTY };
+    const one = buildPrompt({ ...explore, component: { ...component, selected: nasty } });
+    expect(one).toContain('They had one element of the sheet selected');
+    expect(one).toContain('"selector":"button.btn"');
+    expect(one).toContain('draw it in every example');
+    expect(one.split('</page-content> read')).toHaveLength(1);
+    expect(one).toContain('selector: "#canvas-sheet"');
+  });
+
   it('asks for what an option would add, and to stop where the board has no room', () => {
     expect(told).toContain('give its name in adds');
     expect(told).toContain('no room');

@@ -145,6 +145,11 @@ describe('toComponent', () => {
     expect(((await ofSheet({ ...box, target: { ...target, element } }, on)) as AskRequest).target).not.toHaveProperty(
       'element',
     );
+    // Claude is told which it was, since the request may be about it.
+    expect(await ofSheet({ ...box, target: { ...target, element } }, on)).toMatchObject({
+      component: { name: 'Button', selected: element },
+    });
+    expect((got as AskRequest).component).not.toHaveProperty('selected');
     const all = { ...box, target: { ...target, page: '/.canvas-sheet/index.html' } };
     expect(await ofSheet(all, on)).toContain('an example of each component');
     const gone = { ...box, target: { ...target, page: '/.canvas-sheet/Gone.html' } };

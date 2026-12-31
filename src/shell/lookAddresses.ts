@@ -50,22 +50,29 @@ const wholeStyle = (value: string, at: Place): string =>
  * Two that differ, where one can't be told from the other: a copy of a picture, which may be of the other or a smaller
  * one of the same, or the starts of two long addresses.
  */
-const isUntold = (a: string, b: string): boolean =>
-  a !== b &&
-  (isCopy(a) || isCopy(b) || (isShortened(a) && isShortened(b) && !isOutline(a.replace(/… \(\d+, \w+\)$/, ''))));
+function whyUntold(a: string, b: string): 'copy' | 'long' | null {
+  if (a === b) return null;
+  if (isCopy(a) || isCopy(b)) return 'copy';
+  return isShortened(a) && isShortened(b) && !isOutline(a.replace(/… \(\d+, \w+\)$/, '')) ? 'long' : null;
+}
 
-/** What can't be told of two looks: whether a picture is the same one, or a link goes to the same place. */
-type Untold = 'picture' | 'link';
+/** What can't be told of two looks: whether a picture is the same one, for either reason, or a link goes to the same place. */
+type Untold = 'picture' | 'longPicture' | 'link';
 
-/** One of `b` as it is to be compared with `a`'s in its place, and whether it is only taken for the same. */
-type Levelled = { value: string; untold: boolean };
+/** One of `b` as it is to be compared with `a`'s in its place, and why it is only taken for the same, if it is. */
+type Levelled = { value: string; untold: 'copy' | 'long' | null };
 
 /** Written the same on both, they are the same, whatever they come to on each page. */
-function level(a: string | undefined, b: string, whole: (value: string, at: Place) => string, at: [Place, Place]) {
-  if (a === undefined) return { value: whole(b, at[1]), untold: false };
+function level(
+  a: string | undefined,
+  b: string,
+  whole: (value: string, at: Place) => string,
+  at: [Place, Place],
+): Levelled {
+  if (a === undefined) return { value: whole(b, at[1]), untold: null };
   const [one, other] = [whole(a, at[0]), whole(b, at[1])];
-  if (a === b) return { value: one, untold: false };
-  const untold = isUntold(one, other);
+  if (a === b) return { value: one, untold: null };
+  const untold = whyUntold(one, other);
   return { value: untold ? one : other, untold };
 }
 
@@ -84,7 +91,7 @@ function levelledStyles(a: PlaceLook, b: PlaceLook, at: [Place, Place]): Levelle
     const other = a.elements[i] && a.styles[a.elements[i].style];
     return b.styles[style].map((value, n) => {
       const hasPicture = value.includes('url(') || other?.[n].includes('url(');
-      return hasPicture ? level(other?.[n], value, whole, at) : { value, untold: false };
+      return hasPicture ? level(other?.[n], value, whole, at) : { value, untold: null };
     });
   });
 }
@@ -101,7 +108,12 @@ export function comparable(
   const pictures = levelled(a.pictures, b.pictures, wholePicture, at);
   const sets = levelled(a.sets ?? [], b.sets ?? [], wholeSet, at);
   const links = levelled(a.links, b.links, wholeOne, at);
-  const isUntoldIn = (...all: Levelled[][]) => all.flat().some(({ untold }) => untold);
+  const drawn = [...styles, pictures, sets].flat();
+  const untoldOf = (): Untold | null => {
+    if (drawn.some(({ untold }) => untold === 'copy')) return 'picture';
+    if (drawn.some(({ untold }) => untold)) return 'longPicture';
+    return links.some(({ untold }) => untold) ? 'link' : null;
+  };
   return {
     a: {
       ...a,
@@ -118,6 +130,6 @@ export function comparable(
       sets: values(sets),
       links: values(links),
     },
-    untold: isUntoldIn(...styles, pictures, sets) ? 'picture' : isUntoldIn(links) ? 'link' : null,
+    untold: untoldOf(),
   };
 }

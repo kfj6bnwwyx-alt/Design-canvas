@@ -80,11 +80,12 @@ it('goes on looking while an example is still being drawn, however alike or unli
     return isDrawing ? (got ?? []).map((m) => m && { ...m, look: wrapped, drawing: true as const }) : got;
   });
   expect(await run({ ...d, read })).toMatchObject({ same: 2, unchecked: [] });
-  // It is built otherwise for good, and has arrived: there is nothing to wait for.
+  // The page has arrived, and the last element is in on the fifth read.
+  const last = doors({}, { 'Button/calm': (n) => (n < 16 ? wrapped : Save) });
+  expect(await run(last)).toMatchObject({ same: 2, unchecked: [] });
+  // One built otherwise for good is said to be, once it has had its time.
   const built = doors({}, { 'Button/calm': () => wrapped });
-  const reads = vi.mocked(built.read);
   expect(await run(built)).toMatchObject({ same: 1, unchecked: [{ why: 'built' }] });
-  expect(reads.mock.calls.length).toBeLessThan(8);
 });
 
 it('says which the sheet has that the option was never drawn with', async () => {

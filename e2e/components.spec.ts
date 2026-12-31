@@ -1069,6 +1069,36 @@ test('an option in a weight the sheet doesn’t use is drawn in that font, and o
   }
 });
 
+test('an option in a font too long to carry says that it is missing, and its sizes aren’t held against the component', async ({
+  page,
+}) => {
+  const css = 'fixtures/components/src/style.css';
+  const was = await fs.readFile(css, 'utf8');
+  const file = await fs.readFile('fixtures/tailwind-html/fixture-font.ttf', 'base64');
+  const face = (weight: number, more = '') =>
+    `@font-face { font-family: Geo; font-weight: ${weight}; src: url('data:font/ttf;base64,${file}') format('truetype')${more}; }\n`;
+  // The bold one is written into the stylesheet, longer than all that a copy of a page may carry of the fonts it doesn't use.
+  const long = `, url('data:font/ttf;base64,${'A'.repeat(64_000)}') format('truetype')`;
+  try {
+    await fs.writeFile(
+      css,
+      `${face(400)}${face(700, long)}.btn { font-family: Geo, monospace; font-weight: 400; }\n${was}`,
+    );
+    await withSheet({ [BUTTON]: toned() }, async () => {
+      await explore(page, { wish: 'Another weight', count: 2 });
+      await expect(labelled(page, 'Bold').getByText('Font missing')).toHaveAttribute('title', /Geo 700/);
+      await shot(page, 'option-font-cut');
+      await labelled(page, 'Bold').getByRole('button', { name: 'Pick this' }).click();
+      await expect(compared(page)).toContainText('9 not checked', { timeout: 40_000 });
+      await expect(compared(page)).toContainText('its letters, sizes and places weren’t compared');
+      await expect(compared(page)).not.toContainText('differ');
+      await shot(page, 'option-font-cut-compared');
+    });
+  } finally {
+    await fs.writeFile(css, was);
+  }
+});
+
 test('keeping the component as it is takes the options away and asks Claude for nothing', async ({ page }) => {
   await withSheet({ [BUTTON]: toned() }, async () => {
     await explore(page);

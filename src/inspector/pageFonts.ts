@@ -7,7 +7,7 @@
 // fetched, so these are written in as the faces used and nothing is requested. Unused faces are left out and
 // sent beside it (`unused`), for a draft made of the page; a face used but not carried stays as it was.
 
-import { isFaceRules, MAX_SNAPSHOT_FACES, MAX_SNAPSHOT_FONTS } from '../shared/snapshots.ts';
+import { MAX_SNAPSHOT_FONTS } from '../shared/snapshots.ts';
 import { isOwnSheet } from './embedShield.ts';
 import {
   chooseFaces,
@@ -25,6 +25,7 @@ import {
 } from './fontFaces.ts';
 import { openRootsIn } from './openRoots.ts';
 import { type CssAssets, pageSheets, sheetText, wholeUrl, wholeUrlsInCss } from './pageSheets.ts';
+import { spareFaces } from './spareFaces.ts';
 
 /** How a font file is read, as data and the format it is; a test stands in for it. */
 export type ReadFont = (url: string, signal: AbortSignal) => Promise<{ data: string; format: string } | null>;
@@ -209,7 +210,7 @@ async function findFaces(doc: Document, o: FontOptions, signal: AbortSignal) {
     imported.set(address, sheet);
     walk(sheet, address, found, 1);
   });
-  return { faces: found.faces.slice(0, 4 * MOST_FACES), imported };
+  return { faces: found.faces.slice(0, 4 * MOST_FACES), all: found.faces, imported };
 }
 
 interface Carried {
@@ -251,7 +252,7 @@ export async function planFonts(doc: Document, o: FontOptions = {}): Promise<Fon
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), o.wait ?? FONT_WAIT);
   try {
-    const { faces, imported } = await findFaces(doc, o, stop.signal);
+    const { faces, all, imported } = await findFaces(doc, o, stop.signal);
     const { winners, leftOut } = chooseFaces(faces, loaded);
     const carried = await carry(
       winners.map((w) => faces.find((f) => f.key === w.key) as Face),
@@ -260,28 +261,22 @@ export async function planFonts(doc: Document, o: FontOptions = {}): Promise<Fon
     );
     const taken: Taken[] = [...carried].map(([id, c]) => ({ id, url: c.url, size: c.size }));
     const kept = withinBudget(taken, o.budget ?? MAX_SNAPSHOT_FONTS);
-    return { ...writtenWith(carried, kept, leftOut, imported), unused: unusedText(faces, loaded) };
+    return { ...writtenWith(carried, kept, leftOut, imported), unused: unusedText(all, loaded) };
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** Families the page uses first: another weight of one is what a change most often wants. */
+/** The rules of the faces nothing uses, for a draft made of the page. */
 function unusedText(faces: readonly Face[], loaded: ReadonlySet<string>): string {
-  const family = (face: Face) => face.rule.style.getPropertyValue('font-family');
-  const inUse = new Set(faces.filter(({ id }) => loaded.has(id)).map(family));
-  const unused = unusedFaces(faces, loaded);
-  const texts = [...unused.filter((f) => inUse.has(family(f))), ...unused.filter((f) => !inUse.has(family(f)))].map(
-    ({ rule, base }) => wholeUrlsInCss(rule.cssText, base),
+  const described = ({ rule }: Face) => descriptorOf((name) => rule.style.getPropertyValue(name));
+  return spareFaces(
+    unusedFaces(faces, loaded).map((face) => ({
+      ...described(face),
+      text: wholeUrlsInCss(face.rule.cssText, face.base),
+    })),
+    faces.filter(({ id }) => loaded.has(id)).map(described),
   );
-  let room = MAX_SNAPSHOT_FACES;
-  return texts
-    .filter((text) => {
-      if (!isFaceRules(text) || text.length + 1 > room) return false;
-      room -= text.length + 1;
-      return true;
-    })
-    .join('\n');
 }
 
 function writtenWith(

@@ -78,7 +78,7 @@ const looksOf = (names: string[], got: (MatchRead | null)[], own: string[]): Cel
 });
 
 /** Those that may only be so until the page has drawn the rest. */
-const MAY_COME: ReadonlySet<CellWhy> = new Set(['notOnSheet', 'notDrawn', 'drawing']);
+const MAY_COME: ReadonlySet<CellWhy> = new Set(['notOnSheet', 'notDrawn', 'drawing', 'built']);
 
 const isAlike = ({ differ, unchecked }: CellsCompared): boolean =>
   !differ.length && !unchecked.some(({ why }) => MAY_COME.has(why));

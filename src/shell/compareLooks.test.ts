@@ -40,6 +40,15 @@ describe('compareLooks', () => {
     ]);
   });
 
+  it('tells the greys of a palette apart, which the eye can’t', () => {
+    const on = (color: string) => styled(at, { 'background-color': color });
+    expect(compareLooks(on('#f8fafc'), on('#fafafa')).what).toContain('background-color #fafafa, was #f8fafc');
+    expect(compareLooks(on('rgb(255, 255, 255)'), on('#fdfdfd')).what).toContain(
+      'background-color #fdfdfd, was rgb(255, 255, 255)',
+    );
+    expect(compareLooks(on('#155dfc'), on('oklch(0.546 0.245 262.881)')).what).toEqual([]);
+  });
+
   it('can’t tell of a long style that is written another way as far as it was read', () => {
     const shadow = (color: string) =>
       styled(at, { 'box-shadow': whole(`${color} 0px 1px 2px 0px${', rgb(1, 1, 1) 0px 1px'.repeat(50)}`) });

@@ -133,6 +133,15 @@ describe('compareCells', () => {
     expect(optionNotes(compared({ a: long('1') }, { a: long('2') }))[0]).toBe(
       'Not checked: a. A link in it has too long an address to compare to its end.',
     );
+    const far = (end: string) => `/image?q=${'x'.repeat(800)}${end}`;
+    const styledBack = (url: string) => styled(Save, { 'background-image': whole(`url("${url}")`) });
+    for (const drawn of [(end: string) => pictured(whole(far(end))), (end: string) => styledBack(far(end))]) {
+      const pictures = compared({ a: drawn('1') }, { a: drawn('2') });
+      expect(pictures.unchecked).toEqual([{ cell: 'a', why: 'longPicture' }]);
+      expect(optionNotes(pictures)[0]).toBe(
+        'Not checked: a. A picture in it has too long an address to compare to its end.',
+      );
+    }
   });
 
   it('never says that two that draw nothing look alike, and that one that did has gone', () => {
@@ -167,11 +176,23 @@ describe('compareCells', () => {
       same: 0,
       differ: [],
       unchecked: [{ cell: 'a', why: 'font' }],
+      sizeless: ['a'],
     });
     expect(compared({ a: without }, { a: styled(taller(Save), { color: 'red' }) }).differ[0].what).toEqual([
       'color red, the option 0px',
       'p in it: color red, the option 0px',
     ]);
+  });
+
+  it('goes by the boxes there are for how round a corner is, though a font is missing', () => {
+    const round = (look: PlaceLook, radius: string): PlaceLook => ({
+      ...look,
+      elements: look.elements.map((el, i) => ({ ...el, style: i })),
+      styles: [look.styles[0], styled(look, { 'border-radius': radius }).styles[0]],
+    });
+    const without = (radius: string) => ({ ...round(Save, radius), fonts: ['Inter 700'] });
+    expect(compared({ a: without('20px') }, { a: round(Save, '9999px') }).unchecked).toMatchObject([{ why: 'font' }]);
+    expect(compared({ a: without('4px') }, { a: round(Save, '9999px') }).differ).toHaveLength(1);
   });
 
   it('can’t tell a picture that was written into the option from the file it is of', () => {
@@ -195,6 +216,21 @@ describe('what is told besides', () => {
     expect(optionNotes(got)).toEqual([
       'Not checked: a, b. The option doesn’t show them.',
       'Compared: what is in each example, by size, place, styles, words, pictures and links.',
+    ]);
+  });
+
+  it('is that sizes and places were left out where a font is missing', () => {
+    const without = { ...Save, fonts: ['Inter 700'] };
+    const red = styled(taller(Save), { color: 'red' });
+    const all = compared({ a: without, b: without }, { a: red, b: red });
+    expect(all.differ).toHaveLength(2);
+    expect(optionNotes(all)).toEqual([
+      'Compared: what is in each example, by styles, words, pictures and links. Sizes and places were left out, since a font is missing.',
+    ]);
+    const some = compared({ a: without, b: Save, c: without }, { a: red, b: Save, c: Save });
+    expect(optionNotes(some)).toEqual([
+      'Not checked: c. A font the option uses didn’t load in it, so its letters, sizes and places weren’t compared.',
+      'Compared: what is in each example, by size, place, styles, words, pictures and links. Of a, sizes and places were left out, since a font is missing.',
     ]);
   });
 });

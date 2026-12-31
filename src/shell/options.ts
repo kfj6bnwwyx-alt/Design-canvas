@@ -50,12 +50,24 @@ export interface PickPlan {
   next: 'nothing' | 'adopt' | 'build' | 'component' | 'send' | 'lost';
 }
 
-/** An option drawn again: what it isn't said to be now it still is, so a tweak doesn't lose which component it is of. */
-export const redrawnAs = (
+/**
+ * An option drawn again: what it isn't said to be now it still is, so a tweak doesn't lose which component it is of.
+ * Drawn for another screen it is of the component that screen's other options are of, or of none.
+ */
+export function redrawnAs(
   optionOf: string,
   said: Pick<FrameModel, 'adds' | 'component'>,
-  was: Pick<FrameModel, 'adds' | 'component'>,
-): OptionMark => ({ optionOf, adds: said.adds ?? was.adds, component: said.component ?? was.component });
+  was: FrameModel,
+  frames: readonly FrameModel[],
+): OptionMark {
+  const isAsItWas = was.optionOf === optionOf;
+  const beside = frames.find((f) => f.id !== was.id && f.optionOf === optionOf && f.component);
+  return {
+    optionOf,
+    adds: said.adds ?? (isAsItWas ? was.adds : undefined),
+    component: said.component ?? (isAsItWas ? was : beside)?.component,
+  };
+}
 
 /** What picking this screen means, or null if it isn't in a choice. */
 export function planPick(frames: FrameModel[], winnerId: string): PickPlan | null {

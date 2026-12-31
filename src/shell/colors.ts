@@ -2,7 +2,7 @@
 // most but oklch() and friends for a modern palette, so comparing or showing a
 // colour means reading all of those.
 
-import { type Linear, labToRgb, lchToLab, linearToByte, oklabToRgb, p3ToRgb, toLinear } from './colorSpaces.ts';
+import { type Linear, labToRgb, lchToLab, linearToWide, oklabToRgb, p3ToRgb, toLinear } from './colorSpaces.ts';
 
 /** sRGB channels 0–255 (not rounded), alpha 0–1. */
 interface Srgb {
@@ -25,9 +25,9 @@ function functional(value: string): { name: string; args: string[] } | null {
 }
 
 const fromLinear = ([r, g, b]: Linear, alpha: string | undefined): Srgb => ({
-  r: linearToByte(r),
-  g: linearToByte(g),
-  b: linearToByte(b),
+  r: linearToWide(r),
+  g: linearToWide(g),
+  b: linearToWide(b),
   a: alpha === undefined ? 1 : channel(alpha, 1),
 });
 
@@ -60,7 +60,7 @@ function fromHwb(h: number, w: number, k: number, alpha: string | undefined): Sr
   return { r: mix(pure.r), g: mix(pure.g), b: mix(pure.b), a: pure.a };
 }
 
-/** The `color()` spaces read, from their channels; a wider one is clipped to sRGB, which is what a well shows. */
+/** The `color()` spaces read, from their channels. */
 const SPACES: Record<string, (r: number, g: number, b: number) => Linear> = {
   'srgb-linear': (r, g, b) => [r, g, b],
   'display-p3': (r, g, b) => p3ToRgb(toLinear(r), toLinear(g), toLinear(b)),
@@ -105,13 +105,21 @@ function readHex(value: string): Srgb | null {
   return { r: r as number, g: g as number, b: b as number, a: a === undefined ? 1 : a / 255 };
 }
 
-/** A colour in sRGB, or null for what can't be read without the page (`red`, `currentcolor`, `var(--x)`, `display-p3`). */
-export function parseColor(value: string): Srgb | null {
+/** A colour by sRGB's channels, or null as `parseColor`'s: under 0 or over 255 where it is outside what sRGB has. */
+export function parseWide(value: string): Srgb | null {
   const text = value.trim().toLowerCase();
   if (text === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
   if (text.startsWith('#')) return readHex(text);
   const fn = functional(text);
   return fn ? (READERS[fn.name]?.(fn.args) ?? null) : null;
+}
+
+const clipped = (channel: number) => Math.max(0, Math.min(255, channel));
+
+/** A colour in sRGB, a wider one clipped to it, or null for what can't be read without the page (`red`, `var(--x)`). */
+export function parseColor(value: string): Srgb | null {
+  const c = parseWide(value);
+  return c && { r: clipped(c.r), g: clipped(c.g), b: clipped(c.b), a: c.a };
 }
 
 const hexByte = (n: number) =>

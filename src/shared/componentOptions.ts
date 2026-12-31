@@ -22,6 +22,8 @@ export interface ComponentRequest extends OptionComponent {
   file: string;
   /** Every example its sheet has. */
   cells: AskedCell[];
+  /** The element of its sheet that was selected as they were asked for in the ask box: the server's to say. */
+  selected?: { selector: string; text: string; html: string };
   /** The props or slots the option picked would add. */
   adds?: string[];
 }

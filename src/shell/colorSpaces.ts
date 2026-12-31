@@ -61,8 +61,11 @@ export function rgbToLab(r: number, g: number, b: number): [number, number, numb
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
-/** A linear channel as a gamma-encoded 0–255 value, clipped to the gamut. */
-export function linearToByte(channel: number): number {
-  const c = Math.max(0, Math.min(1, channel));
-  return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+/** A linear channel as a gamma-encoded 0–255 value, under 0 or over 255 for one that is outside sRGB. */
+export function linearToWide(channel: number): number {
+  const c = Math.abs(channel);
+  return Math.sign(channel) * 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 }
+
+/** The same clipped to the gamut. */
+export const linearToByte = (channel: number): number => linearToWide(Math.max(0, Math.min(1, channel)));

@@ -103,6 +103,16 @@ describe('movedOnBoard', () => {
     });
   });
 
+  it('tells a match whose grey is another of the palette', () => {
+    const on = (color: string): MatchRead => ({
+      ...A,
+      look: styled(A.look ?? looks(''), { 'background-color': color }),
+    });
+    const turned = (color: string) => movedOnBoard([look('f', [on('#f8fafc')], [on(color)])], []);
+    expect(turned('#fafafa')).toMatchObject({ same: 0, differ: [{ selector: '.a' }] });
+    expect(turned('oklch(0.984 0.003 247.858)')).toMatchObject({ same: 1, differ: [] });
+  });
+
   it('gives what finds it now', () => {
     const now = { ...sized(A, { height: 90 }), selector: '.order' };
     expect(movedOnBoard([look('f', [A], [now])], []).differ[0].now).toBe('.order');

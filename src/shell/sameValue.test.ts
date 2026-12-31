@@ -28,6 +28,45 @@ describe('sameValue', () => {
     expect(same('::before', '"#fff"', '"#ffffff"')).toBe(false);
   });
 
+  it('tells two of one notation apart however near they are', () => {
+    const far = (a: string, b: string) => {
+      expect(same('background-color', a, b), `${a} ${b}`).toBe(false);
+      expect(same('background-color', b, a), `${b} ${a}`).toBe(false);
+    };
+    // Tailwind's slate-50 and neutral-50, and white and nearly white.
+    far('#f8fafc', '#fafafa');
+    far('rgb(248, 250, 252)', 'rgb(250, 250, 250)');
+    far('rgb(255, 255, 255)', '#fdfdfd');
+    far('rgb(0, 0, 0)', 'rgb(1, 0, 0)');
+    far('oklch(0.984 0.003 247.858)', 'oklch(0.985 0.002 247.839)');
+    far('color(srgb 0.5 0.5 0.5)', 'color(srgb 0.502 0.5 0.5)');
+    far('rgba(0, 0, 0, 0.05)', 'rgba(0, 0, 0, 0.06)');
+    far('oklab(0 0 0 / 0.05)', 'rgba(0, 0, 0, 0.06)');
+    // What differs only in how one notation can put it is the same.
+    expect(same('color', '#fff', 'rgb(255, 255, 255)')).toBe(true);
+    expect(same('color', 'rgba(0, 0, 0, 0)', 'transparent')).toBe(true);
+    expect(same('color', '#0000000d', 'rgba(0, 0, 0, 0.05)')).toBe(true);
+    expect(same('color', 'oklch(50% 0 none)', 'oklch(0.5 0 0deg)')).toBe(true);
+  });
+
+  it('allows a rounding between two notations, and no more', () => {
+    // Slate-50 as oklch() against slate-50, and gray-50 beside it.
+    expect(same('color', 'oklch(0.984 0.003 247.858)', '#f8fafc')).toBe(true);
+    expect(same('color', 'oklch(0.984 0.003 247.858)', 'rgb(250, 250, 250)')).toBe(false);
+    expect(same('color', 'oklab(0 0 0 / 0.5)', 'rgba(0, 0, 0, 0.5)')).toBe(true);
+    expect(same('color', 'color(srgb 1 0 0)', 'rgb(255, 0, 0)')).toBe(true);
+    expect(same('color', 'hsl(0deg 100% 50%)', 'rgb(255, 0, 0)')).toBe(true);
+  });
+
+  it('never takes a colour a wide screen shows stronger for the sRGB one it is cut to elsewhere', () => {
+    expect(same('color', 'color(display-p3 1 0 0)', 'rgb(255, 0, 0)')).toBe(false);
+    expect(same('color', 'color(display-p3 1 0 0)', 'color(srgb 1 0 0)')).toBe(false);
+    expect(same('color', 'oklch(0.7 0.3 150)', 'oklch(0.7 0.35 150)')).toBe(false);
+    expect(same('color', 'color(display-p3 1 1 1)', '#fff')).toBe(true);
+    // The same red in two wide notations.
+    expect(same('color', 'color(display-p3 1 0 0)', 'color(srgb 1.0931 -0.2267 -0.1501)')).toBe(true);
+  });
+
   it('reads the colour of the words by what they have', () => {
     const [blue, ok] = [on(9, 9, 'rgb(21, 93, 252)'), on(9, 9, 'oklch(0.546 0.245 262.881)')];
     expect(same('outline-color', 'currentcolor', 'rgb(21, 93, 252)', blue)).toBe(true);

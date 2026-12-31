@@ -21,8 +21,9 @@ const REASONS = {
   twice: 'More than one example of that name is there, so which is which isn’t known.',
   drawing: 'It was still being drawn when the time to look was up.',
   nothing: 'Nothing is drawn in #, in the option or now, so there is nothing to compare.',
-  font: 'A font the option uses didn’t load in it, so its letters and what they take the room of weren’t compared.',
+  font: 'A font the option uses didn’t load in it, so its letters, sizes and places weren’t compared.',
   picture: 'A picture in # was written into the page, so it can’t be told whether it is the same.',
+  longPicture: 'A picture in # has too long an address to compare to its end.',
   link: 'A link in # has too long an address to compare to its end.',
   built: 'Built of other elements than the option, so not all could be compared.',
   private: 'Something private is in #, which isn’t read.',
@@ -36,6 +37,8 @@ export interface CellsCompared {
   same: number;
   differ: { cell: string; what: string[] }[];
   unchecked: { cell: string; why: CellWhy }[];
+  /** Those compared without their sizes and places, a font being missing; absent where there are none. */
+  sizeless?: string[];
 }
 
 /** The cell's own box is as wide as the widest beside it, and so says nothing of what is in it. */
@@ -50,11 +53,14 @@ const isBare = ({ elements, words, pictures, sets, unread }: PlaceLook): boolean
 
 const OF_LETTERS = new Set<string>(['font-family', 'font-weight', 'font-style', 'font-variant', 'line-height']);
 
-/** Without what hangs on the font its words are in: its name, and all sizes and places, which the letters give. */
-const fontless = (look: PlaceLook): PlaceLook => ({
+/**
+ * Without what hangs on the font its words are in: its name, and all sizes and places, which the letters give. Those
+ * of `sized` stand in for its own, which how round a corner is goes by.
+ */
+const fontless = (look: PlaceLook, sized: PlaceLook): PlaceLook => ({
   ...look,
   styles: look.styles.map((values) => values.map((value, i) => (OF_LETTERS.has(LOOK_PROPS[i]) ? '' : value))),
-  elements: look.elements.map((el) => ({ ...el, box: [0, 0, 0, 0] })),
+  elements: look.elements.map((el, i) => ({ ...el, box: sized.elements[i]?.box ?? el.box })),
 });
 
 type Verdict = { what: string[] } | CellWhy | 'same';
@@ -75,7 +81,8 @@ function ofBare(option: PlaceLook, sheet: PlaceLook): Verdict | null {
   return was && !sheet.unread ? { what: ['shows something, where the option had nothing'] } : null;
 }
 
-const lacksFont = ({ look }: MatchRead): boolean => !!look?.fonts?.length;
+/** Whether either is drawn without a font of its own, so that its sizes say nothing. */
+const isSizeless = (...reads: (MatchRead | null)[]): boolean => reads.some((read) => !!read?.look?.fonts?.length);
 
 function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly string[][]): Verdict {
   if (!sheet?.look) return 'notOnSheet';
@@ -86,9 +93,9 @@ function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly 
     { look: boxless(option.look), at: { page: option.page, own: own[0] } },
     { look: boxless(sheet.look), at: { page: sheet.page, own: own[1] } },
   );
-  const noFont = lacksFont(option) || lacksFont(sheet);
+  const noFont = isSizeless(option, sheet);
   const { what, unsure } = noFont
-    ? compareLooks(fontless(a), fontless(b), 'the option')
+    ? compareLooks(fontless(a, b), fontless(b, b), 'the option')
     : compareLooks(a, b, 'the option');
   if (what.length) return { what };
   return unsure ?? (noFont ? 'font' : null) ?? untold ?? 'same';
@@ -97,14 +104,18 @@ function judge(option: MatchRead | null, sheet: MatchRead | null, own: readonly 
 /** The sheet's cells against the option's, in the order the sheet has them. */
 export function compareCells(option: CellLooks, sheet: CellLooks): CellsCompared {
   const got: CellsCompared = { same: 0, differ: [], unchecked: [] };
+  const sizeless: string[] = [];
   for (const cell of new Set([...sheet.cells.keys(), ...option.cells.keys()])) {
     const own = [[...option.own], [...sheet.own]];
-    const verdict = judge(option.cells.get(cell) ?? null, sheet.cells.get(cell) ?? null, own);
+    const [drawn, built] = [option.cells.get(cell) ?? null, sheet.cells.get(cell) ?? null];
+    const verdict = judge(drawn, built, own);
+    const isCompared = typeof verdict !== 'string' || verdict === 'font';
+    if (isCompared && isSizeless(drawn, built)) sizeless.push(cell);
     if (verdict === 'same') got.same++;
     else if (typeof verdict === 'string') got.unchecked.push({ cell, why: verdict });
     else got.differ.push({ cell, what: verdict.what });
   }
-  return got;
+  return sizeless.length ? { ...got, sizeless } : got;
 }
 
 export function optionHeadline({ same, differ, unchecked }: CellsCompared): string {
@@ -123,8 +134,20 @@ const named = (cells: string[]): string =>
     ? cells.join(', ')
     : `${cells.slice(0, MOST_NAMES).join(', ')} and ${cells.length - MOST_NAMES} more`;
 
+/** What was compared of those that were, and of which it was less, a font being missing. */
+function comparedBy({ same, differ, sizeless = [] }: CellsCompared): string {
+  const without = differ.map(({ cell }) => cell).filter((cell) => sizeless.includes(cell));
+  const all = 'Compared: what is in each example, by';
+  const rest = 'styles, words, pictures and links.';
+  const leftOut = 'izes and places were left out, since a font is missing.';
+  if (!without.length) return `${all} size, place, ${rest}`;
+  if (without.length === same + differ.length) return `${all} ${rest} S${leftOut}`;
+  return `${all} size, place, ${rest} Of ${named(without)}, s${leftOut}`;
+}
+
 /** What the headline leaves out: why some were not checked, and what was compared. */
-export function optionNotes({ same, differ, unchecked }: CellsCompared): string[] {
+export function optionNotes(got: CellsCompared): string[] {
+  const { same, differ, unchecked } = got;
   const whys = new Map<CellWhy, string[]>();
   for (const { cell, why } of unchecked) whys.set(why, [...(whys.get(why) ?? []), cell]);
   const reasons = [...whys].map(([why, cells]) => {
@@ -132,5 +155,5 @@ export function optionNotes({ same, differ, unchecked }: CellsCompared): string[
     return `Not checked: ${named(cells)}. ${REASONS[why].replace('#', it)}`;
   });
   if (!same && !differ.length) return reasons;
-  return [...reasons, 'Compared: what is in each example, by size, place, styles, words, pictures and links.'];
+  return [...reasons, comparedBy(got)];
 }

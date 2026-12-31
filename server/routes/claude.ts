@@ -99,10 +99,12 @@ export async function ofSheet(
   if (page === ALL_PAGE) return ALL_EXAMPLES;
   const id = await sheets?.componentOf(page).catch(() => null);
   if (!id) return NO_COMPONENT;
-  // Every example is drawn and compared, so what was picked in one of them isn't all that changes.
-  const { element: _, ...whole } = target;
+  // Every example is drawn and compared, so what was picked in one of them isn't all that changes, though it may be
+  // what the request is about.
+  const { element: selected, ...whole } = target;
   const key = `options-${randomUUID()}`.slice(0, 40);
-  return toComponent({ ...request, target: whole, component: { key, id, name: '', file: '', cells: [] } }, sheets);
+  const component = { key, id, name: '', file: '', cells: [], ...(selected && { selected }) };
+  return toComponent({ ...request, target: whole, component }, sheets);
 }
 
 /** What a request asks, with what only the project can say of it, or why it can't be asked. */
