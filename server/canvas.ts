@@ -33,7 +33,7 @@ import { DraftFiles } from './drafts.ts';
 import { tidyDrafts } from './draftTidy.ts';
 import { EventStream } from './events.ts';
 import { announce, otherCanvases, otherCanvasNote } from './otherCanvas.ts';
-import { refuseWritesIn } from './ownFile.ts';
+import { clearStaleTemporaries, refuseWritesIn } from './ownFile.ts';
 import { ownRoutes, pageSuggester, routeKnowledge } from './pageSuggestions.ts';
 import { followPrivate, type PrivateNow } from './privateNow.ts';
 import { readPrivateSetting } from './privateSetting.ts';
@@ -300,6 +300,7 @@ async function openProject(opts: CanvasOptions, events: EventStream) {
   const proxy = new TargetProxy(opts.target, safe ?? null, undefined, opts.review);
   const keepsNothing = opts.projectNamed === false && isProtectedRoot(root);
   if (keepsNothing) refuseWritesIn(root);
+  else await clearStaleTemporaries(root);
   const person = await localPerson(root);
   const config = firstConfig(
     proxy,
