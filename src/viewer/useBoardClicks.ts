@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import type { Doc } from '../model/board.ts';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { draftOnCanvas, draftOnDoc, draftOnScreen } from './commentDraft.ts';
 import { type ShieldKind, whyNotInspectable } from './tools.ts';
 import type { useNotice } from './useNotice.ts';

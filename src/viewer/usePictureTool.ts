@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef } from 'react';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
+import { screenSize } from '../model/publishedBoard.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
-import type { PublishedBoard, ScreenSource } from '../shared/published.ts';
-import { screenSize } from '../shared/published.ts';
+import type { ScreenSource } from '../shared/published.ts';
 import { useLatest } from '../shell/useLatest.ts';
 import { draftOnPicture } from './commentDraft.ts';
 import { CUT_NOTE } from './elementPanel.ts';

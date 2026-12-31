@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { readIssueComment } from '../shared/issueComment.ts';
-import type { PublishedBoard, ScreenSource } from '../shared/published.ts';
+import type { ScreenSource } from '../shared/published.ts';
 import {
   boardAddress,
   draftOnCanvas,

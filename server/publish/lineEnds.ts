@@ -3,8 +3,9 @@
 
 import type { Board, FrameModel } from '../../src/model/board.ts';
 import { END_NAMES, elementEnd, endKey, shownPart } from '../../src/model/lineEnds.ts';
+import { screenSize } from '../../src/model/publishedBoard.ts';
 import { samePage } from '../../src/shared/paths.ts';
-import { type PublishedEnd, type ScreenSource, screenSize } from '../../src/shared/published.ts';
+import type { PublishedEnd, ScreenSource } from '../../src/shared/published.ts';
 import type { FoundElements } from './pins.ts';
 
 /** The elements lines end on in a screen's page: what to look for when its picture is taken, by the end's key. */

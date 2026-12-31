@@ -16,9 +16,6 @@ const MAY: Record<string, readonly string[]> = {
 
 /** What breaks that today, as `file -> file`. It may only get shorter. */
 const KNOWN: string[] = [
-  'src/shared/headingCommands.ts -> src/model/headings.ts',
-  'src/shared/published.ts -> src/model/board.ts',
-  'src/shared/published.ts -> src/model/boardParse.ts',
   'src/shell/boardWheel.ts -> src/inspector/scroll.ts',
   'src/shell/snapshotMessages.ts -> src/inspector/viewMessages.ts',
 ];

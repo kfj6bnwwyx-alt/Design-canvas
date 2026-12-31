@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DOC, MAX_DOCS } from './docs.ts';
+import { MAX_DOC, MAX_DOCS } from '../shared/docs.ts';
 import {
   isPublicUrl,
   isRepository,
   MAX_PUBLISHED_DOCS_TEXT,
   PUBLISHED_VERSION,
-  parsePublished,
   parsePublishedDoc,
   parseSource,
-  screenSize,
-} from './published.ts';
+} from '../shared/published.ts';
+import { parsePublished, screenSize } from './publishedBoard.ts';
 
 const frame = { id: 'f_one', path: '/', device: 'Laptop', x: 0, y: 0 };
 const thread = {

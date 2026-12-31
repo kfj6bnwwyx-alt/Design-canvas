@@ -1,9 +1,9 @@
 import { MAX_HEADINGS } from '../model/boardParse.ts';
 import { FULL_HEADINGS } from '../model/duplicates.ts';
 import { wantedHeadingSpot } from '../model/headingCommands.ts';
+import { type AddHeadingRequest, parseAddHeading } from '../model/headingRequest.ts';
 import { isError } from '../model/lineCommands.ts';
 import { placedAt } from '../model/noteCommands.ts';
-import { type AddHeadingRequest, parseAddHeading } from '../shared/headingCommands.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { cardHeights } from './cardHeights.ts';
 import { answerWith } from './proposals.ts';

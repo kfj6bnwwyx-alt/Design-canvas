@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { OutlinePanel } from '../shell/OutlinePanel.tsx';
 import { focusOutlineToggle } from '../shell/outlineKeys.ts';
 import { StepThroughAt } from '../shell/StepThrough.tsx';

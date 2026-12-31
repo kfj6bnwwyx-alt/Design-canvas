@@ -1,9 +1,9 @@
 import { type MouseEvent, type ReactNode, type RefObject, useCallback, useState } from 'react';
 import type { Doc } from '../model/board.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
+import { screenSize } from '../model/publishedBoard.ts';
 import type { Heights } from '../model/shapes.ts';
 import type { View } from '../model/viewport.ts';
-import type { PublishedBoard } from '../shared/published.ts';
-import { screenSize } from '../shared/published.ts';
 import type { PinRectStore } from '../shell/pins.ts';
 import { StageGrid } from '../shell/StageGrid.tsx';
 import { useHeadingYields } from '../shell/useHeadingYields.ts';

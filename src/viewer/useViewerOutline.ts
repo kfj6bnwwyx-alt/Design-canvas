@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Doc } from '../model/board.ts';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import { type OutlineEntry, outlineOf } from '../shell/outline.ts';
 import { OUTLINE_INSET, viewForEntry } from '../shell/outlineFly.ts';
 import type { CameraApi } from '../shell/useCamera.ts';

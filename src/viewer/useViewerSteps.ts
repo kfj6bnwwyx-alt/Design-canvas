@@ -2,7 +2,7 @@
 // screen's place in the board's address.
 
 import { type RefObject, useEffect } from 'react';
-import type { PublishedBoard } from '../shared/published.ts';
+import type { PublishedBoard } from '../model/publishedBoard.ts';
 import type { OutlineEntry } from '../shell/outline.ts';
 import type { CameraApi } from '../shell/useCamera.ts';
 import { useLatest } from '../shell/useLatest.ts';

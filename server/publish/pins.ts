@@ -3,9 +3,10 @@
 // spot on the canvas is placed by the viewer from the thread itself.
 
 import type { FrameModel } from '../../src/model/board.ts';
+import { screenSize } from '../../src/model/publishedBoard.ts';
 import { pageOf, type Thread } from '../../src/shared/comment.ts';
 import { samePage } from '../../src/shared/paths.ts';
-import { type PublishedPin, type ScreenSource, screenSize } from '../../src/shared/published.ts';
+import type { PublishedPin, ScreenSource } from '../../src/shared/published.ts';
 import type { FoundRect } from '../screenshot.ts';
 
 /** Per screen, per thread: where its element was in the picture, or null when it wasn't found. */

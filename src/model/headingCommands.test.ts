@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseBoardNotes } from '../shared/boardNotes.ts';
-import { parseAddHeading } from '../shared/headingCommands.ts';
 import type { Board } from './board.ts';
 import { boardNotes } from './boardNotes.ts';
 import { wantedHeadingSpot } from './headingCommands.ts';
+import { parseAddHeading } from './headingRequest.ts';
 import { headingBox } from './headings.ts';
 import { LABEL_SPACE } from './viewport.ts';
 

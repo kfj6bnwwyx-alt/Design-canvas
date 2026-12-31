@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Board } from '../../src/model/board.ts';
 import { parseBoard } from '../../src/model/boardParse.ts';
+import { parsePublished } from '../../src/model/publishedBoard.ts';
 import type { Thread } from '../../src/shared/comment.ts';
 import { parseElementMap } from '../../src/shared/elementMap.ts';
 import { type ElementSnapshot, STYLE_PROPS } from '../../src/shared/protocol.ts';
-import { PUBLISHED_FILE, parsePublished } from '../../src/shared/published.ts';
+import { PUBLISHED_FILE } from '../../src/shared/published.ts';
 import { assemble, boardTitle, publishedDocs, VARIANT_NOTE } from './assemble.ts';
 import type { CaptureResult } from './capture.ts';
 import type { Plan } from './sources.ts';

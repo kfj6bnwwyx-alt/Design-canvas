@@ -1,6 +1,6 @@
+import type { AddHeadingRequest } from '../src/model/headingRequest.ts';
 import type { AgentSaying, AgentStatus } from '../src/shared/agentStatus.ts';
 import { type BoardNotes, parseBoardNotes } from '../src/shared/boardNotes.ts';
-import type { AddHeadingRequest } from '../src/shared/headingCommands.ts';
 import type { DrawLineRequest, RemoveLineRequest } from '../src/shared/lineCommands.ts';
 import { type NamedThing, parseNames, resolveName } from '../src/shared/names.ts';
 import type { AddNoteRequest } from '../src/shared/noteCommands.ts';
