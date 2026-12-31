@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readProjectFile } from '../ownFile.ts';
-import { goThrough } from '../readBudget.ts';
+import { goThrough, notingUnread } from '../readBudget.ts';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
 import { hasDynamicRoute, pagesOf, patternsOf, type RouteNode } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
@@ -64,14 +64,22 @@ export interface RouterRoutes {
 const namesItsPlace = (pattern: string) => pattern.split('/').some((part) => part !== '' && !part.startsWith(':'));
 
 /** The routes a project's client-side router has, read as text. */
-export async function routerRoutes(root: string): Promise<RouterRoutes> {
+export const routerRoutes = async (root: string): Promise<RouterRoutes> =>
+  (await notingUnread(() => routesIn(root))).value;
+
+async function routesIn(root: string): Promise<RouterRoutes> {
   const found = await sources(root);
   const texts = found.map((s) => s.text);
   const mode = routerMode(texts);
   if (mode === 'mixed' || texts.some(hasBase)) return { paths: [], patterns: [], dynamic: false, read: false };
   // One whose routes can't be read may hold any: what it has isn't said, so nothing is taken to be missing.
   const unread: RouteNode[] = [{ path: null, unknown: true, children: [] }];
-  const nodes = found.flatMap(({ file, text }) => goThrough(file, 'routes', text, routesInSource, unread));
+  const nodes: RouteNode[] = [];
+  for (const { file, text } of found) {
+    for (const node of goThrough(file, 'routes', text, routesInSource, unread)) nodes.push(node);
+    // Between two files the canvas answers what waits.
+    await new Promise((done) => setImmediate(done));
+  }
   const pages = pagesOf(nodes);
   const onApp = (path: string) => (mode === 'hash' ? `/#${path}` : path);
   const paths = pages.filter((p) => mode !== 'hash' || p !== '/').map(onApp);

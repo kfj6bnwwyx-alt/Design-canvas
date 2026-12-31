@@ -56,9 +56,9 @@ export function attempt<T>(read: () => T): Read<T> {
 }
 
 /** Run a read with the share of a text this long. One inside another goes on from that one's share. */
-export function bounded<T>(length: number, read: () => T): Read<T> {
+export function bounded<T>(length: number, read: () => T, ms = READ_MS): Read<T> {
   if (share) return { read: true, value: read() };
-  share = { left: length * AGAIN + LEAST, toLook: LOOK_EVERY, until: performance.now() + READ_MS };
+  share = { left: length * AGAIN + LEAST, toLook: LOOK_EVERY, until: performance.now() + ms };
   try {
     return attempt(read);
   } finally {
@@ -69,13 +69,32 @@ export function bounded<T>(length: number, read: () => T): Read<T> {
 /** The texts that ran out, by what they were read for and their name: what each held then. */
 const ranOut = new Map<string, string>();
 const MOST_KEPT = 500;
-const unreadHere = new AsyncLocalStorage<Set<string>>();
+
+/** What one look at a project has left, in ms, for all its files: many that each take a while add up. */
+interface Whole {
+  left: number;
+}
+export const WHOLE_MS = 3000;
+
+const unreadHere = new AsyncLocalStorage<{ names: Set<string>; whole: Whole }>();
 
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('base64');
 
 function keep(key: string, hash: string): void {
   if (ranOut.size >= MOST_KEPT) ranOut.delete(ranOut.keys().next().value ?? '');
   ranOut.set(key, hash);
+}
+
+/** Read a text in what the whole look has left; `cutShort` when that was less than any one text may have. */
+function withinWhole<T>(text: string, read: (text: string) => T): { result: Read<T>; cutShort: boolean } {
+  const whole = share ? undefined : unreadHere.getStore()?.whole;
+  if (!whole) return { result: bounded(text.length, () => read(text)), cutShort: false };
+  if (whole.left <= 0) return { result: { read: false }, cutShort: true };
+  const cutShort = whole.left < READ_MS;
+  const started = performance.now();
+  const result = bounded(text.length, () => read(text), Math.min(READ_MS, whole.left));
+  whole.left -= performance.now() - started;
+  return { result, cutShort };
 }
 
 /**
@@ -92,25 +111,29 @@ export function goThrough<T, U = T>(
   const key = `${what}\0${name}`;
   const before = ranOut.get(key);
   if (before === undefined || before !== hashOf(text)) {
-    const result = bounded(text.length, () => read(text));
+    const { result, cutShort } = withinWhole(text, read);
     if (result.read) {
       ranOut.delete(key);
       return result.value;
     }
-    keep(key, hashOf(text));
+    if (!cutShort) keep(key, hashOf(text));
   }
   noteUnread(name);
   return otherwise;
 }
 
 /** Say that something wasn't read, as `goThrough` does of a file. */
-export const noteUnread = (name: string): void => void unreadHere.getStore()?.add(name);
+export const noteUnread = (name: string): void => void unreadHere.getStore()?.names.add(name);
 
-/** Run some reading, and tell the names of the texts that took too long. */
+/**
+ * Run some reading, and tell the names of the texts that took too long: each by itself, or once all of them had
+ * `WHOLE_MS`. One inside another has what that one has left.
+ */
 export async function notingUnread<T>(run: () => Promise<T>): Promise<{ value: T; unread: string[] }> {
   const names = new Set<string>();
-  const value = await unreadHere.run(names, run);
-  for (const name of names) unreadHere.getStore()?.add(name);
+  const outer = unreadHere.getStore();
+  const value = await unreadHere.run({ names, whole: outer?.whole ?? { left: WHOLE_MS } }, run);
+  for (const name of names) outer?.names.add(name);
   return { value, unread: [...names] };
 }
 

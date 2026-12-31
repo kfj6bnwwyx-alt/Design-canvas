@@ -45,3 +45,12 @@ it('opens a project made to hold it up, and says what it did not read', async ()
   expect((await detectProject(root)).notes).toEqual(found.notes);
   expect(cpuNow() - again).toBeLessThan(500);
 });
+
+it('has the time of one look for many files that each take a while, not of each', async () => {
+  const slow = over('routes:[', 190_000);
+  const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/r${i}.tsx`, `// Route ${i}\n${slow}`]));
+  const root = await project({ 'package.json': PACKAGE, ...files });
+  const started = cpuNow();
+  expect(await routeReport(root)).toMatchObject({ read: false });
+  expect(cpuNow() - started).toBeLessThan(6000);
+});

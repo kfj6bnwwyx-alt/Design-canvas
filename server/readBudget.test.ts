@@ -119,3 +119,24 @@ it('goes on after a run that failed', async () => {
   expect(await second).toBe(2);
   expect(await ask()).toBe(3);
 });
+
+it('gives all the files of one look a time between them, and no more to those after it', async () => {
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const read = vi.fn((text: string) => {
+    now += 1000;
+    return text;
+  });
+  const look = () =>
+    notingUnread(async () => ['a', 'b', 'c', 'd', 'e'].map((f) => goThrough(f, 'whole', f, read, '-')));
+  const first = await look();
+  expect(first).toEqual({ value: ['a', 'b', 'c', '-', '-'], unread: ['d', 'e'] });
+  // The next look begins afresh, and a look inside another doesn't.
+  expect(await look()).toEqual(first);
+  const within = await notingUnread(async () => [await look(), await look()]);
+  expect(within.value.map((v) => v.unread)).toEqual([
+    ['d', 'e'],
+    ['a', 'b', 'c', 'd', 'e'],
+  ]);
+  clock.mockRestore();
+});

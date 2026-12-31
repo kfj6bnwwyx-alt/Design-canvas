@@ -3,7 +3,7 @@
 
 import type { TokenDeclaration } from '../src/shared/tokens.ts';
 import { readStyles } from './context.ts';
-import { goThrough } from './readBudget.ts';
+import { goThrough, notingUnread } from './readBudget.ts';
 import { declaredElsewhere, rootDeclarations } from './rootDeclarations.ts';
 import { unimportant } from './textScan.ts';
 
@@ -18,10 +18,13 @@ const as = (file: string, value: string, where?: string): TokenDeclaration => ({
  * The declarations of this token: the files whose `:root`, `html` or `@theme` rules give it, each with the last value
  * there, and, with `where`, the first place in each file that declares it anywhere else.
  */
-export async function declaredTokens(root: string, name: string, styles = readStyles): Promise<TokenDeclaration[]> {
+export const declaredTokens = async (root: string, name: string, styles = readStyles): Promise<TokenDeclaration[]> =>
+  (await notingUnread(async () => declarationsIn(await styles(root), name))).value;
+
+function declarationsIn(sheets: { file: string; css: string }[], name: string): TokenDeclaration[] {
   const found: TokenDeclaration[] = [];
   const room = (elsewhere: boolean) => found.filter((d) => !!d.where === elsewhere).length < MOST_FILES;
-  for (const { file, css } of await styles(root)) {
+  for (const { file, css } of sheets) {
     const onRoot = (text: string) => rootDeclarations(text, { inlineTheme: false }).get(name);
     const value = goThrough(file, 'declared', css, onRoot, undefined);
     if (value !== undefined && room(false)) found.push(as(file, value));
