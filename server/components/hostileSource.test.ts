@@ -145,18 +145,24 @@ const PAGE_FILES: Record<string, string> = {
   'returns in each other': `export function A() { ${full('return { a: (')}`,
 };
 
+/**
+ * The slowest of these takes 0.6 s on a laptop and 1.05 s on the runner that checks a pull request, and twice as long
+ * for a file twice as big. One that grew faster would be far past this at the most a file may hold.
+ */
+const PAGE_LIMIT = 2500;
+
 describe('reading a hostile file for a component’s page', () => {
   const component = { name: 'A', line: 1, end: 1_000_000, isDefault: false };
 
   it.each(Object.entries(PAGE_FILES))('%s', (_, text) => {
-    expect(timeOf(() => usesIn('a.tsx', text, (name) => name === 'A' || name === 'B'))).toBeLessThan(1000);
+    expect(timeOf(() => usesIn('a.tsx', text, (name) => name === 'A' || name === 'B'))).toBeLessThan(PAGE_LIMIT);
     for (const file of ['a.tsx', 'a.vue', 'a.svelte', 'a.astro']) {
-      expect(timeOf(() => propsOf(file, text, component))).toBeLessThan(1000);
+      expect(timeOf(() => propsOf(file, text, component))).toBeLessThan(PAGE_LIMIT);
     }
     const budget = new ReadBudget();
     budget.file(text.length);
-    expect(timeOf(() => countableIn('a.tsx', new SourceCode(text), component, budget))).toBeLessThan(1000);
-    expect(timeOf(() => aboutOf(text, 1_000_000))).toBeLessThan(1000);
+    expect(timeOf(() => countableIn('a.tsx', new SourceCode(text), component, budget))).toBeLessThan(PAGE_LIMIT);
+    expect(timeOf(() => aboutOf(text, 1_000_000))).toBeLessThan(PAGE_LIMIT);
   });
 });
 

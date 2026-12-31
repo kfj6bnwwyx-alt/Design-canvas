@@ -172,7 +172,8 @@ test('nothing a page marks private is in any file of a published board, nor in i
     const counts = { red: 0, green: 0, cover: 0 };
     for (let i = 0; i < data.length; i += 4) {
       const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      if (r > g + 60 && r > b + 60) counts.red++;
+      // The page's own red, not the reddish edge that Chrome on Linux gives letters of any colour.
+      if (r > 200 && g < 60 && b < 60) counts.red++;
       if (g > 150 && r < 40 && b < 40) counts.green++;
       if (r === 0x9a && g === 0xa0 && b === 0xa6) counts.cover++;
     }
