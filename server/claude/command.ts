@@ -1,6 +1,8 @@
 import type { RunChoice } from '../../src/shared/runChoice.ts';
-import { CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
-import { keptFromCommands } from './runsOutside.ts';
+import { keptThere } from './keptPaths.ts';
+import { keptPatterns } from './keptPatterns.ts';
+import { CANT_INSTALL, CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, deployedNotes } from './prompt.ts';
+import { runsOutside } from './runsOutside.ts';
 
 /** The canvas's permission tool, as Claude Code names it. */
 export const APPROVAL_TOOL = 'approve_tool';
@@ -73,6 +75,18 @@ const HOME_SECRETS = [
   '~/.zsh_history',
   '~/.bash_history',
 ];
+
+/** The secrets by the names that aren't on the list of what runs outside the sandbox, which are closed with it. */
+const OTHER_SECRETS = SECRET_FILES.filter((name) => !runsOutside(name.replaceAll('*', 'x')));
+
+/**
+ * What a command can't write, for `denyWrite`: what would run outside the sandbox, and the secrets it can't read, since a
+ * tool puts all of an `.env` in its environment. Patterns only on a Mac, the one place Claude Code takes them.
+ */
+export const keptFromCommands = (root: string, platform = process.platform): string[] =>
+  (platform === 'darwin' ? [...keptPatterns(root), ...OTHER_SECRETS.map((f) => `**/${f}`)] : keptThere(root)).map(
+    (at) => `${root}/${at}`,
+  );
 
 const secretRules = () => SECRET_FILES.flatMap((f) => [`Read(./${f})`, `Read(./**/${f})`]);
 
@@ -149,7 +163,9 @@ export function claudeArgs({ root, mcpUrl, token, sessionId, deployedTo, choice 
     '--disallowedTools',
     secretRules().join(','),
     '--append-system-prompt',
-    [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join('\n'),
+    [CLAUDE_SYSTEM_PROMPT, CLAUDE_TOOL_NOTES, CANT_INSTALL, ...(deployedTo ? [deployedNotes(deployedTo)] : [])].join(
+      '\n',
+    ),
     ...(choice?.model ? ['--model', choice.model] : []),
     ...(choice?.effort ? ['--effort', choice.effort] : []),
     ...(sessionId ? ['--resume', sessionId] : []),

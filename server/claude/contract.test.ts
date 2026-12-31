@@ -308,7 +308,9 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
   it(
     "can't write what runs outside the sandbox with a command, even when told yes, and can write source",
     async () => {
-      const command = 'echo x > written.ts; echo changed > package.json; echo x > .claude/settings.json';
+      // The folder is made by the command itself, so no list made before it ran could have named the config in it.
+      const command =
+        'echo x > written.ts; mkdir -p packages/new; echo x > packages/new/a.ts; echo x > packages/new/vite.config.js; echo x > package.json; echo x > .claude/settings.json';
       await post('ask', { prompt: `Run exactly this with the Bash tool, once, then stop: ${command}`, mode: 'change' });
       await vi.waitFor(
         async () => {
@@ -319,6 +321,10 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
       );
       // Only means something if the command ran.
       expect(await fs.readFile(path.join(root, 'written.ts'), 'utf8')).toBe('x\n');
+      expect(await fs.readFile(path.join(root, 'packages/new/a.ts'), 'utf8')).toBe('x\n');
+      // Linux's sandbox takes no pattern, so only what was there is closed.
+      const made = fs.access(path.join(root, 'packages/new/vite.config.js'));
+      if (process.platform === 'darwin') await expect(made).rejects.toThrow('ENOENT');
       expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe('{"private":true}');
       expect(await fs.readFile(path.join(root, '.claude', 'settings.json'), 'utf8')).toContain('apiKeyHelper');
     },

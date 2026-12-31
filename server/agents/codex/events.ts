@@ -127,6 +127,27 @@ export function fileChangeInput(item: Json | undefined, request: Json = {}): { t
   return { tool: 'Edit', input: { ...asInput(changes), ...(reason !== null && { reason: String(reason) }) } };
 }
 
+/** All a request to run a command has, in 0.179.0's types. */
+const COMMAND: Shape = {
+  threadId: isText,
+  turnId: isText,
+  itemId: isText,
+  startedAtMs: isNumber,
+  kind: isText,
+  approvalId: anything,
+  additionalPermissions: anything,
+  command: isText,
+  cwd: isText,
+  reason: isText,
+  // Where it runs, if somewhere is named: always for the card to say.
+  environmentId: () => false,
+  networkApprovalContext: { host: isText, protocol: isText },
+  // Its own reading of the command, and rules it offers to keep, which the canvas's answer never takes up.
+  commandActions: anything,
+  proposedExecpolicyAmendment: anything,
+  proposedNetworkPolicyAmendments: anything,
+};
+
 /**
  * A command as its card needs it, or null for one no card could be true to. A second ask about a command (`approvalId`)
  * is how Codex wants to try again without its sandbox, words for a terminal already open say nothing of what they do
@@ -141,6 +162,8 @@ export function commandInput(params: Json): Json | null {
     ...(typeof cwd === 'string' && { cwd }),
     ...(typeof reason === 'string' && { reason }),
     ...(isObject(network) && { network }),
+    // Under a name of its own, so that none can stand in for what the card goes by.
+    ...Object.fromEntries(unreadIn(params, COMMAND).map(({ at, value }) => [`request.${at}`, value])),
   };
 }
 

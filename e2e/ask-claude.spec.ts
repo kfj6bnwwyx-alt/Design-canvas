@@ -305,20 +305,45 @@ test('a command that names what runs outside the sandbox asks by itself, whateve
 
   const card = page.locator('.claude-approval');
   await expect(card.locator('code')).toHaveText('ls src');
-  await expect(card.locator('.claude-approval-note')).toHaveText(
-    "A command can change your project's files, and your app runs them.",
-  );
+  await expect(card.locator('.claude-approval-note')).toHaveText([
+    "A command can change your project's files, and your app and its scripts run them.",
+    "It can't install packages or change config files, even if you allow it.",
+  ]);
   await expect(card.locator('.claude-approval-says')).toHaveText('Claude says: Lists the source files');
   await expect(card.locator('.claude-approval-scope')).toContainText('without asking again until this run ends');
   await card.getByRole('button', { name: 'Allow for this run' }).click();
 
   await expect(card.locator('code')).toContainText('package.json');
-  await expect(card.locator('.claude-approval-note').last()).toHaveText(
-    'It names package.json, which is used outside the sandbox, so a yes covers this command only.',
-  );
+  await expect(card.locator('.claude-approval-note').last()).toHaveText('A yes covers this command only.');
   await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
   await card.getByRole('button', { name: "Don't allow" }).click();
   await expect(page.locator('.claude-text')).toHaveText('allow, deny, allow');
+});
+
+test('an install is refused with nobody asked, and shown once to copy into a terminal', async ({ page, context }) => {
+  const state = await (await page.request.get('/__canvas/api/claude')).json();
+  test.skip(/no sandbox/i.test(state.notice ?? ''), 'an install is only refused where commands are sandboxed');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await page.locator('.device-label').first().click();
+  await openAsk(page);
+  await askBar(page).getByLabel('Ask Claude').fill('add a chart');
+  await askBar(page).getByRole('button', { name: 'Ask Claude' }).click();
+
+  const refused = page.locator('.claude-refused');
+  await expect(refused.locator('code')).toHaveText('npm install recharts');
+  await expect(refused).toContainText('Packages are installed by you, not from here.');
+  await expect(refused).toContainText('Claude says: Installs a charting library');
+  await expect(page.locator('.claude-text')).toHaveText(
+    "deny, deny. Packages can't be installed or changed from the canvas.",
+  );
+  await expect(refused).toHaveCount(1);
+  await expect(page.locator('.claude-approval')).toHaveCount(0);
+  await refused.getByRole('button', { name: 'Copy' }).click();
+  await expect(refused.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install recharts');
+  if (process.env.CANVAS_SHOTS)
+    await page.locator('.claude-panel').screenshot({ path: `${process.env.CANVAS_SHOTS}/refused-install.png` });
 });
 
 // The person's own Claude settings, in the home the canvas under test is given (playwright.config.ts).

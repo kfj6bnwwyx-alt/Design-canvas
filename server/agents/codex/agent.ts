@@ -1,6 +1,8 @@
 import { isObject } from '../../../src/shared/guards.ts';
+import { plural } from '../../../src/shared/text.ts';
 import type { RunApprovals } from '../../claude/approvals.ts';
-import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { lookAhead } from '../../claude/keptPaths.ts';
+import { CANT_INSTALL, CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { whyPassedOver } from '../../tools.ts';
 import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
@@ -9,7 +11,7 @@ import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
 import { commandInput, fileChangeInput, noteItem, readCodexNotification, turnFailure } from './events.ts';
-import { codexFlags, threadServers } from './flags.ts';
+import { codexFlags, keptForCodex, threadServers } from './flags.ts';
 
 type Json = Record<string, unknown>;
 
@@ -22,6 +24,15 @@ const NOT_SIGNED_IN = "Codex isn't signed in. Run `codex login`, then choose it 
 const APPROVAL_POLICY = 'untrusted';
 
 const decision = (allowed: boolean) => ({ decision: allowed ? 'accept' : 'decline' });
+
+const NO_NETWORK =
+  "Codex's commands run in its own sandbox, with no network. A command that needs the network won't work from here.";
+
+/** Said where a project has more than the sandbox can close (keptPaths.ts). */
+const leftOpen = (open: number) =>
+  open > 0
+    ? `This project has more config files and scripts than that sandbox can close: ${plural(open, 'is', 'are')} open to its commands.`
+    : '';
 
 const NO_THREAD = /no (?:thread|rollout)|not found/i;
 
@@ -50,7 +61,7 @@ async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl }: RunSe
   const settings = {
     cwd: root,
     approvalPolicy: APPROVAL_POLICY,
-    developerInstructions: CANVAS_SYSTEM_PROMPT,
+    developerInstructions: `${CANVAS_SYSTEM_PROMPT}\n${CANT_INSTALL}`,
     config: { mcp_servers: threadServers(config, mcpUrl) },
   };
   const started = sessionId
@@ -122,8 +133,10 @@ export const codexAgent = (bin: string): Agent => ({
     if (!(await commandSucceeds(bin, ['--version']))) return whyPassedOver('codex') ?? NOT_INSTALLED;
     return (await commandSucceeds(bin, ['login', 'status'])) ? null : NOT_SIGNED_IN;
   },
-  caveat: async () =>
-    "Codex's commands run in its own sandbox, with no network even after you allow them. A command that needs the network won't work from here.",
+  async caveat(root) {
+    await lookAhead(root);
+    return [NO_NETWORK, leftOpen(keptForCodex(root).open)].filter(Boolean).join(' ');
+  },
   isSessionGone: ({ detail }) => NO_THREAD.test(detail),
   start: (setup, hears) => start(bin, setup, hears),
 });

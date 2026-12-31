@@ -38,6 +38,7 @@ import {
   type ToolsUnderway,
   withChange,
   withLine,
+  withRefused,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -130,7 +131,12 @@ export class ClaudeRuns {
       () => this.broadcast.now(),
       undefined,
       () => this.sandboxed,
+      () => this.sandboxed || this.agent.id === 'codex',
     );
+    this.approvals.onRefused((turn, refused) => {
+      this.update(turn, withRefused(refused));
+      this.broadcast.soon();
+    });
     this.saved = new ConversationFile(o.root);
   }
 
@@ -166,7 +172,7 @@ export class ClaudeRuns {
 
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
-    this.noSandbox = this.unavailable ? null : await this.agent.caveat();
+    this.noSandbox = this.unavailable ? null : await this.agent.caveat(this.o.root);
     this.denyRules();
     this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
   }

@@ -1,7 +1,8 @@
 import path from 'node:path';
-import type { Approval } from '../../src/shared/claude.ts';
+import type { Approval, RefusedCommand } from '../../src/shared/claude.ts';
 import { DRAFT_FOLDER, fileSlug } from '../../src/shared/drafts.ts';
 import { answersInWords, askedQuestions, type Question } from '../../src/shared/question.ts';
+import { refusalOf, TOLD } from './cantWork.ts';
 import { cardNotes } from './cardNotes.ts';
 import { alsoSaid, changesShown, fileShown, newText, withHiddenShown } from './changeShown.ts';
 import { DENIED_BY_RULE, type DenyRules } from './denyRules.ts';
@@ -139,8 +140,17 @@ export class Approvals {
     private readonly timeout = APPROVAL_TIMEOUT,
     /** Whether commands run in a sandbox here, which a yes for every command depends on. */
     private readonly sandboxed: () => boolean = () => false,
+    /** Whether they do for the agent chosen, whichever that is, so that a yes couldn't make some of them work. */
+    private readonly confined: () => boolean = sandboxed,
   ) {
     this.claims = new FileClaims(root);
+  }
+
+  private refused: (turn: string, command: RefusedCommand) => void = () => {};
+
+  /** Hear of a command refused with nobody asked, and the turn it was for, to show the person instead. */
+  onRefused(hear: (turn: string, command: RefusedCommand) => void): void {
+    this.refused = hear;
   }
 
   list(): Approval[] {
@@ -167,7 +177,8 @@ export class Approvals {
         const grant = offerRun ? grantFor(tool, input, this.root, this.sandboxed()) : null;
         const decided = this.decided(run, tool, input, grant);
         if (decided) return decided;
-        if (!isQuestion) return this.ask(run, tool, input, { grant, keptForRun: offerRun && this.sandboxed() }, gone);
+        if (!isQuestion)
+          return this.ask(run, tool, input, { grant, keptForRun: grant !== null && this.sandboxed() }, gone);
         const questions = askedQuestions(input);
         return questions ? this.ask(run, tool, input, { grant: null, questions }, gone) : deny(NOT_SHOWN);
       },
@@ -178,6 +189,11 @@ export class Approvals {
   private decided(run: Run, tool: string, input: Input, grant: Grant | null): Decision | null {
     if (run.over) return deny(OVER);
     if (run.denied.refuses(tool, input)) return deny(DENIED_BY_RULE);
+    const cant = this.confined() ? refusalOf(tool, input, this.root) : null;
+    if (cant) {
+      this.refused(run.id, cant);
+      return deny(TOLD[cant.why]);
+    }
     if (this.isTaken(run.id, filesOf(tool, input))) return deny(CLAIMED);
     if (isDraftChange(tool, input, this.root)) return this.allowed(run, tool, input);
     if (approvalDetail(input, this.root, tool).length > MAX_DETAIL) return deny(TOO_LONG);
@@ -231,7 +247,9 @@ export class Approvals {
         gone?.removeEventListener('abort', left);
       };
       const detail = approvalDetail(input, this.root, tool);
-      const lines = questions ? { questions: questions.map(asShown) } : cardNotes(tool, input, this.root, keptForRun);
+      const lines = questions
+        ? { questions: questions.map(asShown) }
+        : cardNotes(tool, input, this.root, { keptForRun, confined: this.confined() });
       const approval = { id, turn: run.id, tool, detail, ...lines };
       this.waiting.set(id, { approval, run, input, resolve, release, grant, questions });
       this.onChange();

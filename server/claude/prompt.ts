@@ -44,6 +44,14 @@ export const CLAUDE_SYSTEM_PROMPT = systemPrompt(
 );
 
 /**
+ * For an agent whose commands run in a sandbox (`cantWork.ts`): Claude and Codex. Codex hears it here alone, since its
+ * refusals carry no words.
+ */
+export const CANT_INSTALL = `- Packages can't be installed or changed from here, nor git's branch or settings, by any command. Don't try, and don't edit
+  package.json for it or import a package that isn't installed. Tell the person the exact command to run in their own
+  terminal, and to ask again once it's done.`;
+
+/**
  * For Claude Code alone, whose tools these are named for: every shell command asks the person, and they're waiting on
  * each one, so what its own tools or the canvas's can do needs no command.
  */

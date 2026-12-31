@@ -30,6 +30,17 @@ describe('a command’s request', () => {
     expect(commandInput({})).toEqual({ command: 'a command it did not name' });
   });
 
+  it('says every field it does not know, under a name that can’t stand in for one the card goes by', () => {
+    const more = { environmentId: 'cloud', grantEverything: true, kind: 'command', itemId: 'c', turnId: 't' };
+    expect(commandInput({ command: 'ls', startedAtMs: 1, cwd: ['/x'], ...more })).toEqual({
+      command: 'ls',
+      'request.environmentId': 'cloud',
+      'request.grantEverything': true,
+      'request.cwd': ['/x'],
+    });
+    expect(commandInput({ command: 'ls', environmentId: null })).toEqual({ command: 'ls' });
+  });
+
   it.each([{ approvalId: 'again' }, { kind: 'writeStdin' }, { kind: 'humanCommand' }, { additionalPermissions: {} }])(
     'is refused where a yes would be for something its card can’t say: %j',
     (more) => {

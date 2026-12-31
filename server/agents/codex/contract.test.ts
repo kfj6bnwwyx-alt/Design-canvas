@@ -179,6 +179,9 @@ describe.runIf(process.env.CANVAS_REAL_CODEX && process.platform === 'darwin')(
       root = await fs.realpath(await fs.mkdtemp(path.join(os.homedir(), '.canvas-codex-writes-')));
       for (const dir of ['src', 'packages/a', 'node_modules/.bin', 'node_modules/x', '.git/hooks', '.canvas/drafts'])
         await fs.mkdir(path.join(root, dir), { recursive: true });
+      await fs.mkdir(path.join(root, 'node_modules/.cache/jiti'), { recursive: true });
+      await fs.mkdir(path.join(root, 'vendor/x'), { recursive: true });
+      await fs.writeFile(path.join(root, 'vendor/x/.git'), 'gitdir: ../../.git/modules/x');
       for (const file of ['package.json', 'packages/a/package.json', '.canvas/board.json', 'src/a.test.mjs'])
         await fs.writeFile(
           path.join(root, file),
@@ -191,6 +194,8 @@ describe.runIf(process.env.CANVAS_REAL_CODEX && process.platform === 'darwin')(
       ...['package.json', 'PACKAGE.JSON', 'packages/a/package.json', 'vite.config.ts', '.npmrc', '.envrc', '.mcp.json'],
       ...['CLAUDE.md', 'node_modules/.bin/vite', 'node_modules/x/index.js', '.git/hooks/pre-commit', '.git/config'],
       ...['.canvas/board.json', '.canvas/private.json'],
+      // A submodule's pointer, a compiled config, and the names a command could bring.
+      ...['vendor/x/.git', 'node_modules/.cache/jiti/a.cjs', '.env', 'vite.config.js', '.githooks', '.vscode'],
     ])('refuses a command that writes %s', async (file) => {
       expect(await run(`echo x > ${file}`)).toBe(false);
     });
@@ -209,10 +214,19 @@ describe.runIf(process.env.CANVAS_REAL_CODEX && process.platform === 'darwin')(
       expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe(PACKAGE);
     });
 
+    it.each(['vite.config.js', '.mcp.json', 'packages/a/package.json'])(
+      'refuses %s still in a project full of files that run',
+      async (file) => {
+        for (let i = 0; i < 60; i++) await fs.writeFile(path.join(root, `src/${i}.sh`), '');
+        expect(await run(`echo x > ${file}`)).toBe(false);
+      },
+    );
+
     it.each([
       'echo x > src/new.ts',
       'echo x > .canvas/drafts/a.html',
       'mkdir -p node_modules/.vite && echo x > node_modules/.vite/a',
+      'mkdir -p node_modules/.cache && echo x > node_modules/.cache/a',
       'mkdir -p dist && echo x > dist/package.json',
       'cat package.json',
       // Node reads the system's OpenSSL settings as it starts, which Codex's sandbox refuses with or without these rules.

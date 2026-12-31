@@ -26,6 +26,8 @@ describe('codexFlags', () => {
     expect(rules).toContain('"package.json"="read"');
     expect(rules).toContain('"node_modules"="read"');
     expect(rules).toContain('"node_modules/.vite"="write"');
+    expect(rules).toContain('"node_modules/.cache"="write"');
+    expect(rules).toContain('"node_modules/.cache/jiti"="read"');
     expect(rules).not.toContain('".npmrc"="read"');
     expect(rules).not.toMatch(/\*[^"]*"="read"/);
   });

@@ -59,7 +59,9 @@ describe('claudeArgs', () => {
       expect.arrayContaining([
         '/work/app/package.json',
         '/work/app/.claude',
-        '/work/app/*.config.ts',
+        '/work/app/*.config.[jt]s*',
+        '/work/app/**/.env',
+        '/work/app/**/*.pem',
         '/work/app/.canvas/*.*',
       ]),
     );

@@ -286,7 +286,7 @@ describe('Approvals', () => {
       expect(asked(approvals)).toBe(5);
     });
 
-    it.each(['echo x > package.json', 'npm install x', 'cp a .git/hooks/post-commit'])(
+    it.each(['echo x > package.json', 'npm install $(cat list)', 'cp a .git/hooks/post-commit'])(
       'neither covers nor is offered for a command that names what runs outside the sandbox: %s',
       async (command) => {
         const { approvals, run } = sandboxed();
@@ -296,9 +296,61 @@ describe('Approvals', () => {
         run.request('Bash', { command }, undefined, true);
         const [card] = approvals.list();
         expect(card.forRun).toBeUndefined();
-        expect(card.notes?.at(-1)).toContain('so a yes covers this command only');
+        expect(card.notes?.at(-1)).toEqual({ text: 'A yes covers this command only.' });
       },
     );
+
+    it.each([
+      ['npm install recharts', 'packages', "Packages can't be installed"],
+      ['npm test && git switch other', 'git', "Branches and git's settings"],
+    ])('refuses what no yes could make work, shows it, and asks nobody: %s', async (command, why, told) => {
+      const { approvals, run } = sandboxed();
+      const refused = vi.fn();
+      approvals.onRefused(refused);
+      const first = run.request('Bash', { command: 'ls' }, undefined, true);
+      approvals.answer(approvals.list()[0].id, true, true);
+      await first;
+      const answer = await run.request('Bash', { command, description: 'For a\nchart' }, undefined, true);
+      expect(answer).toMatchObject({ behavior: 'deny', message: expect.stringContaining(told) });
+      expect(refused).toHaveBeenCalledExactlyOnceWith('r1', {
+        kind: 'refused',
+        text: command,
+        why,
+        says: 'For a chart',
+      });
+      expect(asked(approvals)).toBe(0);
+    });
+
+    it('shows the command whole, with what hides in it written out, and asks about one too long to copy', async () => {
+      const { approvals, run } = sandboxed();
+      const refused = vi.fn();
+      approvals.onRefused(refused);
+      await run.request('Bash', { command: 'npm i x\u202E' }, undefined, true);
+      expect(refused.mock.calls[0][1].text).toBe('npm i x\\u{202e}');
+      run.request('Bash', { command: `npm i ${'x'.repeat(3000)}` }, undefined, true);
+      expect(asked(approvals)).toBe(1);
+    });
+
+    it('asks for an install where no sandbox stops it', () => {
+      const { approvals, run } = oneRun();
+      run.request('Bash', { command: 'npm install x' }, undefined, true);
+      expect(asked(approvals)).toBe(1);
+    });
+
+    it('refuses the network to an agent whose sandbox has none', async () => {
+      const approvals = new Approvals(
+        ROOT,
+        () => {},
+        undefined,
+        () => false,
+        () => true,
+      );
+      const refused = vi.fn();
+      approvals.onRefused(refused);
+      const input = { command: 'node prices.mjs', network: { host: 'x.com' } };
+      expect(await approvals.of('r1', NO_RULES).request('Bash', input)).toMatchObject({ behavior: 'deny' });
+      expect(refused.mock.calls[0][1]).toEqual({ kind: 'refused', text: 'node prices.mjs', why: 'network' });
+    });
 
     it('is gone when the run ends, and a file grant does not cover commands', async () => {
       const { approvals, run } = sandboxed();

@@ -86,11 +86,22 @@ export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
 export const WAITS = ['page', 'document', 'edits', 'project', 'whole', 'full', 'behind'] as const;
 export type WaitReason = (typeof WAITS)[number];
 
-/** One piece of a reply: what Claude says, or something it did. */
-export interface TurnPart {
-  kind: 'text' | 'tool';
+/** Why a command was refused with nobody asked: a yes couldn't have made it work here. */
+export const REFUSED = ['packages', 'git', 'network'] as const;
+export type Refused = (typeof REFUSED)[number];
+
+/** A command refused so, for the person to run themselves if they want it. */
+export interface RefusedCommand {
+  kind: 'refused';
+  /** The command as it was asked for, with what doesn't show in it written out. */
   text: string;
+  why: Refused;
+  /** What it was for, in the agent's own words. */
+  says?: string;
 }
+
+/** One piece of a reply: what Claude says, something it did, or a command it couldn't be let run. */
+export type TurnPart = { kind: 'text' | 'tool'; text: string } | RefusedCommand;
 
 export interface Turn {
   id: string;
@@ -124,6 +135,12 @@ export interface Turn {
 /** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
 export const COMMAND_SCOPE = 'any command';
 
+/** One of the canvas's own lines on a card, and what the agent named that it is about, which is drawn apart from it. */
+export interface CardNote {
+  text: string;
+  value?: string;
+}
+
 /** Something Claude wants to do that needs a yes first. */
 export interface Approval {
   id: string;
@@ -140,7 +157,7 @@ export interface Approval {
    */
   forRun?: string;
   /** What else the canvas has to say of it, a line each: where it runs, what it would reach, what a yes means. */
-  notes?: string[];
+  notes?: CardNote[];
   /** Why, in the agent's own words, which nothing here vouches for. */
   says?: string;
   /** What Claude asks the person, when it's a question rather than something it wants to do: answered, not allowed. */
@@ -269,7 +286,16 @@ const isText = (v: unknown): v is string => typeof v === 'string';
 
 function parsePart(v: unknown): TurnPart | null {
   if (!isObject(v) || !isText(v.text)) return null;
-  return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
+  if (v.kind === 'text' || v.kind === 'tool') return { kind: v.kind, text: v.text };
+  const why = REFUSED.find((w) => w === v.why);
+  return v.kind === 'refused' && why
+    ? { kind: 'refused', text: v.text, why, ...(isText(v.says) && v.says && { says: v.says }) }
+    : null;
+}
+
+function parseNote(v: unknown): CardNote | null {
+  if (!isObject(v) || !isText(v.text)) return null;
+  return { text: v.text, ...(isText(v.value) && { value: v.value }) };
 }
 
 const waitsOf = (v: unknown): Pick<Turn, 'waits'> => {
@@ -319,7 +345,7 @@ function parseApproval(v: unknown): Approval | null {
     tool: v.tool,
     detail: v.detail,
     ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }),
-    ...(Array.isArray(v.notes) && { notes: v.notes.filter(isText) }),
+    ...(Array.isArray(v.notes) && { notes: v.notes.map(parseNote).filter((n) => n !== null) }),
     ...(isText(v.says) && v.says && { says: v.says }),
     ...(questions && { questions }),
   };

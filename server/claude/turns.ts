@@ -1,4 +1,11 @@
-import { type AskRequest, isOpenTurn, type Turn, type TurnPart, type TurnStatus } from '../../src/shared/claude.ts';
+import {
+  type AskRequest,
+  isOpenTurn,
+  type RefusedCommand,
+  type Turn,
+  type TurnPart,
+  type TurnStatus,
+} from '../../src/shared/claude.ts';
 import type { RanWith } from '../../src/shared/runChoice.ts';
 import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
@@ -72,6 +79,12 @@ export type ToolsUnderway = Map<string, string>;
 export const withLine =
   (text: string) =>
   (t: Turn): Turn => ({ ...t, parts: [...t.parts, { kind: 'tool', text }] });
+
+/** The turn with a command that couldn't be let run, once however often it was asked for. */
+export const withRefused =
+  (refused: RefusedCommand) =>
+  (t: Turn): Turn =>
+    t.parts.some((p) => p.kind === 'refused' && p.text === refused.text) ? t : { ...t, parts: [...t.parts, refused] };
 
 /** What a piece of a reply adds to its turn, and the status line it gives; null if nothing to show. */
 export function fromReply(

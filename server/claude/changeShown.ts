@@ -1,7 +1,8 @@
 // A change to files as the person deciding reads it, and as a line in the conversation once it's done.
 
 import path from 'node:path';
-import { unreadIn, unreadShown } from '../agents/knownShape.ts';
+import { isObject } from '../../src/shared/guards.ts';
+import { anything, isFlag, isNumber, isText, type Shape, unreadIn, unreadShown } from '../agents/knownShape.ts';
 import { type FileChange, goesUp, hasOtherName } from './fileChanges.ts';
 import { realPath } from './realPath.ts';
 
@@ -11,16 +12,23 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** Characters that don't show or that reorder the text around them, written out, so what's read is what would run. */
 export const withHiddenShown = (text: string) =>
-  text.replace(/[\p{Zl}\p{Zp}\u3164]|[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`);
-
-const known = () => true;
+  text.replace(
+    /[\p{Zl}\p{Zp}\u3164\u2800\u115f\u1160\uffa0]|[^\P{C}\n\t]/gu,
+    (c) => `\\u{${c.codePointAt(0)?.toString(16)}}`,
+  );
 
 /** What a card shows of a command some other way (cardNotes.ts), and how long it may take, which changes nothing. */
-const SHOWN_APART = Object.fromEntries(
-  ['command', 'changes', 'description', 'reason', 'cwd', 'network', 'run_in_background', 'dangerouslyDisableSandbox']
-    .concat('timeout')
-    .map((field) => [field, known]),
-);
+const SHOWN_APART: Shape = {
+  command: isText,
+  changes: anything,
+  description: isText,
+  reason: isText,
+  cwd: isText,
+  network: isObject,
+  run_in_background: isFlag,
+  dangerouslyDisableSandbox: isFlag,
+  timeout: isNumber,
+};
 
 /** Whatever else came with a command, so that nothing is allowed that the person wasn't shown. */
 export function alsoSaid(input: Input): string {

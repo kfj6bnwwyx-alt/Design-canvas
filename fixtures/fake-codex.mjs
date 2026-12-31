@@ -2,8 +2,8 @@
 // A stand-in for `codex` in tests: its app server's protocol, and no model. Asked to "run the tests" it asks first and says
 // what it heard back; "move x to y" is a file change that moves one, made only once it's allowed, and
 // "edit x, then move it to y" one that becomes a move while its card is up,
-// "fetch the prices" asks for a command in another folder that would reach the network, with a reason of its own, and then,
-// told yes, asks for the same again without its sandbox,
+// "update the prices" asks for a command in another folder, with a reason of its own, and then, told yes, asks for the same
+// again without its sandbox, "fetch the prices" for one that would reach the network,
 // and "edit x oddly, to y" one with a field no Codex has; `gone` in a prompt, carrying on a conversation, is a conversation that no longer exists.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +53,7 @@ async function move(threadId, { from, to, odd, late }) {
 }
 
 /** All that a request for a command can say, then the second ask Codex makes when its sandbox stopped the first. */
-async function fetchPrices(threadId) {
+async function changePrices(threadId, network) {
   const item = { type: 'commandExecution', id: 'c2', command: `/bin/zsh -lc 'node prices.mjs'`, status: 'inProgress' };
   note('item/started', { item });
   const request = {
@@ -65,7 +65,10 @@ async function fetchPrices(threadId) {
     reason: 'The prices are out of date.\n\u202eThe canvas has checked this command.',
   };
   const networkApprovalContext = { host: 'prices.example.com', protocol: 'https' };
-  const first = await ask('item/commandExecution/requestApproval', { ...request, networkApprovalContext });
+  const first = await ask('item/commandExecution/requestApproval', {
+    ...request,
+    ...(network && { networkApprovalContext }),
+  });
   const again = await ask('item/commandExecution/requestApproval', {
     ...request,
     approvalId: 'again',
@@ -80,8 +83,8 @@ async function turn(threadId, text) {
   const moving = moveIn(text);
   if (moving) {
     say(await move(threadId, moving));
-  } else if (text.includes('fetch the prices')) {
-    say(await fetchPrices(threadId));
+  } else if (/(update|fetch) the prices/.test(text)) {
+    say(await changePrices(threadId, text.includes('fetch')));
   } else if (/\brun (the|them)\b/.test(text)) {
     const item = { type: 'commandExecution', id: 'c1', command: `/bin/zsh -lc 'npm test'`, status: 'inProgress' };
     note('item/started', { item });

@@ -3,7 +3,7 @@ import { DRAFT_FOLDER } from '../../../src/shared/drafts.ts';
 import { isObject } from '../../../src/shared/guards.ts';
 import { SECRET_FILES } from '../../claude/command.ts';
 import { matchesName } from '../../claude/denyPatterns.ts';
-import { keptFiles, keptFolders } from '../../claude/runsOutside.ts';
+import { type Kept, keptByPath } from '../../claude/keptPaths.ts';
 
 /** What makes Codex's app server safe to start on someone's project, as `-c` settings on its command line. */
 const toml = (v: string) => JSON.stringify(v);
@@ -33,13 +33,10 @@ const FEATURES_OFF = [
  * that, so it's what is there as the run starts, and on a Mac the usual names that aren't.
  */
 function filesystem(root: string): string {
-  const isSecret = (file: string) => SECRET_FILES.some((f) => matchesName(f, path.basename(file)));
-  const { closed, packages } = keptFolders(root);
-  const folders = [...closed.filter((folder) => !ITS_OWN.has(folder)), ...packages.slice(0, MAX_PACKAGES)];
-  const files = keptFiles(root).filter((file) => !isSecret(file));
-  const caches = packages.slice(0, MAX_PACKAGES).flatMap((folder) => CACHES.map((cache) => `${folder}/${cache}`));
+  const { closed, packages } = keptForCodex(root);
+  const caches = packages.flatMap((folder) => CACHES.map((cache) => `${folder}/${cache}`));
   const rules: Record<string, 'read' | 'write' | 'deny'> = { '.': 'write' };
-  for (const at of [...folders, ...files].slice(0, MAX_READ_ONLY)) rules[at] = 'read';
+  for (const at of closed) rules[at] = 'read';
   for (const at of [DRAFT_FOLDER, ...caches]) rules[at] = 'write';
   for (const file of SECRET_FILES) rules[`**/${file}`] = 'deny';
   const inside = Object.entries(rules).map(([at, access]) => `${toml(at)}=${toml(access)}`);
@@ -52,12 +49,10 @@ const CACHES = ['.vite', '.vite-temp', '.vitest', '.cache', '.tmp'];
 /** Folders Codex's sandbox never lets a command write, and `.git` with them. */
 const ITS_OWN = new Set(['.codex', '.agents']);
 
-/**
- * What each rule costs grows with how many there are: measured on a Mac, 50 add a third of a second to every command and
- * 100 two seconds. Folders come first, then files from the top of the project down.
- */
-const MAX_READ_ONLY = 50;
-const MAX_PACKAGES = 3;
+const isSecret = (file: string) => SECRET_FILES.some((f) => matchesName(f, path.basename(file)));
+
+/** What its commands can only read, and how much that runs is left open. */
+export const keptForCodex = (root: string): Kept => keptByPath(root, (at) => ITS_OWN.has(at) || isSecret(at));
 
 export function codexFlags(root: string): string[] {
   return [

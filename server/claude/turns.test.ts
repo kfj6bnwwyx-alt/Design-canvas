@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Turn } from '../../src/shared/claude.ts';
-import { ended, fromReply, isWaiting, newTurn, type ToolsUnderway, withTurn } from './turns.ts';
+import { ended, fromReply, isWaiting, newTurn, type ToolsUnderway, withRefused, withTurn } from './turns.ts';
 
 const turn = (id: string, status: Turn['status'], extra: Partial<Turn> = {}): Turn => ({
   id,
@@ -75,6 +75,14 @@ describe('fromReply', () => {
     expect(t.parts).toEqual([{ kind: 'text', text: 'Hello' }]);
     t = { ...t, parts: [...t.parts, { kind: 'tool', text: 'Read a' }] };
     expect(apply(t, 'more').parts).toHaveLength(3);
+  });
+
+  it('keeps a refused command once, however often it is asked for', () => {
+    const refused = { kind: 'refused', text: 'npm i x', why: 'packages' } as const;
+    const once = withRefused(refused)(turn('a', 'running'));
+    expect(once.parts).toEqual([refused]);
+    expect(withRefused(refused)(once)).toBe(once);
+    expect(withRefused({ ...refused, text: 'npm i y' })(once).parts).toHaveLength(2);
   });
 
   it('holds a tool line until its result, and gives it the failed wording if it failed', () => {

@@ -7,6 +7,7 @@ import {
   agentName,
   type ClaudeState,
   type Turn,
+  type TurnPart,
 } from '../shared/claude.ts';
 import type { QuestionAnswer } from '../shared/question.ts';
 import { clip } from '../shared/text.ts';
@@ -18,6 +19,7 @@ import { PartBoundary } from './PartBoundary.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import { QueueSection } from './QueueSection.tsx';
 import { hasStarted } from './queueView.ts';
+import { RefusedCommand } from './RefusedCommand.tsx';
 import { RunsStrip } from './RunsStrip.tsx';
 import { runRows } from './runsView.ts';
 import { isSendKey } from './sendKey.ts';
@@ -66,7 +68,17 @@ function Marked({ text }: { text: string }) {
   );
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+function PartView({ part, name }: { part: TurnPart; name: string }) {
+  if (part.kind === 'refused') return <RefusedCommand part={part} name={name} />;
+  if (part.kind === 'tool') return <p className="claude-tool">{part.text}</p>;
+  return (
+    <p className="claude-text">
+      <Marked text={part.text} />
+    </p>
+  );
+}
+
+function TurnView({ turn, name }: { turn: Turn; name: string }) {
   const note = STATUS_NOTE[turn.status];
   const ran = ranLine(turn.ran);
   return (
@@ -79,9 +91,7 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.parts.map((part, i) => (
         // Parts only ever grow at the end, so a position is a stable key.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
-        <p key={i} className={part.kind === 'tool' ? 'claude-tool' : 'claude-text'}>
-          {part.kind === 'text' ? <Marked text={part.text} /> : part.text}
-        </p>
+        <PartView key={i} part={part} name={name} />
       ))}
       {note && <p className="claude-note">{note}</p>}
       {turn.error && (
@@ -106,9 +116,15 @@ const ASKED_FOR = 100;
 function CardLines({ approval: { notes = [], says }, name }: { approval: Approval; name: string }) {
   return (
     <>
-      {notes.map((note) => (
-        <p key={note} className="claude-approval-note">
-          {note}
+      {notes.map(({ text, value }) => (
+        <p key={text} className="claude-approval-note">
+          {text}
+          {value !== undefined && (
+            <>
+              {' '}
+              <code>{value}</code>
+            </>
+          )}
         </p>
       ))}
       {says && (
@@ -255,7 +271,7 @@ export function ClaudePanel(props: Props) {
         <ul ref={list}>
           {turns.filter(hasStarted).map((t) => (
             <PartBoundary key={t.id} name="This request" resetKey={t} wrap={asRow}>
-              <TurnView turn={t} />
+              <TurnView turn={t} name={name} />
             </PartBoundary>
           ))}
         </ul>

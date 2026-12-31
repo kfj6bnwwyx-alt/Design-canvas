@@ -1,5 +1,6 @@
 import { claudeArgs, claudeEnv } from '../claude/command.ts';
 import { whyNoSandbox, whyNotInstalled } from '../claude/installed.ts';
+import { lookAhead } from '../claude/keptPaths.ts';
 import { ClaudeProcess } from '../claude/process.ts';
 import type { Agent } from './types.ts';
 
@@ -8,7 +9,10 @@ export const claudeAgent = (bin: string): Agent => ({
   id: 'claude',
   name: 'Claude',
   whyUnavailable: () => whyNotInstalled(bin),
-  caveat: () => whyNoSandbox(),
+  caveat: async (root) => {
+    if (process.platform !== 'darwin') await lookAhead(root);
+    return whyNoSandbox();
+  },
   isSessionGone: ({ detail, stderr }) => /no conversation found/i.test(`${stderr} ${detail}`),
   start: ({ root, mcpUrl, token, sessionId, deployedTo, choice, prompt }, { onEvent, onEnd }) =>
     new ClaudeProcess(
