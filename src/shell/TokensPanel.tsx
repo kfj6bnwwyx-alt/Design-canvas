@@ -316,7 +316,7 @@ export function TokensPanel({
           <TokenList rows={g.rows} {...shared} />
           {g.raw.length > 0 && (
             <>
-              <h5 className="tokens-raw">Raw values</h5>
+              <h5 className="tokens-raw">Used by other tokens</h5>
               <TokenList rows={g.raw} {...shared} />
             </>
           )}

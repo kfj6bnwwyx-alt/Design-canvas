@@ -112,7 +112,7 @@ it('lists a field’s raw colours last, open, and says what a pointing one point
     { name: '--brand', value: '#1f6feb' },
   ];
   const host = open({ options: list, sets: 'background-color' });
-  expect(headings(host)).toEqual(['Background colours', 'Other colours', 'Raw values']);
+  expect(headings(host)).toEqual(['Background colours', 'Other colours', 'Used by other tokens']);
   expect(names(host)).toEqual(['--surface', '--brand', '--surface-0']);
   const row = host.querySelector<HTMLElement>('[role="menuitemradio"]');
   expect(row?.querySelector('.token-part')?.textContent).toBe('→ --surface-0');
@@ -124,5 +124,8 @@ it('has no heading for other colours where there are none', () => {
     { name: '--surface', value: '#fff', pointsAt: '--surface-0' },
     { name: '--surface-0', value: '#fff', usedBy: ['--surface'] },
   ];
-  expect(headings(open({ options: list, sets: 'background-color' }))).toEqual(['Background colours', 'Raw values']);
+  expect(headings(open({ options: list, sets: 'background-color' }))).toEqual([
+    'Background colours',
+    'Used by other tokens',
+  ]);
 });

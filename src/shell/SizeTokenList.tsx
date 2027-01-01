@@ -55,7 +55,7 @@ function Fold({ title, rows, open, toggle, current, pick }: FoldProps & { open: 
   );
 }
 
-const RAW = 'Raw values';
+const RAW = 'Used by other tokens';
 
 /** Which closed groups are open. Held by the list, so a search leaves them as they were. */
 function useFolds(options: readonly TokenChoice[], prop: string | undefined, current: string | undefined) {
