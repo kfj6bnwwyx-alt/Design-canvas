@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
+import { KeyedEvents } from './keyedEvents.ts';
 import { TAB_ID } from './tabId.ts';
 import { useLatest } from './useLatest.ts';
 
-// One EventSource for the whole shell: browsers allow only about six open
+// One event stream for the whole shell: browsers allow only about six open
 // connections per origin, and every screen's page already uses some.
-let source: EventSource | null = null;
+let source: KeyedEvents | null = null;
 let users = 0;
 
-function open(): EventSource {
+function open(): KeyedEvents {
   users++;
-  source ??= new EventSource(`/__canvas/api/events?tab=${TAB_ID}`);
+  source ??= new KeyedEvents(`/__canvas/api/events?tab=${TAB_ID}`);
   return source;
 }
 

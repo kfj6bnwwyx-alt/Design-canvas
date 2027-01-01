@@ -1,7 +1,15 @@
-import { bumpHeaderFont, clearBoardBeforeEach, open, screen } from './helpers.ts';
-import { expect, test } from './test.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, open, screen, screenSettled } from './helpers.ts';
+import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
+
+/** Pick a screen's header, once the camera has stopped moving to it: a click sent before lands beside it. */
+async function pickHeader(page: Page, i: number) {
+  await screenSettled(page, i);
+  await screen(page, i).locator('.card-header').click();
+  await expect(page.locator('.device').nth(i)).toHaveClass(/is-active/);
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+}
 
 test('a variant starts as a copy of its screen, then keeps its edits to itself', async ({ page }) => {
   await open(page);
@@ -15,9 +23,8 @@ test('a variant starts as a copy of its screen, then keeps its edits to itself',
   await expect(screen(page, 1).locator('.card-header')).toHaveCSS('font-size', '24px');
   await expect(page.locator('.edit-list > li')).toHaveCount(2);
 
-  // An edit in the variant stays there… (wait for the click to select there before typing)
-  await screen(page, 1).locator('.card-header').click();
-  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  // An edit in the variant stays there…
+  await pickHeader(page, 1);
   const size = page.locator('.field[title="font-size"] input');
   await size.fill('30');
   await size.press('Enter');
@@ -26,8 +33,7 @@ test('a variant starts as a copy of its screen, then keeps its edits to itself',
   await expect(page.locator('.edit-list > li')).toHaveCount(2);
 
   // …and the original's edits don't reach it.
-  await screen(page, 0).locator('.card-header').click();
-  await expect(page.locator('.device').nth(0)).toHaveClass(/is-active/);
+  await pickHeader(page, 0);
   await size.fill('18');
   await size.press('Enter');
   await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '18px');
@@ -56,8 +62,7 @@ test('sends one version of a page, marking the other not chosen', async ({ page 
   await bumpHeaderFont(page, 0); // the original: 24px
   await page.locator('.device-label').first().click();
   await page.getByRole('button', { name: 'Duplicate as variant' }).click();
-  await screen(page, 1).locator('.card-header').click();
-  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  await pickHeader(page, 1);
   const size = page.locator('.field[title="font-size"] input');
   await size.fill('30');
   await size.press('Enter');
@@ -93,8 +98,7 @@ test('picking a variant sends its edits and removes the other variants, with the
     await page.locator('.device-name').first().click();
     await page.getByRole('button', { name: 'Duplicate as variant' }).click();
     await expect(page.locator('.device')).toHaveCount(i + 1);
-    await screen(page, i).locator('.card-header').click();
-    await expect(page.locator('.device').nth(i)).toHaveClass(/is-active/);
+    await pickHeader(page, i);
     await size.fill(px);
     await size.press('Enter');
     await expect(screen(page, i).locator('.card-header')).toHaveCSS('font-size', `${px}px`);
@@ -139,8 +143,7 @@ test('resetting one version never clears another version’s previews', async ({
   await expect(screen(page, 0).locator('.card-header')).toHaveCSS('font-size', '24px');
 
   // Give the variant its own edit, choose it: its preview stays, the original's goes.
-  await screen(page, 1).locator('.card-header').click();
-  await expect(page.locator('.device').nth(1)).toHaveClass(/is-active/);
+  await pickHeader(page, 1);
   const size = page.locator('.field[title="font-size"] input');
   await size.fill('30');
   await size.press('Enter');

@@ -14,7 +14,8 @@ import { type CommandResult, type Probes, report, runChecks, type ScreenshotStat
 const USAGE = `Usage: canvas setup [--check] [--all] [--port 4400]
 
 Checks this machine has what the canvas needs, says how to fix what's missing, and connects
-Claude Code to the canvas for every folder.
+Claude Code to the canvas for every folder. A connection it made before for another port is
+replaced.
 
       --check    Only look: change nothing
       --all      Say every check, those that only matter to some too (gh, other agents)

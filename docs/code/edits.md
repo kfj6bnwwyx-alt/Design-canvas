@@ -12,6 +12,8 @@ An element's selector (`src/inspector/selectorFor.ts`) writes four levels in eac
 
 The selection is measured again once the pointer leaves it and its transitions end (`src/inspector/atRest.ts`, from `picker.ts`), so fields show the resting state and its tokens rather than the hover ones the click found; a flow for it must rest on the element first and let the board's own re-measures pass (`e2e/bootstrap.spec.ts`).
 
+It is measured again too once the page's own styles change (`src/inspector/restyledReport.ts`, told by `styleChanges.ts` and by a linked stylesheet loading): a hot update can land after verification has taken the preview away. The changes of one update make one report, and a page that never stops restyling is told twice a second. A number field being typed in keeps its typing (`useFieldDraft.ts`).
+
 An edit sent and left waiting ten minutes with no run is flagged, with Send again and Withdraw (`src/model/staleEdits.ts`, `src/shell/StaleNotice.tsx`, `Edit.sentAt`). *Send this version* carries the versions not chosen as `Edit.rejected` (`src/model/rejectedVersions.ts`, `cleanRejected` in `editParse.ts`), context Claude never applies.
 
 A sent edit gets a picture of its element after the send (`server/editPictures.ts`, `takeElementPicture` in `server/screenshot.ts`), read as `canvas://edits/{id}/picture`.

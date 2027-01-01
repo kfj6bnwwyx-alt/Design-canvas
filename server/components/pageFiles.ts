@@ -15,6 +15,8 @@ const ROUTING =
 export interface Routed extends Named {
   /** What it shows with something else: round a page (a layout, a guard), or one of several. */
   maybe?: Named;
+  /** What of that certainly goes around pages: a layout, or a guard. */
+  around?: Named;
   /** A route was given something that couldn't be read. */
   unread?: true;
   /** The address of each name or file, where the route has it whole. */
@@ -47,10 +49,12 @@ function routedBy(routes: RouteShown[]): Routed {
     else if (value.kind !== 'nothing') others.push(value.shown);
   }
   const maybe = joined(others);
+  const around = joined(routes.flatMap((r) => r.around ?? []));
   const addresses = addressesOf(pages);
   return {
     ...joined(pages.map((p) => p.shown)),
     ...(!isNone(maybe) && { maybe }),
+    ...(!isNone(around) && { around }),
     ...(unread && { unread }),
     ...(Object.keys(addresses).length > 0 && { addresses }),
   };
@@ -74,9 +78,12 @@ function frameworkRoute(source: SourceCode, m: RegExpExecArray, depth: number): 
   // Options may stand between the file and what is inside: `route('a', 'a.tsx', { id: 'a' }, [ … ])`.
   const inside = /^,\s*(?:\{[^{}]*\}\s*,\s*)?\[/.test(rest);
   const path = m[1] === 'index' ? '' : m[2] ? source.string(m.index + call.indexOf(m[2])).replace(/^\//, '') : null;
+  const shown = { names: [], specifiers: [/^[./]/.test(named) ? named : `./${named}`] };
+  const holds = m[1] === 'layout' || inside;
   return {
-    value: { kind: 'one', shown: { names: [], specifiers: [/^[./]/.test(named) ? named : `./${named}`] } },
-    alone: m[1] !== 'layout' && !inside,
+    value: { kind: 'one', shown },
+    alone: !holds,
+    around: holds ? shown : null,
     // In another's list, or in `prefix`'s, its path goes on from that.
     address: depth === 1 && path !== null ? `/${path}` : null,
   };

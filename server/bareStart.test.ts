@@ -55,6 +55,46 @@ describe('bareStart', () => {
   });
 });
 
+describe('an app running from a folder inside this one', () => {
+  const nested = [{ folder: '.claude/worktrees/x', url: url(5173) }];
+  const startable: FoundApp = { kind: 'startable', url: url(5174), script: 'dev', nested };
+  const at = { project: '/work/shop', cwd: '/work/shop' };
+
+  it('is said, with the command that opens it on that folder', () => {
+    expect(bareStart(startable, ['--safe'], at).say).toBe(
+      "Your app isn't running. Start it from the board.\n\n" +
+        "An app is running from .claude/worktrees/x, inside this folder, so it isn't taken for this folder's. " +
+        'To open it:\n\n  canvas --target http://localhost:5173 --project .claude/worktrees/x --safe --open',
+    );
+  });
+
+  it('is said where there is nothing to start too, and still ends with 1', () => {
+    const plan = bareStart({ kind: 'none', nested }, [], at);
+    expect(plan).toMatchObject({ code: 1 });
+    expect(plan.say).toContain('No app here.');
+    expect(plan.say).toContain('--project .claude/worktrees/x');
+  });
+
+  it('gives the whole path where --project was typed from elsewhere, and drops what was typed', () => {
+    const away = { project: '/work/shop', cwd: '/work' };
+    for (const args of [
+      ['--project', 'shop', '--no-open'],
+      ['--project=shop', '--no-open'],
+    ]) {
+      const { say } = bareStart(startable, args, away);
+      expect(say).toMatch(/--project \/work\/shop\/\.claude\/worktrees\/x --no-open$/);
+      expect(say).not.toContain('shop --');
+    }
+  });
+
+  it('quotes a folder a shell would read otherwise, and shows no control characters', () => {
+    const odd = [{ folder: 'my app\u001b[2J', url: url(5173) }];
+    const { say } = bareStart({ kind: 'none', nested: odd }, [], at);
+    expect(say).toContain("--project 'my app?[2J'");
+    expect(say).not.toContain('\u001b');
+  });
+});
+
 describe('isBare', () => {
   const plain = { target: undefined, noApp: false, ofSite: false };
 

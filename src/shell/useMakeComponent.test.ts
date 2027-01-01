@@ -10,11 +10,14 @@ import type { ElementSnapshot, ShellMessage } from '../shared/protocol.ts';
 import { match } from './makeForm.testing.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarCounts } from './similarCounts.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useMakeComponent } from './useMakeComponent.ts';
 import { READ_AFTER } from './useMatchRows.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import { useSimilar } from './useSimilar.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -42,15 +45,9 @@ const el = (more: Partial<ElementSnapshot> = {}) =>
 const answer = (owner: Owner | null): OwnerAnswer => ({ waiting: false, owner, couldMark: false });
 const PAGE = answer({ kind: 'page', file: 'src/Home.tsx', line: 4 });
 
-class Quiet {
-  addEventListener() {}
-  removeEventListener() {}
-  close() {}
-}
-
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('EventSource', Quiet);
+  givePageKey();
 });
 afterEach(() => {
   similarCounts.putBack([]);
@@ -241,6 +238,31 @@ it('asks Claude for the component as the form has it, and goes once Claude has i
   const [looked, asked] = [t.options.moved.look, t.options.ask].map((f) => f.mock.invocationCallOrder[0]);
   expect(looked).toBeLessThan(asked);
   expect(t.options.moved.keep).toHaveBeenCalledExactlyOnceWith('the look');
+  t.unmount();
+});
+
+it('keeps a prop’s name as it was typed while the matches are read again, asks with it, and forgets it with the form', async () => {
+  const t = setup();
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  act(() => t.form().setProp(t.form().varies[0].key, 'class'));
+  expect(t.form().varies[0].problem).toContain('JavaScript');
+  await act(async () => t.form().send());
+  expect(t.options.ask).not.toHaveBeenCalled();
+  act(() => t.form().setProp(t.form().varies[0].key, 'heading'));
+  t.pages.a = [match('.a', 'Lamp'), match('.b', 'Bed')];
+  act(() => t.form().setRow(t.form().rows[1], false));
+  await t.settle();
+  expect(t.form().varies).toMatchObject([{ name: 'heading', chosen: true }]);
+  act(() => t.form().cancel());
+  await t.open();
+  expect(t.form().varies).toMatchObject([{ name: 'title' }]);
+  act(() => t.form().setName('OrderCard'));
+  act(() => t.form().setProp(t.form().varies[0].key, 'heading'));
+  await act(async () => t.form().send());
+  expect(t.options.ask.mock.calls[0][0].make?.varies).toEqual([
+    { path: '0', kind: 'text', name: 'heading', values: expect.any(Array), on: true, chosen: true },
+  ]);
   t.unmount();
 });
 

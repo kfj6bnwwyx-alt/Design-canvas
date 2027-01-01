@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { fixSnapshot } from '../model/boardChanges.ts';
 import { withChangeCarried } from '../model/carriedChange.ts';
 import { withEditsCarried } from '../model/carriedEdits.ts';
+import { draftSwaps } from '../model/draftSwaps.ts';
 import type { TrackedEdit } from '../model/edits.ts';
 import { startedAt } from '../model/outsideBoard.ts';
 import { pageMoved as pageMovedIn } from '../model/pageMoves.ts';
@@ -101,6 +102,8 @@ export function useBoardHistory({
     history.reshape(
       adopted.carriedFrom ? withChangeCarried(adopted.carriedFrom, adopted.board) : startedAt(adopted.board),
     );
+    if (!adopted.carriedFrom) return;
+    for (const f of draftSwaps(adopted.carriedFrom, adopted.board)) actions.navigate(f.id, f.path);
   }, [adopted]);
   // Another browser's changes to the edits, the same way: in every step, and no step of their own.
   const carried = edits.carried;

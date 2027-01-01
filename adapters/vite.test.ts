@@ -67,6 +67,45 @@ describe('JSX', () => {
   });
 });
 
+describe('the components of a file', () => {
+  const named = (code: string) => jsx.read(code, 'src/a.tsx', parse).components;
+
+  it('are what it has under a capital at its top, exported or not', () => {
+    const code = [
+      'export function Card() { return <b />; }',
+      'const Row = () => <i />, size = 2;',
+      'export const Quiet = memo(() => <i />);',
+      'export class Old extends Component {}',
+      'export default function Page() { const Inner = () => <u />; return <Inner />; }',
+    ].join('\n');
+    expect(named(code)).toEqual(['Card', 'Row', 'Quiet', 'Old', 'Page']);
+    expect(named('function Card() { return <b />; }\nexport default memo(Card);')).toEqual(['Card']);
+  });
+
+  it('are none that only types have, whose names nothing holds as it runs', () => {
+    const code =
+      'declare const Gone: string; declare function Also(): void; interface Props {} type Kind = 1;\nfunction Over(a: 1): void;\nfunction Over(a: 2) {}\nenum Size { S }';
+    expect(named(code)).toEqual(['Over']);
+  });
+
+  it('are none where the file’s default has no name, which the canvas would call by the file’s', () => {
+    for (const unnamed of ['() => <b />', 'function () { return <b />; }', 'memo(forwardRef(() => <b />))', 'class {}'])
+      expect(named(`const A = styled.b;\nexport default ${unnamed};`), unnamed).toEqual([]);
+    expect(named('const A = () => <b />;\nexport default { title: 1 };')).toEqual(['A']);
+  });
+
+  it('are said after the last line, where nothing above moves, and only to a page that is asked of', () => {
+    const code = 'export const Card = () => <Other />; // the end';
+    expect(marked(code, 'src/a.tsx', jsx, parse)).toBeNull();
+    expect(marked(code, 'src/a.tsx', jsx, parse, 'virtual:x')?.code).toBe(
+      `${code}\nimport { register as __canvasComponents } from "virtual:x";\n__canvasComponents("src/a.tsx", { Card });\n`,
+    );
+    expect(marked('export const x = 1;', 'src/a.tsx', jsx, parse, 'virtual:x')).toBeNull();
+    expect(marked(code, 'a:b.tsx', jsx, parse, 'virtual:x')).toBeNull();
+    expect(marked(`${code}\nconst __canvasComponents = 1;`, 'src/a.tsx', jsx, parse, 'virtual:x')).toBeNull();
+  });
+});
+
 describe('the Vite plugin', () => {
   let root: string;
   let server: ViteDevServer | undefined;
@@ -115,6 +154,17 @@ describe('the Vite plugin', () => {
     expect(await get('/src/Card.jsx')).toContain(`"${SOURCE_ATTRIBUTE}": "src/Card.jsx:2:27"`);
   });
 
+  it('has a file say its components to the part that answers in the page, and to no server', async () => {
+    const get = await serve();
+    const code = await get('/src/Card.jsx');
+    expect(code).toContain('__canvasComponents("src/Card.jsx", { Card });');
+    const from = /from "([^"]*canvas-components[^"]*)"/.exec(code)?.[1] ?? '';
+    expect(await get(from.replace('/@id/__x00__', '\0'))).toContain('canvas-components-asked');
+    const ssr = (await server?.transformRequest('/src/Card.jsx', { ssr: true }))?.code ?? '';
+    expect(ssr).toContain(SOURCE_ATTRIBUTE);
+    expect(ssr).not.toContain('canvasComponents');
+  });
+
   it('goes by the folder of the package.json above Vite’s root, or the one it is given', async () => {
     let get = await serve({ root: path.join(root, 'src') });
     expect(await get('/Card.jsx')).toContain('src/Card.jsx:2:27');
@@ -140,6 +190,7 @@ describe('the Vite plugin', () => {
     const text = await fs.readFile(path.join(root, 'out', out), 'utf8');
     expect(text).toContain('card');
     expect(text).not.toContain(SOURCE_ATTRIBUTE);
+    expect(text).not.toContain('canvas-components');
     vi.stubEnv('VITEST', 'true');
     const get = await serve();
     expect(await get('/src/Card.jsx')).not.toContain(SOURCE_ATTRIBUTE);

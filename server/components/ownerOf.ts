@@ -25,7 +25,7 @@ function at({ index, graph }: ProjectRead, { file, line }: { file: string; line:
   const component = index.components.find((c) => c.file === file && isOn(line)(c));
   // What wasn't read may show it as a page, or use it: no verdict is given as if from the whole project.
   if (!index.complete) return unknown('incomplete');
-  if (component && mayBeAPage(component)) return unknown('mayBePage');
+  if (component && mayBeAPage(component)) return unknown(component.layout ? 'layout' : 'mayBePage');
   if (component && !component.page) {
     const { id, name, uses } = component;
     return { kind: 'component', id, name, file, line, declaredAt: component.line, uses: uses.length };

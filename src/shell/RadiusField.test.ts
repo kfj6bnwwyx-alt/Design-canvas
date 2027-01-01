@@ -90,7 +90,7 @@ describe('the radius fields', () => {
     const view = show('8px');
     act(() => view.button().click());
     press(view.input(CORNERS[2]) as HTMLInputElement, 'ArrowUp');
-    expect(view.onChange).toHaveBeenCalledWith('border-radius', '8px 8px 8px 9px');
+    expect(view.onChange).toHaveBeenCalledWith('border-radius', '8px 8px 8px 9px', 'border-bottom-left-radius');
   });
 
   it('shows an oval radius as it is, to be changed in code', () => {

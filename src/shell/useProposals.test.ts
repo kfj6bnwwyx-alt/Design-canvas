@@ -4,22 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FrameModel } from '../model/board.ts';
 import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
+import { givePageKey, KeyedEvents } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useBoardProposals } from './useProposals.ts';
 
-/** What the server sends, given to the hook as an open tab hears it. */
-class Source extends EventTarget {
-  close() {}
-}
-let source = new Source();
-/** Called with `new`, as the hook opens its connection. */
-function opened() {
-  return source;
-}
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 beforeEach(() => {
-  source = new Source();
-  vi.stubGlobal('EventSource', opened);
+  givePageKey();
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response('{}')),
@@ -62,7 +54,7 @@ async function redrawn(said: object): Promise<unknown> {
     }),
   );
   await act(async () => {
-    source.dispatchEvent(new MessageEvent('add-screen', { data: JSON.stringify({ page: OPTION, ...said }) }));
+    KeyedEvents.last?.say('add-screen', { page: OPTION, ...said });
   });
   unmount();
   expect(boards.addScreen).not.toHaveBeenCalled();
@@ -97,7 +89,7 @@ async function watchedOn(then: FrameModel[], added: FrameModel) {
     }),
   );
   await act(async () => {
-    source.dispatchEvent(new MessageEvent('add-screen', { data: JSON.stringify({ page: added.path }) }));
+    KeyedEvents.last?.say('add-screen', { page: added.path });
   });
   board = then;
   rerender();

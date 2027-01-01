@@ -6,6 +6,7 @@ import { MAX_SELECTOR } from './elementRef.ts';
 import { isObject } from './guards.ts';
 import { isPath } from './paths.ts';
 import { isPlaceLook, type PlaceLook } from './placeLook.ts';
+import { isPropName } from './propName.ts';
 import { type Rect, STYLE_PROPS, type StyleProp } from './protocol.ts';
 import { isSourcePlace } from './sourcePlace.ts';
 
@@ -72,6 +73,8 @@ export interface Varies {
   path: string;
   kind: MatchPart['kind'];
   name: string;
+  /** The person called it that, not the page. */
+  chosen?: true;
   /** Each value it has among the matches, once. */
   values: string[];
   /** It becomes a prop. */
@@ -180,7 +183,6 @@ export const MAX_EXAMPLES = 5;
 export const MAX_LOOKS = 40;
 export const MAX_LOOK_LINE = 600;
 
-const PROP = /^[a-z][A-Za-z0-9]{0,59}$/;
 const KEY = /^[\w-]{1,40}$/;
 
 const isList = (v: unknown, most: number): v is unknown[] => Array.isArray(v) && v.length <= most;
@@ -189,7 +191,7 @@ function parseVaries(v: unknown): Varies | null {
   if (!isObject(v) || !short(v.path, 400) || !PATH.test(v.path)) return null;
   const { path, name, values } = v;
   const kind = KINDS.find((k) => k === v.kind);
-  if (!kind || typeof name !== 'string' || !PROP.test(name) || !isList(values, MAX_EXAMPLES)) return null;
+  if (!kind || !isPropName(name) || !isList(values, MAX_EXAMPLES)) return null;
   if (!values.every((value) => short(value, MAX_READ_VALUE))) return null;
   return {
     path,
@@ -197,6 +199,7 @@ function parseVaries(v: unknown): Varies | null {
     name,
     values,
     on: v.on === true,
+    ...(v.chosen === true && { chosen: true }),
     ...(v.missing === true && { missing: true }),
     ...(v.unpaired === true && { unpaired: true }),
   };
@@ -216,6 +219,12 @@ function parseAll<T>(v: unknown, most: number, parse: (one: unknown) => T | null
   return all.length === v.length ? all : null;
 }
 
+/** Whether two props would have one name. */
+function isTwice(varies: readonly Varies[]): boolean {
+  const names = varies.filter((v) => v.on).map((v) => v.name);
+  return new Set(names).size < names.length;
+}
+
 /** What to make, from untrusted JSON, or null when it isn't whole. */
 export function parseMake(v: unknown): MakeRequest | null {
   if (!isObject(v)) return null;
@@ -225,7 +234,7 @@ export function parseMake(v: unknown): MakeRequest | null {
   const looks = v.looks === undefined ? [] : parseAll(v.looks, MAX_LOOKS, (l) => (short(l, MAX_LOOK_LINE) ? l : null));
   const varies = parseAll(v.varies, MAX_VARIES, parseVaries);
   const replace = parseAll(v.replace, MAX_READ_MATCHES, parseReplaced);
-  if (!varies || !looks || !replace?.length) return null;
+  if (!varies || isTwice(varies) || !looks || !replace?.length) return null;
   return { key, name, varies, replace, ...(looks.length > 0 && { looks }) };
 }
 

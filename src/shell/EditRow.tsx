@@ -1,5 +1,7 @@
+import { lostTokens } from '../model/cornerTokens.ts';
 import { type SendState, sendState } from '../model/editSending.ts';
 import type { TrackedEdit } from '../model/edits.ts';
+import { changeKey } from '../model/edits.ts';
 import type { Said } from '../model/goneSay.ts';
 import { holdLabel } from '../model/staleEdits.ts';
 import { type TakenBackNote, takenBackText } from '../model/takenBack.ts';
@@ -36,8 +38,11 @@ function ChangeRow({
   ofToken,
   passing,
   added,
+  lost,
 }: {
   change: Change;
+  /** The token or tokens the value takes the place of. */
+  lost?: string;
   scaleName: string;
   /** The edit is a token's: its row names the token already, so the change says only what it went from and to. */
   ofToken?: boolean;
@@ -47,9 +52,8 @@ function ChangeRow({
   passing?: string | null;
 }) {
   // A value that was a token's and is now none's is warned about, as one off the scale is.
-  const replaces = !!c.fromToken && !c.token;
   return (
-    <li className={c.offScale || replaces || c.overriddenBy || passing ? 'is-off-scale' : undefined}>
+    <li className={c.offScale || lost || c.overriddenBy || passing ? 'is-off-scale' : undefined}>
       {!ofToken && (
         <span className="prop" title={c.media}>
           {c.prop}
@@ -71,9 +75,9 @@ function ChangeRow({
           </span>
         </span>
       )}
-      {replaces && c.fromToken && (
+      {lost && (
         <span className="off-scale" title="Sent as a plain value. Choose a token in its field to keep using one.">
-          {replacesLabel(c.fromToken)}
+          {replacesLabel(lost)}
         </span>
       )}
       {c.overriddenBy && (
@@ -283,6 +287,7 @@ export function EditRow({
           <ChangeRow
             key={c.prop + (c.media ?? '')}
             change={c}
+            lost={lostTokens(c, t.values[changeKey(c.prop, c.media)])}
             scaleName={scaleName}
             ofToken={!!t.edit.token}
             added={t.edit.token?.added}

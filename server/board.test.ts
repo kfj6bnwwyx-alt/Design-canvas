@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { heardIn } from '../scripts/heardIn.ts';
 import { BoardFile } from './board.ts';
 import { startCanvas } from './canvas.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 import { MAX_OWN_FILE } from './ownFile.ts';
 
 /** Run as a file is about to be moved aside: what another program does in that instant. */
@@ -562,20 +563,20 @@ describe('the board API', () => {
   });
 
   const post = (body: unknown, headers: Record<string, string> = {}) =>
-    fetch(url, {
+    fetchAsPage(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin, ...headers },
       body: JSON.stringify(body),
     });
 
   it('saves, returns and removes the board', async () => {
-    expect(await (await fetch(url)).json()).toBeNull();
+    expect(await (await fetchAsPage(url)).json()).toBeNull();
     const res = await post(board);
     expect(res.status).toBe(200);
     const { savedAt } = await res.json();
-    expect(await (await fetch(url)).json()).toEqual({ ...board, savedAt });
-    expect((await fetch(url, { method: 'DELETE', headers: { origin } })).status).toBe(200);
-    expect(await (await fetch(url)).json()).toBeNull();
+    expect(await (await fetchAsPage(url)).json()).toEqual({ ...board, savedAt });
+    expect((await fetchAsPage(url, { method: 'DELETE', headers: { origin } })).status).toBe(200);
+    expect(await (await fetchAsPage(url)).json()).toBeNull();
   });
 
   it('refuses anything but an object, and other origins', async () => {

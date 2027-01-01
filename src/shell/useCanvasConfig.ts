@@ -4,6 +4,7 @@ import type { ProjectContext } from '../shared/context.ts';
 import { type ProjectInfo, UNKNOWN_PROJECT } from '../shared/project.ts';
 import type { FrameOrigins } from './frameOrigins.ts';
 import { leaveOutStore } from './leaveOutStore.ts';
+import { reading } from './pageKey.ts';
 
 /** `/__canvas/api/config`, as served by server/canvas.ts. */
 interface CanvasConfig {
@@ -93,9 +94,8 @@ export function useCanvasConfig(): ShellConfig {
   const [projectKey, setProjectKey] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/__canvas/api/config')
-      .then((r) => r.json())
-      .then((c: CanvasConfig) => {
+    (reading('/__canvas/api/config') as Promise<CanvasConfig>)
+      .then((c) => {
         // Before the origins, without which no page is answered.
         leaveOutStore.take(c.leaveOut);
         setTarget(c.target);
@@ -116,14 +116,10 @@ export function useCanvasConfig(): ShellConfig {
         setProjectKey(typeof c.project === 'string' && c.project ? c.project : null);
       })
       .catch(() => setTarget('unknown'));
-    fetch('/__canvas/api/project')
-      .then((r) => r.json())
-      .then((p: ProjectInfo) => setProject(p))
+    (reading('/__canvas/api/project') as Promise<ProjectInfo>)
+      .then(setProject)
       .catch(() => setProject(UNKNOWN_PROJECT));
-    fetch('/__canvas/api/context')
-      .then((r) => r.json())
-      .then((c: ProjectContext) => setContext(c))
-      .catch(() => {});
+    (reading('/__canvas/api/context') as Promise<ProjectContext>).then(setContext).catch(() => {});
   }, []);
 
   return {

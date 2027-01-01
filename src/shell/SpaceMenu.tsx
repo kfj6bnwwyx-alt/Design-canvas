@@ -7,7 +7,7 @@ import { useClosedByMoving } from './TokenMenu.tsx';
 import { useOutsideClose } from './useOutsideClose.ts';
 
 /** The list's width, as the stylesheet gives it, and its two rows with what is round them. */
-const WIDTH = 270;
+const WIDTH = 320;
 const HEIGHT = 68;
 
 function spotFor(button: HTMLElement, prefer: MenuSide | undefined): MenuSpot {

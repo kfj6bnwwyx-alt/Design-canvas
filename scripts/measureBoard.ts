@@ -30,6 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser, Page } from 'playwright-core';
+import { fetchAsPage } from '../server/fetchAsPage.ts';
 import { takeTrace, threadCosts } from './boardTrace.ts';
 
 const DEFAULT_CANVAS_PORT = 4490;
@@ -268,7 +269,7 @@ async function waitForResting(page: Page, screens: number): Promise<number> {
 
 /** The size of the largest saved page the project holds, in kilobytes, or null when none says. */
 async function savedPageKB(port: number): Promise<number | null> {
-  const body = await (await fetch(`http://localhost:${port}/__canvas/api/snapshots`)).json();
+  const body = await (await fetchAsPage(`http://localhost:${port}/__canvas/api/snapshots`)).json();
   const sizes = (body as { snapshots: { size?: number }[] }).snapshots.flatMap((s) => (s.size ? [s.size] : []));
   return sizes.length ? Math.round(Math.max(...sizes) / 1000) : null;
 }

@@ -1,6 +1,7 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useRef } from 'react';
 import { stepAlpha, typedAlpha } from './alpha.ts';
 import { useDraftCommit } from './draftCommit.ts';
+import { useFieldDraft } from './useFieldDraft.ts';
 import { useSentValue } from './useSentValue.ts';
 
 interface Props {
@@ -14,16 +15,12 @@ interface Props {
 
 /** A colour's alpha in percent: type and press Enter, or use ↑/↓ (Shift = ×10). */
 export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
-  const [draft, setDraft] = useState<string | null>(null);
-  // A typed draft is dropped when the value changes underneath it.
-  const [draftFor, setDraftFor] = useState(percent);
-  if (draftFor !== percent) {
-    setDraftFor(percent);
-    setDraft(null);
-  }
+  const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useFieldDraft(percent, input);
 
   const sent = useSentValue(percent);
   const send = (next: number) => {
+    setDraft(null);
     sent.remember(next);
     onChange(next);
   };
@@ -35,7 +32,6 @@ export function AlphaInput({ prop, percent, onChange, disabled }: Props) {
     if (typed !== null && typed !== percent) send(typed);
   };
 
-  const input = useRef<HTMLInputElement>(null);
   useDraftCommit(input, commit);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

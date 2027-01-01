@@ -28,6 +28,11 @@ describe('what varies between alike elements', () => {
     expect(whatVaries([parts('a'), parts('b')]).map((v) => v.name)).toEqual(['text2', 'text', 'text3']);
   });
 
+  it('gives none a name that could not be sent', () => {
+    for (const hint of ['to-string', 'constructor', 'class', 'key', 'children'])
+      expect(whatVaries([match(text('0', 'a', hint)), match(text('0', 'b', hint))])[0].name, hint).toBe('text');
+  });
+
   it('lists a picture, a link and a colour that differ, and nothing that is the same everywhere', () => {
     const of = (src: string, href: string, colour: string) =>
       match(

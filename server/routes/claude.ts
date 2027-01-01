@@ -29,10 +29,11 @@ export const refuseFrom = (approvals: Pick<Approvals, 'refuse'>, { id }: { id?: 
 });
 
 /** Stop the turn named, or everything when none is: one that's named badly stops nothing. */
-export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?: unknown }, res: ServerResponse) {
+export function stopFrom(runs: Pick<ClaudeRuns, 'stop'>, { id }: { id?: unknown }, res: ServerResponse) {
   if (id !== undefined && typeof id !== 'string') return json(res, { error: 'id must be a turn' }, 400);
   runs.stop(id);
-  json(res, runs.state());
+  // It needs no page's key, so it answers nothing of the conversation (keyless.ts); the page hears that of an event.
+  json(res, { ok: true });
 }
 
 /**

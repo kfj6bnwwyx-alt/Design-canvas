@@ -20,8 +20,8 @@ const MAY: Record<string, { takes: string; starts: string[]; why: string }> = {
   'server/alsoScripts.ts': { takes: WITH_TYPE, starts: ['spawn(runner,'], why: SCRIPT },
   'server/listening.ts': {
     takes: "import { execFile } from 'node:child_process';",
-    starts: ['execFile(LSOF,'],
-    why: 'named by its whole path',
+    starts: ['execFile(LSOF,', 'execFile(PS,'],
+    why: 'each named by its whole path',
   },
 };
 
@@ -73,6 +73,10 @@ describe('what starts a process', () => {
 
   it('names lsof by its whole path', () => {
     expect(fs.readFileSync('server/listening.ts', 'utf8')).toMatch(/^const LSOF = '\/usr\/sbin\/lsof';$/m);
+  });
+
+  it('names ps by its whole path', () => {
+    expect(fs.readFileSync('server/listening.ts', 'utf8')).toMatch(/^const PS = '\/bin\/ps';$/m);
   });
 
   it('gives every browser it launches the PATH of a tool', () => {

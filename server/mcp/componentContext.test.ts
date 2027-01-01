@@ -35,6 +35,7 @@ describe('an edit’s context: the component it is in', () => {
     for (const other of [
       { kind: 'page' as const, file: 'src/App.tsx', line: 1 },
       { kind: 'unknown' as const, why: 'mayBePage' as const },
+      { kind: 'unknown' as const, why: 'layout' as const },
       null,
     ]) {
       expect(editContext(edit as never, context as never, [], other)).not.toHaveProperty('component');

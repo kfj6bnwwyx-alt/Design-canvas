@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
+import type { ElementRef } from '../shared/elementRef.ts';
 import type { CommentsLoad } from './commentsList.ts';
 import { acting } from './pageKey.ts';
 import { retryLoad } from './retryLoad.ts';
@@ -49,6 +50,8 @@ export interface CommentsApi {
   resolve: (id: string, resolved: boolean) => Promise<Thread | null>;
   move: (id: string, anchor: CommentAnchor, breakpoint?: string) => Promise<Thread | null>;
   remove: (id: string) => Promise<Thread | null>;
+  /** A thread's element as its page says it now that the project leaves more out (describeAgain.ts). */
+  describeAgain: (id: string, element: ElementRef) => Promise<Thread | null>;
   /** Hand a thread to Claude, or take it back. */
   ask: (id: string, asking: boolean) => Promise<Thread | null>;
 }
@@ -81,7 +84,7 @@ export function useComments(): CommentsApi {
       retryLoad(
         async () => {
           if (ready.current) return true;
-          const res = await fetch(API);
+          const res = await acting(API);
           const listing = res.ok ? listingOf(await res.json()) : null;
           take(listing);
           return !!listing;
@@ -114,8 +117,9 @@ export function useComments(): CommentsApi {
     [run],
   );
   const remove = useCallback((id: string) => run('/delete', { id }), [run]);
+  const describeAgain = useCallback((id: string, element: ElementRef) => run('/describe', { id, element }), [run]);
   /** Hand a thread to Claude, or take it back. */
   const ask = useCallback((id: string, asking: boolean) => run('/ask', { id, asking, ...chosenRun() }), [run]);
 
-  return { threads, load, reload, create, reply, resolve, move, remove, ask };
+  return { threads, load, reload, create, reply, resolve, move, remove, describeAgain, ask };
 }

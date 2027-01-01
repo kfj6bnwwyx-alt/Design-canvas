@@ -6,6 +6,7 @@ import { saveFits } from './fitStore.ts';
 import { nudges } from './nudges.ts';
 import { NUDGE } from './screenWatch.ts';
 import { snapshotStore } from './snapshotStore.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useFrameSizes } from './useFrameSizes.ts';
 
@@ -88,12 +89,17 @@ describe('heights measured before this load', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    givePageKey();
     let respond: (res: unknown) => void = () => {};
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise((resolve) => (respond = resolve))),
     );
-    answer = (body) => act(async () => respond({ ok: true, json: async () => body }));
+    answer = (body) =>
+      act(async () => {
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+        respond({ ok: true, json: async () => body });
+      });
   });
   afterEach(() => vi.unstubAllGlobals());
 

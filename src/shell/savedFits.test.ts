@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Fits } from '../model/fit.ts';
 import { fetchFits, fitsOfScreens, sendFits, withoutOtherPages, withSavedFits } from './savedFits.ts';
+import { givePageKey } from './testPage.ts';
 
+beforeEach(givePageKey);
 afterEach(() => vi.unstubAllGlobals());
 
 const answer = (ok: boolean, body: unknown = {}) => ({ ok, json: async () => body });

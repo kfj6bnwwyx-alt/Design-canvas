@@ -2,9 +2,12 @@
 // board that names it follows, including undo's history.
 
 import { useCallback, useEffect } from 'react';
+import type { Board } from '../model/board.ts';
 import { withDocRenamed } from '../model/boardChanges.ts';
 import type { DocInfo } from '../shared/docs.ts';
 import { createDocWith, renameDocFile } from './docFiles.ts';
+import { letGoOfTyping, moveTyping } from './docTyping.ts';
+import type { DocsApi } from './useDocs.ts';
 import { useLatest } from './useLatest.ts';
 import type { Snapshot } from './useUndo.ts';
 
@@ -58,10 +61,24 @@ export const docRenamer =
     return doc.slug;
   };
 
-/** The history, then the cards, showing a document's file under its new name. */
+/** The history, then the cards, showing a document's file under its new name, and what's typed in it with them. */
 export function followRename(d: Pick<RenameDeps, 'rewriteHistory' | 'renameCards'>, from: string, to: string) {
   d.rewriteHistory((s) => ({ ...s, board: withDocRenamed(s.board, from, to) }));
   d.renameCards(from, to);
+  moveTyping(from, to);
+}
+
+/**
+ * Unsaved typing is let go of with its document: once there is no such file and no card to open it from. With a card,
+ * it can still be opened, and saved as a new document.
+ */
+export function useTypingLetGo(docs: Pick<DocsApi, 'bySlug' | 'loaded'>, board: Pick<Board, 'docs'> | null) {
+  const { bySlug, loaded } = docs;
+  useEffect(() => {
+    if (!loaded || !board) return;
+    const cards = new Set(board.docs?.map((c) => c.slug));
+    letGoOfTyping((slug) => Object.hasOwn(bySlug, slug) || cards.has(slug));
+  }, [bySlug, loaded, board]);
 }
 
 /**

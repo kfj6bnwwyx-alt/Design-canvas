@@ -59,7 +59,7 @@ const widened = (value: number, steps: number) => Math.max(0, value + steps);
 function LayerFields({ el, changed, onChange, warn, colors }: GroupProps) {
   const value = el.styles['box-shadow'];
   const layer = firstLayer(value);
-  const set = (field: LayerField, to: string) => onChange('box-shadow', withLayerField(value, field, to));
+  const set = (field: LayerField, to: string) => onChange('box-shadow', withLayerField(value, field, to), field);
   return (
     <>
       <div className="row four spaced">

@@ -5,6 +5,7 @@ import { type NamedThing, resolveName } from '../shared/names.ts';
 import type { ShellOutcome } from '../shared/outcome.ts';
 import { samePage } from '../shared/paths.ts';
 import type { Proposal, ScreenRequest } from '../shared/proposal.ts';
+import { acting } from './pageKey.ts';
 
 export const scopeOf = (breakpoint?: string): Scope | null => {
   const device = breakpoint ? DEVICES.find((d) => d.name === breakpoint) : undefined;
@@ -45,7 +46,7 @@ export function answerWith(data: unknown, outcome: Promise<ShellOutcome>): void 
   outcome
     .catch((err: Error): ShellOutcome => ({ error: err.message }))
     .then((said) =>
-      fetch('/__canvas/api/proposal-outcome', {
+      acting('/__canvas/api/proposal-outcome', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ requestId, ...said }),

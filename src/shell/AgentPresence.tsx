@@ -4,8 +4,11 @@ import type { Size } from '../model/viewport.ts';
 import { type AgentSaying, type AgentStatus, parseAgentSayings, parseAgentStatus } from '../shared/agentStatus.ts';
 import type { Turn } from '../shared/claude.ts';
 import { clip } from '../shared/text.ts';
-import { besideAnother, markerAt, markersOf } from './agent.ts';
+import { AgentMarker } from './AgentMarker.tsx';
+import { besideAnother, markerAt, markersOf, placing } from './agent.ts';
 import { useAgentName } from './agentName.ts';
+import { PartBoundary, unseen } from './PartBoundary.tsx';
+import { reading } from './pageKey.ts';
 import type { PinRectStore } from './pins.ts';
 import type { RunRow } from './runsView.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -15,9 +18,8 @@ import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 export function useAgentStatus(): AgentStatus | null {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   useEffect(() => {
-    fetch('/__canvas/api/agent')
-      .then((res) => res.json())
-      .then((data: unknown) => setStatus(parseAgentStatus(data)))
+    reading('/__canvas/api/agent')
+      .then((data) => setStatus(parseAgentStatus(data)))
       .catch(() => {});
   }, []);
   useServerEvent('agent', (data) => setStatus(parseAgentStatus(data)));
@@ -95,20 +97,11 @@ export function AgentMarkers({
   const found = useSyncExternalStore(rects.subscribe, rects.get);
   if (!shown) return null;
   const markers = markersOf(turns, status, sayings);
-  const spots = markers.map((m) => markerAt(m.status, shown.frames, shownSizes, found));
-  const beside = besideAnother(spots);
-  return markers.map(({ key, label }, i) => {
-    const at = spots[i];
-    if (!at) return null;
-    return (
-      <div
-        key={key}
-        className={beside[i] ? 'agent-marker is-beside' : 'agent-marker'}
-        style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
-        aria-hidden="true"
-      >
-        <span className="agent-avatar">{label}</span>
-      </div>
-    );
-  });
+  const placed = markers.map((m) => placing(() => markerAt(m.status, shown.frames, shownSizes, found)));
+  const beside = besideAnother(placed.map((p) => ('at' in p ? p.at : null)));
+  return markers.map((m, i) => (
+    <PartBoundary key={m.key} name="Claude’s marker" resetKey={m.status} wrap={unseen}>
+      <AgentMarker marker={m} placed={placed[i]} beside={beside[i]} />
+    </PartBoundary>
+  ));
 }

@@ -131,11 +131,24 @@ const AROUND: Partial<Record<RouteKind, RegExp>> = {
   sveltekit: /(^|\/)\+(layout|error)\.svelte$/,
 };
 
+/** Those of them that go round pages; the others are shown in place of one, or are the document itself. */
+const WRAPS: Partial<Record<RouteKind, RegExp>> = {
+  'next-app': /(^|\/)(layout|template)\.(tsx|jsx|ts|js)$/,
+  'next-pages': /^_app\.(tsx|jsx|ts|js)$/,
+  sveltekit: /(^|\/)\+layout\.svelte$/,
+};
+
+/** Whether a file of the routes' folder goes round the pages beside and under it: none in a private folder does. */
+const wrapsAt = (kind: RouteKind, parts: string[]): boolean =>
+  (WRAPS[kind]?.test(parts.join('/')) ?? false) && !parts.slice(0, -1).some((p) => isPrivate(kind, p));
+
 /** A file the framework shows by where it is, relative to the project, with `/`. */
 export interface RouteFile {
   file: string;
   /** What it is round pages, rather than one. */
   around: boolean;
+  /** It goes round pages, by the framework's own name for it. */
+  wraps?: true;
   /** The address it makes, or the pattern of them; null for one that can't be written as either. */
   route: string | null;
 }
@@ -151,7 +164,8 @@ export async function routeFilesOf(root: string): Promise<RouteFile[]> {
     const around = AROUND[kind]?.test(parts.join('/')) ?? false;
     const isPage = LAYOUTS[kind].file(parts[parts.length - 1]) !== null && !parts.some((p) => isPrivate(kind, p));
     if (!around && !isPage) continue;
-    found.set(file, { file, around, route: around ? null : (routeOf(kind, parts) ?? patternOf(kind, parts)) });
+    const route = around ? null : (routeOf(kind, parts) ?? patternOf(kind, parts));
+    found.set(file, { file, around, ...(wrapsAt(kind, parts) && { wraps: true }), route });
   }
   return [...found.values()].sort((a, b) => a.file.localeCompare(b.file));
 }

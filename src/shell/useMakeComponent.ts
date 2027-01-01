@@ -17,9 +17,9 @@ import {
   requestOf,
   unansweredText,
   uncertainName,
-  variesRows,
 } from './makeForm.ts';
 import { askMatches } from './matchReads.ts';
+import { type Choices, variesRows, withChoice } from './propChoices.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarCounts } from './similarCounts.ts';
 import { type AskMade, useMade, useNames } from './useKnownComponents.ts';
@@ -111,7 +111,7 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
   const asks = options.asks ?? ASKS;
   const [making, setMaking] = useState<Making | null>(null);
   const [name, setName] = useState('');
-  const [ticked, setTicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [choices, setChoices] = useState<Choices>(new Map());
   const [sending, setSending] = useState(false);
   const why = whyNotMade(options);
   const offered = why === null && !owner?.waiting;
@@ -134,7 +134,7 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
     if (!wasOn) similar.toggle();
     setMaking({ wasOn, restore: similarCounts.remember() });
     setName('');
-    setTicked(new Map());
+    setChoices(new Map());
   };
   const close = useCallback(() => {
     run.current++;
@@ -174,7 +174,9 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
 
   const chosen = chosenRows(rows);
   const matches = chosen.map((r) => r.read);
-  const varies = variesRows(matches, ticked);
+  const varies = variesRows(matches, choices);
+  const choose = (key: string, chosen: { on?: boolean; name?: string }) =>
+    setChoices((had) => withChoice(had, varies, key, chosen));
   const looks = looksVary(matches);
   /** Ask once the places have been looked at, and only if the form is still the one it was asked from. */
   const send = async (places: Parameters<MovedCheckApi['look']>[0], among: MatchRow[], request: AskRequest) => {
@@ -192,7 +194,7 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
   const own = chosen.find((r) => r.isOwn);
   const missing = missingText(!!own, read.isOwnAsked, isAsking);
   const make = async () => {
-    if (missing) return;
+    if (missing || varies.some((v) => v.problem)) return;
     const request = { ...requestOf(name, varies, rows, looks), key: newId('make') };
     await send(request, chosen, { prompt: `Make a component called ${name}.`, mode: 'change', make: request });
   };
@@ -211,7 +213,8 @@ export function useMakeComponent(options: MakeOptions): MakeApi {
         uncertain: uncertainName(name, known),
         varies,
         looks,
-        setVaries: (key, isOn) => setTicked((had) => new Map(had).set(key, isOn)),
+        setVaries: (key, isOn) => choose(key, { on: isOn }),
+        setProp: (key, called) => choose(key, { name: called }),
         rows: rows.map((r) => ({ ...r, ...(made.get(r.key) && { made: made.get(r.key)?.name }) })),
         setRow: ({ page, selector }, isIn) => (isIn ? similar.putBack : similar.takeOut)({ page, selector }),
         more: moreText(read.reads, rows.filter((r) => r.isIn).length),

@@ -23,6 +23,14 @@ describe('groupProps', () => {
     expect(group.warn('width')).toBeUndefined();
   });
 
+  it('warns a changed radius of the width query that sets it, beside what else it says', () => {
+    const media = { radiusMedia: '(min-width: 900px)', replaced: new Map([['border-radius', '--r']]) };
+    const group = groupProps(input({ ...media, changed: new Set(['border-radius']) }));
+    expect(group.warn('border-radius')).toContain('--r');
+    expect(group.warn('border-radius')).toContain('@media (min-width: 900px)');
+    expect(groupProps(input(media)).warn('border-radius')).not.toContain('@media');
+  });
+
   it('steps on the framework’s scale', () => {
     expect(groupProps(input({})).step('gap')(4, 1)).toBe(5);
   });
@@ -34,6 +42,7 @@ describe('elementInput', () => {
     const names = (name: string) => () => new Set([name]);
     return {
       change,
+      changing: vi.fn(),
       scale: input({}).scale,
       scope: { device: 'Laptop' } as unknown as Edits['scope'],
       changedProps: names('gap'),
@@ -53,10 +62,31 @@ describe('elementInput', () => {
     expect(given.overridden?.get('height')).toBe('xl:h-4');
   });
 
+  it('gives the radius’s width query only for plain CSS at all widths', () => {
+    const picked = { ...sel, el: { ...sel.el, radiusMedia: '(min-width: 900px)' } };
+    const plain = { ...edits(), scale: { css: 'none' } as Edits['scale'] };
+    const given = (e: Edits) => elementInput(picked, e, input({}).tokens).radiusMedia;
+    expect(given({ ...plain, scope: null })).toBe('(min-width: 900px)');
+    expect(given(plain)).toBeUndefined();
+    expect(given({ ...plain, scope: null, scale: { css: 'tailwind' } as Edits['scale'] })).toBeUndefined();
+  });
+
   it('changes through the edits, at that scope', () => {
     const e = edits();
     elementInput(sel, e, input({}).tokens).onChange('gap', '4px');
     expect(e.change).toHaveBeenCalledWith(sel, 'gap', '4px', e.scope);
+  });
+
+  it('says first what it is a change of: the element, the screen, the width and the property or its part', () => {
+    const e = edits();
+    const given = elementInput(sel, e, input({}).tokens);
+    given.onChange('gap', '4px');
+    given.onChange('border-radius', '4px', 'top-left');
+    const [gap, corner] = e.changing.mock.calls.map(([subject]) => subject);
+    expect(e.changing.mock.invocationCallOrder[0]).toBeLessThan(e.change.mock.invocationCallOrder[0]);
+    expect(gap).toContain('gap');
+    expect(corner).toContain('border-radius top-left');
+    expect(corner).not.toBe(gap);
   });
 
   it('changes nothing for what was picked on a snapshot', () => {

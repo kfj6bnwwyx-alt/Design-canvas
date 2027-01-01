@@ -244,7 +244,7 @@ describe('NumberField’s list, with the tokens that fit the field first', () =>
     const { input, view } = field('4px', { choices: layered, prop: 'border-radius' });
     openList(input);
     expect(names(view.host)).toEqual(['--radius-control']);
-    expect(folds(view.host).map((f) => f.textContent)).toEqual(['Raw values1', 'Other sizes1']);
+    expect(folds(view.host).map((f) => f.textContent)).toEqual(['Used by other tokens1', 'Other sizes1']);
     act(() => folds(view.host)[0].click());
     expect(names(view.host)).toEqual(['--radius-control', '--radius-8']);
   });
@@ -311,5 +311,23 @@ describe('scrubbing', () => {
     const { view, onChange } = field('0px 8px 8px', { mixed: true });
     scrub(view.host);
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('NumberField when its value changes underneath', () => {
+  const over = { label: '', name: 'f', step: (n: number, s: number) => n + s };
+
+  it('keeps what is being typed, and drops a draft nobody is in', () => {
+    const { input, view, onChange } = field('8px');
+    const next = (value: string) => view.rerender(createElement(NumberField, { ...over, value, onChange }));
+    document.body.append(view.host);
+    act(() => input.focus());
+    type(input, '3');
+    next('12px');
+    expect(input.value).toBe('3');
+    press(input, 'ArrowUp');
+    expect(onChange).toHaveBeenLastCalledWith('13px');
+    expect(input.value).toBe('12');
+    view.unmount();
   });
 });

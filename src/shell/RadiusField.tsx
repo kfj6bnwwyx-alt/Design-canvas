@@ -96,7 +96,7 @@ function CornerField({ corner, name, ...group }: GroupProps & { corner: Corner; 
       name={name}
       value={value}
       named={FULL_RADIUS}
-      onChange={(css) => group.onChange('border-radius', withCorner(el, corner, css))}
+      onChange={(css) => group.onChange('border-radius', withCorner(el, corner, css), corner)}
       step={group.step('border-radius')}
       changed={group.changed.has('border-radius')}
       warn={group.warn('border-radius')}

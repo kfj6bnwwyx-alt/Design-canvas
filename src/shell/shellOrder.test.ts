@@ -5,8 +5,11 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ElementSnapshot, STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useShell } from './useShell.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 const ran = vi.hoisted(() => ({ layout: [] as string[], passive: [] as string[] }));
 
@@ -87,11 +90,6 @@ const element: ElementSnapshot = {
   similar: 1,
 };
 
-/** Nothing is ever sent by this server. */
-class SilentEvents extends EventTarget {
-  close() {}
-}
-
 const answer = (url: string): unknown => {
   if (url.endsWith('/api/config')) return CONFIG;
   if (url.endsWith('/api/project')) return PROJECT;
@@ -108,7 +106,7 @@ describe('the order the shell’s effects run in', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     (globalThis as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL('http://localhost:14500/');
-    vi.stubGlobal('EventSource', SilentEvents);
+    givePageKey();
     vi.stubGlobal('fetch', async (url: string) => {
       const said = answer(url);
       return new Response(JSON.stringify(said), { status: said === null ? 404 : 200 });
@@ -258,6 +256,7 @@ describe('the order the shell’s effects run in', () => {
           "useWorking 2",
           "useResting 3",
           "useBoardHistory 7",
+          "useTypingLetGo 1",
           "useDocRenaming 1",
           "useBoardProposals 4",
           "useComponentReach 5",

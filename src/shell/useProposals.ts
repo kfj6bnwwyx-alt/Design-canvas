@@ -21,7 +21,6 @@ import { firstAddresses } from './firstAddresses.ts';
 import { lateMoves } from './lateMoves.ts';
 import { redrawnAs } from './options.ts';
 import { answerWith, existingScreen, optionSource, scopeOf, sourceFrame } from './proposals.ts';
-import { useServerEvent } from './serverEvents.ts';
 import type { BoardApi } from './useBoard.ts';
 import type { BoardActionsApi } from './useBoardActions.ts';
 import { useClaimedEvent } from './useClaimedEvent.ts';
@@ -53,7 +52,7 @@ interface Options {
   setHeight: (id: string, height: number) => void;
   /** Mark a screen shown again as an option for this one. */
   tagOption: (frame: FrameModel, option: OptionMark) => void;
-  swapPage: (from: string, to: string) => void;
+  swapPage: (from: string, to: string) => boolean;
   /** Show the page again, for a page that's just been built. */
   reload: (frame: FrameModel) => void;
   rename: (frame: FrameModel, name: string) => void;
@@ -73,6 +72,13 @@ interface Options {
 /** The screen a choice is about, with the options already offered for it: what a new option is seen with. */
 const withOptions = (frames: FrameModel[], source: FrameModel | undefined): FrameModel[] =>
   source ? [source, ...frames.filter((f) => f.optionOf === source.id)] : [];
+
+/** What came of swapping a built draft for its page, for the tool that waits to hear it. */
+function swapped(data: unknown, swapPage: Options['swapPage']): ShellOutcome {
+  const { from, to } = (data ?? {}) as { from?: unknown; to?: unknown };
+  if (typeof from !== 'string' || !isPath(to)) return { error: 'That is not a page of the app.' };
+  return swapPage(from, to) ? {} : { error: 'The board is still opening. Call promote_draft again in a moment.' };
+}
 
 /**
  * What Claude proposes over MCP. Variants (propose_variant): a named variant of
@@ -174,10 +180,8 @@ function useProposals(opts: Options): (msg: Described) => void {
     else answerWith(data, Promise.resolve({ error: 'That is not a page of the app.' }));
   });
 
-  useServerEvent('swap-page', (data) => {
-    const { from, to } = (data ?? {}) as { from?: unknown; to?: unknown };
-    if (typeof from === 'string' && typeof to === 'string' && isPath(to)) latest.current.swapPage(from, to);
-  });
+  // One tab swaps and says so; the others get the board it saves, as any change of another tab's.
+  useClaimedEvent('swap-page', (data) => answerWith(data, Promise.resolve(swapped(data, latest.current.swapPage))));
 
   useClaimedEvent('propose-variant', (data) => {
     const p = parseProposal(data);

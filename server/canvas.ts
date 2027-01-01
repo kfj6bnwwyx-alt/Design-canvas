@@ -153,6 +153,9 @@ interface CanvasConfig {
   project: string;
 }
 
+/** All of it that a program with no page's key is told: what another canvas, an older one too, tells a live one by. */
+const toOthers = ({ project, appPort, safe }: CanvasConfig) => ({ project, appPort, safe });
+
 /** A project's id from the real path of its folder: the same on every start, different for another folder. */
 export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, 16);
 
@@ -429,6 +432,7 @@ interface Parts {
   claude: ClaudeOnCanvas;
   runs: ClaudeRuns;
   stores: Stores;
+  leftOut: PrivateNow;
   /** What the project is, as it is now. */
   detected: () => Promise<ProjectInfo>;
   context: ReturnType<typeof contextCache>;
@@ -465,6 +469,7 @@ async function buildServers(parts: Parts) {
     stories,
     mcp,
     asked,
+    leftOut,
   } = parts;
   const { proxy, root, config, person } = project;
   const { components } = parts;
@@ -494,7 +499,8 @@ async function buildServers(parts: Parts) {
   });
   const { onPageRefused } = opts;
   const routes = canvasRoutes({
-    config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
+    config: async (toPage) =>
+      toPage ? { ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) } : toOthers(config),
     root,
     pageKeys: new PageKeys({
       run: () => runs.workingOn(),
@@ -529,6 +535,7 @@ async function buildServers(parts: Parts) {
     routeSetting: parts.routeSetting,
     mcp,
     comments: stores.comments,
+    privateNow: leftOut,
     edits: stores.edits,
     person,
     shell: oneAddress(shell),
@@ -643,6 +650,7 @@ export async function startCanvas(opts: CanvasOptions): Promise<CanvasServer> {
     claude,
     runs,
     stores,
+    leftOut,
     context,
     drafts,
     devServer,

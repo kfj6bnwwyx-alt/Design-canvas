@@ -4,11 +4,13 @@
 // the screens it told to keep snapshots are told to stop, and nothing they send is saved, since a page left open after
 // its dev server stopped shows a broken state, not the app; once it's back they're told to keep them again.
 
+import { isObject } from '../shared/guards.ts';
 import { NO_PRIVATE_SETTING, type PrivateSetting } from '../shared/privateSelectors.ts';
 import type { InspectorMessage, ShellMessage } from '../shared/protocol.ts';
 import { type SnapshotInfo, snapshotMatch } from '../shared/snapshots.ts';
 import { type FrameOrigins, pagePath } from './frameOrigins.ts';
 import { checked } from './leaveOutStore.ts';
+import { acting, reading } from './pageKey.ts';
 import { sharpener, sharpKey } from './restingSharpen.ts';
 import { SnapshotChanges } from './snapshotChanges.ts';
 import { snapshotDelay } from './snapshotDelay.ts';
@@ -33,7 +35,7 @@ interface FrameSnapshot {
   upAt: number | null;
 }
 
-type Fetch = typeof fetch;
+type Fetch = typeof acting;
 
 /** A snapshot on its way: what's sent, and what must not have changed meanwhile for it still to be sent. */
 interface Pending {
@@ -93,7 +95,7 @@ export class SnapshotStore {
   private downs = 0;
 
   constructor(
-    private readonly fetchFn: Fetch = (...args) => fetch(...args),
+    private readonly fetchFn: Fetch = acting,
     private readonly now: () => number = Date.now,
     private readonly hold = HOLD,
   ) {
@@ -104,9 +106,8 @@ export class SnapshotStore {
   load(): Promise<void> {
     if (this.loaded) return Promise.resolve();
     this.loaded = true;
-    return this.fetchFn(LIST)
-      .then((res) => res.json())
-      .then((body: unknown) => {
+    return reading(LIST, this.fetchFn)
+      .then((body) => {
         const { on, snapshots, leaveOut } = parseSnapshotList(body);
         this.on = on;
         this.leaveOut = checked(leaveOut);
@@ -385,9 +386,8 @@ export class SnapshotStore {
   private async confirmed(frameId: string, pending: Pending): Promise<boolean> {
     const steady = () => this.steady(frameId, pending);
     if (!steady()) return false;
-    const up = await this.fetchFn(APP)
-      .then((res) => res.json())
-      .then((status: { up?: unknown }) => status?.up === true)
+    const up = await reading(APP, this.fetchFn)
+      .then((status) => isObject(status) && status.up === true)
       .catch(() => false);
     if (!up) this.setAppUp(false);
     return up && steady();
@@ -432,9 +432,8 @@ export class SnapshotStore {
 
   private readApp = (): void => {
     if (!this.on && !this.byPage.size) return;
-    this.fetchFn(APP)
-      .then((res) => res.json())
-      .then((body: { up?: unknown }) => this.setAppUp(body?.up === true))
+    reading(APP, this.fetchFn)
+      .then((body) => this.setAppUp(isObject(body) && body.up === true))
       .catch(() => {});
   };
 
@@ -484,9 +483,8 @@ export class SnapshotStore {
    * another canvas making room) shows as none, the screen's live state, rather than a page saying it's missing.
    */
   private reread(): Promise<void> {
-    return this.fetchFn(LIST)
-      .then((res) => res.json())
-      .then((body: unknown) => {
+    return reading(LIST, this.fetchFn)
+      .then((body) => {
         const { snapshots, leaveOut } = parseSnapshotList(body);
         this.byPage.clear();
         for (const s of snapshots) this.keep(s);

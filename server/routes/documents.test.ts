@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_DOC } from '../../src/shared/docs.ts';
 import { projectKey, startCanvas } from '../canvas.ts';
+import { fetchAsPage } from '../fetchAsPage.ts';
 
 let server: http.Server;
 let origin: string;
@@ -24,7 +25,7 @@ afterAll(async () => {
 });
 
 const ask = (where: string, method = 'GET', body?: unknown) =>
-  fetch(`${origin}/__canvas/api/${where}`, {
+  fetchAsPage(`${origin}/__canvas/api/${where}`, {
     method,
     headers: { origin, 'content-type': 'application/json' },
     ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -185,9 +186,9 @@ describe('the document routes', () => {
   });
 
   it('says which project this is, by an id from its folder, the same each time it is asked', async () => {
-    const config = await (await fetch(`${origin}/__canvas/api/config`, { headers: { origin } })).json();
+    const config = await (await fetchAsPage(`${origin}/__canvas/api/config`, { headers: { origin } })).json();
     expect(config.project).toMatch(/^[0-9a-f]{16}$/);
-    const again = await (await fetch(`${origin}/__canvas/api/config`, { headers: { origin } })).json();
+    const again = await (await fetchAsPage(`${origin}/__canvas/api/config`, { headers: { origin } })).json();
     expect(again.project).toBe(config.project);
     expect(projectKey('/some/other/project')).not.toBe(config.project);
     expect(projectKey(await fs.realpath(root))).toBe(config.project);

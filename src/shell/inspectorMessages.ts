@@ -93,7 +93,7 @@ export interface MessageContext {
   onPageReady?: (frameId: string) => void;
   /** A page says an element is selected, other than one measured again. Absent in tests. */
   onElementSelected?: (frameId: string, elementId: string) => boolean;
-  onDescribed: (msg: Message<'described'>) => void;
+  onDescribed: (msg: Message<'described'>, frameId: string) => void;
   onCandidates: (msg: Message<'candidates'>) => void;
   openMenu: (at: MenuAt) => void;
   /** A line over the board. */
@@ -558,7 +558,7 @@ export function handleInspectorMessage(
       ctx.onTreeChanged(frameId);
       break;
     case 'described':
-      ctx.onDescribed(msg);
+      ctx.onDescribed(msg, frameId);
       break;
     case 'candidates':
       ctx.onCandidates(msg);

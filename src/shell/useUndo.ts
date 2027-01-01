@@ -35,6 +35,12 @@ const forward = (h: History<Snapshot>) => stepToChange(h, stepForward, alike);
 export interface UndoApi {
   /** End the current step: something separate from it is about to change. */
   checkpoint: () => void;
+  /**
+   * A person is about to change `subject`: a property of an element, or a token. A change of something else ends the
+   * step before it, however quick; changes of the same thing join. What is said at once (one field changing two
+   * properties) goes by the first of it.
+   */
+  changing: (subject: string) => void;
   /** Like `checkpoint`, for what Claude does: changes it makes within a few seconds of each other are one step. */
   claudeCheckpoint: () => void;
   /** Someone pressed or typed, in a screen's page or on the board: what Claude did before it is a step of its own. */
@@ -47,6 +53,24 @@ export interface UndoApi {
   rewrite: (change: (s: Snapshot) => Snapshot) => void;
   /** Change the history as a whole, for something that touches some steps and not others. */
   reshape: (change: (h: History<Snapshot>) => History<Snapshot>) => void;
+}
+
+/** `changing` of `UndoApi`: ends the step when what a person changes is no longer what they changed last. */
+function useSubjects(settle: () => void) {
+  const last = useRef<string | null>(null);
+  const told = useRef(false);
+  return useCallback(
+    (subject: string) => {
+      if (told.current) return;
+      told.current = true;
+      queueMicrotask(() => {
+        told.current = false;
+      });
+      if (last.current !== subject) settle();
+      last.current = subject;
+    },
+    [settle],
+  );
 }
 
 /**
@@ -96,6 +120,8 @@ export function useUndo(
     return () => clearTimeout(timer.current);
   }, [current, settle]);
 
+  const changing = useSubjects(settle);
+
   // A key is a person's doing too: what Claude did before it is a step of its own, not one with what the key does.
   const personActed = useCallback(() => {
     if (joining.current.isOpen(Date.now())) settle();
@@ -144,6 +170,7 @@ export function useUndo(
 
   return {
     checkpoint: settle,
+    changing,
     claudeCheckpoint,
     personActed,
     undo: () => go(back, true),

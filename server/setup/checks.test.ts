@@ -11,6 +11,7 @@ import {
   type Probes,
   report,
   runChecks,
+  writtenPort,
 } from './checks.ts';
 
 const done = (stdout = '', code: number | null = 0, stderr = ''): CommandResult => ({ code, stdout, stderr });
@@ -312,10 +313,119 @@ describe('a tool that only the project has', () => {
   });
 });
 
+/** What `claude mcp get canvas` prints, as Claude Code 2.1.316 does. */
+const got = (url: string, { scope = 'User config (available in all your projects)', type = 'http', more = '' } = {}) =>
+  `canvas:\n  Scope: ${scope}\n  Status: ✘ Failed to connect\n  Issue: ECONNREFUSED: Unable to connect.\n` +
+  `  Type: ${type}\n  URL: ${url}\n${more}\nTo remove this server, run: claude mcp remove canvas -s user\n`;
+const ENDPOINT = 'http://localhost:4400/__canvas/mcp';
+
+describe('writtenPort', () => {
+  it('is the port of the entry this command writes', () => {
+    expect(writtenPort(got(ENDPOINT))).toBe(4400);
+  });
+
+  it('is none for anything else by that name, or in another scope', () => {
+    for (const text of [
+      '',
+      'No MCP server named "canvas". Run `claude mcp add` to add one.',
+      got(ENDPOINT, { scope: 'Local config (private to you in this project)' }),
+      got(ENDPOINT, { scope: 'Project config (shared via .mcp.json)' }),
+      got(ENDPOINT, { type: 'sse' }),
+      got('http://example.com:4400/__canvas/mcp'),
+      got('http://localhost.example.com:4400/__canvas/mcp'),
+      got('http://127.0.0.1:4400/__canvas/mcp'),
+      got('https://localhost:4400/__canvas/mcp'),
+      got('http://localhost:4400/mcp'),
+      got(`${ENDPOINT}?key=1`),
+      got(ENDPOINT, { more: '  Headers:\n    X-A: b\n' }),
+      got(ENDPOINT, { more: '  OAuth: client_id configured\n' }),
+      'canvas:\n  Scope: User config\n  Type: stdio\n  Command: canvas\n',
+    ])
+      expect(writtenPort(text), text).toBeNull();
+  });
+});
+
 describe('checkConnection with another port already connected', () => {
-  it('says to take the old connection off first, since Claude keeps one of a name', async () => {
-    const { probes } = machine({ 'mcp add': done('', 1, 'MCP server canvas already exists in user config') });
+  /** A Claude Code that keeps one server of a name, and fails what `fails` picks. */
+  function claude(entry: string, fails: (args: string) => boolean = () => false) {
+    let there: string | null = entry;
+    const url = () => /URL: (\S+)/.exec(there ?? '')?.[1];
+    const verbs: Record<string, (args: string[]) => CommandResult> = {
+      list: () => done(there ? `canvas: ${url()} (HTTP)` : ''),
+      get: () => done(there ?? '', there ? 0 : 1),
+      remove: () => {
+        there = null;
+        return done('Removed');
+      },
+      add: (args) => {
+        if (there) return done('', 1, 'MCP server canvas already exists in user config');
+        there = got(args[args.length - 1]);
+        return done('Added');
+      },
+    };
+    const run = vi.fn(async (_bin: string, args: string[]) =>
+      fails(args.join(' ')) ? done('', 1, 'it broke') : verbs[args[1]](args),
+    );
+    return { probes: machine({}, { run }).probes, run, url };
+  }
+  const changes = (run: ReturnType<typeof claude>['run']) =>
+    run.mock.calls.map(([, args]) => args).filter(([, verb]) => verb === 'add' || verb === 'remove');
+  const remove = ['mcp', 'remove', '--scope', 'user', 'canvas'];
+  const byHand = `Run: claude mcp remove --scope user canvas && claude ${connectArgs(4403).join(' ')}`;
+
+  it('replaces its own, and says which port for which', async () => {
+    const { probes, run, url } = claude(got(ENDPOINT));
     const check = await checkConnection(probes, 4403, true);
-    expect(check.fix).toBe(`Run: claude mcp remove --scope user canvas && claude ${connectArgs(4403).join(' ')}`);
+    expect(check).toMatchObject({ ok: true, told: expect.stringMatching(/port 4400.*port 4403/) });
+    expect(changes(run)).toEqual([connectArgs(4403), remove, connectArgs(4403)]);
+    expect(url()).toBe('http://localhost:4403/__canvas/mcp');
+    expect(report([check], 4403).text).toContain('✓ Replaced');
+  });
+
+  it('only looks with --check', async () => {
+    const { probes, run } = claude(got(ENDPOINT));
+    expect((await checkConnection(probes, 4403, false)).ok).toBe(false);
+    expect(changes(run)).toEqual([]);
+  });
+
+  it('leaves anything else by that name alone, and says how to take it off', async () => {
+    for (const entry of [
+      got('http://example.com/mcp'),
+      got(ENDPOINT, { more: '  Headers:\n    X-A: b\n' }),
+      got(ENDPOINT, { scope: 'Local config (private to you in this project)' }),
+    ]) {
+      const { probes, run } = claude(entry);
+      expect(await checkConnection(probes, 4403, true)).toMatchObject({ ok: false, fix: byHand });
+      expect(changes(run)).toEqual([connectArgs(4403)]);
+    }
+  });
+
+  it('changes nothing where the old one can’t be taken off', async () => {
+    const { probes, run, url } = claude(got(ENDPOINT), (args) => args.startsWith('mcp remove'));
+    expect(await checkConnection(probes, 4403, true)).toMatchObject({ ok: false, detail: 'it broke', fix: byHand });
+    expect(changes(run)).toEqual([connectArgs(4403), remove]);
+    expect(url()).toBe(ENDPOINT);
+  });
+
+  it('puts the old one back where the new one can’t be added, and says so', async () => {
+    let adds = 0;
+    const { probes, run, url } = claude(got(ENDPOINT), (args) => args.endsWith(':4403/__canvas/mcp') && ++adds > 1);
+    const check = await checkConnection(probes, 4403, true);
+    expect(check).toMatchObject({
+      ok: false,
+      detail: expect.stringMatching(/it broke.*4400 was put back/),
+      fix: byHand,
+    });
+    expect(changes(run)).toEqual([connectArgs(4403), remove, connectArgs(4403), connectArgs(4400)]);
+    expect(url()).toBe(ENDPOINT);
+  });
+
+  it('says how to put the old one back where it couldn’t', async () => {
+    let adds = 0;
+    const { probes } = claude(got(ENDPOINT), (args) => args.startsWith('mcp add') && ++adds > 1);
+    const check = await checkConnection(probes, 4403, true);
+    expect(check.detail).toContain("couldn't be put back");
+    expect(check.detail).toContain(`claude ${connectArgs(4400).join(' ')}`);
+    expect(check.fix).toBe(`Run: claude ${connectArgs(4403).join(' ')}`);
   });
 });

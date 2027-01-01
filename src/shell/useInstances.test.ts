@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ShellMessage } from '../shared/protocol.ts';
-import { instanceCounts } from './instanceCounts.ts';
+import { instanceCounts, ofCountable, onBoardText } from './instanceCounts.ts';
 import { restingScreens } from './restingScreens.ts';
 import { renderHook } from './testRender.ts';
 import { tellInstances, useInstances } from './useInstances.ts';
@@ -11,6 +11,7 @@ const frames = [{ id: 'a' }, { id: 'b' }];
 const card = {
   countable: 'yes' as 'yes' | 'no',
   id: 'src/Card.tsx#Card',
+  name: 'Card',
   file: 'src/Card.tsx',
   line: 1,
   end: 9,
@@ -78,12 +79,15 @@ describe('useInstances', () => {
     hook.unmount();
   });
 
-  it('asks nothing of the screens for a component whose instances can’t be told', () => {
+  it('asks of one its own elements can’t tell too, by its name, since a page’s build may', () => {
     const { sent, set, hook } = shown();
     sent.length = 0;
-    set({ ...card, countable: 'no' });
-    expect(sent.every(([, m]) => m.type === 'show-instances' && m.ask === null)).toBe(true);
-    expect(instanceCounts.ask()).toBeNull();
+    set({ ...card, id: 'src/Name.tsx#Name', name: 'Name', countable: 'no' });
+    expect(sent.map(([id, m]) => [id, m.type === 'show-instances' && m.ask?.name])).toEqual([
+      ['a', 'Name'],
+      ['b', 'Name'],
+    ]);
+    expect(onBoardText(ofCountable(hook.result.current.on, 'no'))).toBe('The canvas can’t count these here');
     hook.unmount();
   });
 });

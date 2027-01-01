@@ -806,6 +806,65 @@ test('the five tabs and the way to close fit the right panel as it opens and at 
   await clearComments(page);
 });
 
+// A system font wider than macOS's (DejaVu Sans, on many Linux desktops), stood in for by letters set further apart.
+const widerFont = (px: number) => `.panel-tabs, .panel-tabs * { letter-spacing: ${px}px; }`;
+
+test('with a wider system font the tabs give up room and the way to close stays whole', async ({ page }) => {
+  await open(page);
+  const bar = right(page).locator('.panel-tabs');
+  const words = ['Board', 'Layers', 'Controls'];
+  const tabsNow = () =>
+    bar.evaluate((el) =>
+      [...el.querySelectorAll('button')].map((b) => {
+        const { x, width } = b.getBoundingClientRect();
+        const label = b.querySelector('.tab-words');
+        return { x, width, cut: !!label && label.scrollWidth > label.clientWidth };
+      }),
+    );
+  const fits = async () => {
+    const panel = await right(page).boundingBox();
+    if (!panel) throw new Error('not drawn');
+    const tabs = await tabsNow();
+    for (let i = 1; i < tabs.length; i++) expect(tabs[i].x).toBeGreaterThanOrEqual(tabs[i - 1].x + tabs[i - 1].width);
+    const hide = tabs[tabs.length - 1];
+    expect(hide.x + hide.width).toBeLessThanOrEqual(panel.x + panel.width);
+    return { tabs, hide };
+  };
+  const usual = await fits();
+  expect(usual.tabs.filter((t) => t.cut)).toEqual([]);
+  // With the usual font a tab has its room at both sides of its words: about 3.7px each at the width the panel opens with.
+  const sides = await bar.evaluate((el) =>
+    [...el.querySelectorAll('.tab-words')].map(
+      (w) => (w.parentElement as Element).getBoundingClientRect().width - w.getBoundingClientRect().width,
+    ),
+  );
+  for (const room of sides) expect(room).toBeCloseTo(7.4, 0);
+
+  // A little wider, there is still room for the whole words once the space around them is given up.
+  const little = await page.addStyleTag({ content: widerFont(1) });
+  const narrowed = await fits();
+  expect(narrowed.tabs.filter((t) => t.cut)).toEqual([]);
+  expect(narrowed.hide.width).toBe(usual.hide.width);
+  await little.evaluate((el) => (el as Element).remove());
+
+  await page.addStyleTag({ content: widerFont(4) });
+  for (const narrowest of [false, true]) {
+    if (narrowest) await page.getByRole('separator', { name: 'Resize the panel' }).press('Home');
+    const { tabs, hide } = await fits();
+    expect(tabs.some((t) => t.cut)).toBe(true);
+    expect(hide.width).toBeGreaterThanOrEqual(narrowest ? 20 : usual.hide.width);
+    for (const name of words) {
+      const tab = right(page).getByRole('tab', { name, exact: true });
+      await expect(tab).toHaveAttribute('title', name);
+      await expect(tab.locator('.tab-words')).toHaveCSS('text-overflow', 'ellipsis');
+    }
+  }
+  const type = await right(page)
+    .getByRole('tab', { name: 'Controls' })
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  expect(Number.parseFloat(type)).toBeGreaterThanOrEqual(11);
+});
+
 test('with the panel closed, picking an element leaves it closed', async ({ page }) => {
   await open(page);
   await right(page).getByRole('button', { name: 'Hide panel' }).click();

@@ -137,7 +137,7 @@ async function serves(command: string, args: string[], env: Env, work: string): 
     const script = /src="(\/__canvas\/assets\/[^"]+\.js)"/.exec(html)?.[1];
     check(script, 'the board page names its script');
     check((await fetched(new URL(script, board).href)).length > 100_000, 'the board script is served');
-    check((await fetched(`${board}api/config`)).includes('"noApp":true'), 'the canvas answers');
+    check((await fetched(`${board}api/config`)).includes(`"appPort":${appPort}`), 'the canvas answers');
   } finally {
     await running.stop();
   }

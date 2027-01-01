@@ -1,12 +1,13 @@
 import { type RefObject, useEffect, useState } from 'react';
 import { isObject } from '../shared/guards.ts';
 import { parseStories, type Story } from '../shared/stories.ts';
+import { reading } from './pageKey.ts';
 
 function passFocusOn(row: HTMLElement | null) {
   if (row && row === document.activeElement) (row.nextElementSibling as HTMLElement | null)?.focus();
 }
 
-const askServer = (): Promise<unknown> => fetch('/__canvas/api/stories').then((r) => r.json());
+const askServer = (): Promise<unknown> => reading('/__canvas/api/stories');
 
 /** The target's stories: none where it isn't a Storybook. */
 export const askStories = (): Promise<Story[]> => askServer().then(parseStories);

@@ -40,6 +40,8 @@ export interface ComponentInfo {
   page: boolean;
   /** It may be either: a layout, a guard round a page, one of several an entry shows, or a page something else uses. */
   maybePage: boolean;
+  /** One of those that may be either, known to go around pages. It is still treated as one that may be a page. */
+  layout?: true;
   /** The files that import it, each once, never its own. */
   uses: string[];
 }
@@ -69,7 +71,7 @@ export interface ElementAsked {
  * Why the canvas can't tell where an element is written: nothing on it says (`noSource`), its page's word doesn't fit
  * the file (`stale`), its classes are found but nothing ties it to them (`onlyClasses`) or are in several places
  * (`several`) or in none (`notFound`), not everything could be read (`incomplete`), or it is found, in what may be a page
- * or a part (`mayBePage`) or in a part its file doesn't export (`notExported`).
+ * or a part (`mayBePage`), in what goes around pages (`layout`) or in a part its file doesn't export (`notExported`).
  */
 export const UNKNOWN_WHYS = [
   'noSource',
@@ -79,6 +81,7 @@ export const UNKNOWN_WHYS = [
   'notFound',
   'incomplete',
   'mayBePage',
+  'layout',
   'notExported',
 ] as const;
 export type UnknownWhy = (typeof UNKNOWN_WHYS)[number];

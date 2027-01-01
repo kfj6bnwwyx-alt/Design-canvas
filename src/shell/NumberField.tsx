@@ -16,6 +16,7 @@ import type { MenuSpot } from './menuSpot.ts';
 import { SizeTokenMenu, sizeMenuSpot } from './SizeTokenMenu.tsx';
 import { fromToken, tokenEntry } from './tokenField.ts';
 import type { TokenChoice } from './tokenRows.ts';
+import { useFieldDraft } from './useFieldDraft.ts';
 import { useFieldToken } from './useFieldToken.ts';
 import { useScrubLabel } from './useScrubLabel.ts';
 import { useSentValue } from './useSentValue.ts';
@@ -116,17 +117,12 @@ export function NumberField({
   const stepBy = unit === fieldUnit || withUnit ? step : stepPlain;
   const word = parsed && wordFor(parsed, fieldUnit, named);
   const shown = word || shownValue(parsed, withUnit, fieldUnit);
-  const [draft, setDraft] = useState<string | null>(null);
-  // A typed draft is dropped when the value changes underneath it.
-  const [draftFor, setDraftFor] = useState(value);
-  if (draftFor !== value) {
-    setDraftFor(value);
-    setDraft(null);
-  }
+  const [draft, setDraft] = useFieldDraft(value, input);
   const sent = useSentValue(value);
   const start = () => sent.start(() => stepStartNamed(value, fallback, named));
 
   const send = (css: string, n: number) => {
+    setDraft(null);
     tokens.forget();
     sent.remember(n);
     onChange(css);
@@ -168,6 +164,7 @@ export function NumberField({
     e.preventDefault();
     if (key === 'menu') return openMenu();
     if (still) return;
+    setDraft(null);
     // Along the token's family unless Alt is held; a token with no family goes on as a plain value.
     if (!key.alt && tokens.along(key.arrow)) return;
     stepTo(stepBy(start(), key.arrow * (key.shift ? 10 : 1)));

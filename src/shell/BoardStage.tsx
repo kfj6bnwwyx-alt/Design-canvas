@@ -5,6 +5,7 @@ import { docPinSpot } from '../shared/docPins.ts';
 import { AgentMarkers } from './AgentPresence.tsx';
 import { cardHeights } from './cardHeights.ts';
 import type { BoardDomain, ClaudeDomain, CommentsDomain, SelectionDomain, ViewDomain } from './domains.ts';
+import { PartBoundary, unseen } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { Stage } from './Stage.tsx';
 import { tabStopScreen } from './screenTabStop.ts';
@@ -30,6 +31,7 @@ export interface BoardStageProps {
     | 'fitFrame'
     | 'reloadFrame'
     | 'snapshotBack'
+    | 'pageLeaving'
     | 'updateNote'
     | 'updateHeading'
     | 'updateDoc'
@@ -89,16 +91,19 @@ export function BoardStage({ ready, view, board, selection, comments, claude, in
       onFitFrame={board.fitFrame}
       onReloadFrame={board.reloadFrame}
       onSnapshotBack={board.snapshotBack}
+      onFramePageGone={board.pageLeaving}
       onPick={(id) => claude.pickOption(id).catch(claude.report)}
       marker={
-        <AgentMarkers
-          status={claude.status}
-          sayings={claude.sayings}
-          turns={claude.runs.turns}
-          board={ready.board}
-          sizes={board.sizes}
-          rects={comments.pinRects}
-        />
+        <PartBoundary name="Claude’s markers" resetKey={claude.status} wrap={unseen}>
+          <AgentMarkers
+            status={claude.status}
+            sayings={claude.sayings}
+            turns={claude.runs.turns}
+            board={ready.board}
+            sizes={board.sizes}
+            rects={comments.pinRects}
+          />
+        </PartBoundary>
       }
       onEditNote={board.setEditingNote}
       onNoteChange={board.updateNote}

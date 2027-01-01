@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Edit, EditStatus } from '../shared/edit.ts';
 import { type EditHolds, parseHolds } from '../shared/editHolds.ts';
-import { actingAloud, isPageRefused } from './pageKey.ts';
+import { actingAloud, isPageRefused, reading } from './pageKey.ts';
 import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -48,8 +48,7 @@ export function useSentEdits(): SentEditsApi {
   const [unreachable, setUnreachable] = useState(false);
 
   useEffect(() => {
-    fetch(API)
-      .then((r) => r.json())
+    reading(API)
       .then((list) => setSent(byId(list)))
       .catch(() => setUnreachable(true))
       .finally(() => setLoaded(true));

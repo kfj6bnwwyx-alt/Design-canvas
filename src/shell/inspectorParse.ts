@@ -99,6 +99,7 @@ const snapshot = shape({
   cornerTokens: optional(someNames(isTokenName, CORNERS)),
   unreadable: optional(isHostList),
   partTokens: optional(isPartList),
+  radiusMedia: optional(str),
   contents: optional(isContents),
 });
 const clicked = shape({ id: str, tag: str, selector: str, classes: str, text: str, html: str });
@@ -271,6 +272,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     unsure: optional(bool),
     capped: bool,
     marked: bool,
+    told: optional(bool),
     settled: bool,
   },
   'fonts-missing': { fonts: isFontList },

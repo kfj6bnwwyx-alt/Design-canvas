@@ -118,7 +118,7 @@
 .space-menu {
   position: fixed;
   z-index: 10;
-  width: 270px;
+  width: 320px;
   padding: 6px;
   overflow-y: auto;
   border: 1px solid var(--line);
@@ -135,6 +135,12 @@
 .element-bar .space-menu .field input[type="text"] {
   flex: 1;
   width: 0;
+  padding: 0 2px 0 0;
+}
+
+/* Four sides share the row, each with its token button: 12.5 and 128 stay whole beside it. */
+.element-bar .space-menu .field-label {
+  padding: 0 1px 0 4px;
 }
 
 .element-bar .space-menu .icon {

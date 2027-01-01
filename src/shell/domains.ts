@@ -20,6 +20,7 @@ import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
 import { restingScreens } from './restingScreens.ts';
 import { selectEdit, selectIn } from './selectEdit.ts';
+import { after, tokensInSteps } from './undoSteps.ts';
 import type { ActivityViewApi } from './useActivityView.ts';
 import type { AskClaudeApi } from './useAskClaude.ts';
 import type { BoardApi } from './useBoard.ts';
@@ -146,6 +147,8 @@ export interface BoardDomain
   renameDoc: RenameDoc;
   /** Back to the page a link followed on a screen's last-seen snapshot left (snapshotTrail.ts). */
   snapshotBack: (frameId: string) => void;
+  /** A screen's live page has gone, though the screen stays. */
+  pageLeaving: (frameId: string) => void;
   /** What an action on the board couldn't do, said over it. */
   trouble: Trouble;
   /** The target app. */
@@ -225,6 +228,8 @@ export interface EditsDomain
     >,
     Pick<UiApi, 'setScoped'> {
   list: TrackedEdit[];
+  /** Says what a field is about to change, for undo's steps (useUndo.ts). */
+  changing: UndoApi['changing'];
   /** Sent edits that undo took back, or couldn't. */
   takenBack: TakenBackNote[];
   /** Having the canvas write an edit that is only class swaps. */
@@ -373,6 +378,7 @@ interface BoardParts
     | 'activityFailed'
     | 'renameDoc'
     | 'snapshotBack'
+    | 'pageLeaving'
     | 'trouble'
     | 'newScreen'
   > {
@@ -470,21 +476,27 @@ export function selectionDomain(
   };
 }
 
-export function editsDomain(editing: EditingApi, ui: UiApi, direct: DirectSwapsApi): EditsDomain {
+export function editsDomain(
+  editing: EditingApi,
+  ui: UiApi,
+  direct: DirectSwapsApi,
+  history: Pick<UndoApi, 'changing' | 'checkpoint'>,
+): EditsDomain {
   const { edits, sending, sentEdits } = editing;
   return {
     direct,
     list: edits.edits,
-    tokens: editing.tokens,
+    tokens: tokensInSteps(editing.tokens, history),
     fileValues: editing.fileValues,
     changedProps: edits.changedProps,
     offScaleProps: edits.offScaleProps,
     replacedProps: edits.replacedProps,
     overriddenProps: edits.overriddenProps,
     change: edits.change,
+    changing: history.changing,
     held: sending.held,
-    resetElement: sending.resetElement,
-    resetAll: sending.resetAll,
+    resetElement: after(history.checkpoint, sending.resetElement),
+    resetAll: after(history.checkpoint, sending.resetAll),
     isDetached: sending.isDetached,
     reanchor: editing.reanchor,
     variantName: sending.variantName,

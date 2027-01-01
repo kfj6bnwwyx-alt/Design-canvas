@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
-import { type AskRequest, NO_CLAUDE } from '../../src/shared/claude.ts';
+import type { AskRequest } from '../../src/shared/claude.ts';
 import { NEEDS_STORYBOOK, sheetAsked } from '../../src/shared/componentSheet.ts';
 import { isOwnWords } from '../claude/queue.ts';
 import { newTurn } from '../claude/turns.ts';
@@ -78,7 +78,7 @@ describe('toMake', () => {
 
 describe('stopFrom', () => {
   const stopWith = (body: { id?: unknown }) => {
-    const runs = { stop: vi.fn(), state: () => NO_CLAUDE };
+    const runs = { stop: vi.fn() };
     const res = { writeHead: vi.fn(), end: vi.fn(), setHeader: vi.fn() };
     stopFrom(runs, body, res as unknown as ServerResponse);
     return runs.stop;

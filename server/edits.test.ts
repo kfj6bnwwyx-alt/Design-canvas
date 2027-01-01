@@ -197,14 +197,14 @@ describe('the edits API', () => {
     await post('/status', { id: 'e_01', status: 'applied' });
     const res = await post('/status', { id: 'e_01', status: 'verified' });
     expect(await res.json()).toEqual([{ ...edit('e_01'), status: 'verified', sentAt: expect.any(Number) }]);
-    expect(await (await fetch(base)).json()).toHaveLength(1);
+    expect(await (await fetchAsPage(base)).json()).toHaveLength(1);
     await post('/withdraw', {});
   });
 
   it('refuses changes from another site', async () => {
     const res = await post('', { edits: [edit('e_02')] }, { origin: 'http://evil.example' });
     expect(res.status).toBe(403);
-    expect(await (await fetch(base)).json()).toEqual([]);
+    expect(await (await fetchAsPage(base)).json()).toEqual([]);
   });
 
   it('rejects unknown statuses and ids', async () => {

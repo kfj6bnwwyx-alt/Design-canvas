@@ -29,7 +29,8 @@ function onBoard({ outline, selection, components }: Domains) {
         };
   const { open } = components;
   return {
-    onEdit: open && editComponent(open, go, askAddPages, () => reachStore.everyNext()),
+    // One whose outermost element is another component's has none of its own to select and change.
+    onEdit: open && editComponent(open, open.countable === 'no' ? null : go, askAddPages, () => reachStore.everyNext()),
     text: onBoardText(on),
     outlined: on.unmarked ? similar.on : outlined,
     canOutline: alike || (!on.unmarked && (outlined || on.count > 0)),

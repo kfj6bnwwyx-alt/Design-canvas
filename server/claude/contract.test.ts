@@ -46,7 +46,7 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
   let hookRan: string;
   let keyHelperRan: string;
 
-  const state = async (): Promise<ClaudeState> => (await fetch(`${api}/claude`)).json() as Promise<ClaudeState>;
+  const state = async (): Promise<ClaudeState> => (await fetchAsPage(`${api}/claude`)).json() as Promise<ClaudeState>;
   const post = (route: string, body: unknown) =>
     fetchAsPage(`${api}/claude/${route}`, {
       method: 'POST',

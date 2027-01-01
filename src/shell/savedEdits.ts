@@ -8,6 +8,7 @@ import type { TrackedEdit } from '../model/edits.ts';
 import { type HeldEdits, keptOf, parseSavedEdits } from '../model/savedEditsParse.ts';
 import { isObject } from '../shared/guards.ts';
 import { EDITS_VERSION, TRACKED_REVISION } from '../shared/trackedEdits.ts';
+import { acting } from './pageKey.ts';
 
 const MAX_SAVED = 2_000_000;
 
@@ -64,7 +65,7 @@ export interface ProjectEdits {
 /** The project's edits, from the server; null when it can't be reached. None when it holds nothing readable. */
 export async function fetchEdits(): Promise<ProjectEdits | null> {
   try {
-    const res = await fetch(TRACKED_API);
+    const res = await acting(TRACKED_API);
     if (!res.ok) return null;
     return { edits: parseSavedEdits(await res.json()), revision: res.headers.get(TRACKED_REVISION) };
   } catch {

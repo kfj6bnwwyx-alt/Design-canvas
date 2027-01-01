@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { normalizeText, resolveAnchor, textOf } from './anchors.ts';
+import { certainElement, normalizeText, resolveAnchor, textOf } from './anchors.ts';
 
 const page = (html: string) => {
   document.body.innerHTML = html;
@@ -146,4 +146,21 @@ it('never takes another element for one it knows only as blocks: they say how lo
   const text = '████';
   expect(resolveAnchor({ selector: 'li:nth-of-type(2)', text })?.how).toBe('exact');
   expect(resolveAnchor({ selector: 'li.gone.old', text, html: '<li class="row new">' })).toBeNull();
+});
+
+describe('certainElement', () => {
+  it('is what the selector still finds with its text, never what a fallback finds', () => {
+    page('<button class="b">Go</button>');
+    expect(certainElement({ selector: 'button.b', text: 'Go' })).toBe($('button'));
+    expect(resolveAnchor({ selector: 'button.a', text: 'Go', html: '<button class="b">' })?.how).toBe('moved');
+    expect(certainElement({ selector: 'button.a', text: 'Go', html: '<button class="b">' })).toBeNull();
+    expect(certainElement({ selector: 'button.b', text: 'Stop' })).toBeNull();
+  });
+
+  it('with no text to confirm it, asks for the recorded tag and classes', () => {
+    page('<div id="x" class="card"></div>');
+    expect(certainElement({ selector: '#x', text: '', html: '<div class="card">' })).toBe($('#x'));
+    expect(certainElement({ selector: '#x', text: '', html: '<div class="menu">' })).toBeNull();
+    expect(certainElement({ selector: '#x', text: '' })).toBeNull();
+  });
 });

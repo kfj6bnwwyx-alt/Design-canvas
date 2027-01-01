@@ -58,8 +58,8 @@ jobs:
       # machine has no sandbox, which the flows, written where there is one, don't expect.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap socat
       # The board's type is the system's (`system-ui`), and the flows were written against macOS's. The runner's
-      # default, DejaVu Sans, is about a tenth wider: a screen's name then reaches under the bar at its element, and
-      # the right panel's four tabs run 9 px past its edge (docs/gaps.md). Liberation Sans is close to macOS's width.
+      # default, DejaVu Sans, is about a tenth wider: a screen's name then reaches under the bar at its element
+      # (docs/gaps.md). Liberation Sans is close to macOS's width.
       - run: |
           mkdir -p ~/.config/fontconfig
           cat > ~/.config/fontconfig/fonts.conf <<'XML'

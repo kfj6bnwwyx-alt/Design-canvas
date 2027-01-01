@@ -3,6 +3,7 @@
 // guess. Where some have more parts than others, a tag says too little to go by, and those parts are listed apart. Pure.
 
 import { MAX_EXAMPLES, type MatchPart, type MatchRead, type Varies } from '../shared/makeComponent.ts';
+import { isPropName } from '../shared/propName.ts';
 import { STYLE_PROPS, type StyleProp } from '../shared/protocol.ts';
 import { clip } from '../shared/text.ts';
 
@@ -15,12 +16,10 @@ const PLAIN = new Set(
   ),
 );
 const BY_TAG: Record<string, string> = { button: 'label', time: 'date', color: 'textColor' };
-/** No name for a prop: a word of the language, or one a framework keeps to itself. */
-const KEPT = new Set(
-  'arguments async await break case catch children class classname const constructor continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface is key let new null package private protected prototype public ref return slot static style super switch this throw true try typeof var void while with yield'.split(
-    ' ',
-  ),
-);
+/** What a prop may be called and yet says something else to whoever reads the code. */
+const MISLEADING = new Set(['async', 'classname', 'is', 'prototype', 'slot', 'style']);
+const isGood = (name: string): boolean =>
+  isPropName(name) && isPropName(name.toLowerCase()) && !MISLEADING.has(name.toLowerCase());
 
 const camel = (hint: string): string =>
   hint
@@ -34,7 +33,7 @@ function nameOf({ kind, hint }: MatchPart): string {
   if (/^h[1-6]$/.test(hint)) return 'title';
   if (Object.hasOwn(BY_TAG, hint)) return BY_TAG[hint];
   const name = PLAIN.has(hint) ? '' : camel(hint);
-  return /^[a-z]/.test(name) && !KEPT.has(name.toLowerCase()) ? name : kind;
+  return isGood(name) ? name : kind;
 }
 
 /** Each with a name of its own: the second `text` is `text2`, unless something is called that. */
@@ -94,6 +93,8 @@ function pairing(matches: MatchRead[]): { isApart: (part: MatchPart) => boolean;
 export interface KeyedVaries extends Varies {
   /** What it is kept by, while the matches change. */
   key: string;
+  /** Where it is and what it goes by there, whatever it's paired by. */
+  place: string;
 }
 
 /** What the matches have of one part: its values, and which of them have it. */
@@ -136,6 +137,7 @@ export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
     if (!alone && (isSame(part) || (!unpaired && !missing && values.size < 2))) continue;
     varies.push({
       key,
+      place: placeOf(part),
       path: part.path,
       kind: part.kind,
       name: nameOf(part),
@@ -149,7 +151,8 @@ export function keyedVaries(matches: MatchRead[]): KeyedVaries[] {
   return varies;
 }
 
-export const whatVaries = (matches: MatchRead[]): Varies[] => keyedVaries(matches).map(({ key: _, ...v }) => v);
+export const whatVaries = (matches: MatchRead[]): Varies[] =>
+  keyedVaries(matches).map(({ key: _, place: __, ...v }) => v);
 
 /** A style, or the classes, that aren't the same for every match. */
 export interface LookVaries {

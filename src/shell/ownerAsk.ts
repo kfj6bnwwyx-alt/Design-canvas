@@ -3,6 +3,7 @@
 import { type ElementAsked, type Owner, UNKNOWN_WHYS } from '../shared/components.ts';
 import { draftSlug } from '../shared/drafts.ts';
 import { isObject, str } from '../shared/guards.ts';
+import { acting } from './pageKey.ts';
 
 export type Asked = Pick<ElementAsked, 'classes' | 'html' | 'text'> & {
   id: string;
@@ -46,7 +47,7 @@ function isOwner(v: unknown): v is Owner {
 }
 
 /** Where an element is written; null when the server couldn't say. */
-export async function askOwner(el: Asked, ask: typeof fetch = fetch): Promise<Owner | null> {
+export async function askOwner(el: Asked, ask: typeof acting = acting): Promise<Owner | null> {
   const { classes, html, text, source = null } = el;
   try {
     const res = await ask('/__canvas/api/components/owner', {

@@ -1,6 +1,7 @@
 // The other instances of a component, in the check of a change to it: what was found of them, and what is said of it.
 // The element the change was made on decides verified or failed (verdict.ts). Where the change goes everywhere, others
-// that differ are only said: each may be a variant. Where it goes to one use, one that changed too fails it only where it
+// that differ are only said, since each may be a variant, unless every one of them certainly should have changed and
+// is as it was: the change wasn't made for every one then, and it fails. Where it goes to one use, one that changed too fails it only where it
 // certainly comes from another use; else it may be the same one drawn again, and is said. Where they weren't compared,
 // that is said too. Pure; otherChecks.ts does the reading.
 
@@ -28,17 +29,23 @@ export interface OthersSay {
   failed?: string;
 }
 
-/** What the edit asks of an element in this screen: its all-widths changes, under those for the screen's size. */
-export function expectedOn(t: TrackedEdit, frame: FrameModel): Wanted {
+/** One side of the edit's changes in this screen: its all-widths ones, under those for the screen's size. */
+function valuesOn(t: TrackedEdit, frame: FrameModel, side: 'from' | 'to'): Wanted {
   const { media } = deviceByName(deviceOf(frame).name);
-  const want: Wanted = {};
+  const values: Wanted = {};
   for (const c of t.edit.changes) {
-    const value = t.values[changeKey(c.prop, c.media)]?.to;
+    const value = t.values[changeKey(c.prop, c.media)]?.[side];
     if (value === undefined || (c.media && c.media !== media)) continue;
-    if (c.media || want[c.prop as StyleProp] === undefined) want[c.prop as StyleProp] = value;
+    if (c.media || values[c.prop as StyleProp] === undefined) values[c.prop as StyleProp] = value;
   }
-  return want;
+  return values;
 }
+
+/** What the edit asks of an element in this screen. */
+export const expectedOn = (t: TrackedEdit, frame: FrameModel): Wanted => valuesOn(t, frame, 'to');
+
+/** What the element it was made on had before it, in this screen. */
+export const heldOn = (t: TrackedEdit, frame: FrameModel): Wanted => valuesOn(t, frame, 'from');
 
 /** Whether two edits change one property, whatever the width. */
 export const shareProp = (a: TrackedEdit, b: TrackedEdit): boolean =>
@@ -113,15 +120,42 @@ export interface Differing extends Tally {
   partly: StyleProp[] | null;
   /** How many were left out, having a change of their own. */
   own: number;
+  /** Every one was compared and certainly should have changed, and is as it was. */
+  missed: boolean;
 }
 
-export function differing(
-  screens: readonly { want: Wanted; instances: readonly Instance[] }[],
-  why: string[] = [],
-): Differing {
+/** What one screen has of the others. */
+export interface ScreenOthers {
+  want: Wanted;
+  instances: readonly Instance[];
+  /** What the changed element had before; left out where that doesn't say what these had. */
+  was?: Wanted;
+  /** The changed element is in this screen, so its page is known to have the new code. */
+  shown?: boolean;
+}
+
+/**
+ * Whether one is certainly as it was and was to change: of the same tag and classes, so nothing of its own sets what was
+ * asked, and in each property still at the value the changed one had.
+ */
+function stayed({ want, was }: ScreenOthers, i: Instance): boolean {
+  if (!i.like || !was) return false;
+  const before = propsOf(want).map((p) => [p, was[p]] as const);
+  if (before.some(([, value]) => value === undefined)) return false;
+  return lacks(want, i).length === before.length && differences(Object.fromEntries(before), i.styles).length === 0;
+}
+
+const compared = (s: ScreenOthers): Instance[] => s.instances.filter((i) => !i.own);
+
+/** Whether none of them took a change each certainly should have; one screen at least is known to be up to date. */
+const missedAll = (screens: readonly ScreenOthers[]): boolean =>
+  screens.some((s) => s.shown && compared(s).length > 0) &&
+  screens.every((s) => compared(s).every((i) => stayed(s, i)));
+
+export function differing(screens: readonly ScreenOthers[], why: string[] = []): Differing {
   // One with a change of its own is as that change has it.
-  const all = screens.flatMap(({ want, instances }) =>
-    instances.filter((i) => !i.own).map((i) => ({ i, off: lacks(want, i), asked: propsOf(want).length })),
+  const all = screens.flatMap((s) =>
+    compared(s).map((i) => ({ i, off: lacks(s.want, i), asked: propsOf(s.want).length })),
   );
   const off = all.filter((x) => x.off.length > 0);
   const took = off.some((x) => x.off.length < x.asked);
@@ -133,6 +167,7 @@ export function differing(
     alike: off.filter((x) => x.i.like).length,
     partly: took ? [...new Set(screens.flatMap((s) => propsOf(s.want)))].filter(inAny) : null,
     own: screens.flatMap((s) => s.instances).filter((i) => i.own).length,
+    missed: !why.length && missedAll(screens),
   };
 }
 
@@ -154,6 +189,7 @@ const whyNone = ({ why, compared, own }: Tally & { own: number }): string[] => (
 export function saidOfEvery(d: Differing): OthersSay {
   const why = whyNone(d);
   if (!d.compared && !why.length) return { note: NONE_FOUND };
+  if (d.missed) return { failed: notChanged(d) };
   return joined(notChanged(d), notCompared({ why, compared: d.compared }));
 }
 

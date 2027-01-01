@@ -501,3 +501,32 @@ test('an undone edit that Claude applies anyway comes back as a change to put ba
   await client.close();
   await page.getByRole('button', { name: 'Discard edit' }).click();
 });
+
+test('two fields changed by keyboard alone, however quick, are two steps of undo', async ({ page }) => {
+  await open(page);
+  const header = screen(page, 0).locator('.card-header');
+  await header.click();
+  await expect(page.locator('.sel-name')).toHaveText('div.card-header');
+  const style = (prop: 'fontSize' | 'fontWeight') => header.evaluate((el, p) => getComputedStyle(el)[p], prop);
+  const was = { size: await style('fontSize'), weight: await style('fontWeight') };
+
+  const size = page.locator('.field[title="font-size"] input');
+  // The same field, pressed again and again, is one step.
+  await size.focus();
+  await size.press('Shift+ArrowUp');
+  await size.press('ArrowUp');
+  await expect.poll(() => style('fontSize')).not.toBe(was.size);
+  const sizeNow = await style('fontSize');
+  // Then another, with no wait and no press of the pointer.
+  await page.getByRole('combobox', { name: 'Font weight' }).selectOption('700');
+  await expect.poll(() => style('fontWeight')).toBe('700');
+
+  await undo(page).click();
+  await expect.poll(() => style('fontWeight')).toBe(was.weight);
+  expect(await style('fontSize')).toBe(sizeNow);
+  await undo(page).click();
+  await expect.poll(() => style('fontSize')).toBe(was.size);
+  await redo(page).click();
+  await expect.poll(() => style('fontSize')).toBe(sizeNow);
+  expect(await style('fontWeight')).toBe(was.weight);
+});

@@ -52,10 +52,9 @@ const promoter =
     promoteDraft(
       {
         drafts,
-        canvasOpen: claude.canvasOpen,
         pageServed: async (p) => !noApp && (await pageServed(target.live, p)),
-        moveThreads: (from, to) => comments.movePage(from, to, person),
         swapPage: claude.swapPage,
+        moveThreads: (from, to) => comments.movePage(from, to, person),
       },
       slug,
       page,

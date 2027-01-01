@@ -12,7 +12,8 @@ import type { TokenChoice } from './tokenRows.ts';
 export interface FieldProps {
   el: ElementSnapshot;
   changed: Set<string>;
-  onChange: (prop: StyleProp, value: string) => void;
+  /** `part`: which part of the property, where one property has a field for each of several. */
+  onChange: (prop: StyleProp, value: string, part?: string) => void;
 }
 
 const fieldClass = (changed: Set<string>, prop: StyleProp, extra = '') =>

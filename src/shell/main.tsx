@@ -12,11 +12,10 @@ import { screenPointer, watchFramePointer } from './framePointer.ts';
 import { screenGate, watchOwnInput } from './frameShortcuts.ts';
 import { ProjectImages } from './markdownImages.ts';
 import { measuredHeading } from './measureHeadings.ts';
+import { PageGate } from './PageGate.tsx';
 import { reportCaught } from './PartBoundary.tsx';
-import { startPageKey } from './pageKey.ts';
 import { watchPointerSpot } from './pointerSpot.ts';
 
-startPageKey();
 measureWith(measuredHeading);
 watchOwnInput(screenGate);
 watchFramePointer(screenPointer);
@@ -28,7 +27,9 @@ createRoot(root, { onCaughtError: reportCaught }).render(
   <StrictMode>
     <ErrorBoundary>
       <ProjectImages.Provider value={projectImageUrl}>
-        <App />
+        <PageGate>
+          <App />
+        </PageGate>
       </ProjectImages.Provider>
     </ErrorBoundary>
   </StrictMode>,

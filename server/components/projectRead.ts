@@ -83,12 +83,19 @@ function usesOf(graph: ModuleGraph): Map<string, Set<string>> {
   return uses;
 }
 
+/** Whether a component certainly goes around pages: no route shows it as one, and nothing uses it for anything else. */
+function isLayout(pages: ProjectPages, id: string, uses: string[]): boolean {
+  const placedBy = pages.layouts.get(id);
+  return !!placedBy && !pages.components.has(id) && uses.every((user) => placedBy.has(user));
+}
+
 /** What a component is, by who shows it as a page and who uses it. */
-function kindOf(pages: ProjectPages, id: string, uses: string[]): { page: boolean; maybePage: boolean } {
+function kindOf(pages: ProjectPages, id: string, uses: string[]): Pick<ComponentInfo, 'page' | 'maybePage' | 'layout'> {
   const shownBy = pages.components.get(id);
   const isBoth = !!shownBy && uses.some((user) => !shownBy.has(user));
   const page = !!shownBy && !isBoth && !pages.maybeComponents.has(id);
-  return { page, maybePage: !page && (!!shownBy || pages.maybeComponents.has(id)) };
+  const maybePage = !page && (!!shownBy || pages.maybeComponents.has(id));
+  return { page, maybePage, ...(isLayout(pages, id, uses) && { layout: true }) };
 }
 
 const sorted = (all: Iterable<string>): string[] => [...all].sort();

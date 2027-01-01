@@ -10,7 +10,7 @@ import { CLAIMED } from '../claude/approvals.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { RoutePages } from '../detect/routes.ts';
 import { MAX_ELEMENT_HTML, MAX_SWAP_CSS } from '../draftFromPage.ts';
-import type { DraftFiles } from '../drafts.ts';
+import type { DraftFiles, Promoted } from '../drafts.ts';
 import { judgeRoute, whyNotRoute } from '../routeVerdict.ts';
 import type { SnapshotFiles } from '../snapshots.ts';
 import { draftSource, type PageSources } from './draftSource.ts';
@@ -37,8 +37,8 @@ export interface DraftOptions {
   whyNotKnown: (page: string) => Promise<string | null>;
   /** The shell's current names, whose screens say which pages the board already shows. */
   names?: () => NamedThing[];
-  /** Swap a draft for a built page on the board; returns why it couldn't, or null. */
-  promote: (slug: string, page: string) => Promise<string | null>;
+  /** Swap a draft for a built page on the board: where its file is kept, or why it couldn't be done. */
+  promote: (slug: string, page: string) => Promise<Promoted>;
   setStatus: (status: AgentStatus | null) => void;
   /** It's a run the canvas started. */
   run: boolean;
@@ -214,14 +214,16 @@ function registerPromoteDraft(
   server: McpServer,
   { promote, catchAll, routes, whyNotKnown, names, setStatus, run, claim }: DraftOptions,
 ) {
-  const swap = async (slug: string, page: string) => (claim(draftFile(slug)) ? promote(slug, page) : CLAIMED);
+  const swap = async (slug: string, page: string): Promise<Promoted> =>
+    claim(draftFile(slug)) ? promote(slug, page) : { why: CLAIMED };
   server.registerTool(
     'promote_draft',
     {
       title: 'Swap a draft for the page you built',
       description:
         "Once a draft's page is built in source and served by the app, put the real page where the draft was: its " +
-        'screens keep their place and name, its comment threads move to the new page, and the draft file is removed. ' +
+        'screens keep their place and name, its comment threads move to the new page, and the draft file is moved to .canvas/drafts/.removed/ (`kept` in ' +
+        'the reply), never deleted. It waits for the open board to say it swapped; if none does, nothing is changed. ' +
         'An app that answers every path (a single-page app) serves any page, so the page is checked against the ' +
         'routes the project names (its route files and router; a sitemap is often partial, so it never counts ' +
         'against a page). A page the board already shows, and /, are always taken as real. If the routes were read and ' +
@@ -258,13 +260,14 @@ function registerPromoteDraft(
             )
           : null;
       if (verdict?.kind === 'missing' && !force) return error(whyNotRoute(page, verdict.near));
-      const why = await swap(slug, page);
-      if (why) return error(why);
+      const done = await swap(slug, page);
+      if ('why' in done) return error(done.why);
       setStatus({ text: `Swapped the draft for ${page}`, page });
       // A page the project's routes name needs no check; any other the app answers for may be nothing.
       return text({
         ok: true,
         page,
+        kept: done.kept,
         ...(spa && verdict?.kind !== 'known' && { note: catchAllNote(`${page} exists`) }),
       });
     },
