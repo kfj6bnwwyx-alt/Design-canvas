@@ -510,6 +510,7 @@ describe('acting on the canvas', () => {
     'POST comments/resolve': [post('comments/resolve', { id: 't1' })],
     'POST comments/move': [post('comments/move', { id: 't1', anchor: thread.anchor })],
     'POST comments/delete': [post('comments/delete', { id: 't1' })],
+    'POST comments/describe': [post('comments/describe', { id: 't1', element: thread.anchor })],
     'POST comments/ask': [post('comments/ask', { id: 't1' })],
     'any edits/tracked': [
       ['PUT', 'edits/tracked', { edits: [{ edit }] }],
@@ -554,6 +555,7 @@ describe('acting on the canvas', () => {
     'POST comments/resolve',
     'POST comments/move',
     'POST comments/delete',
+    'POST comments/describe',
     'POST edits/withdraw',
     'POST edits',
     'POST edits/direct',

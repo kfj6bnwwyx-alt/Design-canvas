@@ -26,7 +26,7 @@ interface Options {
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'getView'>;
   /** The screens whose last-seen snapshot can be read. */
   snapshots: ReturnType<typeof useSnapshotReading>;
-  comments: Pick<CommentsApi, 'create' | 'move' | 'threads'>;
+  comments: Pick<CommentsApi, 'create' | 'describeAgain' | 'move' | 'threads'>;
   ui: Pick<UiApi, 'tool' | 'setTool'>;
   panels: Pick<PanelsApi, 'showRight' | 'commentToolOn' | 'commented' | 'commentToolOff'>;
   claude: { runs: Pick<ClaudeRunsApi, 'turns'> };

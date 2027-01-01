@@ -133,7 +133,8 @@ export function useShell(): ShellView {
       seePages: (links) => setSeenPages((seen) => mergePages(seen, links)),
       setPointerOver: ui.setPointerOver,
       setSpaceHeld: ui.setSpaceHeld,
-      onDescribed: (msg) => {
+      onDescribed: (msg, frameId) => {
+        commentFlow.onDescribed(msg, frameId);
         onProposed(msg);
         onPointed(msg);
         onLineDescribed(msg);

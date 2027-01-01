@@ -2,7 +2,7 @@ import { sheetAt } from '../shared/componentSheet.ts';
 import type { TreeAnswer, TreeAsk } from '../shared/elementTree.ts';
 import { isInstancesAsk } from '../shared/instances.ts';
 import type { InspectMode, InspectorMessage, ShellMessage } from '../shared/protocol.ts';
-import { resolveAnchor } from './anchors.ts';
+import { certainElement, resolveAnchor } from './anchors.ts';
 import { pageArrived } from './arrival.ts';
 import { candidatesFor } from './candidates.ts';
 import { probeClasses } from './classProbe.ts';
@@ -91,8 +91,10 @@ function answerDescribe({ send, registry, previews }: InspectorParts, requestId:
 }
 
 /** The element a question is about: asked with its markup, one whose classes changed since is found again. */
-const describedBy = (msg: Extract<ShellMessage, { type: 'describe' }>): Element | null =>
-  msg.html === undefined ? resolveSelector(msg.selector) : (resolveAnchor(msg)?.el ?? null);
+function describedBy(msg: Extract<ShellMessage, { type: 'describe' }>): Element | null {
+  if (msg.certain) return certainElement(msg);
+  return msg.html === undefined ? resolveSelector(msg.selector) : (resolveAnchor(msg)?.el ?? null);
+}
 
 function answerReach(
   { send, countReach }: InspectorParts,

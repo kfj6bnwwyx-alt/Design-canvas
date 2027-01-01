@@ -5,12 +5,14 @@ import type { CommentAnchor } from '../shared/comment.ts';
 import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { Inspectors } from './bridge.ts';
 import { useCommentLetGo } from './commentLetGo.ts';
+import { useDescribeAgain } from './describeAgain.ts';
 import { isOnHiddenDoc } from './docThreads.ts';
 import { clickedAnchor, type PinRectStore, type PlacedPins, placePins, spotToShow } from './pins.ts';
 import type { Tool } from './Stage.tsx';
 import type { CameraApi } from './useCamera.ts';
 import { type CommentDraft, type FloatingComment, useCommentFocus } from './useCommentFocus.ts';
 import type { CommentsApi } from './useComments.ts';
+import type { Described } from './useDescribe.ts';
 import type { PanelsApi } from './usePanels.ts';
 import { usePinTracking } from './usePinTracking.ts';
 
@@ -27,7 +29,7 @@ interface Options {
   /** Screens whose pins are followed in their last-seen snapshot (`connected` counts them). */
   reading?: Record<string, boolean>;
   activeFrame: FrameModel | undefined;
-  comments: Pick<CommentsApi, 'create' | 'move' | 'threads'>;
+  comments: Pick<CommentsApi, 'create' | 'describeAgain' | 'move' | 'threads'>;
   camera: Pick<CameraApi, 'animateTo' | 'fitting' | 'getView'>;
   inspectors: Inspectors;
   /** The element Claude is working on in each screen, followed with the pins. */
@@ -70,6 +72,8 @@ export interface CommentFlowApi {
   cancelDraft: () => void;
   closeFloating: () => void;
   openFloating: (id: string, frameId: string | null) => void;
+  /** A screen's answer about the element of a thread just opened. */
+  onDescribed: (msg: Described, frameId: string) => void;
   /** A new page load follows its pins afresh. */
   pageLoaded: (frameId: string) => void;
   /** A new load of a screen's snapshot is told its pins again, the ones drawn standing meanwhile. */
@@ -101,6 +105,14 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     openId,
     inspectors,
     agentMarks: opts.agentMarks,
+  });
+  const again = useDescribeAgain({
+    frames,
+    connected,
+    reading: opts.reading,
+    threads: comments.threads,
+    inspectors,
+    save: comments.describeAgain,
   });
   const placed = () => placePins(comments.threads, frames, sizes, connected, pinRects.get(), opts.docs);
 
@@ -147,6 +159,7 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
       setFloating(null);
       setOpenThread(id);
       setCommentError('');
+      again.opened(id);
       // Read now, not from the last render: pins move as pages scroll without re-rendering the shell.
       const spot = id && spotToShow(placed().spots, id, opts.activeFrame?.id);
       if (!spot) return;
@@ -183,7 +196,9 @@ export function useCommentFlow(opts: Options): CommentFlowApi {
     openFloating: (id, frameId) => {
       setOpenThread(null);
       setFloating({ id, frameId });
+      again.opened(id);
     },
+    onDescribed: again.onDescribed,
     pageLoaded,
     followAgain,
   };
