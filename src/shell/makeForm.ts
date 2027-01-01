@@ -12,11 +12,13 @@ import {
   type MatchRead,
   nameTaken,
   type Replaced,
+  type Varies,
 } from '../shared/makeComponent.ts';
 import { pageKey } from '../shared/paths.ts';
 import type { TakenOut } from '../shared/similar.ts';
 import type { Label } from './componentLabel.ts';
-import { type KeyedVaries, keyedVaries, type LookVaries } from './whatVaries.ts';
+import type { VariesRow } from './propChoices.ts';
+import type { KeyedVaries, LookVaries } from './whatVaries.ts';
 
 /** One is offered for what is written out in a page, or looks repeated: not for a component, nor what can't be told. */
 export const canMake = (kind: Label['kind']): boolean => kind === 'one-off' || kind === 'repeated';
@@ -38,12 +40,6 @@ export function uncertainName(name: string, known: ComponentNames | null | undef
   if (known === undefined) return 'Checking the name…';
   return `Not all of the project could be read, so it may have a ${name} already.`;
 }
-
-/** What differs between the matches left in, each ticked as the person has it, and no more than a request takes. */
-export const variesRows = (matches: MatchRead[], ticked: ReadonlyMap<string, boolean>): KeyedVaries[] =>
-  keyedVaries(matches)
-    .slice(0, MAX_VARIES)
-    .map((v) => ({ ...v, on: ticked.get(v.key) ?? v.on }));
 
 /** What is said under what varies: that there may be more, or that nothing does and what was compared for that. */
 export function variesNotes(matches: readonly MatchRead[], varies: readonly KeyedVaries[]): string[] {
@@ -128,6 +124,20 @@ export function adviceFor(matches: readonly MatchRead[]): string | null {
   return `Found in ${many} on the board.${helps}`;
 }
 
+/** Said beside the button, since the field that says why may be scrolled out of view. */
+export function namesText(varies: readonly VariesRow[]): string | null {
+  const bad = varies.filter((v) => v.problem).length;
+  if (!bad) return null;
+  return bad === 1 ? 'A prop’s name can’t be used.' : `${bad} props’ names can’t be used.`;
+}
+
+/** What varies as a request has it: one that is no prop goes by what the page calls it. */
+const sentVaries = ({ key: _, place: __, problem: ___, pageName, chosen, ...v }: VariesRow): Varies => ({
+  ...v,
+  ...(v.on ? chosen && { chosen } : { name: pageName }),
+  values: v.values.slice(0, MAX_EXAMPLES),
+});
+
 /** Said beside the button: what these screens have isn't in the list, so it isn't in the request. */
 export const unansweredText = (screens: number): string | null =>
   screens
@@ -136,13 +146,13 @@ export const unansweredText = (screens: number): string | null =>
 
 export function requestOf(
   name: string,
-  varies: KeyedVaries[],
+  varies: VariesRow[],
   rows: MatchRow[],
   looks: LookVaries[] = [],
 ): Omit<MakeRequest, 'key'> {
   return {
     name,
-    varies: varies.map(({ key: _, ...v }) => ({ ...v, values: v.values.slice(0, MAX_EXAMPLES) })),
+    varies: varies.map(sentVaries),
     replace: chosenRows(rows).map(
       ({ page, selector, read }): Replaced => ({ page, selector, ...(read.source && { source: read.source }) }),
     ),
@@ -157,10 +167,12 @@ export interface MakeForm {
   problem: string | null;
   /** Why the name may be taken without the canvas knowing. */
   uncertain: string | null;
-  varies: KeyedVaries[];
+  varies: VariesRow[];
   /** How the matches' own look differs, for Claude to keep. */
   looks: LookVaries[];
   setVaries: (key: string, on: boolean) => void;
+  /** Call a prop something else. */
+  setProp: (key: string, name: string) => void;
   rows: MatchRow[];
   /** Leave a match out, or put it back. */
   setRow: (row: MatchRow, isIn: boolean) => void;

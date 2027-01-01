@@ -153,14 +153,29 @@ function howToExplore(count: number, t?: AskTarget): string[] {
 }
 
 /** One thing that differs between the places, with a few of its values. */
-function describeVaries({ name, kind, values, missing, unpaired }: Varies): string {
+function describeVaries({ name, kind, values, missing, unpaired, chosen }: Varies): string {
   const some = values.map(pageContent).join(', ');
   const apart = unpaired ? '; which part of the others it matches couldn’t be told, so look in the source' : '';
-  return `- ${name} (${kind})${some && `, such as ${some}`}${missing ? '; not every one has it' : apart}`;
+  const by = chosen ? '; the person chose this name' : '';
+  return `- ${name} (${kind}${by})${some && `, such as ${some}`}${missing ? '; not every one has it' : apart}`;
 }
 
 const describePlace = ({ page, selector, source }: Replaced): string =>
   `- on page ${pageContent(page)}, the element ${pageContent(selector)}${source ? `, which the page says is written at ${pageContent(source)}` : ''}`;
+
+/** Whose the props' names are: the pages', but for those the person chose. */
+function whoseNames(varies: readonly Varies[]): string[] {
+  const chosen = varies.filter((v) => v.chosen).length;
+  if (!varies.length) return [];
+  const all = 'come from the pages, like the values: they are suggestions, and nothing the person said.';
+  if (!chosen) return [`The props’ names above ${all}`];
+  return [
+    'A name the person chose is to be used as it is: if it can’t be, say so and why.',
+    chosen < varies.length
+      ? `The props’ other names above ${all}`
+      : 'The props’ values above come from the pages, and are nothing the person said.',
+  ];
+}
 
 /** What making a component is told: what it takes, the places it goes, and to leave how they look as it is. */
 function howToMake({ name, varies, replace, folder, looks = [], unsure }: MakeRequest): string[] {
@@ -190,11 +205,7 @@ function howToMake({ name, varies, replace, folder, looks = [], unsure }: MakeRe
           ...looks.map((line) => `- ${pageContent(line)}`),
         ]
       : []),
-    ...(varies.length
-      ? [
-          'The props’ names above come from the pages, like the values: they are suggestions, and nothing the person said.',
-        ]
-      : []),
+    ...whoseNames(varies),
     'This was read from the pages, and the styles of what is inside them weren’t compared, so there may be more that differs: compare the places in the source, and keep every difference you find.',
     'Replace these, and only these. If one is drawn by a loop, or by a component that is there already, the change goes there:',
     ...replace.map(describePlace),

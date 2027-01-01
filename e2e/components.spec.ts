@@ -517,7 +517,7 @@ async function makeOne(page: Page, called: string) {
   await openForm(page);
   const form = makeForm(page);
   await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
-  await expect(form.getByText('offerTitle', { exact: true })).toBeVisible();
+  await expect(form.getByRole('textbox', { name: /^Prop for Lamp/ })).toHaveValue('offerTitle');
   await form.getByRole('textbox', { name: 'Name' }).fill(called);
   await expect(form.getByRole('button', { name: 'Make component' })).toBeEnabled();
   await shot(page, `form-${called}`);
@@ -535,6 +535,35 @@ test('three written out alike are made a component, and the canvas sees that not
       await shot(page, 'moved-nothing');
       await pick(page, '.offer', 'div.offer');
       await expect(label(page)).toContainText('Component: OrderCard');
+    },
+    'OrderCard',
+  );
+});
+
+test('a prop’s name can be put right, and one that can’t be used holds the button until it is', async ({ page }) => {
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await openForm(page);
+      const form = makeForm(page);
+      await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
+      await form.getByRole('textbox', { name: 'Name' }).fill('OrderCard');
+      const prop = form.getByRole('textbox', { name: /^Prop for Lamp/ });
+      const make = form.getByRole('button', { name: 'Make component' });
+      await prop.fill('class');
+      await expect(prop).toHaveAccessibleDescription('class is a word of JavaScript’s own.');
+      await expect(make).toBeDisabled();
+      await shot(page, 'form-prop-name');
+      await prop.fill('heading');
+      // Another match is left out, so what varies is worked out again.
+      await places(page).getByRole('checkbox', { name: /Desk/ }).uncheck();
+      await expect(form.getByRole('textbox', { name: 'Prop for Lamp, Chair' })).toHaveValue('heading');
+      const asked = page.waitForRequest((r) => r.method() === 'POST' && !!r.postDataJSON()?.make);
+      await make.click();
+      const { make: sent } = (await asked).postDataJSON();
+      expect(sent.varies).toContainEqual(expect.objectContaining({ name: 'heading', chosen: true, on: true }));
+      await expect(notice(page)).toBeVisible({ timeout: 30_000 });
     },
     'OrderCard',
   );

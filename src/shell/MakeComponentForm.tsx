@@ -1,5 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef } from 'react';
-import { chosenRows, type MakeForm, type MatchRow, variesNotes } from './makeForm.ts';
+import { chosenRows, type MakeForm, type MatchRow, namesText, variesNotes } from './makeForm.ts';
+import type { VariesRow } from './propChoices.ts';
 import type { MakeApi } from './useMakeComponent.ts';
 import type { KeyedVaries } from './whatVaries.ts';
 import './MakeComponentForm.css';
@@ -19,25 +20,63 @@ function valuesText(v: KeyedVaries): string {
   return [some + rest, standing(v)].filter(Boolean).join('; ');
 }
 
+/** One thing that varies: whether it's a prop, what that is called, and what it is among the matches. */
+function VariesItem({
+  v,
+  onTick,
+  onName,
+}: {
+  v: VariesRow;
+  onTick: MakeForm['setVaries'];
+  onName: MakeForm['setProp'];
+}) {
+  const id = useId();
+  return (
+    <li>
+      <div className="make-prop">
+        <input
+          type="checkbox"
+          checked={v.on}
+          aria-labelledby={`${id}-values`}
+          onChange={(e) => onTick(v.key, e.target.checked)}
+        />
+        <input
+          type="text"
+          name="prop"
+          value={v.name}
+          disabled={!v.on}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={`Prop for ${v.values.slice(0, MOST_VALUES).join(', ')}`}
+          aria-invalid={!!v.problem}
+          aria-describedby={`${id}-said`}
+          onChange={(e) => onName(v.key, e.target.value)}
+        />
+        <span id={`${id}-values`} className="make-values" title={[...v.values, standing(v)].filter(Boolean).join('\n')}>
+          {valuesText(v)}
+        </span>
+      </div>
+      <p id={`${id}-said`} className="make-problem">
+        {v.problem}
+      </p>
+    </li>
+  );
+}
+
 function VariesList({
   varies,
   looks,
   rows,
-  onChange,
-}: Pick<MakeForm, 'varies' | 'looks' | 'rows'> & { onChange: MakeForm['setVaries'] }) {
+  setVaries,
+  setProp,
+}: Pick<MakeForm, 'varies' | 'looks' | 'rows' | 'setVaries' | 'setProp'>) {
   const read = chosenRows(rows).map((r) => r.read);
   return (
     <fieldset>
       <legend>What varies</legend>
       <ul>
         {varies.map((v) => (
-          <li key={v.key}>
-            <label title={[...v.values, standing(v)].filter(Boolean).join('\n')}>
-              <input type="checkbox" checked={v.on} onChange={(e) => onChange(v.key, e.target.checked)} />
-              <code>{v.name}</code>
-              <span className="make-values">{valuesText(v)}</span>
-            </label>
-          </li>
+          <VariesItem key={v.key} v={v} onTick={setVaries} onName={setProp} />
         ))}
       </ul>
       {variesNotes(read, varies).map((note) => (
@@ -104,7 +143,8 @@ export function MakeComponentForm({ form }: { form: MakeForm }) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
-  const ready = !!name && !problem && !whyNot && !missing && !form.sending;
+  const names = namesText(form.varies);
+  const ready = !!name && !problem && !names && !whyNot && !missing && !form.sending;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ready) form.send();
@@ -147,7 +187,7 @@ export function MakeComponentForm({ form }: { form: MakeForm }) {
         <p id={`${id}-said`} className={problem ? 'make-problem' : 'make-note'} aria-live="polite">
           {problem ?? uncertain}
         </p>
-        <VariesList varies={form.varies} looks={form.looks} rows={form.rows} onChange={form.setVaries} />
+        <VariesList {...form} />
         <fieldset>
           <legend>Replace</legend>
           <MatchList rows={form.rows} onChange={form.setRow} />
@@ -160,7 +200,7 @@ export function MakeComponentForm({ form }: { form: MakeForm }) {
         <p className="make-warning">{whyNot ?? WARNING}</p>
         {/* One region that stays, so that what comes into it is read out. */}
         <div className="make-left-out" aria-live="polite">
-          {[missing, form.unanswered].filter(Boolean).map((said) => (
+          {[names, missing, form.unanswered].filter(Boolean).map((said) => (
             <p key={said}>{said}</p>
           ))}
         </div>

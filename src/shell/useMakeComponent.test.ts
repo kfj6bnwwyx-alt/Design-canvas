@@ -244,6 +244,31 @@ it('asks Claude for the component as the form has it, and goes once Claude has i
   t.unmount();
 });
 
+it('keeps a prop’s name as it was typed while the matches are read again, asks with it, and forgets it with the form', async () => {
+  const t = setup();
+  await t.open();
+  act(() => t.form().setName('OrderCard'));
+  act(() => t.form().setProp(t.form().varies[0].key, 'class'));
+  expect(t.form().varies[0].problem).toContain('JavaScript');
+  await act(async () => t.form().send());
+  expect(t.options.ask).not.toHaveBeenCalled();
+  act(() => t.form().setProp(t.form().varies[0].key, 'heading'));
+  t.pages.a = [match('.a', 'Lamp'), match('.b', 'Bed')];
+  act(() => t.form().setRow(t.form().rows[1], false));
+  await t.settle();
+  expect(t.form().varies).toMatchObject([{ name: 'heading', chosen: true }]);
+  act(() => t.form().cancel());
+  await t.open();
+  expect(t.form().varies).toMatchObject([{ name: 'title' }]);
+  act(() => t.form().setName('OrderCard'));
+  act(() => t.form().setProp(t.form().varies[0].key, 'heading'));
+  await act(async () => t.form().send());
+  expect(t.options.ask.mock.calls[0][0].make?.varies).toEqual([
+    { path: '0', kind: 'text', name: 'heading', values: expect.any(Array), on: true, chosen: true },
+  ]);
+  t.unmount();
+});
+
 it('offers the component a match is already, and asks Claude to use it in place of the selection', async () => {
   const t = setup();
   t.pages.b = [

@@ -66,7 +66,8 @@
   border: 0;
 }
 
-.make-form input[name="component"] {
+.make-form input[name="component"],
+.make-form input[name="prop"] {
   width: 100%;
   height: 28px;
   padding: 0 8px;
@@ -77,7 +78,24 @@
   font: inherit;
 }
 
-.make-form input[name="component"]:focus {
+.make-form input[name="prop"] {
+  flex: 0 1 45%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.make-form input[name="prop"]:disabled {
+  color: var(--muted);
+}
+
+.make-form input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+.make-form input[name="component"]:focus,
+.make-form input[name="prop"]:focus {
   border-color: var(--accent);
   outline: none;
 }
@@ -91,7 +109,8 @@
   list-style: none;
 }
 
-.make-form li label {
+.make-form li label,
+.make-prop {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -105,11 +124,8 @@
   accent-color: var(--accent-fill);
 }
 
-.make-form li code {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.make-prop {
+  padding: 2px 0;
 }
 
 .make-values,
@@ -144,6 +160,18 @@
 .make-left-out,
 .make-warning {
   color: var(--warn);
+}
+
+.make-prop .make-values {
+  flex: 1;
+}
+
+.make-form li .make-problem {
+  padding: 0 0 4px 19px;
+}
+
+.make-form li .make-problem:empty {
+  display: none;
 }
 
 .make-actions {

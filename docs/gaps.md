@@ -655,7 +655,6 @@ How long reading takes, in Chrome (the median of 15 readings on a developer's Ma
 | What varies in look is the match's own | Styles and sizes that differ inside the matches aren't listed. The form says so where nothing else differs, and Claude is told they weren't compared | Read the styles inside too | Small |
 | Parts with only a tag to go by | Where some matches have more parts than others, those parts are listed apart, so there may be more props than are needed. A tag that comes once beside its siblings in every one (a title's `h3`) is paired, so a lone `<p>` that is a badge in one and a price in another would be too. Where two have as many but other ones (a badge and a title beside a title and a price), they are still paired by place | Compare the parts' own classes and looks | Medium |
 | *Use it instead* needs the source plugin | Without `data-canvas-source` no component is offered in the place of a new one | Match by the component's own classes | Medium |
-| Prop names can't be changed in the form | They come from classes and tags. Claude is told to use them unless they mean something else in the code | A field for each | Small |
 | 50 matches at most | The rest stay as they are, and the form says there are more | Ask again for the rest | |
 | Drafts and variants aren't read | Their matches are outlined but not in the list | Read drafts too | Small |
 | No undo | Claude's run changes several files, and the canvas never runs git | | |

@@ -343,6 +343,21 @@ describe('making a component', () => {
     expect(told).toContain('story');
   });
 
+  it('says which props’ names the person chose, and only then that they are not the pages’', () => {
+    const [title, photo] = make.varies;
+    const say = (varies: (typeof make.varies)[number][]) =>
+      buildPrompt({ prompt: 'x', mode: 'change', make: { ...make, varies } });
+    const chosen = { ...title, name: 'heading', chosen: true as const };
+    const some = say([chosen, photo]);
+    expect(some).toMatch(/^- heading \(text; the person chose this name\), such as/m);
+    expect(some).toMatch(/^- photo \(image\)/m);
+    expect(some).toContain('A name the person chose is to be used as it is: if it can’t be, say so and why.');
+    expect(some).toMatch(/^The props’ other names above come from the pages/m);
+    expect(say([chosen])).not.toContain('come from the pages, like');
+    expect(say([chosen])).toContain('The props’ values above come from the pages');
+    expect(told).not.toContain('the person chose');
+  });
+
   it('says what stays different and is no prop, so that no place loses its own words', () => {
     expect(told.slice(told.indexOf('no prop'))).toContain('price');
     expect(told.slice(told.indexOf('- title'), told.indexOf('no prop'))).not.toContain('price');
