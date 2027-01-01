@@ -2,7 +2,7 @@
 // each shows, whether others are inside it, and its address where it is written whole.
 
 import type { RouteShown } from './routeValue.ts';
-import { shownValue } from './routeValue.ts';
+import { goesAround, shownValue } from './routeValue.ts';
 import type { SourceCode } from './sourceCode.ts';
 
 /** The brackets, and the keys of a route object that say what it is and what it shows. */
@@ -30,10 +30,12 @@ function shownBy(source: SourceCode, object: Open, end: number): RouteShown[] {
   const path = keys.find((k) => k.name === 'path');
   const address =
     path && /^\s*["'`]/.test(source.code.slice(path.from, path.from + 3)) ? quoted(source, path.from) : null;
-  const alone = sure === 'route' && !keys.some((k) => k.name === 'children');
+  const holds = keys.some((k) => k.name === 'children');
+  const alone = sure === 'route' && !holds;
   return keys.flatMap((k, i) => {
     if (!SHOWS.includes(k.name)) return [];
-    return [{ value: shownValue(source, k.from, keys[i + 1]?.at ?? end), alone, address }];
+    const value = shownValue(source, k.from, keys[i + 1]?.at ?? end);
+    return [{ value, alone, around: sure === 'route' ? goesAround(value, holds) : null, address }];
   });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Owner, UNKNOWN_WHYS } from '../shared/components.ts';
 import { alikeOf, labelFor } from './componentLabel.ts';
+import { canMake } from './makeForm.ts';
 
 const button = {
   kind: 'component',
@@ -32,7 +33,7 @@ describe('labelFor', () => {
 
   it('is not sure where it cannot tell, and says why', () => {
     expect(labelFor(unsure, 2, false)).toMatchObject({ title: 'Looks repeated', why: expect.any(String) });
-    for (const why of UNKNOWN_WHYS) {
+    for (const why of UNKNOWN_WHYS.filter((w) => w !== 'layout')) {
       const label = labelFor({ kind: 'unknown', why }, 0, false);
       expect(label.title).toBe('Not sure');
       expect(label.why).toMatch(/\.$/);
@@ -56,5 +57,13 @@ describe('alikeOf: how many others are like the element', () => {
     expect(alikeOf(1, null)).toBe(0);
     expect(alikeOf(3, 1)).toBe(0);
     expect(alikeOf(1, 6)).toBe(5);
+  });
+
+  it('says Layout for what goes around pages, and offers no more than for not sure', () => {
+    const layout: Owner = { kind: 'unknown', why: 'layout' };
+    const label = labelFor(layout, 0, true);
+    expect(label).toEqual({ kind: 'layout', title: 'Layout', why: expect.stringContaining('each page inside it') });
+    expect(labelFor(layout, 2, true)).toMatchObject({ title: 'Looks repeated' });
+    expect(canMake(label.kind)).toBe(false);
   });
 });

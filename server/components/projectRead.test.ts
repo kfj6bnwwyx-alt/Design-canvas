@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUDGET } from '../direct/sourceSearch.ts';
-
+import { listOf } from './listOf.ts';
 import { removeProject, writeProject } from './project.testing.ts';
 import { readProject } from './projectRead.ts';
 import { MAX_CODE } from './sourceCode.ts';
@@ -248,6 +248,71 @@ describe('readProject: which files are pages', () => {
       'src/Other.tsx': "import { Dash } from './Dash';\nexport const Other = () => <Dash />;\n",
     });
     expect(found.maybe[1]).toEqual(['Dash']);
+  });
+
+  const layoutsOf = async (files: Record<string, string>) =>
+    (await index(files)).components
+      .filter((c) => c.layout)
+      .map((c) => c.name)
+      .sort();
+
+  it('knows a wrapper round a route, and what holds other routes, as layouts', async () => {
+    expect(await layoutsOf(routed('<Route path="/" element={<Around><Dash /></Around>} />'))).toEqual(['Around']);
+    const nested = '<Route element={<Around />}><Route path="/" element={<Dash />} /></Route>';
+    expect(await layoutsOf(routed(nested))).toEqual(['Around']);
+    // Still one that may be a page, so it is in no list of the components.
+    const found = await index(routed(nested));
+    expect(listOf(found).components.map((c) => c.name)).not.toContain('Around');
+  });
+
+  it('knows no layout in what could be a page or a part', async () => {
+    const wrapper = '<Route path="/" element={<Around><Dash /></Around>} />';
+    const other = "import { Around } from './Around';\nexport const Other = () => <Around />;\n";
+    expect(await layoutsOf({ ...routed(wrapper), 'src/Other.tsx': other })).toEqual([]);
+    const both = `${wrapper}<Route path="/a" element={<Around />} />`;
+    expect(await layoutsOf(routed(both))).toEqual([]);
+    expect(await layoutsOf(routed('<Route path="/" element={ok ? <Around /> : <Dash />} />'))).toEqual([]);
+  });
+
+  it('knows the layouts a framework names, not what it shows in place of a page', async () => {
+    const part = (name: string) => `export default function ${name}() {}\n`;
+    expect(
+      await layoutsOf({
+        'package.json': '{ "dependencies": { "next": "1" } }',
+        'app/page.tsx': part('Page'),
+        'app/layout.tsx': `${part('Root')}export function Aside() {}\n`,
+        'app/template.tsx': part('Template'),
+        'app/loading.tsx': part('Loading'),
+        'app/error.tsx': part('Oops'),
+        'app/_old/layout.tsx': part('Old'),
+        'pages/_app.tsx': part('MyApp'),
+        'pages/_document.tsx': part('Doc'),
+      }),
+    ).toEqual(['MyApp', 'Root', 'Template']);
+  });
+
+  it('knows React Router’s root and what its routes.ts names as a layout', async () => {
+    expect(
+      await layoutsOf({
+        'app/routes.ts': [
+          "import { layout, index } from '@react-router/dev/routes';",
+          "export default [layout('routes/shell.tsx', [index('routes/home.tsx')])];",
+        ].join('\n'),
+        'app/root.tsx':
+          'export function Layout() {}\nexport function ErrorBoundary() {}\nexport default function Root() {}\n',
+        'app/routes/shell.tsx': 'export default function Shell() {}\n',
+        'app/routes/home.tsx': 'export default function Home() {}\n',
+      }),
+    ).toEqual(['Layout', 'Root', 'Shell']);
+  });
+
+  it('knows no layout among the files of a folder of routes read by its names', async () => {
+    expect(
+      await layoutsOf({
+        'app/routes.ts': "import { flatRoutes } from '@react-router/fs-routes';\nexport default flatRoutes();\n",
+        'app/routes/_shell.tsx': 'export default function Shell() {}\n',
+      }),
+    ).toEqual([]);
   });
 
   it("reads React Router's routes.ts, with the root round them all", async () => {

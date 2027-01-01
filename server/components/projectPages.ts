@@ -21,6 +21,8 @@ export class ProjectPages {
   /** The components that are pages, by id, with the files that show each as one. */
   readonly components = new Map<string, Set<string>>();
   readonly maybeComponents = new Set<string>();
+  /** The components that certainly go around pages, by id, with the files that place each so. */
+  readonly layouts = new Map<string, Set<string>>();
   readonly routes = new Map<string, Set<string>>();
 
   constructor(private readonly graph: ModuleGraph) {}
@@ -51,6 +53,20 @@ export class ProjectPages {
     this.maybeComponents.add(idOf(target.file, target.component.name));
   }
 
+  /** A component goes around pages, placed there by the file `by`. */
+  goesAround(target: Target | null, by: string): void {
+    if (!target || 'space' in target) return;
+    const id = idOf(target.file, target.component.name);
+    this.layouts.set(id, (this.layouts.get(id) ?? new Set()).add(by));
+  }
+
+  /** A file the framework itself puts around pages: by its default export, or one of the names given. */
+  layoutFile(file: string, names: string[] = []): void {
+    this.maybeFile(file);
+    this.goesAround(this.graph.exported(file, 'default'), file);
+    for (const name of names) this.goesAround(this.graph.exported(file, name), file);
+  }
+
   /** Any component a file exports may be a page, as may what else is in it. */
   maybeFile(file: string): void {
     this.maybeFiles.add(file);
@@ -59,9 +75,10 @@ export class ProjectPages {
 }
 
 function filePages(files: Awaited<ReturnType<typeof routeFilesOf>>, graph: ModuleGraph, pages: ProjectPages): void {
-  for (const { file, around, route } of files) {
+  for (const { file, around, wraps, route } of files) {
     if (!graph.files.has(file)) continue;
-    if (around) pages.maybeFile(file);
+    if (wraps) pages.layoutFile(file);
+    else if (around) pages.maybeFile(file);
     else pages.addFile(file, file, route ?? undefined);
   }
 }
@@ -72,6 +89,15 @@ function maybeRouted(graph: ModuleGraph, pages: ProjectPages, file: string, { na
   for (const specifier of specifiers) {
     const to = graph.resolve(file, specifier);
     if (to) pages.maybeFile(to);
+  }
+}
+
+/** What a routing file places around pages: of a file it loads, only what it exports by default. */
+function layoutRouted(graph: ModuleGraph, pages: ProjectPages, file: string, { names, specifiers }: Named): void {
+  for (const name of names) pages.goesAround(graph.written(file, name), file);
+  for (const specifier of specifiers) {
+    const to = graph.resolve(file, specifier);
+    if (to) pages.goesAround(graph.exported(to, 'default'), file);
   }
 }
 
@@ -89,6 +115,7 @@ function routedPages(graph: ModuleGraph, pages: ProjectPages): void {
       if (to) pages.addFile(to, file, routed.addresses?.[specifier]);
     }
     if (routed.maybe) maybeRouted(graph, pages, file, routed.maybe);
+    if (routed.around) layoutRouted(graph, pages, file, routed.around);
     if (routed.unread) maybeImported(graph, pages, file, imports);
   }
 }
@@ -101,7 +128,9 @@ function folderPages(graph: ModuleGraph, pages: ProjectPages): void {
     const dir = path.posix.dirname(file);
     for (const other of graph.files.keys()) {
       const rel = path.posix.relative(dir, other);
-      if (/^root\.\w+$/.test(rel) || (facts.byFolder && rel.startsWith('routes/'))) pages.maybeFile(other);
+      // React Router wraps every route in what `root` exports by default, and in its `Layout`.
+      if (/^root\.\w+$/.test(rel)) pages.layoutFile(other, ['Layout']);
+      else if (facts.byFolder && rel.startsWith('routes/')) pages.maybeFile(other);
     }
   }
 }

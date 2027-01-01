@@ -1,10 +1,10 @@
 // The words of the component label (SPEC.md "The component label"): whether what's selected is a component, a one-off,
-// or something the canvas can't tell. Pure.
+// part of a layout, or something the canvas can't tell. Pure.
 
 import type { Owner, UnknownWhy } from '../shared/components.ts';
 
 export interface Label {
-  kind: 'component' | 'repeated' | 'one-off' | 'unsure';
+  kind: 'component' | 'repeated' | 'one-off' | 'layout' | 'unsure';
   title: string;
   note?: string;
   /** For the tooltip and a screen reader: why it can't tell, and what would help. */
@@ -18,7 +18,8 @@ const WHY: Record<UnknownWhy, string> = {
   several: 'More than one place in the code could give it its classes.',
   notFound: 'It isn’t in one place the canvas can read. It may come from a package, or be worked out in code.',
   incomplete: 'Not all of the project’s code could be read.',
-  mayBePage: 'What it is written in may be a page or a part of one, such as a layout.',
+  mayBePage: 'What it is written in may be a page or a part of one.',
+  layout: 'It goes around pages, so a change here shows on each page inside it.',
   notExported: 'It is in a part that its file keeps to itself.',
 };
 const NO_ANSWER = 'The canvas couldn’t be asked. Select it again to try once more.';
@@ -51,7 +52,7 @@ export function labelFor(owner: Owner | null, alike: number, couldMark: boolean)
   const why = whyOf(owner, couldMark);
   const said = why === undefined ? {} : { why };
   if (alike > 0) return { kind: 'repeated', title: 'Looks repeated', note: `${alike} alike`, ...said };
-  return owner?.kind === 'page'
-    ? { kind: 'one-off', title: 'One-off' }
-    : { kind: 'unsure', title: 'Not sure', ...said };
+  if (owner?.kind === 'page') return { kind: 'one-off', title: 'One-off' };
+  const isLayout = owner?.kind === 'unknown' && owner.why === 'layout';
+  return isLayout ? { kind: 'layout', title: 'Layout', ...said } : { kind: 'unsure', title: 'Not sure', ...said };
 }

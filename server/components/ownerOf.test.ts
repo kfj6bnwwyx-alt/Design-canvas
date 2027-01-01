@@ -227,6 +227,18 @@ describe('ownerOf: a page or a part', () => {
     expect(await wrapped.ask({ ...h1, source: 'src/Dash.tsx:2:9' })).toEqual({ kind: 'unknown', why: 'mayBePage' });
   });
 
+  it('says that what is written in a layout is', async () => {
+    const guard = "export function Guard({children}){\n return <div className='h'>{children}</div>\n}\n";
+    const { ask } = await setup({
+      ...main,
+      'src/Guard.tsx': guard,
+      'src/Dash.tsx': "export function Dash(){\n return <h1 className='h'>x</h1>\n}\n",
+      'src/App.tsx': app("<Routes><Route path='/' element={<Guard><Dash/></Guard>}/></Routes>"),
+    });
+    const div = { html: '<div class="h">', classes: 'h', source: 'src/Guard.tsx:2:9' };
+    expect(await ask(div)).toEqual({ kind: 'unknown', why: 'layout' });
+  });
+
   it('knows a page React Router’s routes.ts names', async () => {
     const { ask } = await setup({
       'app/routes.ts':
