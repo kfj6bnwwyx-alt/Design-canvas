@@ -28,24 +28,23 @@ export function tellInstances(inspectors: Send, frameId: string): void {
   if (ask) inspectors.send(frameId, { type: 'show-instances', ask });
 }
 
-type Detail = Pick<ComponentDetail, 'id' | 'file' | 'line' | 'end' | 'uses' | 'countable'>;
+type Detail = Pick<ComponentDetail, 'id' | 'name' | 'file' | 'line' | 'end' | 'uses' | 'countable'>;
 
-/** `shown` is the component whose page is in view, or null: nothing is counted or outlined without one. */
-export function useInstances(inspectors: Send, frames: readonly { id: string }[], shown: Detail | null): InstancesApi {
-  const detail = shown?.countable === 'no' ? null : shown;
+/** `detail` is the component whose page is in view, or null: nothing is counted or outlined without one. */
+export function useInstances(inspectors: Send, frames: readonly { id: string }[], detail: Detail | null): InstancesApi {
   const version = useSyncExternalStore(instanceCounts.subscribe, instanceCounts.version);
   const askAll = () => {
     const ask = instanceCounts.ask();
     for (const f of frames) inspectors.send(f.id, { type: 'show-instances', ask });
   };
   // A change to the component's code counts afresh.
-  const key = detail ? [detail.id, detail.line, detail.end, ...detail.uses].join('\n') : null;
+  const key = detail ? [detail.id, detail.line, detail.end, detail.countable, ...detail.uses].join('\n') : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once for each component shown
   useEffect(() => {
     if (key === instanceCounts.key()) return;
     if (detail && key !== null) {
-      const { file, line: from, end: to, uses: users } = detail;
-      instanceCounts.start(key, { file, from, to, users });
+      const { file, name, line: from, end: to, uses: users } = detail;
+      instanceCounts.start(key, { file, name, from, to, users }, Date.now(), detail.countable === 'no');
     } else instanceCounts.stop();
     askAll();
   }, [key]);

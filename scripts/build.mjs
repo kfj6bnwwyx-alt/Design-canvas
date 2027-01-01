@@ -59,6 +59,9 @@ await build({
   target: 'node22',
 });
 await fs.copyFile('adapters/public.d.ts', 'dist/vite.d.ts');
+// Its part in the page, which it reads from beside itself and serves as it is written.
+await fs.mkdir('dist/inPage', { recursive: true });
+await fs.copyFile('adapters/inPage/react.js', 'dist/inPage/react.js');
 await writeRecord('scripts', outputs);
 // Last, once every build of `npm run build` has recorded what it took in.
 await writeNotices('dist/THIRD-PARTY-NOTICES.txt');

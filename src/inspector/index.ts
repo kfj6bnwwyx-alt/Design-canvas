@@ -10,7 +10,7 @@ import { refreshOnPointer } from './embedShield.ts';
 import { forwardCanvasGestures } from './gestures.ts';
 import { listenToShell, waitForShell } from './handshake.ts';
 import { InnerMotion } from './innerMotion.ts';
-import { InstanceMarks } from './instances.ts';
+import { InstanceMarks } from './instanceMarks.ts';
 import { BoardUse, hearChosen, pageHasFocus } from './inUse.ts';
 import { reportLinks } from './links.ts';
 import { tellMissingFonts } from './missingFonts.ts';

@@ -65,15 +65,36 @@ function isAsWritten(root: string, file: string, code: string): boolean {
   }
 }
 
+/** What a marked file imports to say its components to an adapter's part in the page: no name a package has. */
+const addressOf = (inPage: string): string => `virtual:canvas-components/${path.parse(inPage).name}`;
+
+/** Those parts' code by that, read once: one that can't be is imported by no file, as a failed import stops an app. */
+function partsInPage(): Map<string, string> {
+  const parts = new Map<string, string>();
+  for (const { inPage } of ADAPTERS) {
+    try {
+      if (inPage) parts.set(addressOf(inPage), fs.readFileSync(new URL(inPage, import.meta.url), 'utf8'));
+    } catch {
+      // Components are counted as they are without it.
+    }
+  }
+  return parts;
+}
+
 const OLD_VITE =
   'canvas: elements won’t say where they are written, since that needs Vite 8 or newer. Everything else in the canvas works.';
 
-/** Has each host element of the project's own pages say its `file:line:column`, while developing. */
+/**
+ * Has each host element of the project's own pages say its `file:line:column`, and the page say which elements each of
+ * the project's components drew when the canvas asks, while developing.
+ */
 export function canvasSource(options: CanvasSourceOptions = {}): Plugin {
   let root = '';
   let warned = false;
+  let parts = new Map<string, string>();
   const adapterOf = (file: string) =>
     options.exclude && file.search(options.exclude) >= 0 ? undefined : ADAPTERS.find((a) => a.files.test(file));
+  const partOf = ({ inPage }: Adapter) => (inPage && parts.has(addressOf(inPage)) ? addressOf(inPage) : undefined);
   return {
     name: 'canvas-source',
     // The dev server alone: not a build, nor Vitest, which starts one from the same config and may compare markup.
@@ -83,8 +104,11 @@ export function canvasSource(options: CanvasSourceOptions = {}): Plugin {
     configResolved(config) {
       const folder = options.root ? path.resolve(config.root, options.root) : projectOf(config.root);
       root = real(folder) ?? folder;
+      parts = partsInPage();
     },
-    transform(code, id) {
+    resolveId: (id) => (parts.has(id) ? `\0${id}` : null),
+    load: (id) => (id.startsWith('\0') ? (parts.get(id.slice(1)) ?? null) : null),
+    transform(code, id, options) {
       const file = ownFile(root, id);
       const adapter = file && adapterOf(file);
       if (!file || !adapter || !isAsWritten(root, file, code)) return null;
@@ -95,7 +119,8 @@ export function canvasSource(options: CanvasSourceOptions = {}): Plugin {
       }
       const parse: Parse = (text, lang) => this.parse(text, { lang });
       try {
-        return marked(code, file, adapter, parse);
+        // A server draws no page to ask of.
+        return marked(code, file, adapter, parse, options?.ssr ? undefined : partOf(adapter));
       } catch {
         // It doesn't parse: Vite says so itself, of the file as it was written.
         return null;

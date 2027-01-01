@@ -16,8 +16,8 @@ import {
   placesOf,
   requestOf,
   uncertainName,
-  variesRows,
 } from './makeForm.ts';
+import { variesRows, withChoice } from './propChoices.ts';
 import { render, type } from './testRender.ts';
 
 const known = (names: string[], more: Partial<ComponentNames> = {}): ComponentNames => ({
@@ -138,7 +138,7 @@ describe('the request', () => {
       new Map(),
     );
     expect(varies).toMatchObject([{ name: 'title', values: ['Lamp', 'Desk'], on: true }]);
-    const off = variesRows(seen, new Map([[varies[0].key, false]]));
+    const off = variesRows(seen, withChoice(new Map(), varies, varies[0].key, { on: false }));
     expect(off).toMatchObject([{ on: false }]);
     expect(requestOf('OrderCard', varies, rows)).toEqual({
       name: 'OrderCard',
@@ -157,8 +157,78 @@ describe('the request', () => {
       });
     const rows = variesRows([of('red', 'blue'), of('green', 'pink')], new Map());
     expect(new Set(rows.map((r) => r.key)).size).toBe(2);
-    const next = variesRows([of('red', 'blue'), of('green', 'pink')], new Map([[rows[1].key, false]]));
+    const next = variesRows(
+      [of('red', 'blue'), of('green', 'pink')],
+      withChoice(new Map(), rows, rows[1].key, { on: false }),
+    );
     expect(next.map((r) => r.on)).toEqual([true, false]);
+  });
+});
+
+describe('the names of props', () => {
+  const of = (selector: string, title: string, price: string) =>
+    match(selector, title, { parts: [part('0', title), part('1', price, { hint: 'price' })] });
+  const seen = [of('.a', 'Lamp', '$1'), of('.b', 'Desk', '$2')];
+  const typed = (...names: [number, string][]) => {
+    const rows = variesRows(seen, new Map());
+    return names.reduce<Parameters<typeof variesRows>[1]>(
+      (had, [i, name]) => withChoice(had, rows, rows[i].key, { name }),
+      new Map(),
+    );
+  };
+
+  it('are the pages’ until one is typed, which is then said to be the person’s', () => {
+    expect(variesRows(seen, new Map()).map((v) => [v.name, v.chosen])).toEqual([
+      ['title', undefined],
+      ['price', undefined],
+    ]);
+    expect(variesRows(seen, typed([0, 'heading'])).map((v) => [v.name, v.chosen, v.problem])).toEqual([
+      ['heading', true, undefined],
+      ['price', undefined, undefined],
+    ]);
+    // Typed back to what it was, it is the page's again.
+    expect(variesRows(seen, typed([0, 'title']))[0].chosen).toBeUndefined();
+  });
+
+  it('say what is wrong with one that can’t be used, and with two alike', () => {
+    expect(variesRows(seen, typed([0, '']))[0]).toMatchObject({ name: '', problem: 'Give it a name.' });
+    expect(variesRows(seen, typed([0, 'class']))[0].problem).toContain('JavaScript');
+    const same = variesRows(seen, typed([0, 'price']));
+    expect(same.map((v) => v.problem)).toEqual(['Another prop is called price.', undefined]);
+    expect(variesRows(seen, typed([0, 'x'], [1, 'x'])).every((v) => v.problem)).toBe(true);
+    // One that is no prop takes no name from those that are.
+    const choices = typed([0, 'price']);
+    const rows = variesRows(seen, choices);
+    expect(variesRows(seen, withChoice(choices, rows, rows[1].key, { on: false })).some((v) => v.problem)).toBe(false);
+  });
+
+  it('send what was typed for a prop, and the page’s own for what is none', () => {
+    const choices = typed([0, 'heading'], [1, '2 bad']);
+    const rows = variesRows(seen, choices);
+    const varies = variesRows(seen, withChoice(choices, rows, rows[1].key, { on: false }));
+    expect(varies[1]).toMatchObject({ name: '2 bad', on: false });
+    expect(requestOf('OrderCard', varies, matchRows(seen, [], own)).varies).toEqual([
+      { path: '0', kind: 'text', name: 'heading', values: ['Lamp', 'Desk'], on: true, chosen: true },
+      { path: '1', kind: 'text', name: 'price', values: ['$1', '$2'], on: false },
+    ]);
+  });
+
+  it('outlast the matches being read again, though another match changes what the parts are paired by', () => {
+    const tagged = (selector: string, badge: boolean, title: string) => {
+      const among = badge ? '2' : '1';
+      const own = part(badge ? '1' : '0', title, { tagOnly: true, among, tags: 'h3' });
+      return match(selector, title, { parts: badge ? [part('0', 'New', { hint: 'badge' }), own] : [own] });
+    };
+    const two = [tagged('.a', false, 'Lamp'), tagged('.b', false, 'Desk')];
+    const rows = variesRows(two, new Map());
+    const choices = withChoice(new Map(), rows, rows[0].key, { name: 'heading', on: false });
+    const three = [...two, tagged('.c', true, 'Rug')];
+    const [heading] = variesRows(three, choices);
+    expect(heading.key).not.toBe(rows[0].key);
+    expect(heading).toMatchObject({ name: 'heading', on: false, values: ['Lamp', 'Desk', 'Rug'] });
+    // What is typed next is what counts, whichever way they are paired by then.
+    const again = withChoice(choices, variesRows(three, choices), heading.key, { name: 'label' });
+    expect(variesRows(two, again)[0]).toMatchObject({ name: 'label', on: false });
   });
 });
 
@@ -171,6 +241,7 @@ function shown(more: Partial<MakeForm> = {}) {
     uncertain: null,
     varies: variesRows(seen, new Map()),
     setVaries: vi.fn(),
+    setProp: vi.fn(),
     rows: matchRows(seen, [], own),
     setRow: vi.fn(),
     more: null,
@@ -236,6 +307,26 @@ describe('the form', () => {
     expect(form.setRow).toHaveBeenCalledWith(form.rows[1], false);
   });
 
+  it('has a field for each prop’s name, and is held by one that can’t be used, which says why', () => {
+    const { host, form } = shown();
+    const field = () => host.querySelector<HTMLInputElement>('input[name="prop"]') as HTMLInputElement;
+    expect(field().value).toBe('title');
+    expect(field().getAttribute('aria-label')).toBe('Prop for Lamp, Desk');
+    type(field(), 'heading');
+    expect(form.setProp).toHaveBeenCalledWith(form.varies[0].key, 'heading');
+    const bad = shown({ varies: [{ ...form.varies[0], name: 'class', problem: 'Not that.' }] });
+    expect(bad.button('Make component')?.disabled).toBe(true);
+    const input = bad.host.querySelector('input[name="prop"]');
+    expect(input?.getAttribute('aria-invalid')).toBe('true');
+    expect(bad.host.querySelector(`[id="${input?.getAttribute('aria-describedby')}"]`)?.textContent).toBe('Not that.');
+    expect(bad.host.querySelector('.make-actions')?.previousElementSibling?.textContent).toBe(
+      'A prop’s name can’t be used.',
+    );
+    const off = shown({ varies: [{ ...form.varies[0], on: false }] });
+    expect(off.host.querySelector<HTMLInputElement>('input[name="prop"]')?.disabled).toBe(true);
+    expect(off.button('Make component')?.disabled).toBe(false);
+  });
+
   it('is off without the selected element, and says why and which screens are left out beside the button', () => {
     const { host, button } = shown({ missing: 'Reading the page…', unanswered: '1 screen hasn’t answered.' });
     expect(button('Make component')?.disabled).toBe(true);
@@ -287,7 +378,7 @@ describe('the form', () => {
     expect(said(seen)).toContain('New; not matched up');
     // A long value cuts that off its row, so the row's title has it too.
     const { host } = shown({ varies: variesRows(seen, new Map()) });
-    expect(host.querySelector('fieldset label')?.getAttribute('title')).toBe('New\nnot matched up');
+    expect(host.querySelector('fieldset .make-values')?.getAttribute('title')).toBe('New\nnot matched up');
     expect(said(seen)).not.toContain('not in every one');
     expect(said(seen)).toContain(
       'Some have more parts than others, and nothing says which is which, so those parts are listed apart.',

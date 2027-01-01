@@ -7,7 +7,7 @@ import type { InspectorMessage } from '../shared/protocol.ts';
 import { GIVE_UP, type Standing } from './similarCounts.ts';
 
 type Found = Extract<InspectorMessage, { type: 'instances-found' }>;
-export type InstancesOf = Pick<InstancesAsk, 'file' | 'from' | 'to' | 'users'>;
+export type InstancesOf = Pick<InstancesAsk, 'file' | 'name' | 'from' | 'to' | 'users'>;
 
 export interface OnBoard {
   count: number;
@@ -23,6 +23,10 @@ export interface OnBoard {
   unmarked: boolean;
   /** The first screen with one, in the board's order. */
   first: string | null;
+  /** Every page that answered was told of this component by its own build, whatever its elements can tell. */
+  told: boolean;
+  /** Some page's build answers such questions. */
+  tells: boolean;
 }
 
 const NOT_COUNTED: OnBoard = {
@@ -33,6 +37,8 @@ const NOT_COUNTED: OnBoard = {
   unsure: false,
   unmarked: false,
   first: null,
+  told: false,
+  tells: false,
 };
 
 type ScreenState = { answer: Found | null; state: 'counted' | 'counting' | 'unknown' };
@@ -45,6 +51,9 @@ export class InstanceCounts {
   private readonly wokenAt = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
   private n = 0;
+  private quiet = false;
+  /** Known for as long as the tab is open: a project's build doesn't change between components. */
+  private tells = false;
   private changes = 0;
 
   /** What it was started for, or null while nothing is counted. */
@@ -60,8 +69,10 @@ export class InstanceCounts {
     return !!this.asked?.outline;
   }
 
-  start(key: string, of: InstancesOf, now = Date.now()): void {
+  /** `quiet`: its own elements can't tell it, so screens are only woken where a page's build can. */
+  start(key: string, of: InstancesOf, now = Date.now(), quiet = false): void {
     this.clear();
+    this.quiet = quiet;
     this.keyed = key;
     this.asked = { ...of, requestId: `i${++this.n}`, outline: false };
     this.askedAt = now;
@@ -85,6 +96,7 @@ export class InstanceCounts {
   answered(frameId: string, msg: Found): void {
     if (msg.requestId !== this.asked?.requestId) return;
     this.answers.set(frameId, msg);
+    this.tells ||= msg.told !== undefined;
     this.publish();
   }
 
@@ -98,9 +110,14 @@ export class InstanceCounts {
     if (this.answers.delete(frameId) || waited) this.publish();
   }
 
+  /** Whether waking a screen may bring a count; where only a page's build could tell, one is tried first. */
+  private mayWake(): boolean {
+    return !this.quiet || this.tells || (this.answers.size === 0 && this.wokenAt.size === 0);
+  }
+
   /** Whether a screen at rest is to be woken: to say its count, or, once, to have its outlines drawn. */
   wants(frameId: string): boolean {
-    if (this.asked === null || this.wokenAt.has(frameId)) return false;
+    if (this.asked === null || this.wokenAt.has(frameId) || !this.mayWake()) return false;
     return !this.answers.get(frameId)?.settled || this.keeps(frameId);
   }
 
@@ -119,7 +136,7 @@ export class InstanceCounts {
     const answer = this.answers.get(frameId) ?? null;
     if (answer?.settled) return { answer, state: 'counted' };
     const wokenAt = this.wokenAt.get(frameId);
-    const asleep = appUp && wokenAt === undefined && isResting(frameId);
+    const asleep = appUp && wokenAt === undefined && isResting(frameId) && this.mayWake();
     const coming = asleep || now - (wokenAt ?? this.askedAt) < (appUp ? GIVE_UP : GIVE_UP / 4);
     if (coming) return { answer, state: 'counting' };
     return { answer, state: answer ? 'counted' : 'unknown' };
@@ -139,6 +156,8 @@ export class InstanceCounts {
       unsure: answered.some((s) => s.answer?.unsure),
       unmarked: waiting === 0 || answered.length === screens.length ? allUnmarked(answered) : false,
       first: with1[0]?.id ?? null,
+      told: answered.length > 0 && answered.every((s) => s.answer?.told),
+      tells: this.tells,
     };
   }
 
@@ -165,10 +184,14 @@ export class InstanceCounts {
 const allUnmarked = (answered: { answer: Found | null }[]): boolean =>
   answered.length > 0 && answered.every((s) => s.answer && !s.answer.marked);
 
-/** What was found, by whether all of a component's instances can be told on a page (server/components/countable.ts). */
+/**
+ * What was found, by whether all of a component's instances can be told by the marks of its own elements
+ * (server/components/countable.ts). Where every page's build told of it, that doesn't matter.
+ */
 export function ofCountable(on: OnBoard, countable: Countable): OnBoard {
-  if (countable === 'no') return { ...on, unmarked: true, first: null };
-  return countable === 'some' ? { ...on, atLeast: true } : on;
+  if (on.told || countable === 'yes') return on;
+  if (countable === 'no' && !on.tells) return { ...on, unmarked: true, first: null };
+  return { ...on, atLeast: true };
 }
 
 /** What the component's page says of the board. */

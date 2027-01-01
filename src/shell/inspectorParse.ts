@@ -271,6 +271,7 @@ const MESSAGES: { [T in InspectorMessage['type']]: Record<string, Check> } = {
     unsure: optional(bool),
     capped: bool,
     marked: bool,
+    told: optional(bool),
     settled: bool,
   },
   'fonts-missing': { fonts: isFontList },

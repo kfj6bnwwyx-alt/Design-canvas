@@ -154,15 +154,25 @@ test('the outlines go as the Components view is left, by a tab, a pick on a page
   }
 });
 
-test('a component that is another one outermost can’t be counted, and isn’t said to be nowhere', async ({ page }) => {
+test('a component that is another one outermost is counted, outlined and gone to where the page’s build tells of it', async ({
+  page,
+}) => {
   await open(page);
   const there = await openPage(page, 'NameField');
+  await expect(there.getByRole('status')).toHaveText('1 on 1 screen');
+  await there.getByRole('button', { name: 'Outline them' }).click();
+  await expect(screen(page, 0).locator('[data-instances]')).toHaveAttribute('data-instances', '1');
+  await there.getByRole('button', { name: 'Go to one' }).click();
+  await expect(name(page)).toHaveText('label.field-row');
+  // What is selected is the other one's element, and is said to be.
+  await expect(label(page)).toContainText('Component: Field');
+});
+
+test('with no marks and nothing in the page that tells, a component can’t be counted', async ({ page }) => {
+  await open(page, PLAIN);
+  const there = await openPage(page, 'Notice');
   await expect(there.getByRole('status')).toHaveText('The canvas can’t count these here');
   await expect(there.getByRole('button', { name: 'Go to one' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Back to the components' }).click();
-  await page.getByRole('searchbox', { name: 'Search components' }).fill('');
-  const field = await openPage(page, 'Field');
-  await expect(field.getByRole('status')).toHaveText('1 on 1 screen');
 });
 
 test('a selected card says what its slot holds, and Change begins a sentence about it', async ({ page }) => {
@@ -475,6 +485,50 @@ test('on another button whose change is the same one, the switch and Reset act o
   });
 });
 
+/** One that draws a list side by side, with nothing round it. */
+const facts = (button: string) =>
+  `import { Fragment } from 'react';\n${button}
+export function Facts({ of }: { of: string[] }) {
+  return of.map((fact) => (
+    <Fragment key={fact}>
+      <dt className="fact">{fact}</dt>
+      <dd>Yes</dd>
+    </Fragment>
+  ));
+}
+`;
+const factsIn =
+  (...lists: string[]) =>
+  (home: string) =>
+    home
+      .replace('import { Button }', 'import { Button, Facts }')
+      .replace(
+        '<NameField />',
+        `<dl>\n        ${lists.map((l) => `<Facts of={${l}} />`).join('\n        ')}\n      </dl>\n      <NameField />`,
+      );
+
+test('one with parts side by side, drawn in a loop, is counted by its uses, and so after its code changes', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
+  await withFiles({ [BUTTON]: facts, [HOME]: factsIn("['a', 'b', 'c']", "['d']") }, async () => {
+    await open(page);
+    const there = await openPage(page, 'Facts');
+    await expect(there.getByRole('status')).toHaveText('2 on 1 screen');
+    await there.getByRole('button', { name: 'Outline them' }).click();
+    const outlines = screen(page, 0).locator('[data-instances]');
+    await expect(outlines).toHaveAttribute('data-instances', '2');
+    await shot(page, 'facts-outlined');
+    // The page takes the change without being loaded again, so some of what it shows was drawn by the code before it.
+    await write({ [BUTTON]: (button) => button.replace('<dd>Yes</dd>', '<dd>Of course</dd>') });
+    await expect(screen(page, 0).getByText('Of course')).toHaveCount(4);
+    await write({ [HOME]: (home) => home.replace("<Facts of={['d']} />", "$&\n        <Facts of={['e']} />") });
+    await expect(there.getByRole('status')).toHaveText('3 on 1 screen');
+  });
+  expect(errors).toEqual([]);
+});
+
 // Making a component of what a page wrote out three times. The fake Claude writes it into the fixture's files, which
 // each flow puts back.
 
@@ -519,7 +573,7 @@ async function makeOne(page: Page, called: string) {
   await openForm(page);
   const form = makeForm(page);
   await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
-  await expect(form.getByText('offerTitle', { exact: true })).toBeVisible();
+  await expect(form.getByRole('textbox', { name: /^Prop for Lamp/ })).toHaveValue('offerTitle');
   await form.getByRole('textbox', { name: 'Name' }).fill(called);
   await expect(form.getByRole('button', { name: 'Make component' })).toBeEnabled();
   await shot(page, `form-${called}`);
@@ -537,6 +591,35 @@ test('three written out alike are made a component, and the canvas sees that not
       await shot(page, 'moved-nothing');
       await pick(page, '.offer', 'div.offer');
       await expect(label(page)).toContainText('Component: OrderCard');
+    },
+    'OrderCard',
+  );
+});
+
+test('a prop’s name can be put right, and one that can’t be used holds the button until it is', async ({ page }) => {
+  await withFiles(
+    { [HOME]: threeOffers },
+    async () => {
+      await open(page);
+      await openForm(page);
+      const form = makeForm(page);
+      await expect(places(page).getByRole('checkbox', { name: /Chair/ })).toBeChecked();
+      await form.getByRole('textbox', { name: 'Name' }).fill('OrderCard');
+      const prop = form.getByRole('textbox', { name: /^Prop for Lamp/ });
+      const make = form.getByRole('button', { name: 'Make component' });
+      await prop.fill('class');
+      await expect(prop).toHaveAccessibleDescription('class is a word of JavaScript’s own.');
+      await expect(make).toBeDisabled();
+      await shot(page, 'form-prop-name');
+      await prop.fill('heading');
+      // Another match is left out, so what varies is worked out again.
+      await places(page).getByRole('checkbox', { name: /Desk/ }).uncheck();
+      await expect(form.getByRole('textbox', { name: 'Prop for Lamp, Chair' })).toHaveValue('heading');
+      const asked = page.waitForRequest((r) => r.method() === 'POST' && !!r.postDataJSON()?.make);
+      await make.click();
+      const { make: sent } = (await asked).postDataJSON();
+      expect(sent.varies).toContainEqual(expect.objectContaining({ name: 'heading', chosen: true, on: true }));
+      await expect(notice(page)).toBeVisible({ timeout: 30_000 });
     },
     'OrderCard',
   );
