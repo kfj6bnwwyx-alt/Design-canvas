@@ -8,6 +8,7 @@ import { isObject, str } from '../shared/guards.ts';
 import { isId } from '../shared/ids.ts';
 import { isTokenName, tokenElementId } from '../shared/tokens.ts';
 import { EDITS_VERSION } from '../shared/trackedEdits.ts';
+import { parseCornerTokens } from './cornerTokens.ts';
 import { changeKey, type Pair, type TrackedEdit, type ValuePair } from './edits.ts';
 import { mergeEdits } from './editsMerge.ts';
 
@@ -20,7 +21,13 @@ function parsePairs(values: Record<string, unknown>): Record<string, ValuePair> 
   const pairs: Record<string, ValuePair> = {};
   for (const [k, v] of Object.entries(values)) {
     if (!isObject(v) || !str(v.from, 500) || !str(v.to, 500)) continue;
-    pairs[k] = { from: v.from, to: v.to, ...(isTokenName(v.fromToken) && { fromToken: v.fromToken }) };
+    const fromCorners = parseCornerTokens(v.fromCorners);
+    pairs[k] = {
+      from: v.from,
+      to: v.to,
+      ...(isTokenName(v.fromToken) && { fromToken: v.fromToken }),
+      ...(fromCorners && { fromCorners }),
+    };
   }
   return pairs;
 }

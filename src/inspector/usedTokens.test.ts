@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markOwnSheet } from './embedShield.ts';
-import { clearUsedTokenCache, cornerTokensOf, type Env, KEEP_MS, MAX_RULES, usedTokens } from './usedTokens.ts';
+import { KEEP_MS } from './sheetKey.ts';
+import { clearUsedTokenCache, cornerTokensOf, type Env, MAX_RULES, usedTokens } from './usedTokens.ts';
 
 function page(css: string, body = ''): void {
   const style = document.createElement('style');

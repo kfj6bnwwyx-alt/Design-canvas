@@ -6,6 +6,7 @@ import type { ElementSnapshot } from '../shared/protocol.ts';
 import type { SimilarReach } from '../shared/similar.ts';
 import { isSourcePlace } from '../shared/sourcePlace.ts';
 import { splitParts } from '../shared/valueParts.ts';
+import type { CornerTokens } from './cornerTokens.ts';
 import { type EditPages, NO_ROUTES } from './editPages.ts';
 import { leftBy, startedAt, startedOver } from './editRestart.ts';
 import { sameCssValueIn, unitsFor } from './unitSizes.ts';
@@ -55,6 +56,8 @@ export interface Pair {
 /** A change's raw CSS ends, and the token the page's own value came from before any change (not a preview's). */
 export interface ValuePair extends Pair {
   fromToken?: string;
+  /** A radius only: the token each corner came from on the page (`cornerTokens.ts`). */
+  fromCorners?: CornerTokens;
 }
 
 /**
@@ -252,8 +255,26 @@ export function originalToken(
   return tokenKnown(t.values, prop, changeKey(prop, scope?.media));
 }
 
+/** What the edit holds of a prop: this scope's values, else another scope's. */
+const pairOf = (values: Record<string, ValuePair>, prop: string, key: string): ValuePair | undefined =>
+  values[key] ?? Object.entries(values).find(([k]) => k.startsWith(`${prop}|`))?.[1];
+
+/** The tokens a radius's corners had on the page: the edit's to say once it has changed it, else the element's. */
+function pageCorners(values: Record<string, ValuePair>, prop: string, key: string, el: ElementSnapshot) {
+  if (prop !== 'border-radius') return undefined;
+  const entry = pairOf(values, prop, key);
+  return entry ? entry.fromCorners : el.cornerTokens;
+}
+
+/** A prop's values as the edit keeps them, with the token or the corners' tokens they came from. */
+const pairNow = (pair: Pair, fromToken: string | undefined, fromCorners: CornerTokens | undefined): ValuePair => ({
+  ...pair,
+  ...(fromToken && { fromToken }),
+  ...(fromCorners && { fromCorners }),
+});
+
 function tokenKnown(values: Record<string, ValuePair>, prop: string, key: string): { token?: string } | undefined {
-  const entry = values[key] ?? Object.entries(values).find(([k]) => k.startsWith(`${prop}|`))?.[1];
+  const entry = pairOf(values, prop, key);
   return entry ? { ...(entry.fromToken && { token: entry.fromToken }) } : undefined;
 }
 
@@ -332,7 +353,7 @@ export function recordChange(
   const backToOriginal = same && !isUnderAnother(edits, existing, el, key, css.to, group);
   const changes = backToOriginal ? dropChange(prior, prop, scope) : putChange(prior, prop, payload, scope);
   if (backToOriginal) delete values[key];
-  else values[key] = { from: original, to: css.to, ...(fromToken && { fromToken }) };
+  else values[key] = pairNow({ from: original, to: css.to }, fromToken, pageCorners(values, prop, key, el));
 
   if (!existing) {
     if (!changes.length) return edits;

@@ -1,4 +1,5 @@
-import { type Scope, stillWrites } from '../model/edits.ts';
+import { lostTokens } from '../model/cornerTokens.ts';
+import { changeKey, type Scope, stillWrites, type ValuePair } from '../model/edits.ts';
 import type { Change } from '../shared/edit.ts';
 import type { ElementSnapshot, StyleProp } from '../shared/protocol.ts';
 import { tokenUse } from '../shared/tokens.ts';
@@ -82,10 +83,16 @@ export const changedIn = (changes: Change[]): Set<string> => new Set(changes.map
 
 /**
  * Changed props whose value came from a token and is now none's (typed over, or another kind of value), each with the
- * token it replaces, for the panel's warnings. A token swapped for another token replaces nothing.
+ * token or tokens it replaces (`values` says a radius's corners'), for the panel's warnings. A token swapped for
+ * another token replaces nothing.
  */
-export const replacedIn = (changes: Change[]): Map<string, string> =>
-  new Map(changes.flatMap((c) => (c.fromToken && !c.token ? [[c.prop, c.fromToken] as const] : [])));
+export const replacedIn = (changes: Change[], values: Record<string, ValuePair> = {}): Map<string, string> =>
+  new Map(
+    changes.flatMap((c) => {
+      const lost = lostTokens(c, values[changeKey(c.prop, c.media)]);
+      return lost ? [[c.prop, lost] as const] : [];
+    }),
+  );
 
 /** Changed props a class under a width variant sets at the screen's width, each with that class, for the panel's warnings. */
 export const overriddenIn = (changes: Change[]): Map<string, string> =>

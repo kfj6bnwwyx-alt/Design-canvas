@@ -169,6 +169,11 @@ export interface ElementSnapshot extends RecordedUnder {
    * selection's snapshot only.
    */
   cornerTokens?: Partial<Record<Corner, string>>;
+  /**
+   * The width query (`(min-width: 900px)`) of a rule that sets the element's radius, at this width or another: the
+   * selection's snapshot only (`src/inspector/radiusMedia.ts`).
+   */
+  radiusMedia?: string;
   /** The hosts of the page's stylesheets no script may read, so a token name may be missing: the selection's snapshot only. */
   unreadable?: string[];
   /**

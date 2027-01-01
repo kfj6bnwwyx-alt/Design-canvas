@@ -135,6 +135,7 @@ export function SelectionPanel({
   offScale,
   replaced,
   overridden,
+  radiusMedia,
   tokens,
   scope,
   device,
@@ -146,7 +147,7 @@ export function SelectionPanel({
   similar,
   label,
 }: Props) {
-  const fields = groupProps({ el, scale, changed, offScale, replaced, overridden, tokens, onChange });
+  const fields = groupProps({ el, scale, changed, offScale, replaced, overridden, radiusMedia, tokens, onChange });
   const group = { ...fields, readOnly };
   const unread = unreadFields(el.unreadable ?? []);
   return (

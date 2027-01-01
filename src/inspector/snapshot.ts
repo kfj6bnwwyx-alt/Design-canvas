@@ -13,6 +13,7 @@ import { normalize, saidText, trimmedHtml } from './elementMarkup.ts';
 import { inLayer } from './inLayer.ts';
 import { leavingOut, underPrivate } from './pagePrivate.ts';
 import { partsAround } from './partTokens.ts';
+import { radiusMedia } from './radiusMedia.ts';
 import { selectorFor } from './selectorFor.ts';
 import { classesSetting } from './setByClass.ts';
 import { describeLikeness } from './similarMarks.ts';
@@ -90,14 +91,18 @@ function writtenAt(el: Element): Pick<ElementSnapshot, 'source' | 'sourceWithin'
 }
 
 /** The corners' tokens, the token the whole `font` comes from, the stylesheets that couldn't be read for token names, and the tokens of the part of the page it's in. */
-function sheetFacts(el: Element): Pick<ElementSnapshot, 'cornerTokens' | 'fontToken' | 'unreadable' | 'partTokens'> {
+function sheetFacts(
+  el: Element,
+): Pick<ElementSnapshot, 'cornerTokens' | 'fontToken' | 'unreadable' | 'partTokens' | 'radiusMedia'> {
   const cornerTokens = cornerTokensOf(el);
   const fontToken = fontTokenOf(el);
   const unreadable = unreadableHosts(el.ownerDocument);
   const partTokens = partsAround(el, resolveColor);
+  const byWidth = radiusMedia(el, MAX_RULES);
   return {
     ...(Object.keys(cornerTokens).length > 0 && { cornerTokens }),
     ...(fontToken && { fontToken }),
+    ...(byWidth && { radiusMedia: byWidth }),
     ...(unreadable.length && { unreadable }),
     ...(partTokens.length && { partTokens }),
   };

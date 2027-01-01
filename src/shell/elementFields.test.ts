@@ -23,6 +23,14 @@ describe('groupProps', () => {
     expect(group.warn('width')).toBeUndefined();
   });
 
+  it('warns a changed radius of the width query that sets it, beside what else it says', () => {
+    const media = { radiusMedia: '(min-width: 900px)', replaced: new Map([['border-radius', '--r']]) };
+    const group = groupProps(input({ ...media, changed: new Set(['border-radius']) }));
+    expect(group.warn('border-radius')).toContain('--r');
+    expect(group.warn('border-radius')).toContain('@media (min-width: 900px)');
+    expect(groupProps(input(media)).warn('border-radius')).not.toContain('@media');
+  });
+
   it('steps on the framework’s scale', () => {
     expect(groupProps(input({})).step('gap')(4, 1)).toBe(5);
   });
@@ -52,6 +60,15 @@ describe('elementInput', () => {
     expect([...given.offScale]).toEqual(['width']);
     expect(given.replaced.get('color')).toBe('--brand');
     expect(given.overridden?.get('height')).toBe('xl:h-4');
+  });
+
+  it('gives the radius’s width query only for plain CSS at all widths', () => {
+    const picked = { ...sel, el: { ...sel.el, radiusMedia: '(min-width: 900px)' } };
+    const plain = { ...edits(), scale: { css: 'none' } as Edits['scale'] };
+    const given = (e: Edits) => elementInput(picked, e, input({}).tokens).radiusMedia;
+    expect(given({ ...plain, scope: null })).toBe('(min-width: 900px)');
+    expect(given(plain)).toBeUndefined();
+    expect(given({ ...plain, scope: null, scale: { css: 'tailwind' } as Edits['scale'] })).toBeUndefined();
   });
 
   it('changes through the edits, at that scope', () => {

@@ -26,7 +26,7 @@ export const tokenTitle = (prop: string, value: string, token: string | undefine
   token ? `${prop}: ${value}, ${fromToken(token)}` : `${prop}: ${value}`;
 
 /** The short warning for a value that takes a token's place: the edits list's. */
-export const replacesLabel = (name: string): string => `Replaces the token ${name}`;
+export const replacesLabel = (names: string): string => `Replaces the token${names.includes(', ') ? 's' : ''} ${names}`;
 
 /** The field's warning for it: sent as it is typed, never blocked. */
 export const replacesToken = (name: string): string =>

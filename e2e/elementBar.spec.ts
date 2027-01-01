@@ -753,6 +753,25 @@ test.describe('on a page with tokens', () => {
     await expect(space).toHaveClass(/is-off-scale/);
     await expect(right(page).locator('.field[title^="padding-top"]')).toHaveClass(/is-off-scale/);
   });
+
+  test('a side’s value is whole in Space with its token button beside it', async ({ page }) => {
+    await pickCard(page);
+    await bar(page)
+      .getByRole('button', { name: /^Space/ })
+      .click();
+    const rows = page.getByRole('dialog', { name: 'Space' });
+    const inputs = rows.getByRole('textbox');
+    await expect(inputs).toHaveCount(8);
+    for (const value of ['16', '128', '12.5']) {
+      const top = rows.getByRole('textbox', { name: 'Padding top' });
+      await top.fill(value);
+      await top.press('Enter');
+      await expect(top).toHaveValue(value);
+      await expect(rows.getByRole('button', { name: 'Padding top token' })).toBeVisible();
+      const clipped = await top.evaluate((el: HTMLInputElement) => el.scrollWidth - el.clientWidth);
+      expect(clipped, `${value} is cut by this many px`).toBeLessThanOrEqual(0);
+    }
+  });
 });
 
 test('an open comment card is over the bar', async ({ page }) => {
