@@ -137,7 +137,8 @@ test('outlines the row’s element on the page, and stops when the pointer leave
   const shown = await page.locator('.device iframe').first().boundingBox();
   if (!stage || !side || !shown) throw new Error('not on screen');
   const x = stage.x + 40;
-  const clip = { x, y: shown.y, width: side.x - x, height: 300 };
+  // Nor the panel's shadow, which isn't drawn the same to the last bit each time.
+  const clip = { x, y: shown.y, width: side.x - 60 - x, height: 300 };
   const picture = () => page.screenshot({ clip });
   // Taken before anything has been pointed at, so it can't hold an outline that is still on its way out.
   const before = await picture();
