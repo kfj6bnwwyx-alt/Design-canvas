@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { inspectorStarted, screenSettled } from './helpers.ts';
+import { inspectorStarted, screenSettled, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // A site this process serves and "deploys" by changing what it answers, and a canvas of its own in front of it. For the
@@ -128,8 +128,7 @@ export function useCanvas(
   test.beforeEach(async ({ request }) => {
     site.padding = 12;
     await request.delete('/__canvas/api/board/saved');
-    const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-    for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+    await takeBackEdits(request);
   });
 }
 

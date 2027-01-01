@@ -1,6 +1,7 @@
-import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
 import { BOARD_ATTRIBUTE, PUBLISHED_INSPECTOR, SAME_SITE } from '../../src/shared/published.ts';
-import { disarmedDraft } from '../draftHtml.ts';
+import { disarmedDraft, WHY_NOT } from '../draftHtml.ts';
+import { pageShare, parsePage } from '../parsePage.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -54,10 +55,13 @@ const headNodes = () => [element('meta', POLICY), element('meta', NO_PREFETCH), 
 const escapeAttr = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
 /** Published in place of a draft whose page didn't come out as it was checked: its policy and a line, and no script. */
-export const DRAFT_NOT_SHOWN =
+const notShown = (why: string) =>
   `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${escapeAttr(PUBLISHED_DRAFT_CSP)}">` +
-  '<title>Draft</title></head><body><p>This draft couldn’t be shown: its page didn’t come out as it was checked.</p>' +
+  '<title>Draft</title></head><body><p>This draft couldn’t be shown: ' +
+  `${why}</p>` +
   '</body></html>';
+
+export const DRAFT_NOT_SHOWN = notShown('its page didn’t come out as it was checked.');
 
 const isElement = (node: Node): node is Element => 'attrs' in node;
 
@@ -82,7 +86,7 @@ const isExactly = (node: Node | undefined, name: string, attrs: Attr[]): boolean
  * tag in the head, and the head starts with the policy. Anything else means what was checked isn't what would be sent.
  */
 export function asChecked(text: string): boolean {
-  const doc = parse(text);
+  const doc = parsePage(text);
   if (serialize(doc) !== text) return false;
   const scripts = scriptsIn(doc);
   if (scripts.length !== 1 || !isExactly(scripts[0], 'script', INSPECTOR)) return false;
@@ -96,6 +100,10 @@ export function asChecked(text: string): boolean {
  * tag put in the same tree, and checked again as written.
  */
 export function publishedDraft(html: string): string {
-  const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
-  return asChecked(out) ? out : DRAFT_NOT_SHOWN;
+  const made = pageShare(() => {
+    const out = disarmedDraft(html, { scripts: true, publish: true, head: headNodes });
+    return asChecked(out) ? out : null;
+  });
+  if (!made.read) return notShown(WHY_NOT[made.by]);
+  return made.value ?? DRAFT_NOT_SHOWN;
 }

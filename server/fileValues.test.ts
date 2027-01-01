@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { statements } from './detect/sassSource.ts';
 import { configValues, sassValues } from './fileValues.ts';
 
 const pairs = (list: { name: string; value: string }[]) => list.map((v) => [v.name, v.value]);
@@ -29,7 +30,7 @@ describe('configValues', () => {
 
 describe('sassValues', () => {
   it('lists each variable once, as last written', () => {
-    const found = sassValues(['$a: 1px !default;\n$b: $a * 2;', '$a: 4px;']);
+    const found = sassValues(['$a: 1px !default;\n$b: $a * 2;', '$a: 4px;'].map(statements));
     expect(pairs(found)).toEqual([
       ['$a', '4px'],
       ['$b', '$a * 2'],

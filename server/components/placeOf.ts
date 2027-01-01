@@ -7,11 +7,11 @@ import type { SourcePlace } from '../../src/shared/sourcePlace.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
 import { choose, type Wanted, wantedOf } from '../direct/candidates.ts';
 import { classLiterals, lineOf } from '../direct/classLiterals.ts';
-import { Meter, TookTooLong } from '../direct/meter.ts';
 import { startsWithText } from '../direct/ownText.ts';
 import { BUDGET, placesIn } from '../direct/sourceSearch.ts';
 import { isCommented, ownTag, tagRound } from '../direct/tags.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { Meter, TookTooLong } from '../readBudget.ts';
 import { MAX_CODE } from './sourceCode.ts';
 
 /** The most classes an element is searched by, and the longest list read at all. */

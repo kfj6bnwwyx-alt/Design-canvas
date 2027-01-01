@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import type { NamedThing } from '../src/shared/names.ts';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // Under the selected element's name, Controls says whether it is a component, a one-off or something repeated
@@ -13,7 +13,7 @@ const PLAIN = 'http://localhost:4740';
 test.afterEach(async ({ request }) => {
   for (const at of [AT, PLAIN]) await request.delete(`${at}/__canvas/api/board/saved`);
   // Sent edits and the ones kept in the project outlast a flow, and would be on the next one's element.
-  await request.post(`${AT}/__canvas/api/edits/withdraw`, { data: {} });
+  await takeBackEdits(request, AT);
   await request.delete(`${AT}/__canvas/api/edits/tracked`);
 });
 

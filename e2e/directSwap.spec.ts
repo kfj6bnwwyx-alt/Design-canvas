@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // The canvas writing an edit that only swaps one class for another in the source itself, once someone has turned that
@@ -18,8 +18,7 @@ const untouched = (file: string) => expect(fs.readFileSync(file).equals(original
 test.afterEach(async ({ request }) => {
   for (const [file, was] of originals) if (!fs.readFileSync(file).equals(was)) fs.writeFileSync(file, was);
   for (const { at } of [STATIC, VITE, OFF]) {
-    const held = await request.get(`${at}/__canvas/api/edits`).then((r) => r.json());
-    for (const e of held) await request.post(`${at}/__canvas/api/edits/withdraw`, { data: { id: e.id } });
+    await takeBackEdits(request, at);
     await request.delete(`${at}/__canvas/api/board/saved`);
   }
 });

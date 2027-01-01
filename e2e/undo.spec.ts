@@ -8,6 +8,7 @@ import {
   dragTo,
   open,
   screen,
+  takeBackEdits,
 } from './helpers.ts';
 import { expect, test } from './test.ts';
 
@@ -379,8 +380,7 @@ test('a screen deleted and brought back is its device’s width, through undo of
 
 // The edits sent are held by the server, not the board, so what a test leaves is taken back.
 test.afterEach(async ({ request }) => {
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 });
 
 /** Claude's apply of the one edit held: the source says `size`, as a stylesheet in the page does, and it's marked. */

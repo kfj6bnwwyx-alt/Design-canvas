@@ -115,20 +115,33 @@ export function applyToken({ latest, frames, inspectors, changeEdits, context }:
   for (const f of frames) inspectors.send(f.id, { type: 'set-token', name: change.name, value: shown, ...selector });
 }
 
-/** Discard an edit, its previews with it. Gives the ids of the edits that left the list, which is more than one for a new token. */
-export function resetElement(work: EditWork, elementId: string): string[] {
-  const { latest, previews, changeEdits, context } = work;
-  const before = latest.current;
-  const t = before.find((e) => e.elementId === elementId);
-  // A new token takes what was given it along, unless it is in the source by now.
-  if (t?.edit.token?.added && !context.verified?.(t)) {
-    restoreList(work, withoutToken(before, t.edit.token.name));
-  } else {
+/** A new token's edit takes what was given it along, unless it is in the source by now: its name, if this is one. */
+function newToken({ context }: EditWork, t: TrackedEdit | undefined): string | undefined {
+  return t?.edit.token?.added && !context.verified?.(t) ? t.edit.token.name : undefined;
+}
+
+/** The ids of the edits that go when an element's is discarded, which is more than one for a new token. */
+export function leavingWith(work: EditWork, elementId: string): string[] {
+  const list = work.latest.current;
+  const token = newToken(
+    work,
+    list.find((t) => t.elementId === elementId),
+  );
+  const left = token ? withoutToken(list, token) : list.filter((t) => t.elementId !== elementId);
+  const stays = new Set(left.map((t) => t.edit.id));
+  return list.map((t) => t.edit.id).filter((id) => !stays.has(id));
+}
+
+/** Discard an edit, its previews with it, and what `leavingWith` says goes too. */
+export function resetElement(work: EditWork, elementId: string): void {
+  const { latest, previews, changeEdits } = work;
+  const t = latest.current.find((e) => e.elementId === elementId);
+  const token = newToken(work, t);
+  if (token) restoreList(work, withoutToken(latest.current, token));
+  else {
     if (t) previews.resetIn(t);
     changeEdits((list) => list.filter((e) => e.elementId !== elementId));
   }
-  const stayed = new Set(latest.current.map((e) => e.edit.id));
-  return before.map((e) => e.edit.id).filter((id) => !stayed.has(id));
 }
 
 /**

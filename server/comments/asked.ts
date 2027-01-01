@@ -1,4 +1,11 @@
-import { type AskedClaude, awaitingClaude, MAX_THREADS, parseAsked, type Thread } from '../../src/shared/comment.ts';
+import {
+  type AskedClaude,
+  awaitingClaude,
+  isOnlyToLook,
+  MAX_THREADS,
+  parseAsked,
+  type Thread,
+} from '../../src/shared/comment.ts';
 import { isObject } from '../../src/shared/guards.ts';
 import { isId } from '../../src/shared/ids.ts';
 import { canvasFile, keepLocalFilesOutOfGit, readOwnFile, removeOwnFile, writeOwnFile } from '../ownFile.ts';
@@ -13,6 +20,16 @@ export function waitingAsks(threads: Iterable<Thread>): AskedMap {
   const out: AskedMap = new Map();
   for (const t of threads) if (t.askedClaude && awaitingClaude(t)) out.set(t.id, t.askedClaude);
   return out;
+}
+
+/**
+ * A thread as a canvas that has just started takes it up. One that was only to be looked at waited for a run of the last
+ * one's, which nobody else may do for it (`waitsToBeLookedAt`), so it isn't asked any more, and says *Ask Claude* again.
+ */
+export function stillAsked(t: Thread): Thread {
+  if (!isOnlyToLook(t)) return t;
+  const { askedClaude: _, ...rest } = t;
+  return rest;
 }
 
 /** The file's text for these asks; no text when nobody is waiting. */

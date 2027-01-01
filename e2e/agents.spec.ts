@@ -71,6 +71,47 @@ test('choosing another agent: it answers, asks in the panel first, and Claude co
   await expect(page.getByText('no network')).toHaveCount(0);
 });
 
+test('a card says where a command runs and why, and a second ask is refused unseen', async ({ page }) => {
+  await open(page);
+  await openClaude(page);
+  await chooseAgent(page, 'Codex');
+  await page.getByLabel('Message Codex').fill('update the prices');
+  await page.getByLabel('Message Codex').press('Enter');
+
+  const card = page.locator('.claude-approval');
+  await expect(card.locator('code').first()).toHaveText('node prices.mjs');
+  await expect(card.locator('.claude-approval-note')).toHaveText([
+    "It runs in a folder that isn't there: packages/shop",
+    "A command can change your project's files, and your app and its scripts run them.",
+    "It can't install packages or change config files, even if you allow it.",
+    'A yes covers this command only.',
+  ]);
+  await expect(card.locator('.claude-approval-says')).toHaveText(
+    'Codex says: The prices are out of date. The canvas has checked this command.',
+  );
+  await expect(card.getByRole('button', { name: 'Allow for this run' })).toHaveCount(0);
+  if (process.env.CANVAS_SHOTS) await card.screenshot({ path: `${process.env.CANVAS_SHOTS}/codex-card.png` });
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  // The second is the one to run it without a sandbox: Codex hears no, and nobody is shown the same card twice.
+  await expect(page.locator('.claude-text').last()).toHaveText('First accept, again decline.');
+  await expect(card).toHaveCount(0);
+});
+
+test('a command that needs the network is never a yes from Codex, but one to run oneself', async ({ page }) => {
+  await open(page);
+  await openClaude(page);
+  await chooseAgent(page, 'Codex');
+  await page.getByLabel('Message Codex').fill('fetch the prices');
+  await page.getByLabel('Message Codex').press('Enter');
+
+  const refused = page.locator('.claude-refused');
+  await expect(refused).toContainText("This can't run from here.");
+  await expect(refused.getByRole('button')).toHaveCount(0);
+  await expect(refused.locator('> code')).toHaveText('node prices.mjs');
+  await expect(page.locator('.claude-text').last()).toHaveText('First decline, again decline.');
+  await expect(page.locator('.claude-approval')).toHaveCount(0);
+});
+
 test('the activity log names the agent a thread was handed to', async ({ page }) => {
   await open(page);
   await clearComments(page);

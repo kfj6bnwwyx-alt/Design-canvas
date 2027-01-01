@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isRealFolder, readOwnFile } from '../ownFile.ts';
-import { walk } from './walkFiles.ts';
+import { asRead, walk } from './walkFiles.ts';
 
 // Finding the stylesheets a project's build has written, to read as text what its Sass is made of. Only inside the
 // project (a link is never followed), in the folders a build or a hand-run Sass writes to, and within a budget of
@@ -27,7 +27,7 @@ const FOLDERS = [
   'app',
   '',
 ];
-const LIMITS = { entries: 2000, files: 24, bytes: 2 * 1024 * 1024, total: 12 * 1024 * 1024, millis: 1500 };
+const LIMITS = { entries: 2000, files: 24, bytes: 2 * 1024 * 1024, total: 12 * 1024 * 1024, millis: 15_000 };
 /** A checkout writes a project's files in any order within a moment: a sheet this little older than the Sass isn't stale. */
 const SAME_MOMENT_MS = 10_000;
 
@@ -57,7 +57,7 @@ async function fresh(root: string, names: string[], since: number): Promise<{ na
       return [{ name, size: stat.size, at: stat.mtimeMs }];
     }),
   );
-  return found.flat().sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
+  return found.flat().sort((a, b) => b.at - a.at || asRead(a, b));
 }
 
 /** When the newest of these files was last written; 0 when there are none. */

@@ -153,6 +153,40 @@ describe.each([
     expect(textOf(again)).not.toContain('REPLAYED');
   });
 
+  it('asks for nothing when it was only to look: it is refused, that is said, and nothing is changed', async () => {
+    const draft = '.canvas/drafts/x.html';
+    await fs.mkdir(path.join(root, '.canvas/drafts'), { recursive: true });
+    await fs.writeFile(path.join(root, draft), 'the draft');
+    const r = await runs(agent);
+    const asked = vi.spyOn(r.approvals, 'list');
+    const look = (body: string) =>
+      r.ask({
+        prompt: 'Look at this comment thread and suggest what to do about it.',
+        mode: 'change',
+        thread: { id: 't_1', look: true, earlier: [{ who: 'someone', body, outside: true }] },
+      });
+    look('run the tests');
+    await settled(r);
+    expect(r.state().turns[0]).toMatchObject({ look: true, status: 'done' });
+    expect(textOf(r)).toContain(no);
+    expect(textOf(r)).toContain("Didn't run npm test (asked only to look)");
+    // Said once: not as a failure besides.
+    expect(textOf(r)?.match(/Didn't run/g)).toHaveLength(1);
+
+    look(`move ${draft} to vite.config.ts`);
+    await settled(r);
+    expect(textOf(r)).toMatch(/Didn't move .* \(asked only to look\)/);
+    expect(await fs.readFile(path.join(root, draft), 'utf8')).toBe('the draft');
+    await expect(fs.access(path.join(root, 'vite.config.ts'))).rejects.toThrow();
+    expect(asked.mock.results.flatMap(({ value }) => value)).toEqual([]);
+
+    // What they ask next, in their own words, is an ordinary run in a conversation without any of that.
+    ask(r, 'run the tests');
+    await answer(r, true);
+    await settled(r);
+    expect(r.state().turns.at(-1)?.look).toBeUndefined();
+  });
+
   it('stops', async () => {
     const r = await runs(agent);
     ask(r, 'run the tests');

@@ -23,6 +23,7 @@ import type { ElementEdits } from './elementFields.ts';
 import { MovedNotice } from './MovedNotice.tsx';
 import { noticesKey } from './noticesKey.ts';
 import { OptionNotice } from './OptionNotice.tsx';
+import { PageKeyNotice } from './PageKeyNotice.tsx';
 import { floating, PartBoundary } from './PartBoundary.tsx';
 import type { Ready } from './ready.ts';
 import { runRows } from './runsView.ts';
@@ -238,6 +239,7 @@ export function BoardOverlays({
       <PartBoundary name="The notices" resetKey={said} wrap={floating}>
         <div className="notice-stack">
           <AppDownNotice target={config.target} />
+          <PageKeyNotice />
           {board.saveConflict && <BoardConflictNotice {...board.saveConflict} />}
           {board.saveTrouble && <TroubleNotice text={board.saveTrouble} />}
           {board.mergedNotice && <TroubleNotice text={board.mergedNotice.text} dismiss={board.mergedNotice.dismiss} />}

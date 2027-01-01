@@ -41,13 +41,16 @@ const isNone = (v: unknown) => (v ?? null) === null || (Array.isArray(v) && !v.l
  * Whether a call is to one of the canvas's own tools. The protocol's `name` is the tool's; a title is words the model may
  * have written, so it never counts. Beyond the name, all of the call must be what that tool takes and nothing else.
  */
-export function isCanvasTool(call: Json): boolean {
+export const isCanvasTool = (call: Json): boolean => canvasToolIn(call) !== null;
+
+/** The name of the canvas's own tool a call is to, or null (`isCanvasTool`). */
+export function canvasToolIn(call: Json): string | null {
   const tool = CANVAS_NAME.exec(typeof call.name === 'string' ? call.name : '')?.[1] ?? '';
   if (!Object.hasOwn(CANVAS_TOOL_FIELDS, tool) || !['other', undefined, null].includes(call.kind as string))
-    return false;
+    return null;
   const takes: Shape = Object.fromEntries(CANVAS_TOOL_FIELDS[tool].map((field) => [field, anything]));
   const { locations: places, content, ...rest } = call;
-  return isNone(places) && isNone(content) && !unreadCall(rest, takes).length;
+  return isNone(places) && isNone(content) && !unreadCall(rest, takes).length ? tool : null;
 }
 
 const FILE_KINDS = new Set(['edit', 'delete', 'move']);
@@ -65,11 +68,16 @@ const UNSAID = { at: 'command', value: 'It did not say the command. What is abov
 function asCommand(call: Json, found: ReturnType<typeof commandIn>, root: string): DevinTool {
   const rest = found ? { ...call, rawInput: found.rest } : call;
   const listed = FILE_KINDS.has(String(call.kind)) || diffsIn(call).length > 0;
-  const { locations, ...said } = rest as Json;
+  const { locations, ...others } = rest as Json;
   const places = filesNamed({ locations }, root).map((file) => ({ at: 'locations', value: file }));
-  const unread = [...(found ? [] : [UNSAID]), ...unreadCall(said, COMMAND_INPUT), ...places];
+  const unread = [...(found ? [] : [UNSAID]), ...unreadCall(others, COMMAND_INPUT), ...places];
   const changes = listed ? devinChanges(rest, root) : asUnread(unread);
-  return { name: 'Bash', input: { command: found?.command ?? nameOf(call), ...(changes.length && { changes }) } };
+  const { description } = inputOf(rest as Json);
+  const said = typeof description === 'string' ? { description } : {};
+  return {
+    name: 'Bash',
+    input: { command: found?.command ?? nameOf(call), ...said, ...(changes.length && { changes }) },
+  };
 }
 
 /** A tool the canvas knows nothing of, or one that says more than its kind does: as it came, with every file it names. */

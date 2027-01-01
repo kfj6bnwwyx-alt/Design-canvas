@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // A project whose dev build marks each element with where it is written (adapters/vite.ts): an edit carries it to
@@ -18,8 +18,7 @@ const PILL = path.resolve('fixtures/source-map-vite/src/Pill.tsx');
 test.afterEach(async ({ request }) => {
   fs.rmSync(PILL, { force: true });
   for (const [file, was] of originals) if (now(file) !== was) fs.writeFileSync(file, was);
-  const held = await request.get(`${AT}/__canvas/api/edits`).then((r) => r.json());
-  for (const e of held) await request.post(`${AT}/__canvas/api/edits/withdraw`, { data: { id: e.id } });
+  await takeBackEdits(request, AT);
   await request.delete(`${AT}/__canvas/api/board/saved`);
 });
 

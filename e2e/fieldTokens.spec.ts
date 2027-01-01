@@ -1,4 +1,4 @@
-import { inspectorStarted, pickColor, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, pickColor, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html: fields.html has a card whose fill, padding and corners are each one
@@ -6,8 +6,7 @@ import { type APIRequestContext, expect, type Page, test } from './test.ts';
 test.use({ baseURL: 'http://localhost:4411' });
 
 async function clearEdits(request: APIRequestContext) {
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 
 test.beforeEach(async ({ request }) => {

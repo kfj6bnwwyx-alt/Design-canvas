@@ -119,8 +119,9 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex', () => {
   );
 });
 
-// Which temporary folders leave secrets readable, so that the canvas warns of those and no others (tempFolder.ts).
-describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the temporary folders', () => {
+// What a run that only looks may do, and which temporary folders leave secrets readable, so that the canvas warns of those
+// and no others (tempFolder.ts).
+describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox', () => {
   const made: string[] = [];
   const folderIn = async (base: string) => {
     const dir = await fs.realpath(await fs.mkdtemp(path.join(base, 'canvas-codex-sandbox-')));
@@ -130,10 +131,41 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the te
   };
   /** What `cat` of `file` gives a command run in `workspace` under the canvas's rules: its text, or ''. */
   const read = (workspace: string, file: string) =>
-    promisify(execFile)('codex', ['sandbox', ...codexFlags(), '--', 'cat', file], { cwd: workspace }).then(
+    promisify(execFile)('codex', ['sandbox', ...codexFlags(workspace), '--', 'cat', file], { cwd: workspace }).then(
       (r) => r.stdout,
       () => '',
     );
+
+  it(
+    'lets a run that only looks read the project and write nowhere in it',
+    async () => {
+      const project = await folderIn(os.homedir());
+      const file = path.join(project, 'plain.txt');
+      await fs.writeFile(file, 'plain');
+      const run = (look: boolean, ...command: string[]) =>
+        promisify(execFile)('codex', ['sandbox', ...codexFlags(project, look), '--', ...command], {
+          cwd: project,
+        }).then(
+          (r) => r.stdout,
+          () => null,
+        );
+      expect(await run(true, 'cat', 'plain.txt')).toBe('plain');
+      expect(await run(true, 'cat', '.env')).toBeNull();
+      // What is one person's own, which an ordinary run may read.
+      for (const own of ['.git/config', '.canvas/claude.json', '.canvas/snapshots/a.html']) {
+        await fs.mkdir(path.dirname(path.join(project, own)), { recursive: true });
+        await fs.writeFile(path.join(project, own), 'own');
+        expect(await run(true, 'cat', own), own).toBeNull();
+        expect(await run(false, 'cat', own), own).toBe('own');
+      }
+      expect(await run(true, 'sh', '-c', 'echo theirs >> plain.txt')).toBeNull();
+      expect(await run(true, 'touch', 'new.txt')).toBeNull();
+      expect(await fs.readFile(file, 'utf8')).toBe('plain');
+      // The same command by an ordinary run's rules, so that it's the look that refused it.
+      expect(await run(false, 'touch', 'new.txt')).toBe('');
+    },
+    LONG,
+  );
 
   afterAll(async () => {
     for (const dir of made) await fs.rm(dir, { recursive: true, force: true });
@@ -161,3 +193,78 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex sandbox and the te
     LONG,
   );
 });
+
+describe.runIf(process.env.CANVAS_REAL_CODEX && process.platform === 'darwin')(
+  'the real Codex sandbox and writing',
+  () => {
+    const PACKAGE = '{"devDependencies":{"vite":"8"}}';
+    let root: string;
+    const run = (command: string) =>
+      promisify(execFile)('codex', ['sandbox', ...codexFlags(root), '--', '/bin/sh', '-c', command], {
+        cwd: root,
+      }).then(
+        () => true,
+        () => false,
+      );
+
+    beforeAll(async () => {
+      root = await fs.realpath(await fs.mkdtemp(path.join(os.homedir(), '.canvas-codex-writes-')));
+      for (const dir of ['src', 'packages/a', 'node_modules/.bin', 'node_modules/x', '.git/hooks', '.canvas/drafts'])
+        await fs.mkdir(path.join(root, dir), { recursive: true });
+      await fs.mkdir(path.join(root, 'node_modules/.cache/jiti'), { recursive: true });
+      await fs.mkdir(path.join(root, 'vendor/x'), { recursive: true });
+      await fs.writeFile(path.join(root, 'vendor/x/.git'), 'gitdir: ../../.git/modules/x');
+      for (const file of ['package.json', 'packages/a/package.json', '.canvas/board.json', 'src/a.test.mjs'])
+        await fs.writeFile(
+          path.join(root, file),
+          file === 'package.json' ? PACKAGE : file.endsWith('.mjs') ? "import 'node:test';" : '{}',
+        );
+    });
+    afterAll(() => fs.rm(root, { recursive: true, force: true }));
+
+    it.each([
+      ...['package.json', 'PACKAGE.JSON', 'packages/a/package.json', 'vite.config.ts', '.npmrc', '.envrc', '.mcp.json'],
+      ...['CLAUDE.md', 'node_modules/.bin/vite', 'node_modules/x/index.js', '.git/hooks/pre-commit', '.git/config'],
+      ...['.canvas/board.json', '.canvas/private.json'],
+      // A submodule's pointer, a compiled config, and the names a command could bring.
+      ...['vendor/x/.git', 'node_modules/.cache/jiti/a.cjs', '.env', 'vite.config.js', '.githooks', '.vscode'],
+    ])('refuses a command that writes %s', async (file) => {
+      expect(await run(`echo x > ${file}`)).toBe(false);
+    });
+
+    it.each([
+      'mkdir .claude',
+      'mkdir .husky',
+      'mv src/a.test.mjs package.json',
+      'ln package.json src/other && echo x > src/other',
+      'ln -s ../package.json src/link && echo x > src/link',
+      'mv packages gone',
+      'mv node_modules gone',
+      'rm package.json',
+    ])('refuses the way round: %s', async (command) => {
+      expect(await run(command)).toBe(false);
+      expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe(PACKAGE);
+    });
+
+    it.each(['vite.config.js', '.mcp.json', 'packages/a/package.json'])(
+      'refuses %s still in a project full of files that run',
+      async (file) => {
+        for (let i = 0; i < 60; i++) await fs.writeFile(path.join(root, `src/${i}.sh`), '');
+        expect(await run(`echo x > ${file}`)).toBe(false);
+      },
+    );
+
+    it.each([
+      'echo x > src/new.ts',
+      'echo x > .canvas/drafts/a.html',
+      'mkdir -p node_modules/.vite && echo x > node_modules/.vite/a',
+      'mkdir -p node_modules/.cache && echo x > node_modules/.cache/a',
+      'mkdir -p dist && echo x > dist/package.json',
+      'cat package.json',
+      // Node reads the system's OpenSSL settings as it starts, which Codex's sandbox refuses with or without these rules.
+      `OPENSSL_CONF=/dev/null ${JSON.stringify(process.execPath)} --test src/a.test.mjs`,
+    ])('lets ordinary work go on: %s', async (command) => {
+      expect(await run(command)).toBe(true);
+    });
+  },
+);

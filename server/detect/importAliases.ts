@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { isObject, str } from '../../src/shared/guards.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { goThrough, spend } from '../readBudget.ts';
 import { firstExisting } from './files.ts';
 import { exportedObjectAt, type Lit, readLiteralAt } from './jsLiteral.ts';
 import { returnedObjectAt, VITE_CONFIGS } from './viteHmr.ts';
@@ -33,7 +34,8 @@ async function readText(root: string, file: string): Promise<string | null> {
 async function readJsonc(root: string, file: string): Promise<Record<string, unknown>> {
   const text = await readText(root, file);
   const at = text?.indexOf('{') ?? -1;
-  return text && at >= 0 ? record(readLiteralAt(text, at)) : {};
+  if (!text || at < 0) return {};
+  return goThrough(path.relative(root, file), 'json', text, (t) => record(readLiteralAt(t, at)), {});
 }
 
 /** `paths` of the config, or of one it extends, resolved from where each says to. */
@@ -94,13 +96,17 @@ const fromRoot = (root: string, to: string): string | null => {
   return to.startsWith('/') ? path.join(root, to) : null;
 };
 
+/** What a Vite config writes out as its `resolve.alias`. */
+function aliasIn(src: string): unknown {
+  const at = exportedObjectAt(src) ?? returnedObjectAt(src);
+  return at === null ? null : record(record(readLiteralAt(src, at) as Lit).resolve).alias;
+}
+
 async function viteRules(root: string): Promise<Rule[]> {
   const name = await firstExisting(root, VITE_CONFIGS);
   const src = name ? await readText(root, path.join(root, name)) : null;
-  const at = src === null ? null : (exportedObjectAt(src) ?? returnedObjectAt(src));
-  if (src === null || at === null) return [];
-  const alias = record(record(readLiteralAt(src, at) as Lit).resolve).alias;
-  return aliasEntries(alias).flatMap(([find, replacement]) => {
+  if (!name || src === null) return [];
+  return aliasEntries(goThrough(name, 'alias', src, aliasIn, null)).flatMap(([find, replacement]) => {
     const to = fromRoot(root, replacement);
     if (!to) return [];
     return [
@@ -122,11 +128,13 @@ function matched(pattern: string, target: string): string | null {
 /** The rule with the longest fixed start wins, as TypeScript picks. */
 export function resolver(rules: Rule[]): Aliases {
   const sorted = [...rules].sort((a, b) => b.pattern.split('*')[0].length - a.pattern.split('*')[0].length);
-  return (target) =>
-    sorted.flatMap(({ pattern, to }) => {
+  return (target) => {
+    spend(sorted.length);
+    return sorted.flatMap(({ pattern, to }) => {
       const part = matched(pattern, target);
       return part === null ? [] : to.map((t) => t.replace('*', () => part));
     });
+  };
 }
 
 async function declaredPaths(root: string): Promise<Rule[]> {

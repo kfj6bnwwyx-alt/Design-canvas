@@ -191,6 +191,8 @@ test('a tab coming back into view is not asked over its own save that lands whil
   await page.keyboard.press('f');
   await expect.poll(async () => (await saved(page))?.frames?.length).toBe(3);
   await expect(page.getByRole('alert').filter({ hasText: 'saved somewhere else' })).toBeHidden();
+  // The last save's own answer may still be on its way through the route above: left there, it fails the next test.
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a run of Claude commands lands in one tab, so a line can end on the note just made', async ({
@@ -213,8 +215,7 @@ test('a run of Claude commands lands in one tab, so a line can end on the note j
   await expect.poll(async () => (await saved(page)).notes?.length).toBe(4);
   await expect.poll(async () => (await saved(page)).connectors?.length).toBe(4);
   // All of it was done in one tab, and the other follows it.
-  const counts = [await page.locator('.note').count(), await other.locator('.note').count()];
-  expect(counts.sort()).toEqual([4, 4]);
+  for (const tab of [page, other]) await expect(tab.locator('.note')).toHaveCount(4);
   await claude.close();
 });
 

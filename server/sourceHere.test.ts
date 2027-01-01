@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from './agents/types.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { RUN_HEADER } from './claude/command.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -140,9 +141,9 @@ describe('only the command line', () => {
     const body = JSON.stringify({ prompt: 'hello', mode: 'change', ...YES });
     // From the canvas's own page, or it would be refused for that alone.
     const init = { method: 'POST', headers: { origin: new URL(at).origin }, body };
-    const asked = await fetch(`${at}/api/claude/ask?source-here=1`, init);
+    const asked = await fetchAsPage(`${at}/api/claude/ask?source-here=1`, init);
     expect(asked.status).toBe(409);
-    for (const route of ['claude/agent', 'config']) await fetch(`${at}/api/${route}`, init);
+    for (const route of ['claude/agent', 'config']) await fetchAsPage(`${at}/api/${route}`, init);
     expect((await fetch(`${at}/api/claude`).then((r) => r.json())).unavailable).toContain('another machine');
   });
 

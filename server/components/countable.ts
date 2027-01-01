@@ -6,7 +6,7 @@
 import type { Countable, FoundComponent } from '../../src/shared/components.ts';
 import { unitEnd } from '../detect/jsLiteral.ts';
 import { readJsxTag } from '../detect/jsxTag.ts';
-import type { ReadBudget } from './readBudget.ts';
+import type { ReadBudget } from '../readBudget.ts';
 import { signatureAt } from './signature.ts';
 import type { SourceCode } from './sourceCode.ts';
 

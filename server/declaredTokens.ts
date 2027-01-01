@@ -3,17 +3,11 @@
 
 import type { TokenDeclaration } from '../src/shared/tokens.ts';
 import { readStyles } from './context.ts';
+import { goThrough, letOthersIn, notingUnread } from './readBudget.ts';
 import { declaredElsewhere, rootDeclarations } from './rootDeclarations.ts';
+import { unimportant } from './textScan.ts';
 
 const MOST_FILES = 10;
-const IMPORTANT = '!important';
-
-/** The value without its `!important`, by the end of the text alone: a pattern for it is slow on a long run of spaces. */
-function unimportant(value: string): string {
-  const text = value.trimEnd();
-  return text.toLowerCase().endsWith(IMPORTANT) ? text.slice(0, -IMPORTANT.length).trimEnd() : text;
-}
-
 const as = (file: string, value: string, where?: string): TokenDeclaration => ({
   file,
   value: unimportant(value).slice(0, 500),
@@ -24,14 +18,20 @@ const as = (file: string, value: string, where?: string): TokenDeclaration => ({
  * The declarations of this token: the files whose `:root`, `html` or `@theme` rules give it, each with the last value
  * there, and, with `where`, the first place in each file that declares it anywhere else.
  */
-export async function declaredTokens(root: string, name: string, styles = readStyles): Promise<TokenDeclaration[]> {
+export const declaredTokens = async (root: string, name: string, styles = readStyles): Promise<TokenDeclaration[]> =>
+  (await notingUnread(async () => declarationsIn(await styles(root), name))).value;
+
+async function declarationsIn(sheets: { file: string; css: string }[], name: string): Promise<TokenDeclaration[]> {
   const found: TokenDeclaration[] = [];
   const room = (elsewhere: boolean) => found.filter((d) => !!d.where === elsewhere).length < MOST_FILES;
-  for (const { file, css } of await styles(root)) {
-    const value = rootDeclarations(css, { inlineTheme: false }).get(name);
+  const takes = (said: string) => said === name;
+  for (const { file, css } of sheets) {
+    const onRoot = (text: string) => rootDeclarations(text, { inlineTheme: false, takes }).get(name);
+    const value = goThrough(file, 'declared', css, onRoot, undefined);
     if (value !== undefined && room(false)) found.push(as(file, value));
-    const other = room(true) ? declaredElsewhere(css, name) : null;
+    const other = room(true) ? goThrough(file, 'elsewhere', css, (text) => declaredElsewhere(text, name), null) : null;
     if (other) found.push(as(file, other.value, other.where));
+    await letOthersIn();
   }
   return found;
 }

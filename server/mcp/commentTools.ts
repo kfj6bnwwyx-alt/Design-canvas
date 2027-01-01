@@ -8,6 +8,7 @@ import {
   type CommentMessage,
   cameFromIssue,
   describeAnchor,
+  isOnlyToLook,
   isOutside,
   outsiders,
   requestIn,
@@ -18,7 +19,8 @@ import { samePage } from '../../src/shared/paths.ts';
 import { PRIVATE_NOTE } from '../../src/shared/privacy.ts';
 import { STYLE_PROPS } from '../../src/shared/protocol.ts';
 import { MAX_SUGGESTED_CHANGES, type Suggestion } from '../../src/shared/suggestion.ts';
-import { threadHeld } from '../canvas/threadTakes.ts';
+import { notYours, waitsToBeLookedAt } from '../canvas/threadTakes.ts';
+import type { Look } from '../claude/lookOnly.ts';
 import { LOOK_AT_THREAD } from '../claude/threadPrompt.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
@@ -54,32 +56,39 @@ const askedOf = (t: Thread): string => requestIn(t)?.body ?? LOOK_AT_THREAD;
 const breakpointOf = (t: Thread): string | undefined =>
   !cameFromIssue(t) || DEVICE_NAMES.some((name) => name === t.breakpoint) ? t.breakpoint : undefined;
 
-/** A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. */
-export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>) {
+/** The place itself, without what only the canvas has a use for. */
+function placeFor(a: CommentAnchor) {
+  if (a.kind === 'element') return { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html };
+  if (a.kind === 'screen') return { kind: a.kind, page: a.page };
+  if (a.kind === 'doc') return { kind: a.kind, document: a.slug };
+  return { kind: a.kind, x: a.x, y: a.y };
+}
+
+const NOT_WAITING_FOR_YOU = 'It was asked about only to be looked at, which a run of the canvas’s own does. Leave it.';
+
+/**
+ * A thread as Claude sees it: where it is, whether it waits for an answer, and who said what. One that is only to be
+ * looked at waits for nobody but the run that `looks` at it.
+ */
+export function threadForClaude(t: Thread, store: Pick<ClaudeComments, 'wroteHere'>, looks = false) {
   // Before a place from an issue is cut short, which could cut off what says it is private.
   const on = t.anchor.kind === 'element' ? quietElement(t.anchor) : t.anchor;
   const a = anchorFrom({ ...t, anchor: on });
   const breakpoint = breakpointOf(t);
-  const waiting = awaitingClaude(t);
+  const others = !looks && waitsToBeLookedAt(t);
+  const waiting = awaitingClaude(t) && !others;
   const { kept, leftOut } = withoutMiddle(t.messages, isOutside);
-  const anchor =
-    a.kind === 'element'
-      ? { kind: a.kind, page: a.page, selector: a.selector, text: a.text, html: a.html }
-      : a.kind === 'screen'
-        ? { kind: a.kind, page: a.page }
-        : a.kind === 'doc'
-          ? { kind: a.kind, document: a.slug }
-          : { kind: a.kind, x: a.x, y: a.y };
   return {
     id: t.id,
     where: describeAnchor(a),
-    anchor,
+    anchor: placeFor(a),
     // What it is on was left out on purpose, being marked private.
     ...(on.kind === 'element' && isPrivate(on) && { private: true as const }),
     ...(cameFromIssue(t) && { placeFrom: ISSUE_PLACE }),
     ...(breakpoint && { breakpoint }),
     resolved: t.resolved,
     waitingForYou: waiting,
+    ...(others && { note: NOT_WAITING_FOR_YOU }),
     ...(t.askedClaude && { askedBy: t.askedClaude.by }),
     ...(waiting && outsiders(t).length && { request: askedOf(t) }),
     ...(leftOut && { outsideLeftOut: leftOut }),
@@ -94,8 +103,10 @@ interface CommentToolsContext {
   suggest: (s: Suggestion) => Promise<Refusable>;
   setStatus: (status: AgentStatus | null) => void;
   who: () => Actor;
-  /** Why this session mustn't act on a thread: another is answering it. */
+  /** Why this session mustn't act on a thread: another is answering it, or it was only to look at a different one. */
   held: (id: string) => string | undefined;
+  /** The one thread this session is a run's that only looks at it. */
+  look?: Look;
 }
 
 /** list_comments, reply_to_comment, resolve_comment and suggest_edits. */
@@ -105,10 +116,10 @@ export function registerCommentTools(
   suggest: (s: Suggestion) => Promise<Refusable>,
   setStatus: (status: AgentStatus | null) => void,
   who: () => Actor,
-  { takes, taker }: { takes: EditTakes; taker: Taker },
+  { takes, taker, look }: { takes: EditTakes; taker: Taker; look?: Look },
 ) {
-  const held = (id: string) => threadHeld(takes, comments.get(id), taker);
-  const ctx = { server, comments, suggest, setStatus, who, held };
+  const held = (id: string) => notYours(takes, comments.get(id), taker, look);
+  const ctx = { server, comments, suggest, setStatus, who, held, look };
   registerListComments(ctx);
   registerReplyToComment(ctx);
   registerResolveComment(ctx);
@@ -117,12 +128,12 @@ export function registerCommentTools(
 
 /** What to do where a suggestion can't be shown. Where nobody here asked for a change, the source is left alone. */
 const insteadOf = (t: Thread): string =>
-  outsiders(t).length && !requestIn(t) ? 'say what you suggest in a reply' : 'change the source and reply';
+  isOnlyToLook(t) ? 'say what you suggest in a reply' : 'change the source and reply';
 
-const threadOutcome = (comments: ClaudeComments) => (result: Thread | string) =>
-  typeof result === 'string' ? error(result) : text(threadForClaude(result, comments));
+const threadOutcome = (comments: ClaudeComments, look?: Look) => (result: Thread | string) =>
+  typeof result === 'string' ? error(result) : text(threadForClaude(result, comments, result.id === look?.thread));
 
-function registerListComments({ server, comments }: CommentToolsContext) {
+function registerListComments({ server, comments, look }: CommentToolsContext) {
   server.registerTool(
     'list_comments',
     {
@@ -142,8 +153,8 @@ function registerListComments({ server, comments }: CommentToolsContext) {
         .list()
         .filter((t) => status === 'all' || t.resolved === (status === 'resolved'))
         .filter((t) => !page || ('page' in t.anchor && samePage(t.anchor.page, page)))
-        .filter((t) => !waiting || awaitingClaude(t));
-      const said = threads.map((t) => threadForClaude(t, comments));
+        .map((t) => threadForClaude(t, comments, t.id === look?.thread));
+      const said = threads.filter((t) => !waiting || t.waitingForYou);
       return text({
         note: THREADS_NOTE,
         ...(said.some((t) => t.private) && { privateNote: PRIVATE_NOTE }),
@@ -153,8 +164,8 @@ function registerListComments({ server, comments }: CommentToolsContext) {
   );
 }
 
-function registerReplyToComment({ server, comments, setStatus, who, held }: CommentToolsContext) {
-  const outcome = threadOutcome(comments);
+function registerReplyToComment({ server, comments, setStatus, who, held, look }: CommentToolsContext) {
+  const outcome = threadOutcome(comments, look);
   server.registerTool(
     'reply_to_comment',
     {
@@ -177,8 +188,8 @@ function registerReplyToComment({ server, comments, setStatus, who, held }: Comm
   );
 }
 
-function registerResolveComment({ server, comments, who, held }: CommentToolsContext) {
-  const outcome = threadOutcome(comments);
+function registerResolveComment({ server, comments, who, held, look }: CommentToolsContext) {
+  const outcome = threadOutcome(comments, look);
   server.registerTool(
     'resolve_comment',
     {
@@ -203,8 +214,8 @@ function registerResolveComment({ server, comments, who, held }: CommentToolsCon
   );
 }
 
-function registerSuggestEdits({ server, comments, suggest, setStatus, who, held }: CommentToolsContext) {
-  const outcome = threadOutcome(comments);
+function registerSuggestEdits({ server, comments, suggest, setStatus, who, held, look }: CommentToolsContext) {
+  const outcome = threadOutcome(comments, look);
   server.registerTool(
     'suggest_edits',
     {

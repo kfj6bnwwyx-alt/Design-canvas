@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { pickColor, wellOf } from './helpers.ts';
+import { editsKept, pickColor, takeBackEdits, wellOf } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // The canvas in front of fixtures/tailwind-html, whose pages declare design tokens in tokens.css.
@@ -8,8 +8,7 @@ test.use({ baseURL: 'http://localhost:4411' });
 const screen = (page: Page, i: number) => page.locator('.device iframe').nth(i).contentFrame();
 
 async function clearEdits(request: APIRequestContext) {
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 
 test.beforeEach(async ({ request }) => {
@@ -1037,8 +1036,9 @@ test('a screenshot wears a token edit that is waiting, and leaves it off the pla
   await openTwoSizes(page);
   const { shot, close } = await screenshotClient();
   await setBrand(page, '#ff0000');
-  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
+  await editsKept(page, 1);
   const worn = await shot();
+  expect(worn.said).toContain('wears 1 edit waiting');
   expect(worn.said).not.toContain('aren’t in the picture');
   expect(await redIn(page, worn.png)).toBeGreaterThan(100);
   expect(await redIn(page, (await shot({ edits: false })).png)).toBe(0);
@@ -1051,11 +1051,10 @@ test('a screenshot keeps a theme’s own value of a token on a page that wears t
   await openTwoSizes(page);
   const { shot, close } = await screenshotClient();
   await setBrand(page, '#ff0000');
+  await editsKept(page, 1);
   // `dark.html` has `.dark` on its root, which sets `--brand` again: the edit is of the base value.
-  await expect
-    .poll(async () => (await shot({ page: '/dark.html' })).said, { timeout: 20_000 })
-    .toContain('wears 1 edit waiting');
-  const picture = (await shot({ page: '/dark.html' })).png;
+  const { said, png: picture } = await shot({ page: '/dark.html' });
+  expect(said).toContain('wears 1 edit waiting');
   expect(await redIn(page, picture)).toBe(0);
   // The dark theme's own `--brand`, #58a6ff, is what's painted.
   expect(await redIn(page, picture, [88, 166, 255])).toBeGreaterThan(10_000);

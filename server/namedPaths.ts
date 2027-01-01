@@ -1,6 +1,7 @@
-import { type DefaultTreeAdapterMap, parse } from 'parse5';
+import type { DefaultTreeAdapterMap } from 'parse5';
 import { parseSrcset } from '../src/shared/srcset.ts';
 import type { AskedPaths } from './askedPaths.ts';
+import { parsePage } from './parsePage.ts';
 import { cssRefs } from './publish/cssRefs.ts';
 import { type Found, namedIn } from './publish/draftApp.ts';
 import { sheetPaths } from './sheetPaths.ts';
@@ -49,7 +50,7 @@ interface Named {
 
 export function readNamed(html: string, page: URL): Named {
   try {
-    const doc = parse(html);
+    const doc = parsePage(html);
     const base = new URL(baseHref(doc) ?? page, page);
     const found = namedIn(doc);
     const here = (addresses: string[]) =>

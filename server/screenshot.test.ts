@@ -5,6 +5,7 @@ import {
   browserOptions,
   collectScript,
   findRects,
+  inBrowser,
   reachScript,
   sharedScreenBrowser,
   TO_TOP,
@@ -123,6 +124,36 @@ const fakeBrowser = (rect: { x: number; y: number; width: number; height: number
     },
   };
 };
+
+describe('the browser a picture was taken in', () => {
+  it('is closed once the picture is taken, and the picture doesn’t wait for it', async () => {
+    let closing = false;
+    const browser = {
+      close: () => {
+        closing = true;
+        return new Promise<void>(() => {});
+      },
+    };
+    const work = vi.fn(async () => {
+      expect(closing).toBe(false);
+      return 'a picture';
+    });
+    await expect(inBrowser(browser, work)).resolves.toBe('a picture');
+    expect(work).toHaveBeenCalledWith(browser);
+    expect(closing).toBe(true);
+  });
+
+  it('is closed when none could be taken, and the reason is the picture’s, not the closing’s', async () => {
+    const close = vi.fn(async () => {
+      throw new Error('already gone');
+    });
+    const work = async () => {
+      throw new Error('no such page');
+    };
+    await expect(inBrowser({ close }, work)).rejects.toThrow('no such page');
+    expect(close).toHaveBeenCalledOnce();
+  });
+});
 
 describe('pictures of an edited element', () => {
   it('opens one browser for a burst of pictures, and closes it once nobody asks for a while', async () => {

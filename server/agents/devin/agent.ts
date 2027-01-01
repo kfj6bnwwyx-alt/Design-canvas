@@ -1,5 +1,6 @@
 import { isObject } from '../../../src/shared/guards.ts';
-import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { servedToLook } from '../../claude/lookOnly.ts';
+import { CANVAS_SYSTEM_PROMPT, LOOK_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { whyPassedOver } from '../../tools.ts';
 import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
@@ -7,7 +8,7 @@ import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
-import { askedCall, chosenOption, devinTool, isCanvasTool, readDevinUpdate, updatedCall } from './events.ts';
+import { askedCall, canvasToolIn, chosenOption, devinTool, readDevinUpdate, updatedCall } from './events.ts';
 
 type Json = Record<string, unknown>;
 
@@ -23,7 +24,11 @@ const answer = (optionId: string | null) => ({
   outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' },
 });
 
-function requestHandler(root: string, requests: CurrentRequests, seen: Map<string, Json>) {
+function requestHandler(
+  { root, look }: Pick<RunSetup, 'root' | 'look'>,
+  requests: CurrentRequests,
+  seen: Map<string, Json>,
+) {
   /** The call a request is about, as it is whenever that's asked. */
   const callOf = (params: Json): (() => Json) => {
     const asked = askedCall(params);
@@ -38,8 +43,10 @@ function requestHandler(root: string, requests: CurrentRequests, seen: Map<strin
     const current = callOf(params);
     const allowed = await requests.ask(() => {
       const call = current();
-      // The canvas's own tools don't ask: what they do is on the board for all to see.
-      if (isCanvasTool(call)) return null;
+      // The canvas's own tools don't ask: what they do is on the board for all to see. One a run that only looks isn't
+      // served is refused as anything else is.
+      const own = canvasToolIn(call);
+      if (own && (!look || servedToLook(own))) return null;
       const { name, input } = devinTool(call, root);
       return { tool: name, input };
     });
@@ -81,7 +88,9 @@ function driveTurn(setup: RunSetup, hears: RunHears, doneReplaying: () => void) 
     hears.onEvent({ type: 'session', id: sessionId });
     doneReplaying();
     // ACP has no place for instructions, so they go at the start of the conversation they're for.
-    const text = carriedOn ? setup.prompt : `${CANVAS_SYSTEM_PROMPT}\n\n${setup.prompt}`;
+    const text = carriedOn
+      ? setup.prompt
+      : `${setup.look ? LOOK_SYSTEM_PROMPT : CANVAS_SYSTEM_PROMPT}\n\n${setup.prompt}`;
     await peer.call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
   };
 }
@@ -107,7 +116,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
       cwd: setup.root,
       env: { ...agentEnv(process.env, OWN_VARS), DEVIN_PERMISSION_MODE: 'normal' },
     },
-    { onRequest: requestHandler(setup.root, requests, seen), onNotification },
+    { onRequest: requestHandler(setup, requests, seen), onNotification },
     driveTurn(setup, hears, () => {
       replaying = false;
     }),

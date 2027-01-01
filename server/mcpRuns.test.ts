@@ -8,8 +8,10 @@ import type { Edit } from '../src/shared/edit.ts';
 import { Approvals } from './claude/approvals.ts';
 import { APPROVAL_TOOL, RUN_HEADER } from './claude/command.ts';
 import { NO_RULES } from './claude/denyRules.ts';
+import { LOOK_TOOLS, type Look, servedToLook } from './claude/lookOnly.ts';
 import { EditStore } from './edits.ts';
 import { runTaker } from './editTakes.ts';
+import { INSTRUCTIONS_LIMIT } from './mcp/instructions.ts';
 import { type McpOptions, mcpHandler } from './mcp.ts';
 
 // A real server: how long it takes is the machine's.
@@ -41,6 +43,7 @@ async function canvas(
   addScreen?: McpOptions['addScreen'],
   opts: McpOptions = {},
   component?: { id: string; name: string },
+  look?: Look,
 ) {
   const store = new EditStore(null, () => {});
   store.send([edit]);
@@ -49,11 +52,13 @@ async function canvas(
   const runs = {
     taker: () => (going ? taker : undefined),
     isGoing: () => !!going,
+    lookOf: (by: { id: string }) => (going && by.id === taker.id ? look : undefined),
     componentOf: (by: { id: string }) => (by.id === taker.id ? component : undefined),
     byToken: (token: string) => {
       if (!going || token !== TOKEN) return undefined;
       const claim = (file: string) => approvals.claim(taker.id, file);
-      return stopped ? { taker, claim } : { taker, claim, approvals: approvals.of(going, NO_RULES) };
+      const its = { taker, claim, ...(look && { look }) };
+      return stopped ? its : { ...its, approvals: approvals.of(going, NO_RULES) };
     },
   };
   const setStatus = vi.fn();
@@ -331,5 +336,92 @@ describe('an option drawn by a run that was asked for options of a component', (
     }
     await (await connect()).callTool({ name: 'draft_screen', arguments: option });
     expect(addScreen).toHaveBeenLastCalledWith(expect.not.objectContaining({ component: BUTTON }));
+  });
+});
+
+describe('a run that was asked only to look', () => {
+  const LOOK = { thread: 't_1' };
+  const thread = (id: string) => ({
+    id,
+    anchor: { kind: 'element' as const, page: '/', selector: '.a', text: '', html: '<div></div>', role: '' },
+    messages: [],
+    resolved: false,
+    createdAt: '2026-01-01T00:00:00Z',
+  });
+  const looks = async (stopped = false) => {
+    const reply = vi.fn(async (id: string) => thread(id));
+    const suggest = vi.fn(async () => null);
+    const comments = {
+      list: () => [thread('t_1'), thread('t_2')],
+      get: thread,
+      reply,
+      setResolved: vi.fn(),
+      wroteHere: () => false,
+    } as unknown as McpOptions['comments'];
+    const docs = { docs: {}, hidden: () => new Set() } as unknown as McpOptions['docs'];
+    const drafts = {} as McpOptions['drafts'];
+    const components = (async () => ({ components: [] })) as unknown as McpOptions['components'];
+    const its = await canvas(
+      'r1',
+      stopped,
+      undefined,
+      { comments, docs, drafts, components, suggest },
+      undefined,
+      LOOK,
+    );
+    return { ...its, reply, suggest };
+  };
+
+  it('is served what reads, and what answers, however it says it is a run, stopped or not', async () => {
+    const wanted = Object.keys(LOOK_TOOLS).filter(servedToLook).sort();
+    for (const stopped of [false, true]) {
+      const { connect } = await looks(stopped);
+      for (const how of WAYS) {
+        const names = (await toolNames(await connect(...how))).filter((name) => name !== APPROVAL_TOOL);
+        expect(names.sort()).toEqual(wanted);
+      }
+    }
+  });
+
+  it('can call nothing else, by any name', async () => {
+    const { connect, store } = await looks();
+    for (const how of WAYS) {
+      const client = await connect(...how);
+      for (const name of Object.keys(LOOK_TOOLS).filter((tool) => !servedToLook(tool))) {
+        const answer = await client.callTool({ name, arguments: { id: 'e_1', page: '/', reason: 'x' } });
+        expect(answer.isError).toBe(true);
+        expect(JSON.stringify(answer.content)).toMatch(/not found/i);
+      }
+    }
+    expect(store.list()[0].status).toBe('pending');
+    expect(holder(store)).toBeUndefined();
+  });
+
+  it('answers in its own thread and in no other', async () => {
+    const { connect, reply, suggest } = await looks();
+    for (const how of WAYS) {
+      const client = await connect(...how);
+      const say = (id: string) => client.callTool({ name: 'reply_to_comment', arguments: { id, body: 'x' } });
+      const show = (id: string) =>
+        client.callTool({
+          name: 'suggest_edits',
+          arguments: { id, note: 'x', changes: [{ prop: 'font-size', value: '16px' }] },
+        });
+      expect((await say('t_1')).isError).toBeFalsy();
+      expect((await show('t_1')).isError).toBeFalsy();
+      reply.mockClear();
+      suggest.mockClear();
+      expect((await say('t_2')).isError).toBe(true);
+      expect((await show('t_2')).isError).toBe(true);
+      expect(reply).not.toHaveBeenCalled();
+      expect(suggest).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is told so', async () => {
+    const { connect } = await looks();
+    const client = await connect({ [RUN_HEADER]: TOKEN });
+    expect(client.getInstructions()).toContain('asked only to look');
+    expect(client.getInstructions()?.length).toBeLessThan(INSTRUCTIONS_LIMIT);
   });
 });

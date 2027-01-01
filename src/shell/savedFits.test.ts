@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fits } from '../model/fit.ts';
-import { fetchFits, fitsOfScreens, sendFits, withSavedFits } from './savedFits.ts';
+import { fetchFits, fitsOfScreens, sendFits, withoutOtherPages, withSavedFits } from './savedFits.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -95,5 +95,18 @@ describe('fitsOfScreens', () => {
 
   it('is not taken in by an id from the object prototype', () => {
     expect(fitsOfScreens(fits, ['toString', '__proto__'])).toEqual({});
+  });
+});
+
+describe('withoutOtherPages', () => {
+  const frame = (id: string, path: string) => ({ id, path, device: 'Laptop', x: 0, y: 0 });
+  const fits: Fits = { a: { path: '/tall', height: 2416 }, b: { path: '/b', height: null } };
+
+  it('drops what was measured on another page than the screen shows now', () => {
+    expect(withoutOtherPages(fits, [frame('a', '/'), frame('b', '/b')])).toEqual({ b: fits.b });
+  });
+
+  it('keeps one of the same page at another anchor, and that of a screen that is not on the board', () => {
+    expect(withoutOtherPages(fits, [frame('a', '/tall#end')])).toEqual(fits);
   });
 });

@@ -39,4 +39,22 @@ describe('gitIgnores', () => {
   it('skips a pattern written to be slow', () => {
     expect(gitIgnores('*a*a*a*a*a*a*a*a*b')(`${'a'.repeat(200)}`)).toBe(false);
   });
+
+  it('says nothing more is ignored once the paths have had their share, and tells of it', () => {
+    let ranOut = 0;
+    const rules = Array.from({ length: 499 }, (_, i) => `${'*a?'.repeat(4)}${'a'.repeat(170)}${i}`);
+    const asked = gitIgnores(['gen/', ...rules].join('\n'), () => ranOut++);
+    expect([asked('gen/a.css'), ranOut]).toEqual([true, 0]);
+    const long = `${'a'.repeat(200)}/`.repeat(4);
+    for (let i = 0; i < 1000 && !ranOut; i++) asked(`f${i}/${long}`);
+    expect([asked('gen2/a.css'), asked('src/a.css'), ranOut]).toEqual([false, false, 3]);
+  });
+
+  it('has room for a large project under a long file', () => {
+    let ranOut = 0;
+    const rules = Array.from({ length: 500 }, (_, i) => (i % 2 ? `folder${i}/` : `*.ext${i}`)).join('\n');
+    const asked = gitIgnores(rules, () => ranOut++);
+    for (let i = 0; i < 5000; i++) asked(`src/features/area${i % 90}/components/Widget${i}.tsx`);
+    expect([asked('src/a.ext4'), asked('src/folder3/a.ts'), ranOut]).toEqual([true, true, 0]);
+  });
 });

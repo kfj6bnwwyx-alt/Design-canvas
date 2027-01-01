@@ -200,7 +200,9 @@ describe('a selector that would hold the canvas up', () => {
     expect(slowSelector(['.a', slow])).toBe(slow);
     // It can be followed: what is wrong with it is told apart.
     expect(unfollowedSelector([slow])).toBeUndefined();
-  });
+    // It is stopped by steps, never by time, but has to take them all first (`MAX_STEPS`), a second or so of a processor
+    // that a busy machine gives in many more. The count is kept in there, so nothing out here could be asserted for it.
+  }, 60_000);
 
   it.each([
     ['li:nth-child(3)', 1],

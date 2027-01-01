@@ -24,7 +24,7 @@ import {
   snapshotId,
   snapshotMatch,
 } from '../src/shared/snapshots.ts';
-import { disarmedDraft } from './draftHtml.ts';
+import { disarmedDraft, notGoneThrough } from './draftHtml.ts';
 import {
   keepLocalFilesOutOfGit,
   listOwnFolder,
@@ -34,6 +34,7 @@ import {
   writeOwnFile,
 } from './ownFile.ts';
 import { mayKeep } from './pageStatuses.ts';
+import { pageShare } from './parsePage.ts';
 import { leavesOutPrivate } from './privateHtml.ts';
 import { type Copy, keptCopy } from './sharpSnapshot.ts';
 import { inspectableSnapshot, MAX_SNAPSHOT_TAGS, type SnapshotInspector } from './snapshotPage.ts';
@@ -389,16 +390,22 @@ async function snapshotToShow(
   try {
     const body = id && (await files.read(id));
     if (body) {
-      const inspectable = inspector && inspectableSnapshot(body, inspector);
-      return inspectable
-        ? { status: 200, body: inspectable, inspected: true }
-        : { status: 200, body: disarmedSnapshot(body) };
+      return { status: 200, ...snapshotPage(body, inspector) };
     }
   } catch (err) {
     if (!(err instanceof OwnFileTooLarge)) throw err;
     return { status: 413, body: NOT_KEPT('This snapshot is too large to show.') };
   }
   return { status: 404, body: NOT_KEPT('There is no snapshot of this screen.') };
+}
+
+/** The page to answer with, and whether a board can inspect it. */
+export function snapshotPage(html: string, inspector?: SnapshotInspector): { body: string; inspected: boolean } {
+  const made = pageShare(() => {
+    const inspectable = inspector ? inspectableSnapshot(html, inspector) : null;
+    return { body: inspectable ?? disarmedSnapshot(html), inspected: inspectable !== null };
+  });
+  return made.read ? made.value : { body: notGoneThrough(made.by, { snapshot: true }), inspected: false };
 }
 
 /** A snapshot as it's served: scripts, handlers, `javascript:` addresses, frames and refreshes out, as for a draft, and `<noscript>` too, with links that go nowhere. */

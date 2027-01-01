@@ -28,6 +28,9 @@ const SOURCE_EXTENSIONS = new Set(
 export const isSourceName = (file: string): boolean =>
   SOURCE_EXTENSIONS.has(path.posix.extname(file).slice(1).toLowerCase());
 
+/** Templates in which an `@` starts code (Razor, Blade), so no class with one is written there. */
+const AT_IS_CODE = /\.(?:cshtml|razor|php)$/i;
+
 /** Why a file isn't read or written, in words that go after "Not written: ". */
 export const SOURCE_REFUSED = {
   root: 'the project is a home or root folder',
@@ -37,6 +40,7 @@ export const SOURCE_REFUSED = {
   size: 'the file is too large',
   encoding: "the file isn't UTF-8 text",
   changed: 'the file changed since it was searched',
+  at: 'the new class has an `@`, which starts code in this kind of file',
   swap: "the classes aren't where they were found, or aren't a swap",
 } as const;
 export type SourceRefusal = keyof typeof SOURCE_REFUSED;
@@ -163,6 +167,7 @@ export async function swapInSourceFile(
   const source = await readSourceFile(root, rel);
   if ('refused' in source) return source;
   if (source.hash !== hash) return { refused: 'changed' };
+  if (AT_IS_CODE.test(rel) && swaps.some((swap) => swap.to.includes('@'))) return { refused: 'at' };
   const text = swapped(source.text, swaps);
   if (text === null) return { refused: 'swap' };
   if (!(await isWritable(path.join(root, rel)))) return { refused: 'readOnly' };

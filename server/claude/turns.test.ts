@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Turn } from '../../src/shared/claude.ts';
-import { ended, fromReply, isWaiting, newTurn, type ToolsUnderway, withTurn } from './turns.ts';
+import { ended, fromReply, isWaiting, newTurn, type ToolsUnderway, withRefused, withTurn } from './turns.ts';
 
 const turn = (id: string, status: Turn['status'], extra: Partial<Turn> = {}): Turn => ({
   id,
@@ -77,6 +77,15 @@ describe('fromReply', () => {
     expect(apply(t, 'more').parts).toHaveLength(3);
   });
 
+  it('keeps a refused command once, however often it is asked for', () => {
+    const refused = { kind: 'refused', text: 'npm i x', why: 'packages' } as const;
+    const once = withRefused(refused)(turn('a', 'running'));
+    expect(once.parts).toEqual([refused]);
+    expect(withRefused(refused)(once)).toBe(once);
+    const many = Array.from({ length: 9 }, (_, i) => withRefused({ ...refused, text: `npm i ${i}` }));
+    expect(many.reduce((t, add) => add(t), once).parts).toHaveLength(5);
+  });
+
   it('holds a tool line until its result, and gives it the failed wording if it failed', () => {
     const underway: ToolsUnderway = new Map();
     const start = fromReply({ type: 'tool', id: 'u1', name: 'Bash', input: { command: 'ls' } }, underway);
@@ -85,6 +94,16 @@ describe('fromReply', () => {
     const done = fromReply({ type: 'tool-result', id: 'u1', failed: true }, underway);
     expect(done?.change?.(turn('a', 'running')).parts).toEqual([{ kind: 'tool', text: "Didn't run ls" }]);
     expect(underway.size).toBe(0);
+  });
+
+  it('says of a command that ran and failed that it failed, not that it never ran', () => {
+    const line = (exited?: true) => {
+      const underway: ToolsUnderway = new Map([['u1', 'Ran npm test']]);
+      const done = fromReply({ type: 'tool-result', id: 'u1', failed: true, ...(exited && { exited }) }, underway);
+      return done?.change?.(turn('a', 'running')).parts;
+    };
+    expect(line(true)).toEqual([{ kind: 'tool', text: 'Failed: npm test' }]);
+    expect(line()).toEqual([{ kind: 'tool', text: "Didn't run npm test" }]);
   });
 
   it('says nothing for a result it never saw begin, or one it already gave', () => {

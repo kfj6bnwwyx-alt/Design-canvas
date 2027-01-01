@@ -5,7 +5,7 @@
 // nothing is worked out: the inspector says with each element what it left out by (`leftOut`), and one recorded under
 // less than is named now is given as blocks until it's picked again.
 
-import { type DefaultTreeAdapterMap, html as html5, parseFragment, serialize } from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, serialize } from 'parse5';
 import type { ActivityEvent } from '../src/shared/activity.ts';
 import type { BoardEnd, BoardNotes } from '../src/shared/boardNotes.ts';
 import type { AskRequest } from '../src/shared/claude.ts';
@@ -14,6 +14,7 @@ import type { Edit } from '../src/shared/edit.ts';
 import type { NamedThing } from '../src/shared/names.ts';
 import { isMasked, MASKED, maskText, quietClasses, recordedUnderMark, saysPrivate } from '../src/shared/privacy.ts';
 import { coversPrivate, type RecordedUnder } from '../src/shared/privateSelectors.ts';
+import { parsePiece } from './parsePage.ts';
 import { inside, isElement, isText, maskNode, maskTree, maskWhole, typedIn, withoutSecrets } from './privateHtml.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -64,7 +65,7 @@ const maskPart = (node: Node): void => (isElement(node) ? maskWhole(node) : mask
 /** An element's markup as others are given it: the same again for what the inspector writes already. */
 export function quietHtml(html: string, whole = false): string {
   if (!html) return html;
-  const root = parseFragment(html);
+  const root = parsePiece(html);
   const before = serialize(root);
   // A `<body>` parsed by itself loses its tag, and with it a mark on it, so its text is on its own here.
   if (whole || (saysPrivate(html) && !html.includes(MASKED))) for (const node of inside(root)) maskPart(node);
@@ -97,7 +98,7 @@ export function quietElement<T extends Recorded>(recorded: T, selectors: readonl
 /** The text as the markup now has it, where something in it was left out. */
 function quietText(html: string, text: string): string {
   const said = (node: Node): string => (isText(node) ? node.value : inside(node).map(said).join(''));
-  const root = parseFragment(html);
+  const root = parsePiece(html);
   const first = inside(root).find(isElement);
   const typed = !!first && first.namespaceURI === html5.NS.HTML && typedIn(first);
   return typed ? '' : said(root).includes('█') ? said(root).replace(/\s+/g, ' ').trim() : text;

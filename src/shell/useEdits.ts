@@ -18,6 +18,7 @@ import {
   followPage,
   forkInto,
   type IsInSource,
+  leavingWith,
   proposeChange,
   reanchorEdit,
   regroup,
@@ -48,7 +49,9 @@ export interface EditsApi {
   /** A design token's value changed: previewed in every screen, and recorded as the token's own edit. */
   setToken: (change: TokenChange) => void;
   /** Discard an element's edits; its previews (and their mirrors) go everywhere. */
-  resetElement: (elementId: string) => string[];
+  resetElement: (elementId: string) => void;
+  /** The ids of the edits that go with it, which is more than one for a new token. */
+  leavingWith: (elementId: string) => string[];
   resetAll: () => void;
   /** Say how far an element's change goes: to its component everywhere, or to this one. */
   setReach: (elementId: string, reach: ComponentReach['reach'], subject?: Omit<ComponentReach, 'reach'>) => void;
@@ -164,6 +167,7 @@ export function useEdits(
     change: (...args) => applyChange(work, ...args),
     setToken: (change) => applyToken(work, change),
     resetElement: (elementId) => resetElement(work, elementId),
+    leavingWith: (elementId) => leavingWith(work, elementId),
     resetAll: () => resetEverything(work),
     reanchor: (...args) => reanchorEdit(work, ...args),
     setReach: (...args) => restoreList(work, setReach(latest.current, ...args), standing?.inSource),

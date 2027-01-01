@@ -2,9 +2,9 @@
 // as a literal and never run.
 
 import { isPartial, type Lit, readLiteralAt, unitEnd } from '../detect/jsLiteral.ts';
+import type { ReadBudget } from '../readBudget.ts';
 import { splitTop, trimmed } from './codeSpans.ts';
 import type { Props } from './props.ts';
-import type { ReadBudget } from './readBudget.ts';
 import type { SourceCode } from './sourceCode.ts';
 
 type Table = Record<string, Lit>;

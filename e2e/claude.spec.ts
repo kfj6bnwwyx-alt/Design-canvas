@@ -1,4 +1,4 @@
-import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, open, openClaude, screen } from './helpers.ts';
+import { bumpHeaderFont, clearBoardBeforeEach, connectClaude, editsKept, open, openClaude, screen } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 clearBoardBeforeEach();
@@ -249,8 +249,9 @@ test('a screenshot wears the edits waiting in the canvas, says so, and gives the
   expect(before.said).toBe('');
 
   await bumpHeaderFont(page);
-  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toContain('wears 1 edit waiting');
+  await editsKept(page, 1);
   const worn = await shot();
+  expect(worn.said).toContain('wears 1 edit waiting');
   expect(worn.said).toContain('1 not sent to you');
   expect(worn.said).toContain('edits: false');
   // The header's text is twice the size: far more than the few pixels a live dot can differ by.
@@ -261,7 +262,8 @@ test('a screenshot wears the edits waiting in the canvas, says so, and gives the
   expect(await pixelsApart(page, before.png, plain.png)).toBeLessThan(100);
 
   await page.getByRole('button', { name: 'Discard edit' }).click();
-  await expect.poll(async () => (await shot()).said, { timeout: 20_000 }).toBe('');
+  await editsKept(page, 0);
+  expect((await shot()).said).toBe('');
   await claude.close();
 });
 

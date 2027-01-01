@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { connectClaude, inspectorStarted, screen } from './helpers.ts';
+import { connectClaude, inspectorStarted, screen, takeBackEdits } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // Show similar (SPEC.md, "Show similar"): with an element selected, everything like it is outlined in every screen and
@@ -51,7 +51,7 @@ test.describe('across two pages', () => {
   });
 
   test.afterEach(async ({ request }) => {
-    await request.post('/__canvas/api/edits/withdraw', { data: {} });
+    await takeBackEdits(request);
     await request.delete('/__canvas/api/board/saved');
   });
 
@@ -327,7 +327,7 @@ test.describe('sibling variants', () => {
   });
 
   test.afterEach(async ({ request }) => {
-    await request.post('/__canvas/api/edits/withdraw', { data: {} });
+    await takeBackEdits(request);
     await request.delete('/__canvas/api/board/saved');
   });
 

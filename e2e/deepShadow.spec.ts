@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { inspectorStarted, screen, screenSettled } from './helpers.ts';
+import { inspectorStarted, screen, screenSettled, takeBackEdits } from './helpers.ts';
 import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // An element deep inside two nested components' shadow roots (fixtures/tailwind-html/deep.html).
@@ -11,8 +11,7 @@ const source = path.resolve('fixtures/tailwind-html/deep.html');
 const original = fs.readFileSync(source, 'utf8');
 
 async function clearEdits(request: APIRequestContext) {
-  const held = await request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
+  await takeBackEdits(request);
 }
 
 test.beforeEach(async ({ request }) => {

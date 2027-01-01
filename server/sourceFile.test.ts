@@ -84,6 +84,12 @@ describe('what it will not write', () => {
   const hash = hashOf(Buffer.from(CARD));
   const offset = CARD.indexOf('p-4');
 
+  it.each(['page.cshtml', 'Card.razor', 'home.blade.php'])('a class with an `@`, which is code, in %s', async (rel) => {
+    await fs.writeFile(at(rel), CARD);
+    await refuses(rel, 'at', hash, [{ offset, from: 'p-4', to: 'p-@if' }]);
+    expect(await swapInSourceFile(root, rel, hash, [{ offset, from: 'p-4', to: 'p-6' }])).toHaveProperty('hash');
+  });
+
   it('a file that changed since it was read', async () => {
     await fs.writeFile(at('src/Card.tsx'), `${CARD}// more\n`);
     await refuses('src/Card.tsx', 'changed', hash, [swapP4(CARD)]);

@@ -10,17 +10,25 @@ import type { SelectionApi } from './useSelection.ts';
 interface DeleteParts {
   boards: { board: Board | null } & Pick<BoardApi, 'removeItem'>;
   selection: Pick<SelectionApi, 'activeId' | 'canvasSel' | 'selection' | 'setActiveId' | 'setSelection'>;
-  sending: Pick<EditSendingApi, 'discardVariant'>;
+  sending: Pick<EditSendingApi, 'deleteVariant'>;
 }
 
 const sameItem = (a: CanvasItem | null, b: CanvasItem) => !!a && a.kind === b.kind && a.id === b.id;
 
-/** Remove `item`; nothing follows when it stays (the last screen does). */
+/** Remove `item`; nothing follows when it stays (the last screen does, and a variant whose edits can't be taken back). */
 export function deleteItem(item: CanvasItem, { boards, selection, sending }: DeleteParts): void {
   const frame = item.kind === 'frame' ? boards.board?.frames.find((f) => f.id === item.id) : undefined;
-  if (!boards.removeItem(item)) return;
-  if (frame?.variant) sending.discardVariant(frame);
-  // Edits made in a deleted screen stay in the list; their elements just aren't on screen.
+  const remove = (): boolean => {
+    if (!boards.removeItem(item)) return false;
+    letGo(item, selection);
+    return true;
+  };
+  if (frame?.variant) sending.deleteVariant(frame, remove);
+  else remove();
+}
+
+/** Nothing stays selected or active that is gone. Edits made in a deleted screen stay in the list, if not a variant's. */
+function letGo(item: CanvasItem, selection: DeleteParts['selection']): void {
   if (item.kind === 'frame' && item.id === selection.activeId) selection.setActiveId('');
   const sel = selection.selection;
   const inIt = item.kind === 'frame' && sel?.kind === 'element' && sel.frameId === item.id;

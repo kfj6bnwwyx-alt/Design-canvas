@@ -1,5 +1,6 @@
 import { wellHex } from '../../src/model/colors.ts';
 import type { BootstrapRadii, BootstrapTheme, BootstrapUnread } from '../../src/shared/project.ts';
+import { goThrough } from '../readBudget.ts';
 import { COLOR_NAMES } from './bootstrapColors.ts';
 import { FS_DEFAULT } from './bootstrapSizes.ts';
 import type { BootstrapReading } from './bootstrapTheme.ts';
@@ -153,8 +154,8 @@ async function bootstrapSheets(root: string, since: number): Promise<Sheet[]> {
   const sheets: Sheet[] = [];
   for await (const { name, css } of compiledSheets(root, since)) {
     if (!css.includes('--bs-')) continue;
-    const utilities = new CompiledUtilities(css);
-    if (utilities.isBootstrap()) sheets.push({ name, css: utilities });
+    const utilities = goThrough(name, 'compiled', css, (text) => new CompiledUtilities(text), null);
+    if (utilities?.isBootstrap()) sheets.push({ name, css: utilities });
   }
   return sheets;
 }

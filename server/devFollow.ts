@@ -6,7 +6,7 @@ import { connectionOf } from './appAddress.ts';
 import { type Announced, candidatesFor } from './devAddress.ts';
 
 /** The addresses worth trying for what a script announced, and the first one passed over, with why. */
-export function sortOut(found: Announced[], target: URL, ownPorts: number[]) {
+export function sortOut(found: Announced[], target: URL, ownPorts: readonly number[]) {
   const urls: URL[] = [];
   let notFollowed: NotFollowed | null = null;
   for (const one of found) {

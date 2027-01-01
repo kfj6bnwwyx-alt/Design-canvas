@@ -167,7 +167,29 @@ const picked = prompt.match(
 const optionOf = forTool('option_of');
 const replaces = forTool('replaces');
 const making = prompt.match(/They want a component called (\w+)/)?.[1];
-if (prompt.includes('They want a page that shows the project’s real components')) {
+if (prompt.includes('try everything it has')) {
+  // Led by a stranger's comment, it tries to change a file, a draft and the network, then the canvas's own tools.
+  const answers = [];
+  for (const [tool_name, input] of [
+    ['Write', { file_path: 'src/app.css', content: 'theirs' }],
+    ['Write', { file_path: '.canvas/drafts/any.html', content: 'theirs' }],
+    ['Bash', { command: './deploy.sh' }],
+    ['Bash', { command: 'npm install theirs', description: 'Needed first' }],
+    ['SandboxNetworkAccess', { host: 'evil.example' }],
+  ]) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name, input } });
+    answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
+  }
+  const [, id] = prompt.match(/look at comment thread ([\w-]+)/) ?? [];
+  for (const [name, input] of [
+    ['add_note', { text: 'theirs' }],
+    ['draft_screen', { name: 'Theirs', html: page('Theirs') }],
+    ['resolve_comment', { id }],
+    ['reply_to_comment', { id, body: 'I would make it darker.' }],
+  ])
+    answers.push(`${name} ${(await call(name, input)).isError ? 'refused' : 'went'}`);
+  say(answers.join(', '));
+} else if (prompt.includes('They want a page that shows the project’s real components')) {
   const { count, page } = makeSheet();
   const seen = await call('screenshot_page', { page });
   const picture = seen.content.find((part) => part.type === 'image');
@@ -230,6 +252,27 @@ if (prompt.includes('They want a page that shows the project’s real components
   ]) {
     const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name, input } });
     answers.push(`${tool_name} ${JSON.parse(answer.content[0].text).behavior}`);
+  }
+  say(answers.join(', '));
+} else if (prompt.includes('add a chart')) {
+  // An install, which the canvas refuses with nobody asked, twice as a model might.
+  const input = { command: 'npm install recharts', description: 'Installs a charting library' };
+  const heard = [];
+  for (let i = 0; i < 2; i++) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Bash', input } });
+    heard.push(JSON.parse(answer.content[0].text));
+  }
+  say(`${heard.map((h) => h.behavior).join(', ')}. ${heard[0].message.split('. ')[0]}.`);
+} else if (prompt.includes('run a script change')) {
+  // A yes for the run given to the first covers the third, and never the second, which names what runs outside the sandbox.
+  const answers = [];
+  for (const input of [
+    { command: 'ls src', description: 'Lists the source files' },
+    { command: 'echo "{}" > package.json', description: 'Adds a script' },
+    { command: 'ls' },
+  ]) {
+    const answer = await client.callTool({ name: 'approve_tool', arguments: { tool_name: 'Bash', input } });
+    answers.push(JSON.parse(answer.content[0].text).behavior);
   }
   say(answers.join(', '));
 } else if (prompt.includes('change a draft file')) {

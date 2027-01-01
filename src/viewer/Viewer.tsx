@@ -160,6 +160,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
     state,
     notice,
     pictures,
+    pages,
     noInspector: useCallback((screen: string) => bridge.bare.has(screen), [bridge.bare]),
     askToOpen,
     clearElement,
@@ -223,6 +224,7 @@ export function Viewer({ published }: { published: PublishedBoard }) {
             onShield={clicks.onShield}
             onFrameLoad={bridge.frameLoaded}
             onBackgroundClick={clicks.onBackgroundClick}
+            onUnheard={clicks.onUnheard}
             spaceHeld={spaceHeld}
             numbers={numbers}
             pages={pages}

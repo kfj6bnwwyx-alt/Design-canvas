@@ -26,6 +26,7 @@ export interface FileChange {
   old_string?: string;
   new_string?: string;
   edits?: unknown[];
+  replace_all?: boolean;
 }
 
 /** The tools that change one file, whose plain changes a draft or a yes for the run can cover. */
@@ -43,11 +44,12 @@ const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const pathIn = (v: unknown) => str(v) || null;
 
 /** The new text it carries, for the person to read. */
-const textsIn = ({ content, old_string, new_string, edits }: Input) => ({
+const textsIn = ({ content, old_string, new_string, edits, replace_all }: Input) => ({
   ...(typeof content === 'string' && { content }),
   ...(typeof old_string === 'string' && { old_string }),
   ...(typeof new_string === 'string' && { new_string }),
   ...(Array.isArray(edits) && { edits }),
+  ...(replace_all === true && { replace_all }),
 });
 
 function listedChange(v: unknown): FileChange {
@@ -86,6 +88,8 @@ export const filesOf = (tool: string, input: Input): string[] =>
 export function plainFile(tool: string, input: Input): string | null {
   const changes = changesOf(tool, input);
   if (!PLAIN_TOOLS.has(tool) || changes.length !== 1 || typeof input.command === 'string') return null;
+  // A reason comes with wanting more than usual, so one is always read.
+  if (typeof input.reason === 'string') return null;
   const [{ kind, path }] = changes;
   if (!path || !isPlainName(path)) return null;
   return kind === 'edit' || kind === 'create' ? path : null;

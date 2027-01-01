@@ -16,18 +16,21 @@ import type { RunCost, RunTokens } from '../../src/shared/runCost.ts';
 import { CLAUDE } from '../activity.ts';
 import { claudeAgent } from '../agents/claude.ts';
 import type { Agent, RunEvent } from '../agents/types.ts';
+import type { ClosedPorts } from '../canvas/ownPorts.ts';
 import { runTaker, type Taker } from '../editTakes.ts';
 import { warnIfFailed } from '../warn.ts';
 import { Approvals, type RunApprovals } from './approvals.ts';
 import { Broadcast } from './broadcast.ts';
 import { ConversationFile } from './conversation.ts';
 import { type DenyRules, denyNotice, NO_RULES, personalDenyRules } from './denyRules.ts';
+import { type Look, lookIn, refusedLine } from './lookOnly.ts';
 import type { RunEnd } from './process.ts';
 import { isOwnWords, RunQueue } from './queue.ts';
 import { type Lane, nextToStart, whyWaiting } from './runLanes.ts';
 import { type Running, RunningRuns } from './running.ts';
 import { RUN_QUERY } from './runQuery.ts';
 import { type Scope, scopeOf } from './runScope.ts';
+import { describeTool } from './stream.ts';
 import {
   ended,
   fromReply,
@@ -38,6 +41,7 @@ import {
   type ToolsUnderway,
   withChange,
   withLine,
+  withRefused,
   withSaid,
   withTurn,
 } from './turns.ts';
@@ -48,6 +52,8 @@ interface RunsOptions {
   bin: string;
   /** Where its MCP config points, known once the canvas is listening. */
   mcpUrl: () => string;
+  /** The canvas's own ports, closed to every run (runNetwork.ts). */
+  ownPorts?: () => ClosedPorts;
   /** What a run about to start marks its MCP requests with, never given twice. */
   newToken?: () => string;
   /** What the project leaves out of what it is told of a page. */
@@ -67,6 +73,8 @@ interface RunsOptions {
   setStatus: (asker: string, status: AgentStatus | null) => void;
 }
 
+type ToolInput = Record<string, unknown>;
+
 /** What a caller over MCP that gave a run's token may act as. */
 export interface RunAccess {
   taker: Taker;
@@ -74,13 +82,21 @@ export interface RunAccess {
   approvals?: RunApprovals;
   /** Makes a file the canvas would write for it its own; false when the other run going has it (fileClaims.ts). */
   claim: (file: string) => boolean;
+  /** Set when it was asked only to look: the canvas serves it only what reads and answers. */
+  look?: Look;
 }
 
 /** For a change to a request in the queue that isn't there any more. */
 const NOT_WAITING = 'That request isn’t waiting any more: it has started, or was removed.';
 
-/** How a run starts: what it's about, whether another was going, which leaves it out of the conversation, and when. */
-type Start = Pick<Running, 'scope' | 'beside' | 'at'>;
+/** How a run starts: what it's about, whether another was going, whether it's only to look, and when. */
+type Start = Pick<Running, 'scope' | 'beside' | 'at' | 'look'>;
+
+/**
+ * Whether a run is no part of the conversation, neither carrying it on nor carried on from: one beside another, and one
+ * that only looks, or what an outsider wrote would be there for the person's next request, which may do everything.
+ */
+const isApart = ({ beside, look }: Start): boolean => beside || !!look;
 
 const costOf = ({ at }: Pick<Running, 'at'>, tokens?: RunTokens): RunCost => ({
   ms: Math.round(performance.now() - at),
@@ -130,7 +146,13 @@ export class ClaudeRuns {
       () => this.broadcast.now(),
       undefined,
       () => this.sandboxed,
+      () => this.sandboxed || this.agent.id === 'codex',
+      o.ownPorts,
     );
+    this.approvals.onRefused((turn, refused) => {
+      this.update(turn, withRefused(refused));
+      this.broadcast.soon();
+    });
     this.saved = new ConversationFile(o.root);
   }
 
@@ -166,7 +188,7 @@ export class ClaudeRuns {
 
   private async checkAgent() {
     this.unavailable = await this.agent.whyUnavailable();
-    this.noSandbox = this.unavailable ? null : await this.agent.caveat();
+    this.noSandbox = this.unavailable ? null : await this.agent.caveat(this.o.root);
     this.denyRules();
     this.sandboxed = !this.unavailable && this.noSandbox === null && this.agent.id === 'claude';
   }
@@ -213,6 +235,10 @@ export class ClaudeRuns {
   /** Whether this run's process is still there. */
   readonly isGoing = (run: Taker): boolean => this.running.list().some((r) => runTaker(r.id).id === run.id);
 
+  /** What a run is only to look at, for an agent that can only say it's "the run" (`taker`). */
+  readonly lookOf = (run: Taker): Look | undefined =>
+    this.running.list().find((r) => runTaker(r.id).id === run.id)?.look;
+
   /** The component a run was asked for options of, which is what the options it draws are of. */
   readonly componentOf = (run: Taker): OptionComponent | undefined => {
     const its = this.running.list().find((r) => runTaker(r.id).id === run.id);
@@ -226,7 +252,8 @@ export class ClaudeRuns {
     if (!its) return undefined;
     const going = isRunning(this.turns, its.id);
     const claim = (file: string) => this.approvals.claim(its.id, file);
-    return { taker: runTaker(its.id), claim, ...(going && { approvals: its.approvals }) };
+    const { look } = its;
+    return { taker: runTaker(its.id), claim, ...(look && { look }), ...(going && { approvals: its.approvals }) };
   };
 
   /** Where to look up which sent edits are waiting, which says what a request to apply them is about. */
@@ -246,7 +273,12 @@ export class ClaudeRuns {
 
   /** Whether anything asked for from the board is going or about to, or was stopped and its process hasn't gone yet. */
   isWorking(): boolean {
-    return this.running.size > 0 || this.turns.some(isOpenTurn);
+    return this.workingOn() !== undefined;
+  }
+
+  /** The first of those, by its turn. */
+  workingOn(): string | undefined {
+    return (this.running.list()[0] ?? this.turns.find(isOpenTurn))?.id;
   }
 
   state(): ClaudeState {
@@ -302,10 +334,18 @@ export class ClaudeRuns {
     return null;
   }
 
-  /** Asked for again while it waits, it's still one request, called what it is by now and run with what's chosen now. */
-  private askedAgain(id: string, { title, run }: AskRequest): null {
-    this.queue.change(id, (waiting) => ({ ...waiting, run }));
-    if (title) this.update(id, (t) => ({ ...t, title }));
+  /** Whether a request with this key waits or runs. */
+  isOn(once: string): boolean {
+    return this.queue.has(once);
+  }
+
+  /**
+   * Asked for again while it waits, it's still one request, as it's asked now: a thread that was only to be looked at
+   * has the person's own words by the time they ask there, and those are what's run.
+   */
+  private askedAgain(id: string, request: AskRequest): null {
+    this.queue.change(id, () => request);
+    this.update(id, () => newTurn(id, request));
     this.broadcast.now();
     return null;
   }
@@ -344,14 +384,15 @@ export class ClaudeRuns {
 
   private begin(turn: Turn) {
     const beside = this.running.size > 0;
-    const start: Start = { scope: this.scopeNow(turn.id), beside, at: performance.now() };
+    const look = lookIn(this.queue.requestFor(turn.id));
+    const start: Start = { scope: this.scopeNow(turn.id), beside, at: performance.now(), ...(look && { look }) };
     this.queue.started(turn.id);
     this.update(turn.id, (t) => ({ ...t, status: 'running' }));
     const key = this.queue.keyOf(turn.id);
     const held = key === undefined ? undefined : this.starting(key, runTaker(turn.id));
     if (held) return this.notStarted(turn.id, held);
     if (start.beside) this.update(turn.id, (t) => ({ ...t, beside: true }));
-    this.run(turn, start, start.beside ? undefined : this.sessionId);
+    this.run(turn, start, isApart(start) ? undefined : this.sessionId);
   }
 
   private run(turn: Turn, start: Start, resume?: string) {
@@ -359,9 +400,11 @@ export class ClaudeRuns {
     const token = this.o.newToken?.() ?? randomUUID();
     const choice = this.choiceFor(turn.id);
     if (choice?.effort) this.update(turn.id, ranWith({ effort: choice.effort }));
-    const approvals = this.approvals.of(turn.id, this.denyRules());
     let said = false;
     const underway: ToolsUnderway = new Map();
+    const refused =
+      start.look && ((tool: string, input: ToolInput) => this.listRefused(turn.id, underway, tool, input));
+    const approvals = this.approvals.of(turn.id, this.denyRules(), refused);
     const run = this.agent.start(
       {
         root: this.o.root,
@@ -370,8 +413,10 @@ export class ClaudeRuns {
         token,
         sessionId: resume,
         deployedTo: this.o.deployedTo,
+        closedPorts: this.o.ownPorts?.() ?? [],
         prompt: this.queue.promptFor(turn.id) ?? turn.prompt,
         ...(choice && { choice }),
+        ...(start.look && { look: true }),
         approvals,
       },
       {
@@ -385,6 +430,14 @@ export class ClaudeRuns {
       },
     );
     this.running.add({ id: turn.id, ...start, run, token, approvals });
+  }
+
+  /** What a run that only looks was refused goes in its conversation, since no card says so: once, not as a failure too. */
+  private listRefused(id: string, underway: ToolsUnderway, tool: string, input: ToolInput) {
+    const what = describeTool(tool, input) ?? tool;
+    for (const [call, line] of underway) if (line === what) underway.delete(call);
+    this.update(id, withLine(refusedLine(what)));
+    this.broadcast.soon();
   }
 
   /** The model and effort chosen for it: Claude's names, so no other agent is given them. */
@@ -410,12 +463,12 @@ export class ClaudeRuns {
   }
 
   /** One event from a run. Returns whether it produced anything the person sees. */
-  private take(turn: Turn, { beside }: Start, event: RunEvent, underway: ToolsUnderway): boolean {
+  private take(turn: Turn, start: Start, event: RunEvent, underway: ToolsUnderway): boolean {
     // A run on its way out after being stopped has nothing more to add, least of all to a new conversation.
     if (!isRunning(this.turns, turn.id)) return false;
     if (event.type === 'session') {
       if (event.model) this.update(turn.id, ranWith({ model: event.model }));
-      if (beside) return false;
+      if (isApart(start)) return false;
       this.sessionId = event.id;
       this.save();
       return false;

@@ -1,4 +1,6 @@
-import { type DefaultTreeAdapterMap, html as html5, parse, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { type DefaultTreeAdapterMap, html as html5, serialize, defaultTreeAdapter as tree } from 'parse5';
+import { pageShare, parsePage } from './parsePage.ts';
+import { type RanOutOf, spend } from './readBudget.ts';
 import { withoutSourcePlaces } from './sourcePlaces.ts';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -108,7 +110,11 @@ function makeInert(el: Element): void {
 const leftOut = (node: Node, o: DisarmOptions) =>
   node.nodeName === 'script' || (!!o.snapshot && node.nodeName === 'noscript');
 
+/** What looking at a node and writing it out again cost of the page's share. */
+const PER_NODE = 5;
+
 function walk(node: Node, o: DisarmOptions): void {
+  spend(PER_NODE);
   if (o.scripts && 'childNodes' in node) node.childNodes = node.childNodes.filter((c) => !leftOut(c, o));
   if (isElement(node)) {
     disarm(node);
@@ -120,7 +126,7 @@ function walk(node: Node, o: DisarmOptions): void {
 }
 
 function pass(html: string, o: DisarmOptions): string {
-  const doc = parse(html);
+  const doc = parsePage(html);
   walk(doc, o);
   if (o.publish) withoutSourcePlaces(doc);
   return serialize(doc);
@@ -160,7 +166,7 @@ function putFirstInHead(doc: Document, nodes: ChildNode[]): void {
 
 /** The last pass, over markup that no longer changes: the same checks, then the head's own nodes, written out once. */
 function lastPass(html: string, o: DisarmOptions & { head: () => ChildNode[] }): string {
-  const doc = parse(html);
+  const doc = parsePage(html);
   walk(doc, o);
   putFirstInHead(doc, o.head());
   return serialize(doc);
@@ -202,15 +208,29 @@ function untilStable(html: string, o: DisarmOptions): string | null {
  * added to the text, they could land wherever `<head>` is written, an attribute's value included.
  */
 export function disarmedDraft(html: string, o: DisarmOptions = {}): string {
-  const out = disarmed(html, o);
-  return o.head ? lastPass(out, { ...o, head: o.head }) : out;
+  const { head } = o;
+  const whole = (page: string) => (head ? lastPass(page, { ...o, head }) : page);
+  const made = pageShare(() => {
+    const out = disarmed(html, o);
+    return 'why' in out ? out : { page: whole(out.page) };
+  });
+  // In a share of someone else's, running out ends all of that one's work.
+  if (!made.read) return whole(notGoneThrough(made.by, o));
+  return 'why' in made.value ? whole(NOT_SHOWN(made.value.why, o)) : made.value.page;
 }
 
-function disarmed(html: string, o: DisarmOptions): string {
-  if (tooManyTags(html, o.maxTags)) return NOT_SHOWN('it has too many tags.', o);
-  try {
-    return untilStable(html, o) ?? NOT_SHOWN('its markup keeps changing.', o);
-  } catch {
-    return NOT_SHOWN('its markup goes too deep.', o); // The parser and writer recurse, so a deep enough page runs out of stack.
-  }
+/** What is shown for a page whose share ran out. The parser and writer recurse, so a deep enough one is out of stack. */
+export const notGoneThrough = (by: RanOutOf, o: DisarmOptions = {}): string => NOT_SHOWN(WHY_NOT[by], o);
+
+/** Only tags deep in each other, or marks left open that are made again in each part after them, take all of a page's steps. */
+export const WHY_NOT: Record<RanOutOf, string> = {
+  steps: 'its tags, left open or deep inside each other, make too much to go through.',
+  clock: 'its markup takes too long to go through.',
+  depth: 'its markup goes too deep.',
+};
+
+function disarmed(html: string, o: DisarmOptions): { page: string } | { why: string } {
+  if (tooManyTags(html, o.maxTags)) return { why: 'it has too many tags.' };
+  const page = untilStable(html, o);
+  return page === null ? { why: 'its markup keeps changing.' } : { page };
 }

@@ -87,8 +87,10 @@ test('edits survive a reload, previewed again and with their status', async ({ p
   await expect(page.locator('.edit-state')).toHaveText('Waiting for Claude');
   await expect(page.locator('.edits-earlier')).toHaveCount(0);
 
+  // It leaves the board once it has been taken back from Claude, and from then on a reload doesn't bring it back.
   await page.getByRole('button', { name: 'Discard edit' }).click();
-  await expect.poll(() => page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
+  await expect(page.locator('.edit-list > li')).toHaveCount(0);
+  expect(await page.request.get('/__canvas/api/edits').then((r) => r.json())).toEqual([]);
   await page.reload();
   await expect(screen(page, 0).locator('.card-header')).toBeVisible();
   await expect(page.locator('.edit-list > li')).toHaveCount(0);

@@ -1,7 +1,8 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readProjectFile } from '../ownFile.ts';
+import { boundedTo, goThrough, letOthersIn, noteUnread, notingUnread } from '../readBudget.ts';
 import { hasBase, routerMode, routesInSource } from './routerSource.ts';
-import { hasDynamicRoute, pagesOf, patternsOf } from './routeTree.ts';
+import { hasDynamicRoute, pagesOf, patternsOf, type RouteNode } from './routeTree.ts';
 import { walk } from './walkFiles.ts';
 
 // The pages a client-side router makes (React Router, Vue Router), for the apps whose routes are written in code
@@ -12,37 +13,36 @@ import { walk } from './walkFiles.ts';
 const FOLDERS = ['src', 'app'];
 const SOURCE = /\.(?:tsx|jsx|ts|js|mjs)$/;
 const NOT_SOURCE = /\.(?:test|spec|stories|d)\.\w+$|\.config\.\w+$/;
-const LIMITS = { entries: 1500, files: 150, bytes: 200_000, millis: 1500 };
+const LIMITS = { entries: 1500, files: 150, bytes: 200_000, millis: 15_000 };
 
 /** The router libraries a package names. */
 export const hasRouter = (has: (name: string) => boolean) =>
   has('react-router') || has('react-router-dom') || has('vue-router');
-
-async function readSource(file: string): Promise<string | null> {
-  const size = (await fs.stat(file).catch(() => null))?.size ?? Infinity;
-  if (size > LIMITS.bytes) return null;
-  return fs.readFile(file, 'utf8').catch(() => null);
-}
 
 const isSourceFile = (parts: string[]) => {
   const name = parts.at(-1) ?? '';
   return SOURCE.test(name) && !NOT_SOURCE.test(name);
 };
 
+interface Source {
+  file: string;
+  text: string;
+}
+
 /** The route-looking source files under the project's source folders, as text, until the budget runs out. */
-async function sources(root: string): Promise<string[]> {
+async function sources(root: string): Promise<Source[]> {
   const until = Date.now() + LIMITS.millis;
   const budget = { left: LIMITS.entries };
-  const texts: string[] = [];
+  const found: Source[] = [];
   for (const folder of FOLDERS) {
     const base = path.join(root, folder);
     for (const parts of (await walk(base, budget)).filter(isSourceFile)) {
-      if (texts.length >= LIMITS.files || Date.now() > until) return texts;
-      const text = await readSource(path.join(base, ...parts));
-      if (text !== null && /[Rr]oute/.test(text)) texts.push(text);
+      if (found.length >= LIMITS.files || Date.now() > until) return found;
+      const text = await readProjectFile(path.join(base, ...parts), LIMITS.bytes).catch(() => null);
+      if (text !== null && /[Rr]oute/.test(text)) found.push({ file: [folder, ...parts].join('/'), text });
     }
   }
-  return texts;
+  return found;
 }
 
 /** What a client-side router's source says: its static pages, and whether some route may match more than they list. */
@@ -64,18 +64,44 @@ export interface RouterRoutes {
 const namesItsPlace = (pattern: string) => pattern.split('/').some((part) => part !== '' && !part.startsWith(':'));
 
 /** The routes a project's client-side router has, read as text. */
-export async function routerRoutes(root: string): Promise<RouterRoutes> {
-  const texts = await sources(root);
+export const routerRoutes = async (root: string): Promise<RouterRoutes> =>
+  (await notingUnread(() => routesIn(root))).value;
+
+/** The steps putting all the routes together may take: some 100,000 routes, by the length of their paths. */
+const TOGETHER = 10_000_000;
+
+/** The pages and patterns of the routes read; null when there are too many, or their paths are too long. */
+function togetherRoutes(nodes: RouteNode[]) {
+  const made = boundedTo(TOGETHER, () => ({
+    pages: pagesOf(nodes),
+    all: patternsOf(nodes),
+    dynamic: hasDynamicRoute(nodes),
+  }));
+  if (made.read) return made.value;
+  noteUnread('how the routes fit together');
+  return null;
+}
+
+async function routesIn(root: string): Promise<RouterRoutes> {
+  const found = await sources(root);
+  const texts = found.map((s) => s.text);
   const mode = routerMode(texts);
   if (mode === 'mixed' || texts.some(hasBase)) return { paths: [], patterns: [], dynamic: false, read: false };
-  const nodes = texts.flatMap(routesInSource);
-  const pages = pagesOf(nodes);
+  // One whose routes can't be read may hold any: what it has isn't said, so nothing is taken to be missing.
+  const unread: RouteNode[] = [{ path: null, unknown: true, children: [] }];
+  const nodes: RouteNode[] = [];
+  for (const { file, text } of found) {
+    for (const node of goThrough(file, 'routes', text, routesInSource, unread)) nodes.push(node);
+    await letOthersIn();
+  }
+  const made = togetherRoutes(nodes);
+  if (!made) return { paths: [], patterns: [], dynamic: true, read: false };
+  const { pages, all, dynamic } = made;
   const onApp = (path: string) => (mode === 'hash' ? `/#${path}` : path);
   const paths = pages.filter((p) => mode !== 'hash' || p !== '/').map(onApp);
-  const found = patternsOf(nodes);
   // With no plain page read, param routes alone say the router was read, but only those that name their place.
-  const patterns = (paths.length ? found : found.filter(namesItsPlace)).map(onApp);
-  return { paths, patterns, dynamic: hasDynamicRoute(nodes), read: paths.length > 0 || patterns.length > 0 };
+  const patterns = (paths.length ? all : all.filter(namesItsPlace)).map(onApp);
+  return { paths, patterns, dynamic, read: paths.length > 0 || patterns.length > 0 };
 }
 
 /** The static pages a project's router makes, as paths on the app: `/orders`, or `/#/orders` for a hash router. */

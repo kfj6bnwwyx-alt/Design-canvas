@@ -1,4 +1,4 @@
-import { type AgentId, isAgentId, isOpenTurn, parseTurns, type Turn } from '../../src/shared/claude.ts';
+import { type AgentId, isAgentId, isOpenTurn, parseTurns, type Turn, type TurnPart } from '../../src/shared/claude.ts';
 import {
   canvasFile,
   isFileError,
@@ -7,6 +7,7 @@ import {
   setAsideOwnFile,
   writeOwnFile,
 } from '../ownFile.ts';
+import { plainCommand } from './plainCommand.ts';
 
 interface Conversation {
   /** Whose it is. A file from before there was a choice was Claude's. */
@@ -23,6 +24,20 @@ const isSessionId = (v: unknown): v is string => typeof v === 'string' && SESSIO
 const OTHER_SESSION_ID = /^[\w.-]{1,200}$/;
 const validSession = (agent: AgentId, v: unknown): v is string =>
   agent === 'claude' ? isSessionId(v) : typeof v === 'string' && OTHER_SESSION_ID.test(v);
+
+/** A command is offered to copy only where the canvas would make the same one: the file can come with a clone. */
+function withOwnCopies(part: TurnPart): TurnPart {
+  if (part.kind !== 'refused' || !part.copy || plainCommand(part.text, () => false) === part.text) return part;
+  const { copy: _, ...onlyToRead } = part;
+  return onlyToRead;
+}
+
+/** A saved turn as it is taken up again. A run can't outlive the canvas: anything unfinished stopped with it. */
+const takenUp = (turn: Turn): Turn => ({
+  ...turn,
+  parts: turn.parts.map(withOwnCopies),
+  ...(isOpenTurn(turn) && { status: 'stopped' as const }),
+});
 
 /** The conversation in `.canvas/claude.json`. Writes run in order, each replacing the file whole. */
 export class ConversationFile {
@@ -45,8 +60,7 @@ export class ConversationFile {
         conversation: {
           ...(agent !== 'claude' && { agent }),
           ...(validSession(agent, saved.sessionId) && { sessionId: saved.sessionId }),
-          // A run can't outlive the canvas: anything unfinished stopped with it.
-          turns: parseTurns(saved.turns).map((t) => (isOpenTurn(t) ? { ...t, status: 'stopped' as const } : t)),
+          turns: parseTurns(saved.turns).map(takenUp),
         },
         notice: null,
       };

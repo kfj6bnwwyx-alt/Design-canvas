@@ -12,7 +12,7 @@ import {
 } from '../src/shared/comment.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
 import type { RunChoice } from '../src/shared/runChoice.ts';
-import { AskedFile, type AskedMap, waitingAsks } from './comments/asked.ts';
+import { AskedFile, type AskedMap, stillAsked, waitingAsks } from './comments/asked.ts';
 import { CommentsFile } from './comments/file.ts';
 import { warnIfFailed } from './warn.ts';
 
@@ -42,6 +42,8 @@ export class CommentStore {
   private readonly askedFile: AskedFile;
   /** Who asked about each waiting thread, as `.canvas/asked.json` has it: what a thread comes back with after a restart. */
   private remembered: AskedMap = new Map();
+  /** The threads have been read since this started, so what is remembered was asked of this canvas. */
+  private read = false;
   private readonly written = new Set<string>();
   /** Set while the file can't be read: changes are refused rather than written over it. */
   private problem: string | null = null;
@@ -262,7 +264,9 @@ export class CommentStore {
     // Who asked Claude isn't in the comments file (it comes with a clone), so it outlives a re-read of it: held here,
     // and after a restart in `.canvas/asked.json`.
     const held = (t: Thread) => this.threads.get(t.id)?.askedClaude ?? this.remembered.get(t.id);
-    this.threads = new Map(found.map((t) => [t.id, held(t) ? { ...t, askedClaude: held(t) } : t]));
+    const asked = found.map((t) => (held(t) ? { ...t, askedClaude: held(t) } : t));
+    this.threads = new Map((this.read ? asked : asked.map(stillAsked)).map((t) => [t.id, t]));
+    this.read = true;
     await this.keepAsks();
     return true;
   }

@@ -86,11 +86,28 @@ export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
 export const WAITS = ['page', 'document', 'edits', 'project', 'whole', 'full', 'behind'] as const;
 export type WaitReason = (typeof WAITS)[number];
 
-/** One piece of a reply: what Claude says, or something it did. */
-export interface TurnPart {
-  kind: 'text' | 'tool';
+/** Why a command was refused with nobody asked: a yes couldn't have made it work here. */
+export const REFUSED = ['packages', 'git', 'network'] as const;
+export type Refused = (typeof REFUSED)[number];
+
+/** A command refused so, for the person to run themselves if they want it. */
+export interface RefusedCommand {
+  kind: 'refused';
+  /** The agent's command, with what doesn't show in it written out; or, with `copy`, the canvas's own (plainCommand.ts). */
   text: string;
+  /** It's one plain command, made again by the canvas from what it knows, so it can be offered to copy. */
+  copy?: true;
+  /** There was more of it than is shown. */
+  cut?: true;
+  /** The folder it was to run in, where that isn't the project's top one. */
+  in?: string;
+  why: Refused;
+  /** What it was for, in the agent's own words. */
+  says?: string;
 }
+
+/** One piece of a reply: what Claude says, something it did, or a command it couldn't be let run. */
+export type TurnPart = { kind: 'text' | 'tool'; text: string } | RefusedCommand;
 
 export interface Turn {
   id: string;
@@ -108,6 +125,8 @@ export interface Turn {
   making?: string;
   /** Its run started beside another, so it's no part of the conversation before it. */
   beside?: boolean;
+  /** It was asked only to look, so it may change nothing (server/claude/lookOnly.ts). */
+  look?: true;
   /** Why it's still waiting, worked out as it's told; missing where only one runs at a time. Never saved. */
   waits?: WaitReason;
   /** Its words are the person's own and it's still waiting, so they can change them. Worked out as it's told. Never saved. */
@@ -124,6 +143,15 @@ export interface Turn {
 /** What a yes "for this run" says it covers when it's for every shell command (`Approval.forRun`). */
 export const COMMAND_SCOPE = 'any command';
 
+/** Claude Code's name for a command of a run's wanting to connect somewhere: a yes is for every command, any port of that host. */
+export const NETWORK_TOOL = 'SandboxNetworkAccess';
+
+/** One of the canvas's own lines on a card, and what the agent named that it is about, which is drawn apart from it. */
+export interface CardNote {
+  text: string;
+  value?: string;
+}
+
 /** Something Claude wants to do that needs a yes first. */
 export interface Approval {
   id: string;
@@ -139,6 +167,10 @@ export interface Approval {
    * Missing means this yes is for this one.
    */
   forRun?: string;
+  /** What else the canvas has to say of it, a line each: where it runs, what it would reach, what a yes means. */
+  notes?: CardNote[];
+  /** Why, in the agent's own words, which nothing here vouches for. */
+  says?: string;
   /** What Claude asks the person, when it's a question rather than something it wants to do: answered, not allowed. */
   questions?: Question[];
 }
@@ -265,7 +297,24 @@ const isText = (v: unknown): v is string => typeof v === 'string';
 
 function parsePart(v: unknown): TurnPart | null {
   if (!isObject(v) || !isText(v.text)) return null;
-  return v.kind === 'text' || v.kind === 'tool' ? { kind: v.kind, text: v.text } : null;
+  if (v.kind === 'text' || v.kind === 'tool') return { kind: v.kind, text: v.text };
+  const why = REFUSED.find((w) => w === v.why);
+  return v.kind === 'refused' && why
+    ? {
+        kind: 'refused',
+        text: v.text,
+        why,
+        ...(v.copy === true && { copy: true }),
+        ...(v.cut === true && { cut: true }),
+        ...(isText(v.in) && { in: v.in }),
+        ...(isText(v.says) && v.says && { says: v.says }),
+      }
+    : null;
+}
+
+function parseNote(v: unknown): CardNote | null {
+  if (!isObject(v) || !isText(v.text)) return null;
+  return { text: v.text, ...(isText(v.value) && { value: v.value }) };
 }
 
 const waitsOf = (v: unknown): Pick<Turn, 'waits'> => {
@@ -288,6 +337,7 @@ function parseTurn(v: unknown): Turn | null {
     ...(isText(v.selector) && { selector: v.selector }),
     ...(isText(v.making) && { making: v.making }),
     ...(v.beside === true && { beside: true }),
+    ...(v.look === true && { look: true as const }),
     ...waitsOf(v.waits),
     ...(v.editable === true && { editable: true as const }),
     status,
@@ -315,6 +365,8 @@ function parseApproval(v: unknown): Approval | null {
     tool: v.tool,
     detail: v.detail,
     ...(isText(v.forRun) && v.forRun && { forRun: v.forRun }),
+    ...(Array.isArray(v.notes) && { notes: v.notes.map(parseNote).filter((n) => n !== null) }),
+    ...(isText(v.says) && v.says && { says: v.says }),
     ...(questions && { questions }),
   };
 }

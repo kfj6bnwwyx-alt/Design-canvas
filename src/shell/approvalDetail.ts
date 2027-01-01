@@ -31,11 +31,11 @@ export function besideNote(approval: Pick<Approval, 'tool'>, turns: Turn[]): str
 
 /**
  * What a yes "for this run" covers, in plain words, for the panel. A command's reaches further than a file change's, so
- * it says so: any command, until the run ends, and a command can change files in the project.
+ * it says so: any command, unasked until the run ends, and each can change files in the project.
  */
 export function runGrantNote(scope: string): string {
   if (scope === COMMAND_SCOPE) {
-    return 'Allow for this run: any command, until this run ends. A command can change files in your project. Reaching the network and everything else still ask.';
+    return 'Allow for this run: any command, without asking again until this run ends. Each can change files in your project. The network, and commands that name what is used outside the sandbox, still ask.';
   }
   return `Allow for this run: ${scope}, until this run ends. Anything else still asks.`;
 }
@@ -43,6 +43,6 @@ export function runGrantNote(scope: string): string {
 /** The tooltip on that button. */
 export function runGrantTitle(scope: string): string {
   return scope === COMMAND_SCOPE
-    ? 'Any command until this run ends, which can change files in your project. Reaching the network still asks.'
+    ? 'Any command until this run ends, with no more asking, which can change files in your project. Reaching the network still asks.'
     : `${scope}, until this run ends. Commands and anything on the network still ask.`;
 }

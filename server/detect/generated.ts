@@ -3,7 +3,9 @@ import path from 'node:path';
 import type { Generated } from '../../src/shared/context.ts';
 import { BUILD_NAMES, BY_NAME, buildFolderOf, isBuildFolder } from '../../src/shared/looksGenerated.ts';
 import { readOwnFile } from '../ownFile.ts';
+import { noteUnread } from '../readBudget.ts';
 import { gitIgnores } from './gitignore.ts';
+import { byName } from './walkFiles.ts';
 
 // Which of a project's files and folders look made by a build, so that Claude changes their source instead: the next
 // build overwrites what is changed in them. Read from names, the root `.gitignore` as text, and what sits beside what.
@@ -47,7 +49,11 @@ async function sourceBeside(root: string, file: string): Promise<string | null> 
   return null;
 }
 
-const entries = (dir: string) => fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+const entries = (dir: string) =>
+  fs
+    .readdir(dir, { withFileTypes: true })
+    .then((list) => list.sort(byName))
+    .catch(() => []);
 
 /** Whether a folder holds anything a page is made of: an ignored folder of logs or pictures is nobody's to warn of. */
 async function holdsPages(dir: string, depth = 4): Promise<boolean> {
@@ -100,9 +106,9 @@ async function generatedFolders(root: string, ignored: (folder: string) => boole
   return found;
 }
 
-/** The project's `.gitignore`, as a question about a path. */
-const ignoresOf = async (root: string) =>
-  gitIgnores((await readOwnFile(root, path.join(root, '.gitignore')).catch(() => null)) ?? '');
+/** The project's `.gitignore`, as a question about a path; `ranOut` is told once it takes too long to match. */
+const ignoresOf = async (root: string, ranOut: () => void) =>
+  gitIgnores((await readOwnFile(root, path.join(root, '.gitignore')).catch(() => null)) ?? '', ranOut);
 
 /** The name of the project's own folder, when it is a build's: everything in it may be output. */
 export const builtProjectFolder = (root: string): string | null => {
@@ -115,19 +121,25 @@ export interface GeneratedCheck {
   folder: (rel: string) => boolean;
   /** `beside`: the names in the file's folder. */
   file: (rel: string, beside: Set<string>) => boolean;
+  /** Whether every answer so far was given with the whole of the `.gitignore`. */
+  isWhole: () => boolean;
 }
 
 export async function generatedCheck(root: string): Promise<GeneratedCheck> {
-  const ignores = await ignoresOf(root);
+  let whole = true;
+  const ignores = await ignoresOf(root, () => {
+    whole = false;
+  });
   return {
     folder: (rel) => whyFolder(rel, (folder) => ignores(folder, true)) !== null,
     file: (rel, beside) => ignores(rel) || sourcesOf(path.posix.basename(rel)).some((name) => beside.has(name)),
+    isWhole: () => whole,
   };
 }
 
 /** What looks generated: the project's folders, and of the files the context names, the ones it isn't safe to change. */
 export async function findGenerated(root: string, named: string[]): Promise<Generated> {
-  const ignores = await ignoresOf(root);
+  const ignores = await ignoresOf(root, () => noteUnread('.gitignore'));
   const folders = await generatedFolders(root, (folder) => ignores(folder, true));
   const files: Record<string, string> = {};
   for (const file of new Set(named)) {

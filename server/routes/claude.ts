@@ -23,6 +23,11 @@ export function answerFrom(approvals: Pick<Approvals, 'answer'>, body: unknown):
   };
 }
 
+/** "Don't allow", which needs no page's key (keyless.ts): it takes a request's name and nothing else, so it can't be a yes. */
+export const refuseFrom = (approvals: Pick<Approvals, 'refuse'>, { id }: { id?: unknown }): { answered: boolean } => ({
+  answered: typeof id === 'string' && approvals.refuse(id),
+});
+
 /** Stop the turn named, or everything when none is: one that's named badly stops nothing. */
 export function stopFrom(runs: Pick<ClaudeRuns, 'stop' | 'state'>, { id }: { id?: unknown }, res: ServerResponse) {
   if (id !== undefined && typeof id !== 'string') return json(res, { error: 'id must be a turn' }, 400);
@@ -140,6 +145,7 @@ export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[
       .then((not) => (not ? json(res, { error: not[0] }, not[1]) : json(res, runs.state())))
       .catch((err: Error) => refuse(res, err));
   const answerApproval = fromBody((body) => answerFrom(runs.approvals, body));
+  const refuseApproval = onBody((body, res) => json(res, refuseFrom(runs.approvals, body)));
   // Like a yes, this is the person's to say: it decides what runs on their machine next.
   const choose: Handler = (req, res) =>
     readJson(req)
@@ -173,6 +179,7 @@ export function claudeRoutes({ runs, components, sheets }: RouteOptions): Route[
     at(api('claude'), (_req, res) => json(res, runs.state()), 'GET'),
     at(api('claude/ask'), ask, 'POST'),
     at(api('claude/approve'), answerApproval, 'POST'),
+    at(api('claude/refuse'), refuseApproval, 'POST'),
     at(api('claude/answer'), answerQuestion, 'POST'),
     at(api('claude/agent'), choose, 'POST'),
     at(

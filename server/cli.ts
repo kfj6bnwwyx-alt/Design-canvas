@@ -12,6 +12,7 @@ import { runIssues } from './issues/index.ts';
 import { MCP_PATH } from './mcp.ts';
 import { openBrowser, shouldOpen } from './openBrowser.ts';
 import { otherCanvases } from './otherCanvas.ts';
+import { linkPrinter } from './pageLink.ts';
 import { protectedRootNote } from './protectedRoot.ts';
 import { runPublish } from './publish/index.ts';
 import { runSetup } from './setup/index.ts';
@@ -262,6 +263,7 @@ try {
     direct: !values['no-direct'],
     otherAgents,
     agent: chosenAgent,
+    onPageRefused: linkPrinter(process.stdout),
     onBlocked: (b) =>
       process.stdout.write(`  Safe mode blocked ${b.kind === 'websocket' ? 'websocket' : b.method} ${b.path}\n`),
   });

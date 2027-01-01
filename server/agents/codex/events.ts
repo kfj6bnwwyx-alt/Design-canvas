@@ -29,8 +29,8 @@ const REQUEST: Shape = {
   turnId: isText,
   itemId: isText,
   startedAtMs: isNumber,
-  // Given for wanting more than usual ("extra write access"), so one is always shown.
-  reason: () => false,
+  // Given for wanting more than usual ("extra write access"). It has a line of its own on the card, and always asks.
+  reason: isText,
   grantRoot: anything,
 };
 
@@ -106,7 +106,10 @@ export function readCodexNotification(method: string, params: Json): RunEvent[] 
     return tool ? [tool] : [];
   }
   if (method === 'item/completed' && TOOL_ITEMS.has(String(item.type))) {
-    return [{ type: 'tool-result', id: item.id, failed: DIDNT_WORK.has(String(item.status)) }];
+    const exited = item.status === 'failed' && typeof item.exitCode === 'number';
+    return [
+      { type: 'tool-result', id: item.id, failed: DIDNT_WORK.has(String(item.status)), ...(exited && { exited }) },
+    ];
   }
   return [];
 }
@@ -123,7 +126,49 @@ export function fileChangeInput(item: Json | undefined, request: Json = {}): { t
   if (root !== null) changes.push({ kind: 'folder', path: typeof root === 'string' ? root : null });
   const unread = [...unreadIn(item, ITEM), ...unreadIn(request, REQUEST), ...listed.flatMap(unreadText)];
   if (unread.length) changes.push({ kind: 'unread', path: null, content: unreadShown(unread) });
-  return { tool: 'Edit', input: asInput(changes) };
+  const reason = request.reason ?? null;
+  return { tool: 'Edit', input: { ...asInput(changes), ...(reason !== null && { reason: String(reason) }) } };
+}
+
+/** All a request to run a command has, in 0.179.0's types. */
+const COMMAND: Shape = {
+  threadId: isText,
+  turnId: isText,
+  itemId: isText,
+  startedAtMs: isNumber,
+  kind: isText,
+  approvalId: anything,
+  additionalPermissions: anything,
+  command: isText,
+  cwd: isText,
+  reason: isText,
+  // Where it runs: anywhere but this machine is for the card to say.
+  environmentId: (v) => v === 'local',
+  networkApprovalContext: { host: isText, protocol: isText },
+  // Its own reading of the command, and rules it offers to keep, which the canvas's answer never takes up.
+  commandActions: anything,
+  proposedExecpolicyAmendment: anything,
+  proposedNetworkPolicyAmendments: anything,
+  availableDecisions: anything,
+};
+
+/**
+ * A command as its card needs it, or null for one no card could be true to. A second ask about a command (`approvalId`)
+ * is how Codex wants to try again without its sandbox, words for a terminal already open say nothing of what they do
+ * there, and more access than the sandbox gives isn't something to grant from a panel.
+ */
+export function commandInput(params: Json): Json | null {
+  const isPlain = (params.kind ?? 'command') === 'command' && (params.approvalId ?? null) === null;
+  if (!isPlain || (params.additionalPermissions ?? null) !== null) return null;
+  const { cwd, reason, networkApprovalContext: network } = params;
+  return {
+    command: unwrapCommand(params.command) || 'a command it did not name',
+    ...(typeof cwd === 'string' && { cwd }),
+    ...(typeof reason === 'string' && { reason }),
+    ...(isObject(network) && { network }),
+    // Under a name of its own, so that none can stand in for what the card goes by.
+    ...Object.fromEntries(unreadIn(params, COMMAND).map(({ at, value }) => [`request.${at}`, value])),
+  };
 }
 
 /** Why a finished turn didn't work, or null if it did. */

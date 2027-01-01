@@ -1,6 +1,8 @@
 import { isObject } from '../../../src/shared/guards.ts';
+import { plural } from '../../../src/shared/text.ts';
 import type { RunApprovals } from '../../claude/approvals.ts';
-import { CANVAS_SYSTEM_PROMPT } from '../../claude/prompt.ts';
+import { lookAhead } from '../../claude/keptPaths.ts';
+import { CANT_INSTALL, CANVAS_SYSTEM_PROMPT, LOOK_SYSTEM_PROMPT } from '../../claude/prompt.ts';
 import { whyPassedOver } from '../../tools.ts';
 import { CurrentRequests } from '../askCurrent.ts';
 import { commandSucceeds } from '../commandSucceeds.ts';
@@ -8,8 +10,8 @@ import { agentEnv } from '../env.ts';
 import type { JsonRpcPeer } from '../jsonRpc.ts';
 import { startRpcRun } from '../rpcRun.ts';
 import type { Agent, RunHears, RunSetup } from '../types.ts';
-import { fileChangeInput, noteItem, readCodexNotification, turnFailure, unwrapCommand } from './events.ts';
-import { codexFlags, threadServers } from './flags.ts';
+import { commandInput, fileChangeInput, noteItem, readCodexNotification, turnFailure } from './events.ts';
+import { codexFlags, keptForCodex, threadServers } from './flags.ts';
 
 type Json = Record<string, unknown>;
 
@@ -23,6 +25,15 @@ const APPROVAL_POLICY = 'untrusted';
 
 const decision = (allowed: boolean) => ({ decision: allowed ? 'accept' : 'decline' });
 
+const NO_NETWORK =
+  "Codex's commands run in its own sandbox, with no network. A command that needs the network won't work from here.";
+
+/** Said where a project has more than the sandbox can close (keptPaths.ts). */
+const leftOpen = (open: number) =>
+  open > 0
+    ? `This project has more config files and scripts than that sandbox can close: ${plural(open, 'is', 'are')} open to its commands.`
+    : '';
+
 const NO_THREAD = /no (?:thread|rollout)|not found/i;
 
 /** Answers what Codex asks during a run. */
@@ -30,7 +41,8 @@ function requestHandler(approvals: RunApprovals, requests: CurrentRequests, item
   const ask = async (tool: string, input: Json) => (await approvals.request(tool, input)).behavior === 'allow';
   return async (method: string, params: Json): Promise<unknown> => {
     if (method === 'item/commandExecution/requestApproval') {
-      return decision(await ask('Bash', { command: unwrapCommand(params.command) }));
+      const input = commandInput(params);
+      return decision(!!input && (await ask('Bash', input)));
     }
     if (method === 'item/fileChange/requestApproval') {
       return decision(await requests.ask(() => fileChangeInput(items.get(String(params.itemId)), params)));
@@ -44,12 +56,12 @@ function requestHandler(approvals: RunApprovals, requests: CurrentRequests, item
   };
 }
 
-async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl }: RunSetup): Promise<string> {
+async function startThread(peer: JsonRpcPeer, { root, sessionId, mcpUrl, look }: RunSetup): Promise<string> {
   const { config } = await peer.call('config/read', { cwd: root });
   const settings = {
     cwd: root,
     approvalPolicy: APPROVAL_POLICY,
-    developerInstructions: CANVAS_SYSTEM_PROMPT,
+    developerInstructions: look ? LOOK_SYSTEM_PROMPT : `${CANVAS_SYSTEM_PROMPT}\n${CANT_INSTALL}`,
     config: { mcp_servers: threadServers(config, mcpUrl) },
   };
   const started = sessionId
@@ -103,7 +115,7 @@ function start(bin: string, setup: RunSetup, hears: RunHears) {
   return startRpcRun(
     {
       bin,
-      args: ['app-server', ...codexFlags()],
+      args: ['app-server', ...codexFlags(setup.root, setup.look)],
       cwd: setup.root,
       env: agentEnv(process.env, OWN_VARS),
     },
@@ -121,8 +133,10 @@ export const codexAgent = (bin: string): Agent => ({
     if (!(await commandSucceeds(bin, ['--version']))) return whyPassedOver('codex') ?? NOT_INSTALLED;
     return (await commandSucceeds(bin, ['login', 'status'])) ? null : NOT_SIGNED_IN;
   },
-  caveat: async () =>
-    "Codex's commands run in its own sandbox, with no network even after you allow them. A command that needs the network won't work from here.",
+  async caveat(root) {
+    await lookAhead(root);
+    return [NO_NETWORK, leftOpen(keptForCodex(root).open)].filter(Boolean).join(' ');
+  },
   isSessionGone: ({ detail }) => NO_THREAD.test(detail),
   start: (setup, hears) => start(bin, setup, hears),
 });

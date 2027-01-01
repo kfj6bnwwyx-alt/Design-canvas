@@ -5,8 +5,8 @@ import path from 'node:path';
 import { MAX_COMPONENT_NAME } from '../../src/shared/components.ts';
 import { stringAt } from '../detect/jsLiteral.ts';
 import { type JsxPart, type JsxTag, readJsxTag } from '../detect/jsxTag.ts';
+import { ReadBudget } from '../readBudget.ts';
 import { givesAway } from './givenAway.ts';
-import { ReadBudget } from './readBudget.ts';
 import { SourceCode } from './sourceCode.ts';
 
 export interface Use {

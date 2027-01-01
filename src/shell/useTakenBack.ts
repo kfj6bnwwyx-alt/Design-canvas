@@ -28,8 +28,8 @@ export function useTakenBack(edits: TrackedEdit[], sentEdits: Pick<SentEditsApi,
   const undone = async (from: TrackedEdit[], to: TrackedEdit[]) => {
     const asked = undoneSends(from, to, sentEdits.sent);
     if (!asked.length) return;
-    const held = await sentEdits.takeBack(asked);
-    if (!held) return;
+    // Where the canvas couldn't take them back Claude has them all still, as it was.
+    const held = (await sentEdits.takeBack(asked)) ?? sentEdits.sent;
     const was = (id: string) => from.find((t) => t.edit.id === id);
     const name = (id: string) => {
       const t = was(id);

@@ -2,7 +2,7 @@
 // `` className={`…`} ``, whatever the framework (SPEC.md section 6b). No parser: a list with anything worked out in it
 // (`${`, `{{`, `<%`, `{%`), and every other way to give a class (`:class`, `[class.x]`, `class:list`), is none. Pure.
 
-import { NO_METER } from './meter.ts';
+import { NO_METER } from '../readBudget.ts';
 import { isCommented, tagRound } from './tags.ts';
 
 /** One class of a list, as the page has it, and where it starts in the text. */

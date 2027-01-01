@@ -1,10 +1,10 @@
 // The folder a board is published to. Publishing again replaces what the last publish wrote, which the marker file
 // lists, and nothing else: the folder may hold things of the person's own, such as a CNAME for GitHub Pages.
 
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CANVAS_FOLDER } from '../../src/shared/drafts.ts';
+import { writeWhole } from '../wholeFile.ts';
 import { Refused } from './refused.ts';
 
 /** In a folder a board was published to, with what that publish wrote. */
@@ -154,16 +154,8 @@ export async function prepareOutFolder(out: string, names: string[] = []): Promi
 }
 
 /** Replace the marker whole: a reader never sees half of it, and renaming replaces a link rather than writing through. */
-async function writeMarker(out: string, files: string[]): Promise<void> {
-  const tmp = path.join(out, `${MARKER}.${randomUUID()}.tmp`);
-  await fs.writeFile(tmp, markerText(files), { flag: 'wx' });
-  try {
-    await fs.rename(tmp, path.join(out, MARKER));
-  } catch (err) {
-    await fs.rm(tmp, { force: true });
-    throw err;
-  }
-}
+const writeMarker = (out: string, files: string[]): Promise<void> =>
+  writeWhole(path.join(out, MARKER), markerText(files));
 
 /** Make a file's folder a step at a time, refusing a link on the way, and check it's where it should be. */
 async function makeFolder(out: string, realOut: string, relDir: string): Promise<void> {

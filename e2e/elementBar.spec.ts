@@ -3,17 +3,23 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { clearBoardBeforeEach, clearComments, inspectorStarted, open, screen, screenSettled, view } from './helpers.ts';
+import {
+  clearBoardBeforeEach,
+  clearComments,
+  inspectorStarted,
+  open,
+  screen,
+  screenSettled,
+  takeBackEdits,
+  view,
+} from './helpers.ts';
 import { type APIRequestContext, expect, type Locator, type Page, test } from './test.ts';
 
 // The bar of everyday controls at a picked element, which every other flow runs without (test.ts).
 clearBoardBeforeEach();
 test.use({ elementBar: 'on', viewport: { width: 1440, height: 900 } });
 
-const clearEdits = async (page: Page) => {
-  const held = await page.request.get('/__canvas/api/edits').then((r) => r.json());
-  for (const e of held) await page.request.post('/__canvas/api/edits/withdraw', { data: { id: e.id } });
-};
+const clearEdits = (page: Page) => takeBackEdits(page.request);
 test.afterEach(({ page }) => clearEdits(page));
 
 const bar = (page: Page) => page.getByRole('group', { name: 'Quick controls' });

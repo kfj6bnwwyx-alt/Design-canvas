@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CANVAS_FOLDER } from '../src/shared/drafts.ts';
+import { isTemporary, writeWhole } from './wholeFile.ts';
 
 /**
  * Reading and writing the canvas's own files in a project. Those come with a clone, so a link there is the project's
@@ -164,15 +164,29 @@ export async function makeOwnFolder(root: string, dir: string): Promise<void> {
 /** Replace a file whole, so a reader never sees half of it. Refuses a folder that's a link. */
 export async function writeOwnFile(root: string, file: string, text: string): Promise<void> {
   await makeOwnFolder(root, path.dirname(file));
-  // A name no project can have ready, and `wx` won't write through one if it did. Renaming replaces a link itself.
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, text, { flag: 'wx' });
-  try {
-    await fs.rename(tmp, file);
-  } catch (err) {
-    await fs.rm(tmp, { force: true });
-    throw err;
-  }
+  await writeWhole(file, text);
+}
+
+/** One written to since is left: it may be another canvas's on this project, being written now. */
+const STALE_AFTER = 30_000;
+/** Folders in `.canvas/` go no deeper than this: `drafts/.removed/`. */
+const DEEPEST = 3;
+
+/** Take away what writes left in `.canvas/` when a canvas went down part way. Follows no link, and removes plain files only. */
+export async function clearStaleTemporaries(root: string, now = Date.now()): Promise<void> {
+  const clear = async (dir: string, depth: number): Promise<void> => {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const at = path.join(dir, entry.name);
+      if (entry.isDirectory() && depth < DEEPEST) await clear(at, depth + 1);
+      else if (entry.isFile() && isTemporary(entry.name)) {
+        const written = (await fs.lstat(at).catch(() => null))?.mtimeMs ?? now;
+        if (now - written > STALE_AFTER) await fs.rm(at, { force: true }).catch(() => {});
+      }
+    }
+  };
+  const folder = path.join(root, CANVAS_FOLDER);
+  if (await isRealFolder(root, folder).catch(() => false)) await clear(folder, 0);
 }
 
 /** Add to the end of a log, creating it if need be. Refuses a link, at the file or on the way to it. */
@@ -248,7 +262,7 @@ export async function setAsideOwnFile(root: string, file: string): Promise<strin
  * What's in `.canvas/` that's one person's rather than the project's. Measured heights (`fits.json`) are one machine's:
  * they follow its fonts and change whenever a page does, so in git they would show a change at every look.
  */
-const LOCAL_FILES = [
+export const LOCAL_FILES = [
   'claude.json*',
   'asked.json',
   'edits.json',
@@ -259,6 +273,7 @@ const LOCAL_FILES = [
   'fits.json',
   'board-stamp.json',
   'running-*.json',
+  '*.tmp',
 ];
 
 /** The rest of `.canvas/` is shared through git; these aren't. Adds to a `.gitignore` that's already there. */

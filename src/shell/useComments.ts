@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type CommentAnchor, parseThread, type Thread } from '../shared/comment.ts';
 import type { CommentsLoad } from './commentsList.ts';
+import { acting } from './pageKey.ts';
 import { retryLoad } from './retryLoad.ts';
 import { chosenRun } from './runChoiceStore.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -22,7 +23,7 @@ const listingOf = (data: unknown): Listing | null => {
 };
 
 async function post(path: string, body: unknown): Promise<{ listing: Listing | null; thread: Thread | null }> {
-  const res = await fetch(API + path, {
+  const res = await acting(API + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

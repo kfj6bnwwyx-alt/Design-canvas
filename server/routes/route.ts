@@ -18,7 +18,7 @@ export interface Route {
 }
 
 /** Whether a request can change or start something. `GET` and `HEAD` only read, so a route never acts on one. */
-const acts = (req: http.IncomingMessage): boolean => req.method !== 'GET' && req.method !== 'HEAD';
+export const acts = (req: http.IncomingMessage): boolean => req.method !== 'GET' && req.method !== 'HEAD';
 
 /**
  * Whether a request may do what it asks: one that acts comes from the canvas's own page, unless its route says who

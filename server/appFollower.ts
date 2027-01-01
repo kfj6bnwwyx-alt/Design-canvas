@@ -14,7 +14,7 @@ interface FollowerOptions {
   /** How long the target's port may stay empty after the script first says where it is, or after going back to it. */
   grace: number;
   /** The canvas's own ports, which the app is never followed to. */
-  ownPorts?: () => number[];
+  ownPorts?: () => readonly number[];
   now?: () => number;
 }
 

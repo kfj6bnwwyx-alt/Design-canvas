@@ -205,6 +205,21 @@ describe('a search that may have missed a place', () => {
     expect(await search({ ms: 5 }, () => at++)).toMatchObject({ incomplete: 'tooMuch' });
   });
 
+  it('is not certain where the .gitignore takes too long to match, as a build’s file may be among them', async () => {
+    const rules = Array.from({ length: 500 }, (_, i) => `${'*a?'.repeat(4)}${'a'.repeat(170)}${i}`);
+    await put('.gitignore', rules.join('\n'));
+    for (let i = 0; i < 8; i++) await put(`f${i}/${`${'a'.repeat(200)}/`.repeat(4)}x.txt`, '');
+    expect(await search()).toMatchObject({ incomplete: 'tooMuch' });
+  });
+
+  it('is not certain with a file that has the class and is too large to go through', async () => {
+    const large = ' '.repeat(8 * 1024 * 1024);
+    await put('src/large.js', `${large}"card p-4"`);
+    expect(await search({ bytes: 64 * 1024 * 1024 })).toMatchObject({ count: 1, incomplete: 'unread' });
+    await put('src/large.js', large);
+    expect(await search({ bytes: 64 * 1024 * 1024 })).toMatchObject({ count: 1, incomplete: null });
+  });
+
   it("is not certain with a file that has the class and isn't UTF-8", async () => {
     await put('old.html', Buffer.concat([Buffer.from('<p class="p-4 '), Buffer.from([0xe9, 0x22])]));
     expect(await search()).toMatchObject({ count: 1, incomplete: 'unread' });

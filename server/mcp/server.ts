@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AddHeadingRequest } from '../../src/model/headingRequest.ts';
 import type { Actor } from '../../src/shared/activity.ts';
 import type { AgentStatus } from '../../src/shared/agentStatus.ts';
@@ -16,6 +16,8 @@ import type { Suggestion } from '../../src/shared/suggestion.ts';
 import type { ActivityLog } from '../activity.ts';
 import { CLAUDE } from '../activity.ts';
 import type { RunApprovals } from '../claude/approvals.ts';
+import { APPROVAL_TOOL } from '../claude/command.ts';
+import { type Look, servedToLook } from '../claude/lookOnly.ts';
 import type { Refusable } from '../claudeOnCanvas.ts';
 import type { ClaudeComments } from '../comments/forClaude.ts';
 import type { EditPictures } from '../editPictures.ts';
@@ -29,7 +31,7 @@ import { type ListComponents, registerComponentTools } from './componentTools.ts
 import { type DocOptions, registerDocTools } from './docTools.ts';
 import { type DraftOptions, registerDraftTools } from './draftTools.ts';
 import { OUTSIDE, registerEditTools, type SentPictures } from './editTools.ts';
-import { INSTRUCTIONS } from './instructions.ts';
+import { INSTRUCTIONS, LOOK_INSTRUCTIONS } from './instructions.ts';
 import { registerResources } from './resources.ts';
 import { registerStoryTools } from './storyTools.ts';
 
@@ -114,8 +116,21 @@ export interface McpOptions {
   claim?: (file: string) => boolean;
   /** The component this run was asked for options of. */
   component?: OptionComponent;
+  /** Set for a run that was asked only to look: it's served what reads, and answers in that one thread. */
+  look?: Look;
   /** It says it's a run the canvas started, going or not: it may not load a page with a query or hash. */
   run?: boolean;
+}
+
+/** From here on the server takes only the tools a run that looks may have; the rest are as if they weren't there. */
+function serveOnlyLooking(server: McpServer) {
+  const register = server.registerTool.bind(server) as (name: string, ...rest: unknown[]) => RegisteredTool;
+  const onlyThose = (name: string, ...rest: unknown[]) => {
+    const tool = register(name, ...rest);
+    if (!servedToLook(name) && name !== APPROVAL_TOOL) tool.remove();
+    return tool;
+  };
+  server.registerTool = onlyThose as McpServer['registerTool'];
 }
 
 /** A fresh MCP server over the shared edit store (the transport is stateless: one per request). */
@@ -154,16 +169,18 @@ export function createMcpServer(
     pictures,
     claim = () => true,
     component,
+    look,
     who = () => CLAUDE,
     taker = OUTSIDE,
   } = opts;
   // Held only for a run: a connected session has whatever its own person allows it.
   const whyNotKnown = (run && opts.whyNotKnown) || (async () => null);
   const server = new McpServer(
-    { name: 'canvas', version: '0.4.6' },
+    { name: 'canvas', version: '0.4.7' },
     // Logging is the permission tool's keep-alive.
-    { instructions: INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
+    { instructions: look ? LOOK_INSTRUCTIONS : INSTRUCTIONS, ...(approvals && { capabilities: { logging: {} } }) },
   );
+  if (look) serveOnlyLooking(server);
   registerEditTools(server, store, comments, setStatus, who, { pictures, taker, leaveOut: opts.leaveOut });
   registerBoardTools(server, store, {
     names,
@@ -202,7 +219,7 @@ export function createMcpServer(
       component,
     });
   if (docs) registerDocTools(server, { ...docs, setStatus });
-  if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker });
+  if (comments) registerCommentTools(server, comments, suggest, setStatus, who, { takes: store.takes, taker, look });
   if (approvals) registerApprovalTool(server, approvals);
   const shown = activity && {
     recent: (n: number) =>

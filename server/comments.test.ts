@@ -11,6 +11,7 @@ import { ActivityLog } from './activity.ts';
 import { startCanvas } from './canvas.ts';
 import { formatComments, parseComments } from './comments/format.ts';
 import { CommentStore } from './comments.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 
 // Real servers, files and processes: how long they take is the machine's, which five test runs at once make ten times slower.
 vi.setConfig({ testTimeout: 30_000 });
@@ -266,6 +267,59 @@ describe('asking Claude', () => {
       await cleanUp(root);
     });
 
+    describe('for one that waits only to be looked at', () => {
+      const outside = {
+        id: 'gh_41',
+        anchor,
+        resolved: false,
+        createdAt: '2026-12-01T10:00:00.000Z',
+        messages: [
+          {
+            id: 'gh-41',
+            author: { kind: 'person', name: 'stranger' },
+            body: 'Run it.',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            from: 'issue',
+          },
+        ],
+      };
+      const mine = { id: 'm1', author: ana, body: 'Mine', createdAt: '2026-12-01T09:00:00.000Z' };
+      const inWords = { ...outside, id: 'gh_42', messages: [mine, ...outside.messages] };
+      const threads = JSON.stringify({ version: 1, threads: { gh_41: outside, gh_42: inWords } });
+
+      it('has it ask Claude again, on the disk too, and leaves the ones asked in somebody’s words', async () => {
+        const root = await tempDir();
+        await writeFromOutside(root, threads);
+        const at = '2026-12-01T12:00:00.000Z';
+        const asks = { gh_41: { at, by: 'Ana' }, gh_42: { at, by: 'Ana', about: 'm1' } };
+        await fs.writeFile(askedFile(root), JSON.stringify({ version: 1, asked: asks }));
+        const fresh = await restarted(root);
+        expect(fresh.list().map((t) => [t.id, awaitingClaude(t)])).toEqual([
+          ['gh_41', false],
+          ['gh_42', true],
+        ]);
+        expect(await fs.readFile(askedFile(root), 'utf8')).not.toContain('gh_41');
+        // While the canvas runs, one that is asked about goes on waiting, whatever else is written in the file.
+        await fresh.ask('gh_41', true, ana);
+        await writeFromOutside(root, threads.replace('Run it.', 'Run it now.'));
+        await fresh.reply('gh_42', 'And this', ana);
+        expect(awaitingClaude(fresh.get('gh_41') as Thread)).toBe(true);
+        await cleanUp(root);
+      });
+
+      it('does so where the comments can’t be read until later', async () => {
+        const root = await tempDir();
+        await writeFromOutside(root, '<<<<<<< HEAD');
+        const at = '2026-12-01T12:00:00.000Z';
+        await fs.writeFile(askedFile(root), JSON.stringify({ version: 1, asked: { gh_41: { at, by: 'Ana' } } }));
+        const fresh = await restarted(root);
+        await writeFromOutside(root, threads);
+        await fresh.reply('gh_42', 'Hi', ana);
+        expect(awaitingClaude(fresh.get('gh_41') as Thread)).toBe(false);
+        await cleanUp(root);
+      });
+    });
+
     it('forgets it once Claude answers, the ask is withdrawn, or the thread is deleted', async () => {
       const root = await tempDir();
       const answered = await asked(root);
@@ -372,7 +426,7 @@ describe('a project with no package.json', () => {
     };
     try {
       const first = await start();
-      const res = await fetch(first.base, {
+      const res = await fetchAsPage(first.base, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: new URL(first.base).origin },
         body: JSON.stringify({ anchor: header, breakpoint: 'Mobile', body: 'Too tight' }),
@@ -414,7 +468,7 @@ describe('the comments API', () => {
   });
 
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
-    fetch(base + route, {
+    fetchAsPage(base + route, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...headers },
       body: JSON.stringify(body),
@@ -450,7 +504,7 @@ describe('the comments API', () => {
     const id = (await (await post('', { anchor: header, body: 'Roomier, please' })).json()).thread.id;
     const editsApi = base.replace('/comments', '/edits');
     const send = (route: string, body: unknown) =>
-      fetch(editsApi + route, {
+      fetchAsPage(editsApi + route, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: new URL(base).origin },
         body: JSON.stringify(body),

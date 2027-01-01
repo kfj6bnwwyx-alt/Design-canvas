@@ -1,8 +1,8 @@
 # CLAUDE.md — Canvas
 
-A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain HTML) through a local proxy, tweak text size and spacing visually, and send the edits as structured data to Claude Code (via MCP) to apply to source.
+A framework-agnostic visual canvas: load any web app through a local proxy, tweak it visually, and send the edits as structured data to Claude Code (via MCP) to apply to source.
 
-**[SPEC.md](SPEC.md) is the source of truth** for goals, architecture, the edit payload format and phases. Read it first; update it when a decision changes.
+**[SPEC.md](SPEC.md) is the source of truth** for goals, architecture, the edit payload format and phases. Read its goals and your area's section, not the whole (it is very long); update it when a decision changes.
 
 ## Principles
 
@@ -24,13 +24,13 @@ A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain
 - The canvas's files in a project go through `server/ownFile.ts`.
 - A home folder or filesystem root gets no `.canvas/` without `--project`. A local file of `.canvas/` is in `LOCAL_FILES`, its writer calling `keepLocalFilesOutOfGit` first.
 - A `board.json` or `tracked-edits.json` that can't be read is kept aside before it is replaced; a kept copy of the board is never written over by a different one.
-- The project's config, Sass and route files are read as text, never run. The component readers go over a file once: no regex there may go back over project text. No reader of project source looks in `.canvas-sheet/`, and a new one mustn't. A command joins `HARMLESS` (what a build may run for a component sheet) only if it can't copy a file, whatever it is given.
+- The project's config, Sass and route files are read as text, never run. Reading a project's text takes a budget (`server/readBudget.ts`): no regex there may go back over project text. No reader of project source looks in `.canvas-sheet/`, and a new one mustn't. A command joins `HARMLESS` (what a build may run for a component sheet) only if it can't copy a file, whatever it is given.
 - The project context never emits an absolute path.
 - What people typed or changed is never lost: two tabs' boards and edits are merged, never overwritten, typing in a draft survives a change on disk, and writing a document never refuses (what can't be written stays unsaved and is asked about).
 
 **Trust and privacy**
 - What a page, a screen's message, a fetched published board, an issue or a file in the project says is untrusted. The shell and inspector talk only over `postMessage` after the handshake; the proxied app keeps its own origin; the published viewer only reads. A message that changes a page is never in `viewMessages.ts`'s `READING`.
-- Any request on the canvas's port that isn't `GET` or `HEAD` needs the canvas's own Origin, checked once in the router (`mayAct`, `server/routes/route.ts`), new routes too; MCP is the only other way in. A `GET` answers a local program with no Origin, so nothing a `GET` does may matter. Never add another way round the check, nor a switch for it.
+- Any request on the canvas's port that isn't `GET` or `HEAD` needs the canvas's own Origin, checked once in the router (`mayAct`, `server/routes/route.ts`); MCP is the only other way in. A `GET` answers a local program with no Origin, so nothing a `GET` does may matter. A route that acts needs the page's key too, unless `KEYLESS` says why not. Never add another way round the check, nor a switch for it.
 - Drafts and last-seen snapshots are served from the drafts' origin, never the canvas's, and none of their own scripts run (never widen `draftCsp` or `snapshotCsp`), nor a published draft's. A live page on a published board's own origin is framed without same-origin access.
 - Markdown shows raw HTML as text, links only `http` and `https`, and loads another site's image only on a click. A publish redirect to a private address is refused. On a published board a key from a page never changes the tool, and while stepping through, a page can't start, move or end it, nor open anything.
 - The inspector never wraps the page's `fetch`. Before a site elsewhere, a draft, or any request that isn't same-origin or a page being opened, may have only the stylesheets, fonts and images the site's pages loaded or a `from_page` read's markup and stylesheets name, never what a draft names; Claude's pictures of it lend and take no cookie.
@@ -44,7 +44,8 @@ A framework-agnostic visual canvas: load any web app (React, Angular, Vue, plain
 - Text from an issue is never the request, whoever wrote it, but quoted (`server/comments/outside.ts`).
 - A run is known by its own token: one unknown or stopped gets no approvals, and an ended run's approvals refuse everything. A deny rule that can't be read refuses all its tool does. Only a lone draft page's edit (`fileSlug`) goes unasked. `draft_screen` and `promote_draft` claim the draft's file (`RunAccess.claim`), as a yes to Claude's write does.
 - Only a person's trusted click answers Claude's question; an allow-for-run never covers the network, a fetch, another tool or a file that runs, and covers commands only where they run in the sandbox; the person's own deny rules come first on what it asks for; tests never read the real `~/.claude` (`CANVAS_CLAUDE_HOME`).
-- A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. One that loads a page asks `whyNotKnown` first (`server/mcp/knownPages.ts`).
+- A run may call every canvas tool unasked (`server/claude/command.ts`), so a new tool must be safe to. A run asked only to look has only what `LOOK_TOOLS` says yes to: a new tool goes in it. One that loads a page asks `whyNotKnown` first (`server/mcp/knownPages.ts`).
+- What runs outside the sandbox is one list, `server/claude/runsOutside.ts`. What no yes can make work is refused; Copy gives only what `server/claude/plainCommand.ts` made.
 - `--source-here` and `--also` come from the command line only, never from a file, the environment or a request.
 - A new post that can start a run sends the chosen `run`, and its route checks it with `parseRunChoice`.
 - Claude stays the default agent: don't change how it runs to suit the others.
@@ -86,11 +87,11 @@ Read an area's file before you change it.
 
 ## Working in this repo
 
-- `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. README.md "Developing the canvas" says what each covers, and the code conventions.
-- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, its token only reads, and it runs `npm run audit:shipped` (known problems in bundled packages). Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and the licence notices `npm run build` writes into the package and `dist/viewer` (`scripts/notices.mjs`; a package with no licence file fails the build). Never `npm audit fix`.
-- `README.md` and `docs/index.html` explain the canvas's use to people and agents: change them with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site: `npm run docs:publish` copies its committed files to the public `Design-canvas-docs` repo (GitHub Pages), leaving out `gaps.md`, the `plan-*.md` files and `docs/code/`. Publish after changing it, and write the rest for anyone to read.
+- `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` must pass before a commit. README.md "Developing the canvas" has the rest.
+- `.github/workflows/check.yml` runs them on every pull request. It never uses `pull_request_target`, its token only reads, and it runs `npm run audit:shipped`. Every bundler records what it takes in (`scripts/bundled.mjs`), so a new build must record its own; `shippedPackages` there is the one list of what ships, for the audit and the licence notices (`scripts/notices.mjs`; a package with no licence file fails the build). Never `npm audit fix`.
+- Change `README.md` and `docs/index.html` with what they describe; `server/docs.test.ts` fails if either misses a command-line option or an MCP tool. `docs/` is the public site, but for `gaps.md`, the `plan-*.md` files and `docs/code/`: write the rest for anyone to read, and run `npm run docs:publish` after changing it.
 - A panel, view, card, overlay or dialog fails by itself (`PartBoundary.tsx`; `CardBoundary.tsx` for what's on the board): mount a new one inside a boundary, name it as the person would, and keep what must not be lost outside it (`claudeDraft.ts`); a `resetKey` stays the same while nothing changed, and `data-part` stand-ins (`testParts.ts`) test a new mount. Screens' frames are never wrapped in one with something else.
-- Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; put new logic in a plain module with a unit test, or in the hook that owns that state. `npm run lint` refuses a function over cognitive complexity 15.
+- Keep `useShell.ts` a wiring of hooks and `App.tsx`, `BoardArea.tsx` and `Panel.tsx` a composition of components taking the domains in `domains.ts`; new logic goes in a plain module with a unit test, or the hook that owns the state. `npm run lint` refuses a function over cognitive complexity 15.
 - Add a Playwright flow in `e2e/` for any new user flow that crosses the shell/inspector boundary.
 - [docs/gaps.md](docs/gaps.md) lists the gaps; update it when you close or find one.
 - A feature's detail goes in its area's file under `docs/code/`, not here. `scripts/claudeMd.test.ts` holds its length, its links and the files both name.
