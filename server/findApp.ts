@@ -1,23 +1,32 @@
 /**
  * The app `canvas` opens when it's given no address: one already running from this folder, else one its own `dev` or
  * `start` script can start. Nothing of the project's is run to find it: its package.json is read as text.
+ *
+ * A server in a folder inside this one isn't this folder's (a git worktree there shows another checkout than the one
+ * Claude edits), unless this folder's own script started it, as a workspace's does. Such a one is only told of.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readJson } from './detect/files.ts';
 import { answers, servesPage } from './devFollow.ts';
-import { findDevCommand } from './devServer.ts';
-import { type Listening, listening } from './listening.ts';
+import { findDevCommand, SCRIPTS } from './devServer.ts';
+import { type Listening, listening, startersOf } from './listening.ts';
 import { isProtectedRoot } from './protectedRoot.ts';
+
+/** An app running from a folder inside this one, named from this one. */
+export interface Nested {
+  folder: string;
+  url: URL;
+}
 
 export type FoundApp =
   /** `late`: it is this folder's server, but it hasn't answered with a page yet. */
   | { kind: 'running'; url: URL; late?: true }
   | { kind: 'several'; urls: URL[] }
   /** `unsure`: the script's usual port, passed over though the system couldn't say whose server has it. */
-  | { kind: 'startable'; url: URL; script: string; unsure?: number }
-  | { kind: 'none' };
+  | { kind: 'startable'; url: URL; script: string; unsure?: number; nested?: Nested[] }
+  | { kind: 'none'; nested?: Nested[] };
 
 /** What is asked of the machine, so a test can answer for it. */
 export interface FindProbes {
@@ -27,6 +36,8 @@ export interface FindProbes {
   isCanvas: (url: URL) => Promise<boolean>;
   /** Whether anything answers on this port of this machine. */
   answers: (port: number) => Promise<boolean>;
+  /** The folders of the processes above this one whose command `matches`. */
+  startersOf: (pid: number, matches: (command: string) => boolean) => Promise<string[]>;
   home: string;
 }
 
@@ -56,13 +67,39 @@ const realProbes: FindProbes = {
   servesPage: (url) => pageAt(url),
   isCanvas,
   answers: (port) => answers(new URL(`http://localhost:${port}/`)),
+  startersOf: (pid, matches) => startersOf(pid, matches),
   home: os.homedir(),
 };
 
 const real = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
 
-/** Whether a server started from `started` is `folder`'s: from it, or from a folder inside it. */
-const isOfFolder = (started: string, folder: string) => started === folder || started.startsWith(folder + path.sep);
+const isInside = (inner: string, folder: string) => inner.startsWith(folder + path.sep);
+
+const RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+
+/** `npm run dev`, `pnpm -r dev` or `node …/yarn.js start`: a package manager running a script an app is started by. */
+function runsAppScript(command: string): boolean {
+  const words = command.split(/\s+/);
+  const at = words.slice(0, 2).findIndex((word) => RUNNERS.has(path.basename(word).replace(/\.[cm]?js$/, '')));
+  return at >= 0 && words.slice(at + 1).some((word) => SCRIPTS.includes(word));
+}
+
+/** Whether a folder between `inner` and `folder`, `inner` included, is a checkout of its own. */
+async function inOwnCheckout(inner: string, folder: string): Promise<boolean> {
+  for (let at = inner; isInside(at, folder); at = path.dirname(at)) {
+    const held = await fs.lstat(path.join(at, '.git')).catch(() => null);
+    if (held) return true;
+  }
+  return false;
+}
+
+/** Whether a server whose process is in `started` is `root`'s own: from it, or started inside it by its script. */
+async function isOwn(server: Listening, started: string, root: string, probes: FindProbes): Promise<boolean> {
+  if (started === root) return true;
+  if (!isInside(started, root) || (await inOwnCheckout(started, root))) return false;
+  const starters = await probes.startersOf(server.pid, runsAppScript);
+  return (await Promise.all(starters.map(real))).includes(root);
+}
 
 const urlAt = (host: string, port: number) => new URL(`http://${host.includes(':') ? `[${host}]` : host}:${port}/`);
 
@@ -81,25 +118,59 @@ function byPort(found: { server: Listening; url: URL }[]): URL[] {
   return [...ports].sort(([a], [b]) => a - b).map(([, url]) => url);
 }
 
-/** The pages this folder's servers serve, and those not answered yet, the canvas's own left out. */
-async function runningPages(folder: string, all: Listening[], probes: FindProbes) {
-  const root = await real(folder);
-  const started = await Promise.all(all.map((s) => real(s.folder)));
-  const mine = all.filter((_, i) => isOfFolder(started[i], root));
-  const others = all.filter((s) => !mine.includes(s));
+interface Found {
+  server: Listening;
+  url: URL;
+  page: boolean | 'late';
+}
+
+/** Each of these servers asked for its page, the canvas's own left out. */
+async function askPages(asked: Listening[], urlOf: (server: Listening) => URL, probes: FindProbes): Promise<Found[]> {
   const served = await Promise.all(
-    mine.map(async (server) => {
-      const url = addressFor(server, others);
+    asked.map(async (server) => {
+      const url = urlOf(server);
       return { server, url, canvas: await probes.isCanvas(url), page: await probes.servesPage(url) };
     }),
   );
   // A canvas's one process serves the board, the app framed in it and the drafts.
   const canvases = new Set(served.filter((s) => s.canvas).map((s) => s.server.pid));
-  const theirs = served.filter((s) => !canvases.has(s.server.pid));
-  return {
-    pages: byPort(theirs.filter((s) => s.page === true)),
-    late: byPort(theirs.filter((s) => s.page === 'late')),
-  };
+  return served.filter((s) => !canvases.has(s.server.pid));
+}
+
+/** Those that serve a page, else those not answered yet. */
+function answering(found: Found[]): Found[] {
+  const pages = found.filter((s) => s.page === true);
+  return pages.length ? pages : found.filter((s) => s.page === 'late');
+}
+
+/** The apps running from folders inside `root` that aren't its own, each by its folder and port, once. */
+async function nestedApps(root: string, all: Listening[], folderOf: Map<Listening, string>, probes: FindProbes) {
+  const inside = all.filter((s) => isInside(folderOf.get(s) as string, root));
+  const urlOf = (server: Listening) =>
+    addressFor(
+      server,
+      all.filter((o) => folderOf.get(o) !== folderOf.get(server)),
+    );
+  const found = answering(await askPages(inside, urlOf, probes));
+  const apps = new Map(
+    found.map((s): [number, Nested] => [
+      s.server.port,
+      { folder: path.relative(root, folderOf.get(s.server) as string), url: s.url },
+    ]),
+  );
+  return [...apps].sort(([a], [b]) => a - b).map(([, app]) => app);
+}
+
+/** This folder's apps, and where it has none, those running inside it. */
+async function runningApps(folder: string, all: Listening[], probes: FindProbes) {
+  const root = await real(folder);
+  const folders = await Promise.all(all.map(async (s): Promise<[Listening, string]> => [s, await real(s.folder)]));
+  const own = await Promise.all(folders.map(([s, started]) => isOwn(s, started, root, probes)));
+  const mine = all.filter((_, i) => own[i]);
+  const others = all.filter((_, i) => !own[i]);
+  const found = answering(await askPages(mine, (server) => addressFor(server, others), probes));
+  const nested = found.length ? [] : await nestedApps(root, others, new Map(folders), probes);
+  return { urls: byPort(found), late: found[0]?.page === 'late', nested };
 }
 
 /** Each framework's own port, known by a word of the script, else by a dependency. */
@@ -135,8 +206,10 @@ async function freeFrom(port: number, probes: FindProbes): Promise<number | null
   return null;
 }
 
+type Unstarted = Extract<FoundApp, { kind: 'startable' | 'none' }>;
+
 /** The app the folder's script can start, at a port nothing holds: the script's word alone makes no port this folder's. */
-async function startable(folder: string, listed: boolean, probes: FindProbes): Promise<FoundApp> {
+async function startable(folder: string, listed: boolean, probes: FindProbes): Promise<Unstarted> {
   const command = await findDevCommand(folder);
   if (!command) return { kind: 'none' };
   const usual = await usualPort(folder, command.text);
@@ -150,9 +223,9 @@ export async function findApp(folder: string, probes: FindProbes = realProbes): 
   // A home or root folder is nobody's app: whatever runs from it was only started there.
   if (isProtectedRoot(await real(folder), await real(probes.home))) return { kind: 'none' };
   const all = await probes.listening();
-  const { pages, late } = all ? await runningPages(folder, all, probes) : { pages: [], late: [] };
-  const urls = pages.length ? pages : late;
+  const { urls, late, nested } = all ? await runningApps(folder, all, probes) : { urls: [], late: false, nested: [] };
   if (urls.length > 1) return { kind: 'several', urls };
-  if (urls.length === 1) return { kind: 'running', url: urls[0], ...(!pages.length && { late: true as const }) };
-  return startable(folder, !!all, probes);
+  if (urls.length === 1) return { kind: 'running', url: urls[0], ...(late && { late: true as const }) };
+  const app = await startable(folder, !!all, probes);
+  return nested.length ? { ...app, nested } : app;
 }

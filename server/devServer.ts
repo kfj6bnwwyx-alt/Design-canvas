@@ -13,7 +13,7 @@ import { isThisMachine } from './http.ts';
 import { readProjectFile } from './ownFile.ts';
 import { runnerOf, scriptText } from './scriptText.ts';
 
-const SCRIPTS = ['dev', 'start'];
+export const SCRIPTS = ['dev', 'start'];
 // Terminal colours and cursor moves, which a dev server's output is full of.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;

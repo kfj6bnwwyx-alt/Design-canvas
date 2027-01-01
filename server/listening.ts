@@ -1,7 +1,7 @@
 /**
  * The servers this person is running, each with the folder its process was started from: how `canvas` with no address
- * finds this folder's app. Asked of the system (`lsof` on macOS, `/proc` on Linux), never of the project, and nothing
- * of anyone else's. Null where the system can't say.
+ * finds this folder's app. Asked of the system (`lsof` and `ps` on macOS, `/proc` on Linux), never of the project, and
+ * nothing of anyone else's. Null where the system can't say.
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -26,6 +26,8 @@ export interface Machine {
   uid: number;
   /** Null when `lsof` can't be run. */
   lsof: (args: string[]) => Promise<Ran | null>;
+  /** Null when `ps` can't be run. */
+  ps: (args: string[]) => Promise<Ran | null>;
   readFile: (file: string) => Promise<string>;
   readdir: (dir: string) => Promise<string[]>;
   readlink: (file: string) => Promise<string>;
@@ -36,16 +38,26 @@ const LIMIT = 2000;
 
 /** By its path, which a PATH made by another program may not hold. */
 const LSOF = '/usr/sbin/lsof';
+const PS = '/bin/ps';
+
+const OPTIONS = { timeout: LIMIT, maxBuffer: 4 * 1024 * 1024 };
+
+/** What `execFile` gives back, as a `Ran`. */
+const ranBy = (resolve: (ran: Ran | null) => void) => (error: unknown, stdout: string, stderr: string) => {
+  const code = error ? (error as { code?: unknown }).code : 0;
+  resolve(typeof code === 'number' ? { code, stdout, stderr } : null);
+};
 
 const realMachine: Machine = {
   platform: process.platform,
   uid: process.getuid?.() ?? -1,
   lsof: (args) =>
     new Promise((resolve) => {
-      execFile(LSOF, args, { timeout: LIMIT, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
-        const code = error ? error.code : 0;
-        resolve(typeof code === 'number' ? { code, stdout, stderr } : null);
-      });
+      execFile(LSOF, args, OPTIONS, ranBy(resolve));
+    }),
+  ps: (args) =>
+    new Promise((resolve) => {
+      execFile(PS, args, OPTIONS, ranBy(resolve));
     }),
   readFile: (file) => fs.readFile(file, 'utf8'),
   readdir: (dir) => fs.readdir(dir),
@@ -146,15 +158,89 @@ function ask(machine: Machine): Promise<Listening[] | null> {
   return Promise.resolve(null);
 }
 
-/** This person's own servers. Null where the system can't say, or takes too long to. */
-export async function listening(machine: Machine = realMachine, limit = LIMIT): Promise<Listening[] | null> {
+/** What `asked` comes to, or `otherwise` where it fails or takes longer than `limit`. */
+async function within<T>(asked: Promise<T>, otherwise: T, limit: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((done) => {
-    timer = setTimeout(() => done(null), limit);
+  const late = new Promise<T>((done) => {
+    timer = setTimeout(() => done(otherwise), limit);
   });
   try {
-    return await Promise.race([ask(machine).catch(() => null), late]);
+    return await Promise.race([asked.catch(() => otherwise), late]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** This person's own servers. Null where the system can't say, or takes too long to. */
+export function listening(machine: Machine = realMachine, limit = LIMIT): Promise<Listening[] | null> {
+  return within(ask(machine), null, limit);
+}
+
+interface Process {
+  pid: number;
+  parent: number;
+  command: string;
+}
+
+/** A chain of processes longer than this is a loop in what was read. */
+const HIGHEST = 32;
+
+/** The processes above `pid`, nearest first, each looked up by `of`. */
+async function above(pid: number, of: (pid: number) => Promise<Process | null>): Promise<Process[]> {
+  const chain: Process[] = [];
+  for (let next = (await of(pid))?.parent ?? 0; next > 1 && chain.length < HIGHEST; ) {
+    const found = await of(next);
+    if (!found) break;
+    chain.push(found);
+    next = found.parent;
+  }
+  return chain;
+}
+
+async function startersByPs(pid: number, matches: (command: string) => boolean, { ps, lsof, uid }: Machine) {
+  const listed = await ps(['-x', '-U', String(uid), '-o', 'pid=,ppid=,command=']);
+  const table = new Map<number, Process>();
+  for (const line of listed?.stdout.split('\n') ?? []) {
+    const [, id, parent, command] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? [];
+    if (id) table.set(Number(id), { pid: Number(id), parent: Number(parent), command: command.trim() });
+  }
+  const chain = await above(pid, async (id) => table.get(id) ?? null);
+  const pids = chain.filter((p) => matches(p.command)).map((p) => p.pid);
+  if (!pids.length) return [];
+  const cwds = await lsof(['-w', '-a', '-p', pids.join(','), '-d', 'cwd', '-F', 'pn']);
+  return failed(cwds) ? [] : namesByPid(cwds.stdout).map(([, folder]) => folder);
+}
+
+/** One process as `/proc` has it. Its name, in brackets, may hold spaces and brackets of its own. */
+async function inProc({ readFile }: Machine, pid: number): Promise<Process | null> {
+  try {
+    const stat = await readFile(`/proc/${pid}/stat`);
+    const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+    const command = await readFile(`/proc/${pid}/cmdline`).catch(() => '');
+    return { pid, parent, command: command.split('\0').join(' ').trim() };
+  } catch {
+    return null;
+  }
+}
+
+async function startersByProc(pid: number, matches: (command: string) => boolean, machine: Machine) {
+  const chain = await above(pid, (id) => inProc(machine, id));
+  const folders = await Promise.all(
+    chain.filter((p) => matches(p.command)).map((p) => machine.readlink(`/proc/${p.pid}/cwd`).catch(() => null)),
+  );
+  return folders.filter((folder) => folder !== null);
+}
+
+/**
+ * The folders of the processes above `pid` whose command `matches`: where a server was started from, when its own
+ * process has since gone into another. None where the system can't say.
+ */
+export function startersOf(
+  pid: number,
+  matches: (command: string) => boolean,
+  machine: Machine = realMachine,
+  limit = LIMIT,
+): Promise<string[]> {
+  const by = { darwin: startersByPs, linux: startersByProc }[machine.platform as 'darwin' | 'linux'];
+  return by ? within(by(pid, matches, machine), [], limit) : Promise.resolve([]);
 }

@@ -58,6 +58,8 @@ const noClaude = (others: string[]) =>
       : "You can look and change things, but Claude can't write them to your code."
   }`;
 
+type Base = Pick<Check, 'name' | 'optional'>;
+
 const mcpUrl = (port: number) => `http://localhost:${port}${MCP_PATH}`;
 
 /** The command that connects Claude in every folder. Without a scope it would only work in the folder it was run in. */
@@ -132,9 +134,72 @@ const NOT_YET =
 
 const manualConnect = (claudeBin: string, port: number) => `Run: ${claudeBin} ${connectArgs(port).join(' ')}`;
 
-/** Claude keeps one server of a name: one connected on another port has to go before this one can be added. */
+/** For a server by this name that isn't the canvas's own as written here: the person's to take off. */
 const reconnect = (claudeBin: string, port: number) =>
   `Run: ${claudeBin} mcp remove --scope user canvas && ${claudeBin} ${connectArgs(port).join(' ')}`;
+
+/** What `claude mcp get` says of an entry with no headers, environment or sign-in of its own. */
+const PLAIN = new Set(['Scope', 'Status', 'Issue', 'Type', 'URL']);
+
+/**
+ * The port of the `canvas` entry, where `claude mcp get canvas` shows it exactly as this command writes it: for every
+ * folder, over http, at the canvas's address on this machine, and nothing added. Null for anything else.
+ */
+export function writtenPort(got: string): number | null {
+  const lines = got
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && line !== 'canvas:' && !line.startsWith('To remove this server'));
+  const fields = new Map(
+    lines.map((line): [string, string] => {
+      const at = line.indexOf(':');
+      return [line.slice(0, at), line.slice(at + 1).trim()];
+    }),
+  );
+  if (![...fields.keys()].every((key) => PLAIN.has(key))) return null;
+  if (!fields.get('Scope')?.startsWith('User config') || fields.get('Type') !== 'http') return null;
+  const url = fields.get('URL') ?? '';
+  const port = Number(/:(\d+)\//.exec(url)?.[1]);
+  return url === mcpUrl(port) ? port : null;
+}
+
+const REMOVE = ['mcp', 'remove', '--scope', 'user', 'canvas'];
+const why = ({ stderr }: CommandResult) => stderr.trim().slice(0, 300);
+
+/** Take the canvas's own entry on port `old` off and add one for `port`; put the old one back if that fails. */
+async function replaceConnection({ run, claudeBin }: Probes, base: Base, old: number, port: number): Promise<Check> {
+  const removed = await run(claudeBin, REMOVE);
+  if (removed.code !== 0) return { ...base, ok: false, detail: why(removed), fix: reconnect(claudeBin, port) };
+  const added = await run(claudeBin, connectArgs(port));
+  if (added.code === 0) {
+    const told = `Replaced Claude Code's canvas connection: port ${old} is now port ${port}, for every folder`;
+    return { ...base, ok: true, detail: `connected just now, in place of port ${old}`, told };
+  }
+  const failed = `port ${port} couldn't be connected (${why(added)})`;
+  if ((await run(claudeBin, connectArgs(old))).code === 0) {
+    const detail = `${failed}, so the connection on port ${old} was put back`;
+    return { ...base, ok: false, detail, fix: reconnect(claudeBin, port) };
+  }
+  const detail =
+    `${failed}, and the connection on port ${old}, taken off to make room, couldn't be put back. ` +
+    `To put it back: ${claudeBin} ${connectArgs(old).join(' ')}`;
+  return { ...base, ok: false, detail, fix: manualConnect(claudeBin, port) };
+}
+
+/** Add the connection. Claude keeps one server of a name, so the canvas's own on another port is replaced. */
+async function connect(probes: Probes, base: Base, port: number): Promise<Check> {
+  const { run, claudeBin } = probes;
+  const added = await run(claudeBin, connectArgs(port));
+  if (added.code === 0) {
+    const told = 'Connected Claude Code to the canvas, for every folder';
+    return { ...base, ok: true, detail: 'connected just now, for every folder', told };
+  }
+  if (!/already exists/.test(added.stderr))
+    return { ...base, ok: false, detail: why(added), fix: manualConnect(claudeBin, port) };
+  const old = writtenPort((await run(claudeBin, ['mcp', 'get', 'canvas'])).stdout);
+  if (old !== null && old !== port) return replaceConnection(probes, base, old, port);
+  return { ...base, ok: false, detail: why(added), fix: reconnect(claudeBin, port) };
+}
 
 /** Connect Claude to the canvas in every folder, unless it already is or this is only a look. */
 export async function checkConnection(probes: Probes, port: number, change: boolean): Promise<Check> {
@@ -145,13 +210,7 @@ export async function checkConnection(probes: Probes, port: number, change: bool
   if (listsCanvas(listed.stdout, port)) return { ...base, ok: true };
   if (namesCanvas(await folderServers(), port)) return { ...base, ok: true, told: HERE_ONLY };
   if (!change) return { ...base, ok: false, detail: NOT_YET, fix: manualConnect(claudeBin, port) };
-  const added = await run(claudeBin, connectArgs(port));
-  if (added.code === 0) {
-    const told = 'Connected Claude Code to the canvas, for every folder';
-    return { ...base, ok: true, detail: 'connected just now, for every folder', told };
-  }
-  const fix = /already exists/.test(added.stderr) ? reconnect(claudeBin, port) : manualConnect(claudeBin, port);
-  return { ...base, ok: false, detail: added.stderr.trim().slice(0, 300), fix };
+  return connect(probes, base, port);
 }
 
 const NO_LOOK = "Claude can't check how its work looks";
