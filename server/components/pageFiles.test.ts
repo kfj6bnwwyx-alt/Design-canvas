@@ -14,6 +14,7 @@ describe('routedIn: what a routing file shows at an address', () => {
       names: [],
       specifiers: [],
       maybe: { names: ['Suspense', 'Spinner', 'Home'], specifiers: [] },
+      around: { names: ['Suspense'], specifiers: [] },
     });
     expect(routedIn('<Route path="/a" element={ok ? <A /> : <B />} />').maybe?.names).toEqual(['A', 'B']);
     expect(routedIn('<PrivateRoute path="/a" element={<A />} />').maybe?.names).toEqual(['A']);
@@ -25,6 +26,43 @@ describe('routedIn: what a routing file shows at an address', () => {
     expect(routedIn(tags)).toMatchObject({ names: ['A', 'B'], maybe: { names: ['Layout'], specifiers: [] } });
     const objects = 'useRoutes([{ element: <Layout />, children: [{ index: true, element: <A /> }] }]);';
     expect(routedIn(objects)).toMatchObject({ names: ['A'], maybe: { names: ['Layout'], specifiers: [] } });
+  });
+
+  const around = (text: string) => routedIn(text).around?.names ?? [];
+  const route = (element: string) => `<Route path="/" element={${element}} />`;
+
+  it('says what goes around a route’s component: each tag that holds the next and nothing else', () => {
+    expect(around(route('<RequireAuth><Home /></RequireAuth>'))).toEqual(['RequireAuth']);
+    expect(around(route('(\n <A to={1}>\n <B>\n <C />\n </B>\n </A>\n )'))).toEqual(['A', 'B']);
+    expect(around("createBrowserRouter([{ path: '/', element: <Guard><Home /></Guard> }])")).toEqual(['Guard']);
+  });
+
+  it('says nothing goes around where what is shown could be either', () => {
+    for (const element of [
+      '<A><B /><C /></A>',
+      '<A><div><B /></div></A>',
+      '<A>text<B /></A>',
+      '<A><B /></A> && <C />',
+      'ok ? <A /> : <B />',
+      '<A><B>hi</B></A>',
+    ]) {
+      expect(around(route(element))).toEqual([]);
+    }
+    // Another's tag, and an object that is only maybe a route: what they do with it isn't known.
+    expect(around('<PrivateRoute path="/" element={<A><B /></A>} />')).toEqual([]);
+    expect(around('createRouter(); call({ element: <A><B /></A> });')).toEqual([]);
+  });
+
+  it('says that what holds other routes goes around them', () => {
+    const tags = '<Route element={<Guard><Layout /></Guard>}><Route path="/a" element={<A />} /></Route>';
+    expect(around(tags)).toEqual(['Guard', 'Layout']);
+    expect(around('useRoutes([{ element: <Layout />, children: [{ index: true, element: <A /> }] }]);')).toEqual([
+      'Layout',
+    ]);
+    const vue = "const routes = [{ component: () => import('./Shell.vue'), children: [] }];";
+    expect(routedIn(vue).around).toEqual({ names: [], specifiers: ['./Shell.vue'] });
+    const either = '<Route element={ok ? <A /> : <B />}><Route path="/a" element={<C />} /></Route>';
+    expect(around(either)).toEqual([]);
   });
 
   it('takes component= from a route only', () => {
@@ -70,6 +108,7 @@ describe("frameworkRoutes: React Router's routes.ts", () => {
       names: [],
       specifiers: ['./routes/home.tsx', './routes/about.tsx', './routes/inside.tsx', './routes/members.tsx'],
       maybe: { names: [], specifiers: ['./routes/shell.tsx', './routes/team.tsx'] },
+      around: { names: [], specifiers: ['./routes/shell.tsx', './routes/team.tsx'] },
       addresses: { './routes/home.tsx': '/', './routes/about.tsx': '/about' },
     });
   });

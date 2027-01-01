@@ -12,7 +12,8 @@ export interface Named {
 
 export type RouteValue =
   | { kind: 'one'; shown: Named }
-  | { kind: 'among'; shown: Named }
+  /** `chain`: tags that each hold the next and nothing else, outermost first. */
+  | { kind: 'among'; shown: Named; chain?: string[] }
   /** It shows something that is named somewhere else. */
   | { kind: 'unread' }
   /** It shows nothing of the project's by name: markup written there, or a value that is no component. */
@@ -22,6 +23,8 @@ export interface RouteShown {
   value: RouteValue;
   /** Nothing is shown inside it, so it is no layout. */
   alone: boolean;
+  /** What certainly goes around a route's component, or around the routes inside it. */
+  around: Named | null;
   /** Its path, as written. */
   address: string | null;
 }
@@ -39,14 +42,57 @@ const NAMES = /(?<![\w$.])[A-Z][\w$]*(?:\.[\w$]+)?/g;
 const NOTHING = /^\s*(?:\(?\s*<|["'`\d]|(?:true|false|null|undefined)\b|$)/;
 const IMPORTS = /(?<![\w$.])import\s*\(\s*["'`]/g;
 
-/** Just past a tag whose attributes start at `at`, when it closes itself, so has nothing inside; else null. */
-function pastClosed(code: string, at: number): number | null {
+/** Where the tag whose attributes start at `at` ends, and whether it closes itself; null when it doesn't end. */
+function tagEnd(code: string, at: number): { end: number; closed: boolean } | null {
   let i = at;
-  while (i < code.length && code[i] !== '>') {
-    if (code.startsWith('/>', i)) return i + 2;
+  while (i < code.length) {
+    if (code[i] === '>') return { end: i + 1, closed: false };
+    if (code.startsWith('/>', i)) return { end: i + 2, closed: true };
     i = code[i] === '{' ? unitEnd(code, i) : i + 1;
   }
   return null;
+}
+
+/** Just past a tag that closes itself, so has nothing inside; else null. */
+function pastClosed(code: string, at: number): number | null {
+  const tag = tagEnd(code, at);
+  return tag?.closed ? tag.end : null;
+}
+
+/** Whether only the closing tags of `names`, innermost first, are left of a value. */
+function closesAll(rest: string, names: string[]): boolean {
+  const left = rest.replace(/\s/g, '');
+  const closing = names
+    .map((name) => `</${name}>`)
+    .reverse()
+    .join('');
+  return left.startsWith(closing) && /^\)?(,|$)/.test(left.slice(closing.length));
+}
+
+/** `<A><B><C /></B></A>`: the names, where each tag holds the next and nothing else. */
+function chainIn(value: string): string[] | undefined {
+  const names: string[] = [];
+  let at = 0;
+  let closed = false;
+  while (!closed) {
+    const tag = TAG.exec(value.slice(at));
+    const ends = tag && tagEnd(value, at + tag[0].length);
+    if (!tag || !ends) return undefined;
+    names.push(tag[1]);
+    at = ends.end;
+    closed = ends.closed;
+  }
+  return names.length > 1 && closesAll(value.slice(at), names.slice(0, -1)) ? names : undefined;
+}
+
+/**
+ * What of a value goes around pages: of a chain of tags, all but the innermost, which may be the page itself; and where
+ * routes are inside (`holds`), the whole of it.
+ */
+export function goesAround(value: RouteValue, holds: boolean): Named | null {
+  if (value.kind === 'one') return holds ? value.shown : null;
+  if (value.kind !== 'among' || !value.chain) return null;
+  return { names: holds ? value.chain : value.chain.slice(0, -1), specifiers: [] };
 }
 
 /** The one component a value is, by itself. */
@@ -68,6 +114,6 @@ export function shownValue(source: SourceCode, from: number, to: number): RouteV
   if (one) return { kind: 'one', shown: one };
   const names = [...new Set(Array.from(value.matchAll(NAMES), (m) => m[0]))];
   const specifiers = Array.from(value.matchAll(IMPORTS), (m) => source.string(from + m.index + m[0].length - 1));
-  if (names.length || specifiers.length) return { kind: 'among', shown: { names, specifiers } };
+  if (names.length || specifiers.length) return { kind: 'among', shown: { names, specifiers }, chain: chainIn(value) };
   return { kind: NOTHING.test(value) ? 'nothing' : 'unread' };
 }

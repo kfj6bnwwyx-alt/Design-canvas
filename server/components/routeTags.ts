@@ -2,7 +2,7 @@
 // each shows, whether others are inside it, and its address where it is written whole.
 
 import { unitEnd } from '../detect/jsLiteral.ts';
-import { type RouteShown, type RouteValue, shownValue } from './routeValue.ts';
+import { goesAround, type RouteShown, type RouteValue, shownValue } from './routeValue.ts';
 import type { SourceCode } from './sourceCode.ts';
 
 /** `<Route`, a tag of the project's own that ends the same (`<PrivateRoute`), and where either closes. */
@@ -76,6 +76,6 @@ export function routeTags(source: SourceCode): RouteShown[] {
     found.push(last);
   }
   return found.flatMap(({ shown, known, holds, address }) =>
-    shown.map((value) => ({ value, alone: known && !holds, address })),
+    shown.map((value) => ({ value, alone: known && !holds, around: known ? goesAround(value, holds) : null, address })),
   );
 }

@@ -272,6 +272,21 @@ const radii = (page: Page, at = 0) =>
   screen(page, at)
     .locator('.btn')
     .evaluateAll((all) => all.map((b) => getComputedStyle(b).borderTopLeftRadius));
+/** A wrapper round a route's page, written where the routes are. */
+const aroundHome = (app: string) =>
+  app.replace('element: <Home />', 'element: <Shell><Home /></Shell>') +
+  '\nexport function Shell({ children }: { children: React.ReactNode }) {\n  return (\n    <div className="shell">\n      <p className="shell-note">Around every page here</p>\n      {children}\n    </div>\n  );\n}\n';
+
+test('what is written in a wrapper round a route is said to be the layout', async ({ page }) => {
+  await withFiles({ [APP]: aroundHome }, async () => {
+    await open(page);
+    await pick(page, '.shell-note', 'p.shell-note');
+    await expect(label(page)).toContainText('Layout');
+    await expect(label(page)).toHaveAttribute('title', /goes around pages/);
+    await expect(page.getByRole('button', { name: /^Make a component/ })).toHaveCount(0);
+  });
+});
+
 const way = (page: Page, named: RegExp) => page.getByRole('radio', { name: named });
 const state = (page: Page) => page.locator('.edit-state');
 const row = (page: Page) => page.locator('.edit-route');

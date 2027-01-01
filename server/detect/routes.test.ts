@@ -286,11 +286,11 @@ describe('routeFilesOf', () => {
 
   it('tells what goes round pages from the pages', async () => {
     expect(await filesOf('next', ['app/layout.tsx', 'pages/_app.tsx', 'app/_parts/page.tsx'])).toEqual([
-      { file: 'app/layout.tsx', around: true, route: null },
-      { file: 'pages/_app.tsx', around: true, route: null },
+      { file: 'app/layout.tsx', around: true, wraps: true, route: null },
+      { file: 'pages/_app.tsx', around: true, wraps: true, route: null },
     ]);
     expect(await filesOf('@sveltejs/kit', ['src/routes/+layout.svelte'])).toEqual([
-      { file: 'src/routes/+layout.svelte', around: true, route: null },
+      { file: 'src/routes/+layout.svelte', around: true, wraps: true, route: null },
     ]);
   });
 });
