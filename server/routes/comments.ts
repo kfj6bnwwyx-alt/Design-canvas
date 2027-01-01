@@ -1,5 +1,6 @@
 import type http from 'node:http';
 import { type CommentAnchor, isOnlyToLook, parseAnchor, type Thread } from '../../src/shared/comment.ts';
+import { parseElementRef } from '../../src/shared/elementRef.ts';
 import { BAD_CHOICE, parseRunChoice } from '../../src/shared/runChoice.ts';
 import { CANVAS } from '../activity.ts';
 import { THREAD_KEY, waitsToBeLookedAt } from '../canvas/threadTakes.ts';
@@ -64,10 +65,26 @@ function commentChanges(comments: Comments) {
 }
 
 /**
+ * A comment's element as the page of an opened thread says it now (src/shell/describeAgain.ts). The list it is held to
+ * is the one the project's file has as this is asked, never what the request says.
+ */
+const describing = ({ comments, privateNow }: RouteOptions): Handler =>
+  onBody(async (body, res) => {
+    const element = parseElementRef(body.element);
+    if (!element) return json(res, { error: 'need an element' }, 400);
+    const id = typeof body.id === 'string' ? body.id : '';
+    await privateNow.refresh();
+    const result = await comments.describeAgain(id, element, privateNow.selectors());
+    const { answer, refused } = commentAnswers(comments);
+    return typeof result === 'string' ? refused(res, result, !!comments.get(id)) : answer(res, { thread: result });
+  });
+
+/**
  * The shell's side of the comment store: list threads, start one, and change one. Each answers with every thread and the
  * store's revision, plus the one it touched.
  */
-export function commentRoutes({ comments, person, hiddenDocs, runs }: RouteOptions): Route[] {
+export function commentRoutes(options: RouteOptions): Route[] {
+  const { comments, person, hiddenDocs, runs } = options;
   const { answer, changing, withAnchor } = commentChanges(comments);
   /** Whether it's on a document hidden from Claude, which then can't be asked about it. */
   const onHidden = (anchor: CommentAnchor) => isHiddenThread({ anchor }, hiddenDocs());
@@ -105,6 +122,7 @@ export function commentRoutes({ comments, person, hiddenDocs, runs }: RouteOptio
       withAnchor((anchor, body) => comments.move(String(body.id ?? ''), anchor, breakpointIn(body), person)),
       'POST',
     ),
+    at(api('comments/describe'), describing(options), 'POST'),
     at(
       api('comments/delete'),
       changing((id) => comments.remove(id, person)),

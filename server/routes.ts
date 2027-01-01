@@ -24,6 +24,7 @@ import type { FitsFile } from './fitsFile.ts';
 import type { HiddenCopies } from './hiddenCopies.ts';
 import { BASE, json, localHost, safely, sameOrigin } from './http.ts';
 import type { PageKeys } from './pageKeys.ts';
+import type { PrivateNow } from './privateNow.ts';
 import type { RouteSettingFile } from './routeSetting.ts';
 import { boardRoutes } from './routes/board.ts';
 import { claudeRoutes } from './routes/claude.ts';
@@ -85,6 +86,8 @@ export interface RouteOptions {
   routeSetting: Pick<RouteSettingFile, 'change'>;
   mcp: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
   comments: CommentStore;
+  /** What the project leaves out of every copy of a page, as its file has it. */
+  privateNow: Pick<PrivateNow, 'refresh' | 'selectors'>;
   edits: EditStore;
   /** Who's using the canvas, for what they do through it. */
   person: Actor;

@@ -43,6 +43,59 @@ async function writeFromOutside(root: string, text: string) {
   await fs.writeFile(path.join(root, '.canvas/comments.json'), text);
 }
 
+describe('describing an element again', () => {
+  const list = ['.total'];
+  const now = {
+    page: '/orders',
+    selector: 'main > .card > .header',
+    text: 'Recent orders',
+    html: header.kind === 'element' ? header.html : '',
+    leftOut: list,
+  };
+
+  it('saves it with the thread and nothing else: no event, no message, and only once', async () => {
+    const root = await tempDir();
+    const events: string[] = [];
+    const revs: number[] = [];
+    const store = new CommentStore(
+      root,
+      (_, rev) => revs.push(rev),
+      (e) => events.push(e),
+    );
+    await store.load();
+    const made = (await store.create({ anchor: header, body: '@claude tidy' }, ana)) as Thread;
+    const file = path.join(root, '.canvas/comments.json');
+
+    const after = (await store.describeAgain(made.id, now, list)) as Thread;
+    expect(after.anchor).toEqual({ ...header, selector: now.selector, leftOut: list });
+    expect({ ...after, anchor: made.anchor }).toEqual(made);
+    expect(events).toEqual(['commented']);
+    expect(revs).toHaveLength(2);
+    expect(parseComments(await fs.readFile(file, 'utf8'))?.[0].anchor).toEqual(after.anchor);
+
+    // A second tab, with its own description: the stored one is under the list now, so nothing is written.
+    const written = await fs.stat(file);
+    await store.describeAgain(made.id, { ...now, selector: '.header' }, list);
+    expect(store.get(made.id)?.anchor).toEqual(after.anchor);
+    expect(revs).toHaveLength(2);
+    expect((await fs.stat(file)).mtimeMs).toBe(written.mtimeMs);
+    await cleanUp(root);
+  });
+
+  it('keeps the newer description against a tab still on an older list', async () => {
+    const store = new CommentStore(null, () => {});
+    const made = (await store.create({ anchor: header, body: 'Tidy' }, ana)) as Thread;
+    await store.describeAgain(made.id, { ...now, leftOut: ['.total', '.name'] }, ['.total', '.name']);
+    await store.describeAgain(made.id, { ...now, selector: '.header' }, ['.total', '.name']);
+    expect(store.get(made.id)?.anchor).toMatchObject({ selector: now.selector, leftOut: ['.total', '.name'] });
+  });
+
+  it('says there is no such thread', async () => {
+    const store = new CommentStore(null, () => {});
+    expect(await store.describeAgain('t_none', now, list)).toMatch(/No thread/);
+  });
+});
+
 describe('CommentStore', () => {
   it('starts, replies to, resolves and deletes threads, reporting each change and event', async () => {
     const lists: number[] = [];

@@ -77,6 +77,18 @@ export function resolveAnchor(a: AnchorRef): Resolved {
   return null;
 }
 
+/**
+ * The element an anchor is of, only where there is no doubt: its selector still finds it, with its text, or with none to
+ * tell by, as the recorded kind. What a fallback finds may be another one, so it isn't it.
+ */
+export function certainElement(a: AnchorRef): Element | null {
+  const found = resolveAnchor(a);
+  if (found?.how !== 'exact') return null;
+  if (normalize(a.text ?? '')) return found.el;
+  const kind = kindOf(a.html);
+  return kind && sameKind(kind, kindIn(found.el)) ? found.el : null;
+}
+
 /** What the selector's last part finds once its classes are taken out; nothing if that leaves no valid selector. */
 function sameStructure(root: ParentNode, selector: string): Element[] {
   const last = selector.split(' >>> ').pop() ?? '';

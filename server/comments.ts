@@ -10,6 +10,8 @@ import {
   sortThreads,
   type Thread,
 } from '../src/shared/comment.ts';
+import { describedAnew } from '../src/shared/describedAgain.ts';
+import type { ElementRef } from '../src/shared/elementRef.ts';
 import { mentionsClaude } from '../src/shared/mentions.ts';
 import type { RunChoice } from '../src/shared/runChoice.ts';
 import { AskedFile, type AskedMap, stillAsked, waitingAsks } from './comments/asked.ts';
@@ -22,7 +24,11 @@ const newId = (prefix: string) =>
   `${prefix}_${Date.now().toString(36)}${(seq++ % 1296).toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`;
 
 /** What a change does: the thread after it, and the activity event to log (none for a no-op). */
-type Outcome = { thread: Thread; event: CommentActivity | null; body?: string; run?: RunChoice } | string;
+type Outcome =
+  | { thread: Thread; event: CommentActivity; body?: string; run?: RunChoice }
+  /** No event: nothing changed, unless `quietly`, which is written and shown and logged nowhere. */
+  | { thread: Thread; event: null; quietly?: true }
+  | string;
 
 const UNREADABLE =
   "`.canvas/comments.json` can't be read (a merge conflict, or written by a newer canvas), so changes are " +
@@ -208,6 +214,22 @@ export class CommentStore {
     }, who);
   }
 
+  /**
+   * A comment's element as its live page says it now that the project names more to leave out (`describedAnew`). Not a
+   * change anyone made: nothing is logged or asked of Claude, and nothing is written where the thread stays as it is.
+   */
+  describeAgain(id: string, element: ElementRef, wanted: readonly string[]): Promise<Thread | string> {
+    return this.change(() => {
+      const t = this.threads.get(id);
+      if (!t) return `No thread with id ${id}.`;
+      const anchor = describedAnew(t, element, wanted);
+      if (!anchor) return { thread: t, event: null };
+      const thread: Thread = { ...t, anchor };
+      this.threads.set(id, thread);
+      return { thread, event: null, quietly: true };
+    });
+  }
+
   /** Resolves once every change so far is on disk (for tests). */
   async flushed(): Promise<void> {
     await this.queue;
@@ -231,18 +253,22 @@ export class CommentStore {
    * Run a change against the file as it is now: re-read it first (taking in
    * anyone else's threads), refuse while it can't be read, then write it back.
    */
-  private change(apply: () => Outcome, who: Actor): Promise<Thread | string> {
+  private change(apply: () => Outcome, who?: Actor): Promise<Thread | string> {
     return this.serial(async () => {
       if (await this.sync()) this.emit();
       if (this.problem) return this.problem;
       const out = apply();
-      if (typeof out === 'string' || !out.event) return typeof out === 'string' ? out : out.thread;
-      await this.file.write(this.list());
-      await this.keepAsks();
-      this.emit();
-      this.onEvent(out.event, out.thread, who, out.body, out.run);
+      if (typeof out === 'string') return out;
+      if (out.event || out.quietly) await this.save();
+      if (out.event && who) this.onEvent(out.event, out.thread, who, out.body, out.run);
       return out.thread;
     });
+  }
+
+  private async save(): Promise<void> {
+    await this.file.write(this.list());
+    await this.keepAsks();
+    this.emit();
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
