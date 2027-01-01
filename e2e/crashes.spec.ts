@@ -1,10 +1,13 @@
-import { clearBoardBeforeEach, clearComments, open, openClaude, screen, showComments } from './helpers.ts';
+import fs from 'node:fs/promises';
+import { addFromMenu, clearBoardBeforeEach, clearComments, open, openClaude, screen, showComments } from './helpers.ts';
 import { expect, type Page, test } from './test.ts';
 
 // A panel broken on purpose: the board, the screens' pages and what's typed to Claude stay as they were. Dates are what
 // only one part draws here, so making them throw breaks that part and no other.
 clearBoardBeforeEach();
 test.afterEach(({ page }) => clearComments(page));
+const DOCS = process.env.CANVAS_E2E_DOCS ?? 'fixtures/vite-react/.canvas/docs';
+test.afterEach(() => fs.rm(DOCS, { recursive: true, force: true }));
 
 type Breakable = 'toLocaleString' | 'toLocaleTimeString';
 
@@ -159,4 +162,54 @@ test('a screen failing leaves the other screen’s page, comes back on Try again
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(device(page, 'f_one')).toHaveCount(0);
   await expect(pageIn(page, 'f_two')).toHaveAttribute('data-kept', 'yes');
+});
+
+test('an open document failing keeps what was typed and not saved, after Try again and after closing it', async ({
+  page,
+}) => {
+  await open(page);
+  await addFromMenu(page, 'Doc');
+  const reader = page.getByRole('dialog', { name: 'Brief' });
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.keyboard.type('Brief');
+  await page.keyboard.press('Enter');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved');
+  const text = reader.getByRole('textbox', { name: 'Text, in Markdown' });
+  await reader.getByRole('button', { name: 'Source' }).click();
+
+  // The server takes no more of it, so what's typed from here on is in this tab only.
+  let refuse = true;
+  await page.route('**/__canvas/api/docs/**', (route) =>
+    refuse && route.request().method() === 'PUT' ? route.abort() : route.continue(),
+  );
+  await text.fill('Only here');
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Couldn’t save: still trying');
+
+  // Going to Read puts focus on the document: that is what fails.
+  await page.evaluate(() => {
+    const real = HTMLElement.prototype.focus;
+    (window as { __broken?: boolean }).__broken = true;
+    HTMLElement.prototype.focus = function (this: HTMLElement, ...args) {
+      if ((window as { __broken?: boolean }).__broken && this.matches('.doc-reader')) throw new Error('on purpose');
+      return real.apply(this, args);
+    };
+  });
+  await reader.getByRole('button', { name: 'Read', exact: true }).click();
+  await expect(crash(page, 'The document')).toBeVisible();
+  await setBroken(page, false);
+  await crash(page, 'The document').getByRole('button', { name: 'Try again' }).click();
+  await expect(reader.locator('.md')).toHaveText('Only here');
+  await expect(reader.locator('.doc-reader-state')).not.toHaveText('Saved');
+
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  await page.locator('.doc-card').dblclick();
+  await expect(reader).toContainText('Only here');
+  await expect(reader.locator('.doc-reader-state')).not.toHaveText('Saved');
+
+  refuse = false;
+  await expect(reader.locator('.doc-reader-state')).toHaveText('Saved', { timeout: 20_000 });
+  const files = await fs.readdir(DOCS);
+  const saved = await Promise.all(files.map((f) => fs.readFile(`${DOCS}/${f}`, 'utf8')));
+  expect(saved.join('')).toContain('Only here');
 });

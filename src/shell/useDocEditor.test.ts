@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocInfo } from '../shared/docs.ts';
+import { followRename } from './docRenaming.ts';
+import { forgetTyping, keptTyping, letGoOfTyping } from './docTyping.ts';
 import { heldDoc, holdDoc, setHeldDocsProject } from './heldDocs.ts';
 import { renderHook } from './testRender.ts';
 import { useDocEditor } from './useDocEditor.ts';
@@ -20,6 +22,14 @@ function setup(start: string) {
 }
 
 const settle = () => act(async () => {});
+/** Past the pause typing is saved after, and the write answered. */
+const pause = async () => {
+  act(() => {
+    vi.advanceTimersByTime(700);
+  });
+  await settle();
+};
+beforeEach(() => forgetTyping());
 
 describe('useDocEditor', () => {
   beforeEach(() => {
@@ -67,6 +77,7 @@ describe('useDocEditor', () => {
     expect(first.save).toHaveBeenCalledWith('brief', big, false);
     expect(heldDoc('brief')).toEqual({ text: big, base: 'Hello' });
     first.unmount();
+    forgetTyping(); // the page has gone
 
     // The write didn't land: the next editor starts from what was held, and saves it over the file it was typed on.
     const again = setup('Hello');
@@ -183,11 +194,14 @@ describe('useDocEditor', () => {
     act(() => void window.dispatchEvent(new Event('pagehide')));
     expect(going.save).toHaveBeenCalledWith('brief', 'Going', true);
     going.unmount();
+    forgetTyping();
 
     const left = setup('Hello');
     waitWith(left.result, 'Left');
     act(() => left.result.current.flush());
     expect(left.save).toHaveBeenCalledWith('brief', 'Left', false);
+    left.unmount();
+    forgetTyping();
 
     const read = setup('Hello');
     waitWith(read.result, 'Read');
@@ -296,5 +310,124 @@ describe('naming the file after the title', () => {
     act(() => result.current.nameFile());
     await settle();
     expect(rename).not.toHaveBeenCalled();
+  });
+});
+
+describe('typing not saved as its dialog goes, closed or failed', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** The dialog gone with `body` typed, the server refusing it; what's kept is what the next one opens with. */
+  async function leftWith(body: string) {
+    const first = setup('Hello');
+    first.save.mockResolvedValue(null as never);
+    act(() => first.result.current.setBody(body));
+    await pause();
+    first.unmount();
+    await settle();
+  }
+
+  it('is there when the document is opened again, still unsaved, and is saved then', async () => {
+    await leftWith('Mine');
+    const { result, save } = setup('Hello');
+    expect(result.current.draft?.body).toBe('Mine');
+    expect(result.current.state).toBe('failed');
+    await pause();
+    expect(save).toHaveBeenCalledWith('brief', 'Mine', false);
+    expect(result.current.state).toBe('saved');
+    expect(keptTyping('brief')).toBeUndefined();
+  });
+
+  it('is offered beside the file when that changed meanwhile, and a choice waiting still waits', async () => {
+    await leftWith('Mine');
+    const second = setup('Theirs');
+    expect(second.result.current.draft).toMatchObject({ body: 'Mine', elsewhere: 'Theirs' });
+    second.unmount();
+    const third = setup('Theirs');
+    expect(third.result.current.draft).toMatchObject({ body: 'Mine', elsewhere: 'Theirs' });
+    await pause();
+    expect(third.save).not.toHaveBeenCalled();
+  });
+
+  it('is discarded for good with Load the new version', async () => {
+    await leftWith('Mine');
+    const second = setup('Theirs');
+    act(() => second.result.current.loadTheirs());
+    second.unmount();
+    expect(keptTyping('brief')).toBeUndefined();
+    expect(setup('Theirs').result.current.draft).toMatchObject({ body: 'Theirs', elsewhere: null });
+  });
+
+  it('on its way to be saved, goes on in the document opened again, which hears the answer', async () => {
+    const typed = setup('Hello');
+    act(() => typed.result.current.setBody('Mine'));
+    typed.unmount();
+    const again = setup('Hello');
+    expect(again.result.current.draft?.body).toBe('Mine');
+    expect(again.result.current.state).toBe('saving');
+    act(() => again.result.current.setBody('Mine and more'));
+    await settle();
+    expect(again.result.current.draft).toMatchObject({ body: 'Mine and more', base: 'Mine', sent: [] });
+    again.serverSays('Mine');
+    expect(again.result.current.draft?.elsewhere).toBeNull();
+    again.unmount();
+    await settle();
+    expect(keptTyping('brief')).toBeUndefined();
+  });
+
+  it('isn’t kept for a document nothing was typed in, nor a change that couldn’t be written as Markdown', () => {
+    setup('Hello').unmount();
+    expect(keptTyping('brief')).toBeUndefined();
+    const { result, unmount } = setup('Hello');
+    act(() => result.current.setStuck(true));
+    unmount();
+    expect(keptTyping('brief')).toBeUndefined();
+  });
+
+  it('goes with a file renamed elsewhere, and keeps a new title', async () => {
+    const first = setup('Hello');
+    first.save.mockResolvedValue(null as never);
+    act(() => first.result.current.setTitle('Plans'));
+    await pause();
+    first.unmount();
+    await settle();
+    followRename({ rewriteHistory: () => {}, renameCards: () => {} }, 'brief', 'plan');
+    expect(keptTyping('brief')).toBeUndefined();
+    const save = vi.fn(async (slug: string, text: string) => ({ ...info(text), slug }));
+    const { result } = renderHook(() => useDocEditor('plan', { ...info('Hello'), slug: 'plan' }, save));
+    expect(result.current.draft?.title).toBe('Plans');
+    await pause();
+    expect(save).toHaveBeenCalledWith('plan', expect.stringContaining('title: Plans'), false);
+  });
+
+  it('can still be saved as a new document once its file has gone, and goes on if the file is there again', async () => {
+    const first = setup('Hello');
+    first.save.mockResolvedValue('gone' as never);
+    act(() => first.result.current.setBody('Mine'));
+    await pause();
+    first.unmount();
+    const missing = renderHook(() => useDocEditor('brief', undefined, async () => null));
+    expect(missing.result.current.state).toBe('gone');
+    expect(missing.result.current.draft?.body).toBe('Mine');
+    missing.unmount();
+    const back = setup('Hello');
+    expect(back.result.current.state).toBe('unsaved');
+    await pause();
+    expect(back.save).toHaveBeenCalledWith('brief', 'Mine', false);
+  });
+
+  it('is let go of with its document, but never while a dialog shows it', async () => {
+    const open = setup('Hello');
+    open.save.mockResolvedValue(null as never);
+    act(() => open.result.current.setBody('Mine'));
+    letGoOfTyping(() => false);
+    expect(open.result.current.draft?.body).toBe('Mine');
+    open.unmount();
+    letGoOfTyping((slug) => slug === 'brief');
+    expect(keptTyping('brief')).toBeDefined();
+    letGoOfTyping(() => false);
+    // The last write is refused only now: there is nothing to put back.
+    await settle();
+    expect(keptTyping('brief')).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { type DocInfo, shouldRenameDoc } from '../shared/docs.ts';
 import {
   type DocDraft,
@@ -19,6 +19,7 @@ import {
 } from './docDraft.ts';
 import { type DocWrite, fitsKeepalive } from './docFiles.ts';
 import type { RenameDoc } from './docRenaming.ts';
+import { type DocTyping, keepTyping, keptTyping, nameTyping } from './docTyping.ts';
 import { heldDoc, holdDoc, releaseDoc } from './heldDocs.ts';
 import type { DocsApi } from './useDocs.ts';
 
@@ -62,22 +63,18 @@ const stateOf = (d: DocDraft | null, failed: boolean, gone: boolean, waiting: bo
   return isDirty(d) ? 'unsaved' : 'saved';
 };
 
-/** The file's name while it's open, and the title that name was made from, which renaming moves on together. */
-interface FileName {
-  slug: string;
-  /** The title as the file was opened or last renamed: a name made from it may follow a new one. */
-  from: string;
-  /** A rename under way: writes wait for it, so none lands under the old name after the file has moved. */
-  renaming: Promise<void> | null;
-  /** The server said there's no file of this name: nothing more is written to it. */
-  gone: boolean;
-}
-
 /** The draft to open with: typing held from when the page last went, if there is any for this file, else the file. */
 function firstDraft(slug: string, info: DocInfo | undefined): DocDraft | null {
   if (!info) return null;
   const held = heldDoc(slug);
   return held && held.text !== info.text ? startFromHeld(held, info.text) : startDraft(info.text);
+}
+
+/** The document as its file has it, or as it was held. */
+function startTyping(slug: string, info: DocInfo | undefined): DocTyping {
+  const draft = firstDraft(slug, info);
+  const file = { slug, from: draft?.title ?? '', renaming: null, gone: false };
+  return { draft, file, failed: false, show: null };
 }
 
 /** What the person should see after a write answered. */
@@ -90,7 +87,8 @@ function afterWrite(d: DocDraft, text: string, stored: DocWrite): DocDraft {
  * goes. The file changing underneath is shown at once with nothing unsaved, or held for the person to choose. With
  * `rename`, `nameFile` names the file after a new title; the editor stays open and keeps writing under the new name.
  * A card pointed at a new name (a rename made elsewhere) is followed, typing and all. Typing too large to send as the
- * page goes is held in browser storage and offered when the document is next opened.
+ * page goes is held in browser storage and offered when the document is next opened. What isn't saved outlives the dialog
+ * it was typed in (`docTyping.ts`): opened again, closed or failed, the document goes on from there.
  */
 export function useDocEditor(
   slug: string,
@@ -98,30 +96,48 @@ export function useDocEditor(
   save: DocsApi['save'],
   rename?: RenameDoc,
 ): DocEditorApi {
-  const [draft, setDraft] = useState<DocDraft | null>(() => firstDraft(slug, info));
-  const [failed, setFailed] = useState(false);
-  const [gone, setGone] = useState(false);
-  // The draft as of the last change, for writes started outside a render (timers, unload, unmount).
-  const latest = useRef(draft);
-  const file = useRef<FileName>({
-    slug,
-    from: draft?.title ?? '',
-    renaming: null,
-    gone: false,
-  });
-  const update = useCallback((next: (d: DocDraft) => DocDraft) => {
-    if (!latest.current) return;
-    latest.current = next(latest.current);
-    setDraft(latest.current);
-  }, []);
+  const [typing] = useState(() => keptTyping(slug) ?? startTyping(slug, info));
+  const { draft, file } = typing;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    typing.show = redraw;
+    return () => {
+      if (typing.show === redraw) typing.show = null;
+    };
+  }, [typing]);
+  // Writes start outside a render too (timers, unload, unmount), and are answered when they are: `typing` is always
+  // the latest, and is kept or let go of with each change.
+  const changed = useCallback(() => {
+    keepTyping(typing);
+    typing.show?.();
+  }, [typing]);
+  const update = useCallback(
+    (next: (d: DocDraft) => DocDraft) => {
+      const now = typing.draft && next(typing.draft);
+      if (now === typing.draft) return;
+      typing.draft = now;
+      changed();
+    },
+    [typing, changed],
+  );
   // The editor's change that isn't in the draft yet: it's put there before the draft is read for anything that counts.
   const [waiting, setWaiting] = useState(false);
   const flushWaiting = useRef<(() => void) | null>(null);
   const takeWaiting = useCallback(() => flushWaiting.current?.(), []);
-  const markGone = useCallback((now: boolean) => {
-    file.current.gone = now;
-    setGone(now);
-  }, []);
+  const markGone = useCallback(
+    (now: boolean) => {
+      file.gone = now;
+      changed();
+    },
+    [file, changed],
+  );
+  const setFailed = useCallback(
+    (now: boolean) => {
+      typing.failed = now;
+      changed();
+    },
+    [typing, changed],
+  );
 
   const heard = useCallback(
     (name: string, text: string, stored: DocWrite) => {
@@ -130,12 +146,12 @@ export function useDocEditor(
       if (stored && stored !== 'gone') releaseDoc(name);
       update((x) => afterWrite(x, text, stored));
     },
-    [markGone, update],
+    [markGone, setFailed, update],
   );
 
   const send = useCallback(
     (leaving: boolean) => {
-      const { renaming } = file.current;
+      const { renaming } = file;
       if (renaming) {
         renaming.then(() => send(leaving));
         // The editor may be gone by then: its last change is taken while it's here.
@@ -143,10 +159,10 @@ export function useDocEditor(
         return;
       }
       takeWaiting();
-      const d = latest.current;
-      if (!d || file.current.gone || !shouldSave(d)) return;
+      const d = typing.draft;
+      if (!d || file.gone || !shouldSave(d)) return;
       const text = draftText(d);
-      const name = file.current.slug;
+      const name = file.slug;
       // A body the browser won't keep alive is held for the next load, and sent anyway in case the page stays.
       const keepalive = leaving && fitsKeepalive(text);
       if (leaving && !keepalive) holdDoc(name, { text, base: d.base });
@@ -156,18 +172,17 @@ export function useDocEditor(
         .then((stored) => {
           // No file of that name because this editor has just renamed it (or is renaming it, with this typing or
           // newer): the file isn't gone, and what's typed is written again under the new name if it needs to be.
-          if (stored === 'gone' && (file.current.renaming || file.current.slug !== name))
-            return update((x) => unsent(x, text));
+          if (stored === 'gone' && (file.renaming || file.slug !== name)) return update((x) => unsent(x, text));
           heard(name, text, stored);
         });
     },
-    [save, update, heard, takeWaiting],
+    [save, typing, file, update, heard, takeWaiting],
   );
 
   const nameFile = useCallback(() => {
     takeWaiting();
-    const at = file.current;
-    const d = latest.current;
+    const at = file;
+    const d = typing.draft;
     const title = d?.title.trim() ?? '';
     if (!rename || !d || at.renaming || at.gone || !shouldRenameDoc(at.slug, at.from, title)) return send(false);
     // What's typed goes with the rename, in one request the server does in one step: a tab closed at this moment
@@ -182,19 +197,19 @@ export function useDocEditor(
       .then((name) => {
         if (!name) return failed();
         releaseDoc(at.slug);
-        Object.assign(at, { slug: name, from: title });
+        nameTyping(typing, name, title);
         if (text !== undefined) update((x) => saved(x, text));
       })
       .catch(failed)
       .finally(() => {
         at.renaming = null;
       });
-  }, [rename, send, update, takeWaiting]);
+  }, [rename, typing, file, send, update, takeWaiting]);
 
   const saveAsNew = useCallback(() => {
     takeWaiting();
-    const at = file.current;
-    const d = latest.current;
+    const at = file;
+    const d = typing.draft;
     if (!rename || !d || !at.gone || at.renaming) return;
     const text = draftText(d);
     const title = d.title.trim() || UNTITLED;
@@ -202,7 +217,7 @@ export function useDocEditor(
       .then((name) => {
         if (!name) return;
         releaseDoc(at.slug);
-        Object.assign(at, { slug: name, from: title });
+        nameTyping(typing, name, title);
         markGone(false);
         setFailed(false);
         update((x) => saved(x, text));
@@ -211,15 +226,14 @@ export function useDocEditor(
       .finally(() => {
         at.renaming = null;
       });
-  }, [rename, markGone, update, takeWaiting]);
+  }, [rename, typing, file, markGone, setFailed, update, takeWaiting]);
 
   // The card points at another name, not by this editor's renaming: the file was renamed elsewhere (`useDocs`). The
   // typing goes with it and is written there; the text is followed below.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
-    if (slug === file.current.slug || file.current.renaming) return;
-    file.current.slug = slug;
-    file.current.from = info?.title ?? latest.current?.title ?? '';
+    if (slug === file.slug || file.renaming) return;
+    nameTyping(typing, slug, info?.title ?? typing.draft?.title ?? '');
     markGone(false);
     send(false);
   }, [slug]);
@@ -230,11 +244,12 @@ export function useDocEditor(
     if (text === undefined) return;
     // Typing still waiting is unsaved typing: the new text mustn't replace it as if there were none.
     takeWaiting();
-    if (!latest.current) {
-      latest.current = firstDraft(file.current.slug, info) ?? startDraft(text);
-      file.current.from = latest.current.title;
-      setDraft(latest.current);
-    } else update((d) => received(d, text));
+    // Typing kept from when there was no such file, which is there again.
+    if (file.gone) markGone(false);
+    if (typing.draft) return update((d) => received(d, text));
+    typing.draft = firstDraft(file.slug, info) ?? startDraft(text);
+    file.from = typing.draft.title;
+    changed();
   }, [text, update, takeWaiting]);
 
   useEffect(() => {
@@ -252,12 +267,14 @@ export function useDocEditor(
       // Closing writes what's typed. The page stays, so it's an ordinary write, of any size: a card taken off while
       // its document is open still gets the last of its typing.
       send(false);
+      // What the editor couldn't write goes with it: what's kept is the text as it was last written.
+      update((d) => stuck(d, false));
     };
-  }, [send]);
+  }, [send, update]);
 
   return {
     draft,
-    state: stateOf(draft, failed, gone, waiting),
+    state: stateOf(draft, typing.failed, file.gone, waiting),
     setTitle: (title) => update((d) => typed(d, { title })),
     setBody: (body) => update((d) => typed(d, { body })),
     setStuck: (now) => update((d) => stuck(d, now)),
@@ -267,13 +284,13 @@ export function useDocEditor(
     },
     settle: () => {
       takeWaiting();
-      return stateOf(latest.current, failed, file.current.gone, false);
+      return stateOf(typing.draft, typing.failed, file.gone, false);
     },
     flush: () => send(false),
     nameFile,
     loadTheirs: () => {
       takeWaiting();
-      releaseDoc(file.current.slug);
+      releaseDoc(file.slug);
       update(loadTheirs);
     },
     keepMine: () => {

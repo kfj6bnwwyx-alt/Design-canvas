@@ -12,7 +12,7 @@ vi.mock('./useBoardHistory.ts', () => ({
   useBoardHistory: () => ({ history: {}, draftText: {}, pageMoved: () => {} }),
 }));
 vi.mock('./useNewScreen.ts', () => ({ useNewScreen: () => ({}) }));
-vi.mock('./docRenaming.ts', () => ({ useDocRenaming: () => ({}) }));
+vi.mock('./docRenaming.ts', () => ({ useDocRenaming: () => ({}), useTypingLetGo: () => {} }));
 
 afterEach(() => snapshotTrail.forget('f1'));
 

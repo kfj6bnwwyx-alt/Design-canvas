@@ -1,7 +1,11 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { Board } from '../model/board.ts';
 import type { DocInfo } from '../shared/docs.ts';
-import { docRenamer, followRename, RECREATE_FAILED, RENAME_FAILED } from './docRenaming.ts';
+import { startDraft, typed } from './docDraft.ts';
+import { docRenamer, followRename, RECREATE_FAILED, RENAME_FAILED, useTypingLetGo } from './docRenaming.ts';
+import { keepTyping, keptTyping } from './docTyping.ts';
+import { renderHook } from './testRender.ts';
 import type { Snapshot } from './useUndo.ts';
 
 const info = (slug: string) => ({ slug, title: 'Pricing brief', about: [], text: '', updatedAt: '1' }) as DocInfo;
@@ -79,5 +83,27 @@ describe('docRenamer', () => {
     followRename(deps, 'untitled', 'plan');
     expect(calls).toEqual(['history', 'cards']);
     expect(snapshots[0].board.docs?.[0].slug).toBe('plan');
+  });
+});
+
+describe('useTypingLetGo', () => {
+  it('lets go of what was typed in a document once it has no file and no card, and not before the list is read', () => {
+    const file = { slug: 'brief', from: '', renaming: null, gone: false };
+    keepTyping({ draft: typed(startDraft('Hello'), { body: 'Mine' }), file, failed: true, show: null });
+    const there = { brief: info('brief') };
+    let docs = { bySlug: {} as Record<string, DocInfo>, loaded: false };
+    let on: Board | null = null;
+    const { rerender } = renderHook(() => useTypingLetGo(docs, on));
+    on = board('other');
+    rerender();
+    docs = { bySlug: there, loaded: true };
+    rerender();
+    on = board('brief');
+    docs = { bySlug: {}, loaded: true };
+    rerender();
+    expect(keptTyping('brief')?.draft?.body).toBe('Mine');
+    on = board('other');
+    rerender();
+    expect(keptTyping('brief')).toBeUndefined();
   });
 });

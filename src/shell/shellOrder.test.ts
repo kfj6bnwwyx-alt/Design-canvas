@@ -258,6 +258,7 @@ describe('the order the shell’s effects run in', () => {
           "useWorking 2",
           "useResting 3",
           "useBoardHistory 7",
+          "useTypingLetGo 1",
           "useDocRenaming 1",
           "useBoardProposals 4",
           "useComponentReach 5",
