@@ -29,7 +29,7 @@ describe('DraftFiles', () => {
     await drafts.write('checkout', '<p>two</p>');
     expect(await drafts.read('checkout')).toBe('<p>two</p>');
     expect(await drafts.list()).toEqual(['checkout']);
-    await drafts.remove('checkout');
+    expect(await drafts.setAside('checkout')).toBe('.canvas/drafts/.removed/checkout.html');
     expect(await drafts.list()).toEqual([]);
   });
 
@@ -113,31 +113,69 @@ describe('promoteDraft', () => {
     const calls: string[] = [];
     const all: PromoteDeps = {
       drafts,
-      canvasOpen: () => true,
       pageServed: async () => true,
       moveThreads: async (from, to) => void calls.push(`threads ${from} ${to}`),
-      swapPage: (from, to) => void calls.push(`swap ${from} ${to}`),
+      swapPage: async (from, to) => {
+        calls.push(`swap ${from} ${to}`);
+        return null;
+      },
       ...over,
     };
     return { all, calls };
   };
+  const removed = () => fs.readdir(path.join(root, '.canvas', 'drafts', '.removed')).catch(() => []);
 
-  it('moves the threads and screens to the built page, then drops the draft', async () => {
+  it('has the board swap the page, then moves the threads, then moves the draft aside, never deleting it', async () => {
     await drafts.write('checkout', '<p>hi</p>');
     const { all, calls } = deps();
-    expect(await promoteDraft(all, 'checkout', '/checkout')).toBeNull();
-    expect(calls).toEqual(['threads /__canvas-draft/checkout /checkout', 'swap /__canvas-draft/checkout /checkout']);
+    const kept = '.canvas/drafts/.removed/checkout.html';
+    expect(await promoteDraft(all, 'checkout', '/checkout')).toEqual({ kept });
+    expect(calls).toEqual(['swap /__canvas-draft/checkout /checkout', 'threads /__canvas-draft/checkout /checkout']);
     expect(await drafts.list()).toEqual([]);
+    expect(await fs.readFile(path.join(root, kept), 'utf8')).toBe('<p>hi</p>');
   });
 
-  it('changes nothing when it can not be done', async () => {
+  it('keeps every draft of a name that is promoted more than once', async () => {
+    for (const text of ['one', 'two']) {
+      await drafts.write('checkout', text);
+      await promoteDraft(deps().all, 'checkout', '/checkout');
+    }
+    expect((await removed()).sort()).toEqual(['checkout-2.html', 'checkout.html']);
+  });
+
+  it('changes nothing when it can not be done, a board that never answers included', async () => {
     await drafts.write('checkout', '<p>hi</p>');
-    for (const over of [{ canvasOpen: () => false }, { pageServed: async () => false }]) {
+    for (const over of [{ swapPage: async () => 'no board answered' }, { pageServed: async () => false }]) {
       const { all, calls } = deps(over);
-      expect(await promoteDraft(all, 'checkout', '/checkout')).toBeTruthy();
+      expect(await promoteDraft(all, 'checkout', '/checkout')).toHaveProperty('why');
       expect(calls).toEqual([]);
     }
-    expect(await promoteDraft(deps().all, 'nothing', '/checkout')).toContain('no draft');
+    expect(await promoteDraft(deps().all, 'nothing', '/checkout')).toEqual({
+      why: expect.stringContaining('no draft'),
+    });
+    expect(await drafts.list()).toEqual(['checkout']);
+    expect(await removed()).toEqual([]);
+  });
+
+  it('keeps the draft where it is when its threads can’t be moved, says what was done, and finishes when asked again', async () => {
+    await drafts.write('checkout', '<p>hi</p>');
+    const moveThreads = async () => {
+      throw new Error('comments.json has conflict markers');
+    };
+    const { why } = (await promoteDraft(deps({ moveThreads }).all, 'checkout', '/checkout')) as { why: string };
+    expect(why).toContain('comments.json has conflict markers');
+    expect(why).toContain('now show /checkout');
+    expect(why).toContain('promote_draft again');
+    expect(await drafts.list()).toEqual(['checkout']);
+    expect(await promoteDraft(deps().all, 'checkout', '/checkout')).toHaveProperty('kept');
+  });
+
+  it('says so when the draft’s file can’t be moved aside, which leaves it where it is', async () => {
+    await drafts.write('checkout', '<p>hi</p>');
+    await fs.symlink(os.tmpdir(), path.join(root, '.canvas', 'drafts', '.removed'));
+    expect(await promoteDraft(deps().all, 'checkout', '/checkout')).toEqual({
+      why: expect.stringContaining('now show /checkout'),
+    });
     expect(await drafts.list()).toEqual(['checkout']);
   });
 });

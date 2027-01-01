@@ -60,7 +60,7 @@ const send = (edits: Edit[]) =>
 /** Answer for the shell, about the last request in the event stream so far. */
 const reportOutcome = (stream: string, outcome: object) => {
   const requestId = [...stream.matchAll(/"requestId":"(\w+)"/g)].at(-1)?.[1];
-  return fetch(`${origin}/__canvas/api/proposal-outcome`, {
+  return fetchAsPage(`${origin}/__canvas/api/proposal-outcome`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({ requestId, ...outcome }),
@@ -220,7 +220,7 @@ describe('the canvas MCP server', () => {
           readPage: async () => ({ html: '' }),
           promote: async (slug, page) => {
             swapped.push(`${slug} ${page}`);
-            return null;
+            return { kept: `.canvas/drafts/.removed/${slug}.html` };
           },
         },
       });
@@ -304,7 +304,7 @@ describe('the canvas MCP server', () => {
           readPage: async () => ({ html: '' }),
           promote: async (slug, page) => {
             swapped.push(`${slug} ${page}`);
-            return null;
+            return { kept: `.canvas/drafts/.removed/${slug}.html` };
           },
         },
       });

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startCanvas } from '../canvas.ts';
+import { fetchAsPage } from '../fetchAsPage.ts';
 
 let server: http.Server;
 let origin: string;
@@ -23,7 +24,7 @@ afterAll(async () => {
 });
 
 const claim = (body: unknown, from = origin) =>
-  fetch(`${origin}/__canvas/api/commands/claim`, {
+  fetchAsPage(`${origin}/__canvas/api/commands/claim`, {
     method: 'POST',
     headers: { origin: from, 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -41,6 +42,17 @@ describe('claiming a board command', () => {
   it('refuses a claim from another origin, as every route on the port does', async () => {
     expect((await claim({ id: 'o1', tab: 't1' }, 'http://evil.example')).status).toBe(403);
   });
+});
+
+it('takes neither a claim nor an answer from a program that only writes the canvas’s Origin', async () => {
+  for (const name of ['commands/claim', 'proposal-outcome']) {
+    const sent = {
+      method: 'POST',
+      headers: { origin },
+      body: JSON.stringify({ id: 'o1', tab: 't1', requestId: 'o1' }),
+    };
+    expect((await fetch(`${origin}/__canvas/api/${name}`, sent)).status, name).toBe(403);
+  }
 });
 
 describe('announcing a saved board', () => {

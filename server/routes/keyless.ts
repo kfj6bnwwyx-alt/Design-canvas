@@ -23,8 +23,6 @@ export const KEYLESS: Readonly<Record<string, string>> = {
   'POST page-key': ASKS,
   'POST claude/stop': LESS,
   'POST claude/refuse': REFUSES,
-  'POST proposal-outcome': BOARD,
-  'POST commands/claim': BOARD,
   'POST names': BOARD,
   'POST board': BOARD,
   'any board/saved': BOARD,

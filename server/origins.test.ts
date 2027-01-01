@@ -548,6 +548,8 @@ describe('acting on the canvas', () => {
     'POST claude/queue/edit',
     'POST claude/queue/remove',
     'POST claude/clear',
+    'POST proposal-outcome',
+    'POST commands/claim',
     'POST comments',
     'POST comments/reply',
     'POST comments/ask',

@@ -33,6 +33,13 @@ const BOARD_POLL = 50;
 /** How long a picture waits for a live screen's fresh snapshot before it takes the kept one: the screen's own bound is 3 s. */
 export const FRESH_SNAPSHOT_WAIT = 4000;
 
+/** How long a promoted draft waits for a board to say it shows the built page. Nothing is loaded for it, so it's quick. */
+const SWAP_WAIT = 5000;
+const NO_BOARD =
+  'No open board answered, so nothing was changed: the draft, its screens and its comments are as they were. Ask the user to open the canvas, or to reload it, then call promote_draft again.';
+const SWAP_UNSAID =
+  'The open board took the swap but never said it was done, so the draft and its comments are as they were. Look with list_screens, then call promote_draft again: a screen that already shows the page stays as it is.';
+
 export class ClaudeOnCanvas {
   // The shell's current names for screens and elements, for resolve_name.
   private currentNames: NamedThing[] = [];
@@ -48,6 +55,7 @@ export class ClaudeOnCanvas {
     private readonly events: EventStream,
     patience?: number,
     docQueue?: DocCardQueue,
+    private readonly swapWait = SWAP_WAIT,
   ) {
     this.statuses = new AgentStatuses(
       (latest) => events.send('agent', latest),
@@ -184,8 +192,18 @@ export class ClaudeOnCanvas {
     while (!done() && Date.now() < giveUp) await new Promise((r) => setTimeout(r, BOARD_POLL));
   }
 
-  /** Screens showing a draft show `page` instead, on the open canvas. */
-  readonly swapPage = (from: string, to: string) => this.events.send('swap-page', { from, to });
+  /**
+   * Screens showing a draft show `to` instead, in the one open tab that takes it: why not, or null once that tab has said
+   * it's done. An open events stream alone proves nothing, since any program may hold one, so without an answer it wasn't.
+   */
+  readonly swapPage = async (from: string, to: string): Promise<string | null> => {
+    if (!this.events.listeners) return NOT_OPEN;
+    const { requestId, outcome, taken } = this.outcomes.start(this.swapWait);
+    this.events.send('swap-page', { from, to, requestId });
+    const said = await outcome;
+    if (said) return said.error ?? null;
+    return taken() ? SWAP_UNSAID : NO_BOARD;
+  };
 
   readonly canvasOpen = () => this.events.listeners > 0;
 

@@ -213,10 +213,13 @@ export class CommentStore {
     await this.queue;
   }
 
-  /** Threads pinned to `from` now belong to `to`: a draft's page became a real one. */
+  /** Threads pinned to `from` now belong to `to`: a draft's page became a real one. Throws if one couldn't be moved. */
   async movePage(from: string, to: string, who: Actor): Promise<void> {
     for (const { id, anchor, breakpoint } of this.list()) {
-      if ('page' in anchor && anchor.page === from) await this.move(id, { ...anchor, page: to }, breakpoint, who);
+      if (!('page' in anchor) || anchor.page !== from) continue;
+      const moved = await this.move(id, { ...anchor, page: to }, breakpoint, who);
+      // One deleted meanwhile has nowhere to go; any other refusal is the file's.
+      if (typeof moved === 'string' && this.threads.has(id)) throw new Error(moved);
     }
   }
 

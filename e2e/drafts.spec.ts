@@ -79,10 +79,36 @@ test('a built page takes over from its draft, with its place and comments', asyn
   await expect(page.locator('.device-label', { hasText: 'Orders' })).toBeVisible();
   await expect(screen(page, 1).locator('.card-header')).toBeVisible();
   await expect(fs.access(`${DRAFTS}/orders.html`)).rejects.toThrow();
+  // Moved aside, never deleted.
+  expect(await fs.readFile(`${DRAFTS}/.removed/orders.html`, 'utf8')).toBe(pageWith('Orders'));
 
   const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
   expect(threads[0].anchor.page).toBe('/orders');
   await clearComments(page);
+  await claude.close();
+});
+
+test('with two tabs open one swaps a promoted draft, once, and the other follows', async ({ page }) => {
+  await open(page);
+  const other = await page.context().newPage();
+  await open(other);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Orders', html: pageWith('Orders') } });
+  for (const tab of [page, other]) await expect(tab.locator('.device-draft')).toHaveCount(1);
+  const answers: string[] = [];
+  for (const tab of [page, other])
+    tab.on('request', (r) => void (r.url().endsWith('/api/proposal-outcome') && answers.push(r.postData() ?? '')));
+
+  const args = { draft: '/__canvas-draft/orders', page: '/orders' };
+  expect((await claude.callTool({ name: 'promote_draft', arguments: args })).isError).toBeFalsy();
+  for (const tab of [page, other]) {
+    await expect(tab.locator('.device-draft')).toHaveCount(0);
+    await expect(tab.locator('.device')).toHaveCount(2);
+    await expect(screen(tab, 1).locator('.card-header')).toBeVisible();
+  }
+  expect(answers).toHaveLength(1);
+  // The file is aside, so there is nothing left to promote.
+  expect((await claude.callTool({ name: 'promote_draft', arguments: args })).isError).toBe(true);
   await claude.close();
 });
 
