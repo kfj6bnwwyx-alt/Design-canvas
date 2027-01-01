@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { heardIn } from '../scripts/heardIn.ts';
 import type { EditsFileSaying } from '../src/shared/trackedEdits.ts';
 import { TrackedEditsFile } from './trackedEdits.ts';
 
@@ -30,6 +31,7 @@ async function watched() {
 describe('tracked-edits.json changed outside the canvas', () => {
   it('is heard, taken as a new revision, and holds back a save built on the old one', async () => {
     const { at, file, changes } = await watched();
+    await heardIn(path.dirname(at));
     const before = file.revision();
     await fs.writeFile(at, JSON.stringify(list('mine', 'pulled')));
     await vi.waitFor(() => expect(changes).toHaveLength(1));
