@@ -4,6 +4,7 @@
 // server answers is trusted.
 
 import { isObject } from '../shared/guards.ts';
+import { acting } from './pageKey.ts';
 import { TAB_ID } from './tabId.ts';
 
 const CLAIM = '/__canvas/api/commands/claim';
@@ -18,7 +19,7 @@ function requestIdOf(data: unknown): string | null {
  * server can't be asked, no: a request nobody claimed ends as unanswered for Claude, where acting without the claim
  * could put a second note on the board.
  */
-export async function claimCommand(data: unknown, post: typeof fetch = fetch): Promise<boolean> {
+export async function claimCommand(data: unknown, post: typeof acting = acting): Promise<boolean> {
   const id = requestIdOf(data);
   if (id === null) return true;
   try {

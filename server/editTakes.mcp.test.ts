@@ -84,7 +84,7 @@ const approvalIds = async () => (await claudeState()).approvals.map((a) => a.id)
 
 async function claudeState(): Promise<{ turns: { status: string }[]; approvals: { id: string }[] }> {
   const stop = new AbortController();
-  const res = await fetch(`${origin}/__canvas/api/events`, { signal: stop.signal });
+  const res = await fetchAsPage(`${origin}/__canvas/api/events`, { signal: stop.signal });
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   let seen = '';
   while (!/event: claude\ndata: .*\n\n/.test(seen)) seen += new TextDecoder().decode((await reader.read()).value);
@@ -154,7 +154,7 @@ describe('a thread asked of Claude', () => {
     await post('claude/approve', { id: (await approvalIds())[0], behavior: 'allow' });
     await allRunsOver();
     expect((await turns()).at(-1)?.text).toContain('A connected session is answering this thread');
-    const list = await (await fetch(`${origin}/__canvas/api/comments`)).json();
+    const list = await (await fetchAsPage(`${origin}/__canvas/api/comments`)).json();
     const stillAsked = list.threads.find((t: { id: string }) => t.id === waiting);
     expect(stillAsked.askedClaude).toBeDefined();
     expect((await session('reply_to_comment', { id: waiting, body: 'Done' })).error).toBe(false);
@@ -208,10 +208,10 @@ describe('a thread asked about only to be looked at', () => {
     const refused = await send('ask', {});
     expect(refused.status).toBe(400);
     expect((await refused.json()).error).toContain('Say in the thread what you want done');
-    expect((await (await fetch(at)).json()).threads[0].askedClaude).toBeUndefined();
+    expect((await (await fetchAsPage(at)).json()).threads[0].askedClaude).toBeUndefined();
     // Their own words are for a connected session, as any request is.
     await send('reply', { body: '@Claude make it darker' });
-    expect((await (await fetch(at)).json()).threads[0].askedClaude).toBeDefined();
+    expect((await (await fetchAsPage(at)).json()).threads[0].askedClaude).toBeDefined();
     none.close();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
@@ -225,8 +225,8 @@ it('one a stopped canvas left waiting to be looked at can be asked about again, 
   await write('asked.json', { version: 1, asked: { gh_41: { at: '2026-12-02T10:00:00.000Z', by: 'Ana' } } });
   const next = await startCanvas({ target: 'http://127.0.0.1:1', port: 0, dev: false, project: dir, claudeBin: fake });
   const at = `http://localhost:${(next.address() as AddressInfo).port}/__canvas/api`;
-  const asked = async () => (await (await fetch(`${at}/comments`)).json()).threads[0].askedClaude;
-  const runs = async () => (await (await fetch(`${at}/claude`)).json()).turns;
+  const asked = async () => (await (await fetchAsPage(`${at}/comments`)).json()).threads[0].askedClaude;
+  const runs = async () => (await (await fetchAsPage(`${at}/claude`)).json()).turns;
   expect(await asked()).toBeUndefined();
   const ask = () => fetchAsPage(`${at}/comments/ask`, { method: 'POST', body: JSON.stringify({ id: 'gh_41' }) });
   expect((await ask()).status).toBe(200);

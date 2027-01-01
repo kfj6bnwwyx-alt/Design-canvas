@@ -10,11 +10,14 @@ import type { ElementSnapshot, ShellMessage } from '../shared/protocol.ts';
 import { match } from './makeForm.testing.ts';
 import type { ElementSelection } from './selection.ts';
 import { similarCounts } from './similarCounts.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useMakeComponent } from './useMakeComponent.ts';
 import { READ_AFTER } from './useMatchRows.ts';
 import type { OwnerAnswer } from './useOwner.ts';
 import { useSimilar } from './useSimilar.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 const frame = (id: string, path: string, more: Partial<FrameModel> = {}): FrameModel => ({
   id,
@@ -42,15 +45,9 @@ const el = (more: Partial<ElementSnapshot> = {}) =>
 const answer = (owner: Owner | null): OwnerAnswer => ({ waiting: false, owner, couldMark: false });
 const PAGE = answer({ kind: 'page', file: 'src/Home.tsx', line: 4 });
 
-class Quiet {
-  addEventListener() {}
-  removeEventListener() {}
-  close() {}
-}
-
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('EventSource', Quiet);
+  givePageKey();
 });
 afterEach(() => {
   similarCounts.putBack([]);

@@ -43,8 +43,8 @@ async function open(sourceHere: boolean, more: Partial<CanvasOptions> = {}, host
   const claudeBin = path.resolve('fixtures/fake-claude.mjs');
   canvas = await startCanvas({ target, port: 0, dev: false, project: root, claudeBin, sourceHere, ...more });
   const at = `http://localhost:${(canvas.address() as AddressInfo).port}/__canvas`;
-  const { unavailable, agent } = await fetch(`${at}/api/claude`).then((r) => r.json());
-  const { notices } = await fetch(`${at}/api/config`).then((r) => r.json());
+  const { unavailable, agent } = await fetchAsPage(`${at}/api/claude`).then((r) => r.json());
+  const { notices } = await fetchAsPage(`${at}/api/config`).then((r) => r.json());
   return { at, unavailable, agent, notices: notices as string[] };
 }
 
@@ -144,7 +144,7 @@ describe('only the command line', () => {
     const asked = await fetchAsPage(`${at}/api/claude/ask?source-here=1`, init);
     expect(asked.status).toBe(409);
     for (const route of ['claude/agent', 'config']) await fetchAsPage(`${at}/api/${route}`, init);
-    expect((await fetch(`${at}/api/claude`).then((r) => r.json())).unavailable).toContain('another machine');
+    expect((await fetchAsPage(`${at}/api/claude`).then((r) => r.json())).unavailable).toContain('another machine');
   });
 
   it('is set in one place, from what was typed', async () => {

@@ -8,6 +8,7 @@ import { AgentMarker } from './AgentMarker.tsx';
 import { besideAnother, markerAt, markersOf, placing } from './agent.ts';
 import { useAgentName } from './agentName.ts';
 import { PartBoundary, unseen } from './PartBoundary.tsx';
+import { reading } from './pageKey.ts';
 import type { PinRectStore } from './pins.ts';
 import type { RunRow } from './runsView.ts';
 import { useServerEvent } from './serverEvents.ts';
@@ -17,9 +18,8 @@ import { useShownBoard, useShownSizes } from './useItemDragView.ts';
 export function useAgentStatus(): AgentStatus | null {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   useEffect(() => {
-    fetch('/__canvas/api/agent')
-      .then((res) => res.json())
-      .then((data: unknown) => setStatus(parseAgentStatus(data)))
+    reading('/__canvas/api/agent')
+      .then((data) => setStatus(parseAgentStatus(data)))
       .catch(() => {});
   }, []);
   useServerEvent('agent', (data) => setStatus(parseAgentStatus(data)));

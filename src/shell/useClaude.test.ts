@@ -2,8 +2,11 @@
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_CLAUDE } from '../shared/claude.ts';
+import { givePageKey } from './testPage.ts';
 import { render } from './testRender.ts';
 import { type ClaudeRunsApi, useClaude } from './useClaude.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 let done = () => {};
 afterEach(() => {
@@ -17,13 +20,6 @@ function Host() {
   return null;
 }
 
-/** The events stream, which says nothing here. */
-class NoEvents {
-  addEventListener() {}
-  removeEventListener() {}
-  close() {}
-}
-
 const question = { question: 'Which?', choices: [{ label: 'A' }, { label: 'B' }], several: false };
 const approval = (id: string, questions?: object[]) => ({
   id,
@@ -35,7 +31,7 @@ const approval = (id: string, questions?: object[]) => ({
 
 describe('useClaude', () => {
   it('tells an error said a second time from the first, in the same words', async () => {
-    vi.stubGlobal('EventSource', NoEvents);
+    givePageKey();
     vi.stubGlobal('fetch', async () => new Response('{"error":"no"}', { status: 409 }));
     done = render(createElement(Host)).unmount;
     await act(async () => void (await is.runs.stop()));
@@ -52,7 +48,7 @@ describe('useClaude', () => {
         url.endsWith('/claude') ? { ...NO_CLAUDE, approvals: [approval('a1'), approval('q1', [question])] } : {},
       ),
     );
-    vi.stubGlobal('EventSource', NoEvents);
+    givePageKey();
     vi.stubGlobal('fetch', asked);
     done = render(createElement(Host)).unmount;
     await act(async () => {});

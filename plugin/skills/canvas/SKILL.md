@@ -39,7 +39,7 @@ Do these in order, and stop at the first one you can't finish. Installing and si
 
 If you started it in this session and the MCP tools still aren't there, the connection was made before the canvas was up: ask them to run `/mcp` and reconnect `canvas`.
 
-If they say the board will only let them look while you or another agent works, the browser they are in first opened the canvas after that run began. *Stop* and *Don't allow* work there all the same; for the rest, they use the browser that already had it open, or wait until the run ends. There is no link to look for in what you started: the canvas prints one only in a person's own terminal.
+If they say the board isn't shown and the page says an agent is working, the browser they are in first opened the canvas after that run began. *Stop* works there all the same; otherwise they use the browser that already had it open, or wait: it opens by itself when the run ends. There is no link to look for in what you started: the canvas prints one only in a person's own terminal.
 
 ## Working with it
 

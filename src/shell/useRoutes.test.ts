@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ROUTES } from '../model/editPages.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useRoutes } from './useRoutes.ts';
 
@@ -22,6 +23,7 @@ const routes =
   });
 
 beforeEach(() => {
+  givePageKey();
   vi.useFakeTimers();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => answer(url, init));
 });

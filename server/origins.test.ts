@@ -7,11 +7,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_DRAFT } from '../src/shared/drafts.ts';
-import { PAGE_KEY, PASS_HASH } from '../src/shared/pageKey.ts';
+import { NEEDS_PAGE_KEY, PAGE_KEY, PASS_HASH } from '../src/shared/pageKey.ts';
 import { type CanvasOptions, type CanvasServer, startCanvas } from './canvas.ts';
 import { RUN_HEADER } from './claude/command.ts';
 import { fetchAsPage, pageHeaders } from './fetchAsPage.ts';
-import { KEYLESS, routeName } from './routes/keyless.ts';
+import { KEYLESS, KEYLESS_READS, routeName } from './routes/keyless.ts';
 import { type RouteOptions, routeList } from './routes.ts';
 
 // The canvas, the proxied app and the drafts are separate origins (three ports), so the app's
@@ -71,18 +71,19 @@ describe('who can reach it', () => {
     }
     expect(await statusFor(shellPort, '/__canvas/', 'evil.example')).toBe(403);
     expect(await statusFor(appPort, '/', 'evil.example')).toBe(403);
-    expect(await statusFor(shellPort, '/__canvas/api/claude', `localhost:${shellPort}`)).toBe(200);
+    expect(await statusFor(shellPort, '/__canvas/api/config', `localhost:${shellPort}`)).toBe(200);
   });
 
   it('says where a token is declared, to the canvas’s own page only', async () => {
     await fs.writeFile(path.join(root, 'app.css'), ':root { --clay: #c96442; }');
     const at = `${shell}/__canvas/api/tokens/declared`;
-    const answer = await fetch(`${at}?name=--clay`);
+    const answer = await fetchAsPage(`${at}?name=--clay`);
     expect(await answer.json()).toEqual({ declared: [{ file: 'app.css', value: '#c96442' }] });
     for (const name of ['', 'clay', '--a%20b', '--clay%7D']) {
-      expect((await fetch(`${at}?name=${name}`)).status).toBe(400);
+      expect((await fetchAsPage(`${at}?name=${name}`)).status).toBe(400);
     }
-    expect((await fetch(`${at}?name=--clay`, { headers: { origin: app } })).status).toBe(403);
+    expect((await fetchAsPage(`${at}?name=--clay`, { headers: { origin: app } })).status).toBe(403);
+    expect((await fetch(`${at}?name=--clay`)).status).toBe(403);
     await fs.rm(path.join(root, 'app.css'));
   });
 
@@ -207,7 +208,7 @@ describe('a site on another machine', () => {
       claudeBin: 'claude',
     });
     const url = `http://localhost:${(remote.address() as AddressInfo).port}/__canvas/api/claude`;
-    expect((await (await fetch(url)).json()).unavailable).toContain('another machine');
+    expect((await (await fetchAsPage(url)).json()).unavailable).toContain('another machine');
     remote.close();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
@@ -232,7 +233,8 @@ describe('where an element is written', () => {
   it("is told to the canvas's own page only", async () => {
     expect((await ask({})).status).toBe(403);
     expect((await ask({ origin: 'http://localhost:1' })).status).toBe(403);
-    const answer = await ask({ origin: shell });
+    expect((await ask({ origin: shell })).status).toBe(403);
+    const answer = await ask(await pageHeaders(shell));
     expect(answer.status).toBe(200);
     expect(await answer.text()).not.toContain(path.basename(root));
   });
@@ -320,7 +322,7 @@ describe('an edit written in the source by the canvas itself', () => {
     expect(found.status).toBe(200);
     expect(await found.json()).toEqual({ found: { file: 'Card.tsx', line: 1, swaps: [{ from: 'p-4', to: 'p-6' }] } });
     expect(await fs.readFile(path.join(dir, 'Card.tsx'), 'utf8')).toBe(CARD);
-    expect((await (await fetch(`${own}/__canvas/api/config`)).json()).direct).toBe(true);
+    expect((await (await fetchAsPage(`${own}/__canvas/api/config`)).json()).direct).toBe(true);
   });
 
   it('says why an edit is not one to write, and refuses what is no edit', async () => {
@@ -406,7 +408,7 @@ describe('an edit written in the source by the canvas itself', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).filter((name) => /direct|swap|source|put_back/.test(name))).toEqual([]);
     await client.close();
-    const { turns } = await (await fetch(`${own}/__canvas/api/claude`)).json();
+    const { turns } = await (await fetchAsPage(`${own}/__canvas/api/claude`)).json();
     expect(turns).toEqual([]);
   });
 
@@ -434,7 +436,7 @@ describe('an edit written in the source by the canvas itself', () => {
   ])('has none of its routes unless %s, and tells the board so', async (name, more) => {
     homeToo = name.includes('home folder');
     const own = await startDirect(more());
-    expect((await (await fetch(`${own}/__canvas/api/config`)).json()).direct).toBe(false);
+    expect((await (await fetchAsPage(`${own}/__canvas/api/config`)).json()).direct).toBe(false);
     expect((await ask(own, { origin: own })).status).toBe(404);
     expect((await post(own, 'direct', { origin: own }, { edit })).status).toBe(404);
     expect((await post(own, 'direct/put-back', { origin: own }, { id: 'e1' })).status).toBe(404);
@@ -458,8 +460,8 @@ describe('acting on the canvas', () => {
 
   /**
    * Every route on the canvas's port, with the requests that act on it: none for one that only reads. A new route goes
-   * here, or the first test fails: `GET` can't be held to the canvas's own page (a browser says nothing of where a
-   * page's own `GET` came from), so nothing a `GET` does may change or start anything at its asker's word.
+   * here, or the first test fails: a browser says nothing of where a page's own `GET` came from, so nothing a `GET` does
+   * may change or start anything, though it needs the page's key.
    */
   const ROUTES: Record<string, Acting[]> = {
     'any config': [],
@@ -539,7 +541,7 @@ describe('acting on the canvas', () => {
   /** Who but the canvas's own page may act, and why: each has a proof of its own, which it checks itself. */
   const OTHERS: Record<string, RegExp> = { 'any mcp': /MCP client/ };
 
-  /** What acts for the person, and so needs the key their page was given besides its Origin (server/pageKeys.ts). */
+  /** What acts for the person or answers with what is theirs, and so needs the key their page was given besides its Origin (server/pageKeys.ts). */
   const KEYED = [
     'POST app/start',
     'POST claude/ask',
@@ -549,6 +551,8 @@ describe('acting on the canvas', () => {
     'POST claude/queue/edit',
     'POST claude/queue/remove',
     'POST claude/clear',
+    'POST proposal-outcome',
+    'POST commands/claim',
     'POST comments',
     'POST comments/reply',
     'POST comments/ask',
@@ -560,6 +564,22 @@ describe('acting on the canvas', () => {
     'POST edits',
     'POST edits/direct',
     'POST edits/direct/put-back',
+    // These answer with what is there: the board's hidden notes, a document, the edits, where the source is.
+    'any board/saved',
+    'POST routes/setting',
+    'POST docs',
+    'POST docs/*/rename',
+    'any docs/*',
+    'POST edits/status',
+    'POST edits/direct/find',
+    'POST components/owner',
+    'POST components/list',
+    'POST components/names',
+    'POST components/made',
+    'POST components/sheet-way',
+    'POST components/sheet',
+    'POST components/one',
+    'POST components/slots',
   ];
 
   const listed = routeList({ claude: {}, runs: {}, direct: true, components: {} } as unknown as RouteOptions);
@@ -615,7 +635,7 @@ describe('acting on the canvas', () => {
       headers: { 'content-type': 'application/json', ...headers },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
-  const read = async (name: string) => (await fetch(`${own}/__canvas/api/${name}`)).json();
+  const read = async (name: string) => (await fetchAsPage(`${own}/__canvas/api/${name}`)).json();
   /** Everything an acting request could have changed: the project's files, and what the canvas holds in memory. */
   const everything = async () => {
     const files = await fs.readdir(dir, { recursive: true, withFileTypes: true });
@@ -739,9 +759,65 @@ describe('acting on the canvas', () => {
     await send(post('claude/stop'), page);
   });
 
-  it('still answers what only reads to a program that names no origin, as another canvas does', async () => {
-    for (const name of ['config', 'claude', 'comments', 'edits', 'activity', 'project'])
-      expect((await fetch(`${own}/__canvas/api/${name}`)).status).toBe(200);
+  /** What a `GET` of each route reads; the events, which never end, are held by their status alone. */
+  const readable = () => listed.filter((r) => r.method === undefined || r.method === 'GET');
+  const readAs = async (route: string, headers: Record<string, string> = {}) => {
+    const stop = new AbortController();
+    const res = await fetch(own + route.replace('*', 'kept'), { headers, signal: stop.signal });
+    const said = { status: res.status, needsKey: res.headers.has(NEEDS_PAGE_KEY) };
+    stop.abort();
+    return said;
+  };
+
+  it('answers no read to a program with no page’s key, but for the few that say why', async () => {
+    const reads = readable().filter((r) => !OTHERS[nameOf(r)]);
+    expect(Object.keys(KEYLESS_READS).sort()).toEqual(['GET project-image', 'any config']);
+    for (const why of Object.values(KEYLESS_READS)) expect(why.length).toBeGreaterThan(20);
+    const { [PAGE_KEY]: key } = page;
+    // A browser sends no Origin with a page's own read, so a stranger with none and one that writes it are alike.
+    const without = [{}, { origin: own }, { origin: own, cookie: `${PAGE_KEY}=${key}` }, { [RUN_HEADER]: 'a-run' }];
+    for (const r of reads.filter((r) => !Object.hasOwn(KEYLESS_READS, nameOf(r)))) {
+      for (const headers of without)
+        expect(await readAs(r.path, headers as Record<string, string>), nameOf(r)).toEqual({
+          status: 403,
+          needsKey: true,
+        });
+      expect((await readAs(r.path, { [PAGE_KEY]: key })).status, nameOf(r)).not.toBe(403);
+    }
+    // An old key is never shown less instead: the page is told, and asks for another.
+    for (const r of reads)
+      for (const old of ['', key.slice(1)])
+        expect(await readAs(r.path, { [PAGE_KEY]: old }), nameOf(r)).toEqual({ status: 403, needsKey: true });
+  });
+
+  it('is asked nothing by an address with the key in it, which a log would keep', async () => {
+    const { [PAGE_KEY]: key } = page;
+    for (const name of ['page-key', 'key', PAGE_KEY])
+      expect((await readAs(`/__canvas/api/claude?${name}=${key}`)).status).toBe(403);
+  });
+
+  it('tells a program with no key which canvas this is, and nothing more, as another canvas asks', async () => {
+    const said = await (await fetch(`${own}/__canvas/api/config`)).json();
+    const whole = await read('config');
+    expect(said).toEqual({ project: whole.project, appPort: whole.appPort, safe: whole.safe });
+    expect(Object.keys(whole).length).toBeGreaterThan(10);
+  });
+
+  it('answers what acts with no key with nothing of what was there', async () => {
+    const PLANTED = 'Planted-by-the-person';
+    await send(post('comments', { ...thread, body: PLANTED }), page);
+    await send(['PUT', 'docs/kept', { text: PLANTED }], page);
+    await send(['PUT', 'drafts/kept', { html: PLANTED }], page);
+    await send(['PUT', 'edits/tracked', { edits: [{ edit: { ...edit, note: PLANTED } }] }], page);
+    const note = { id: 'n1', x: 0, y: 0, text: PLANTED, hidden: true };
+    await send(post('board/saved', { ...board, notes: [note], force: true }), page);
+    await send(post('claude/ask', { prompt: `wait forever ${PLANTED}`, mode: 'change' }), page);
+    for (const name of Object.keys(KEYLESS))
+      for (const request of ROUTES[name]) {
+        const res = await send(request, { origin: own });
+        expect(await res.text(), name).not.toContain(PLANTED);
+      }
+    await send(post('claude/stop'), page);
   });
 });
 
@@ -754,7 +830,7 @@ describe('a run that reaches the canvas’s port', () => {
 
   const call = (name: string, body: unknown, headers: Record<string, string>) =>
     fetch(`${own}/__canvas/api/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
-  const claude = async () => (await fetch(`${own}/__canvas/api/claude`)).json();
+  const claude = async () => (await fetch(`${own}/__canvas/api/claude`, { headers: page })).json();
 
   beforeEach(async () => {
     links.length = 0;
@@ -810,7 +886,7 @@ describe('a run that reaches the canvas’s port', () => {
 
   it('finds the key nowhere it can look: no answer, event, file or MCP reply has it', async () => {
     const { [PAGE_KEY]: key } = page;
-    const events = await fetch(`${own}/__canvas/api/events`);
+    const events = await fetch(`${own}/__canvas/api/events`, { headers: page });
     const reader = events.body?.getReader();
     const first = new TextDecoder().decode((await reader?.read())?.value);
     await reader?.cancel();
@@ -826,7 +902,9 @@ describe('a run that reaches the canvas’s port', () => {
       'agent',
       'page-key',
     ];
-    const answers = await Promise.all(names.map(async (name) => (await fetch(`${own}/__canvas/api/${name}`)).text()));
+    const answers = await Promise.all(
+      names.map(async (name) => (await fetch(`${own}/__canvas/api/${name}`, { headers: page })).text()),
+    );
     const shellPage = await (await fetch(`${own}/__canvas/`)).text();
     const client = new Client({ name: 'test', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${own}/__canvas/mcp`)));
@@ -922,7 +1000,7 @@ describe('separate origins for the canvas and the app', () => {
       body: JSON.stringify({ anchor: { kind: 'canvas', x: 0, y: 0 }, body: 'Planted' }),
     });
     expect(fromApp.status).toBe(403);
-    expect((await (await fetch(`${shell}/__canvas/api/comments`)).json()).threads).toEqual([]);
+    expect((await (await fetchAsPage(`${shell}/__canvas/api/comments`)).json()).threads).toEqual([]);
   });
 
   it("won't let the canvas be framed", async () => {

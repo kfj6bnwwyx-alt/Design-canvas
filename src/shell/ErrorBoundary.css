@@ -135,7 +135,7 @@
 }
 
 /* Buttons that read as buttons: alone in a box, the faint text of a toolbar's looks switched off. */
-.part-crash .text-btn {
+:is(.crash, .part-crash) .text-btn {
   border: 1px solid var(--line);
   color: var(--text);
 }

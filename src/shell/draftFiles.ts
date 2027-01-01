@@ -1,9 +1,10 @@
 import { draftPage } from '../shared/drafts.ts';
+import { acting } from './pageKey.ts';
 
 const api = (slug: string) => `/__canvas/api/drafts/${slug}`;
 
 export const readDraft = async (slug: string): Promise<string | null> => {
-  const res = await fetch(api(slug));
+  const res = await acting(api(slug));
   return res.ok ? ((await res.json()) as { html: string }).html : null;
 };
 

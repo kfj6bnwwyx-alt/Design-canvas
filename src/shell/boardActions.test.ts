@@ -27,7 +27,7 @@ const fakeInspectors = (): Inspectors => ({
   forget: vi.fn(),
 });
 
-const screens = (board: Board, selected: ScreenOptions['selection']['selection'] = null) => {
+const screens = (board: Board | null, selected: ScreenOptions['selection']['selection'] = null) => {
   const opts = {
     boards: {
       board,
@@ -84,6 +84,14 @@ describe('screenActions', () => {
     s.actions.swapPage('/draft', '/real');
     expect(s.selection.selectItem).toHaveBeenCalledWith({ kind: 'frame', id: 'kept' });
     expect(s.boards.removeFrames).toHaveBeenCalledWith(['gone']);
+  });
+
+  it('says whether it swapped: not while there is no board, and again with nothing left to swap', () => {
+    expect(screens(null).actions.swapPage('/draft', '/real')).toBe(false);
+    const s = screens(boardOf(frame('a', '/draft')));
+    expect(s.actions.swapPage('/draft', '/real')).toBe(true);
+    expect(s.boards.updateFrame).toHaveBeenCalledWith('a', { path: '/real' });
+    expect(screens(boardOf(frame('a', '/real'))).actions.swapPage('/draft', '/real')).toBe(true);
   });
 });
 

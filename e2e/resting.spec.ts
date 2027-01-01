@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { openOutline, showComments } from './helpers.ts';
-import { expect, type Page, request, test } from './test.ts';
+import { asItsPage, expect, type Page, request, test } from './test.ts';
 
 // Resting screens (SPEC.md, "Last-seen snapshots"): on a board of more screens than the live limit, a screen nobody is
 // using stands as its last-seen snapshot, and comes back live when it's used. A canvas of its own, in front of a small
@@ -622,7 +622,8 @@ test('a resting screen far from view with a page of many elements has no frame f
  * being closed by the server just as it would be used again.
  */
 async function deleteThreads() {
-  const api = await request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
+  const api = await request.newContext({ baseURL: ORIGIN });
+  asItsPage(api, ORIGIN);
   const { threads } = await api.get('/__canvas/api/comments').then((r) => r.json());
   for (const t of threads) await api.post('/__canvas/api/comments/delete', { data: { id: t.id } });
   await api.dispose();
@@ -696,7 +697,8 @@ async function openWithEditResting(page: Page) {
 async function restoreBoard(page: Page) {
   const board = await fs.readFile(path.join(project, '.canvas', 'board.json'), 'utf8').then(JSON.parse);
   await page.close();
-  const api = await request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
+  const api = await request.newContext({ baseURL: ORIGIN });
+  asItsPage(api, ORIGIN);
   const frames = board.frames.filter((f: { id: string }) => f.id.startsWith('f_rest'));
   await api.post('/__canvas/api/board/saved', { data: { ...board, frames, connectors: [], force: true } });
   await api.dispose();

@@ -60,7 +60,7 @@ const RULES = [
   'may call every canvas tool unasked',
   'asks `whyNotKnown` first',
   'has only what `LOOK_TOOLS` says yes to',
-  "needs the page's key too",
+  "a read included, needs the page's key too, in a header only",
   'takes a budget (`server/readBudget.ts`)',
   'What runs outside the sandbox is one list',
   'Copy gives only what `server/claude/plainCommand.ts` made',

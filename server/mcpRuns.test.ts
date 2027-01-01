@@ -273,7 +273,7 @@ describe('a draft another run is drawing', () => {
       readPage: async () => ({ error: 'no' }) as never,
       promote: async (slug: string) => {
         wrote.push(`promoted ${slug}`);
-        return null;
+        return { kept: '.canvas/drafts/.removed/checkout.html' };
       },
     };
     const made = await canvas('r1', false, async () => null, { drafts });
@@ -320,7 +320,7 @@ describe('an option drawn by a run that was asked for options of a component', (
     boardPages: () => [],
     noApp: false,
     readPage: async () => ({ error: 'no' }) as never,
-    promote: async () => null,
+    promote: async () => ({ kept: '' }),
   };
   const option = { name: 'Roomy', html: '<p>Hi</p>', option_of: '/.canvas-sheet/Button.html', adds: ['icon'] };
 

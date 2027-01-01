@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startCanvas } from '../canvas.ts';
+import { fetchAsPage } from '../fetchAsPage.ts';
 import { readerScript } from '../snapshotPage.ts';
 
 // The built scripts aren't there in a worktree nobody has built: a unit test serves a stand-in for them.
@@ -46,7 +47,7 @@ async function open(options: { review?: { headers?: Record<string, string> }; ta
   const origin = `http://localhost:${(server.address() as AddressInfo).port}`;
   const drafts = `http://localhost:${(server.draftsServer.address() as AddressInfo).port}`;
   const ask = (where: string, method = 'GET', body?: unknown, from = origin) =>
-    fetch(`${origin}/__canvas/api/${where}`, {
+    fetchAsPage(`${origin}/__canvas/api/${where}`, {
       method,
       headers: { origin: from, 'content-type': 'application/json' },
       ...(body !== undefined && { body: JSON.stringify(body) }),

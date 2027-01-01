@@ -29,7 +29,8 @@ export interface ScreenActions {
   resizeFrame: (frameId: string, device: string) => void;
   navigate: (frameId: string, to: string) => void;
   /** Screens showing one page go to another: a draft became a real page. */
-  swapPage: (from: string, to: string) => void;
+  /** Show `to` on the screens that show `from`. False, with nothing done, while there is no board yet. */
+  swapPage: (from: string, to: string) => boolean;
   /** Show a page's file again in the screens on it, except one that already shows the change. */
   reloadPage: (page: string, except?: string) => void;
 }
@@ -88,13 +89,15 @@ export function screenActions(opts: ScreenOptions): ScreenActions {
       if (v) camera.animateTo(v);
     },
     swapPage: (from, to) => {
-      const { move, drop } = planSwap(board?.frames ?? [], from, to);
+      if (!board) return false;
+      const { move, drop } = planSwap(board.frames, from, to);
       for (const frame of move) navigate(frame.id, to);
-      if (!drop.length) return;
+      if (!drop.length) return true;
       const id = frameOfSelection(selection.selection);
       const stays = drop.find((d) => d.frame.id === id)?.stays;
       if (stays) selection.selectItem({ kind: 'frame', id: stays.id });
       boards.removeFrames(drop.map((d) => d.frame.id));
+      return true;
     },
     reloadPage: (page, except) => {
       for (const frame of board?.frames ?? []) {

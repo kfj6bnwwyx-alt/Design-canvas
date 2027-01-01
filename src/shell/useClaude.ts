@@ -93,7 +93,7 @@ export function useClaude(handlers: Handlers): ClaudeRunsApi {
         async () => {
           // The stream may have brought the state already.
           if (got.current) return true;
-          const res = await fetch(API);
+          const res = await acting(API);
           if (!res.ok) return false;
           const state = parseClaudeState(await res.json());
           // An event that came while this was on its way is newer than what this carries.

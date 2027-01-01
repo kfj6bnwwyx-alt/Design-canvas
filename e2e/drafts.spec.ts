@@ -79,10 +79,36 @@ test('a built page takes over from its draft, with its place and comments', asyn
   await expect(page.locator('.device-label', { hasText: 'Orders' })).toBeVisible();
   await expect(screen(page, 1).locator('.card-header')).toBeVisible();
   await expect(fs.access(`${DRAFTS}/orders.html`)).rejects.toThrow();
+  // Moved aside, never deleted.
+  expect(await fs.readFile(`${DRAFTS}/.removed/orders.html`, 'utf8')).toBe(pageWith('Orders'));
 
   const { threads } = await page.request.get('/__canvas/api/comments').then((r) => r.json());
   expect(threads[0].anchor.page).toBe('/orders');
   await clearComments(page);
+  await claude.close();
+});
+
+test('with two tabs open one swaps a promoted draft, once, and the other follows', async ({ page }) => {
+  await open(page);
+  const other = await page.context().newPage();
+  await open(other);
+  const claude = await connectClaude();
+  await claude.callTool({ name: 'draft_screen', arguments: { name: 'Orders', html: pageWith('Orders') } });
+  for (const tab of [page, other]) await expect(tab.locator('.device-draft')).toHaveCount(1);
+  const answers: string[] = [];
+  for (const tab of [page, other])
+    tab.on('request', (r) => void (r.url().endsWith('/api/proposal-outcome') && answers.push(r.postData() ?? '')));
+
+  const args = { draft: '/__canvas-draft/orders', page: '/orders' };
+  expect((await claude.callTool({ name: 'promote_draft', arguments: args })).isError).toBeFalsy();
+  for (const tab of [page, other]) {
+    await expect(tab.locator('.device-draft')).toHaveCount(0);
+    await expect(tab.locator('.device')).toHaveCount(2);
+    await expect(screen(tab, 1).locator('.card-header')).toBeVisible();
+  }
+  expect(answers).toHaveLength(1);
+  // The file is aside, so there is nothing left to promote.
+  expect((await claude.callTool({ name: 'promote_draft', arguments: args })).isError).toBe(true);
   await claude.close();
 });
 
@@ -136,16 +162,20 @@ const HELD = (body: string) => `<!doctype html><html><head><title>Held</title></
 
 /** Listen for the server's word that a draft's file changed, apart from the board's own listener. */
 async function listenForDraftChange(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise((opened) => {
-        const es = new EventSource('/__canvas/api/events');
-        (window as unknown as { changed: Promise<boolean> }).changed = new Promise((seen) =>
-          es.addEventListener('drafts-changed', () => seen(true)),
-        );
-        es.onopen = () => opened(true);
-      }),
-  );
+  await page.evaluate(async () => {
+    const key = localStorage.getItem(`canvas:page-key:${location.port}`) ?? '';
+    const { body } = await fetch('/__canvas/api/events', { headers: { 'x-canvas-page-key': key } });
+    const reader = body?.pipeThrough(new TextDecoderStream()).getReader();
+    const heard = async () => {
+      for (let all = ''; ; ) {
+        const next = await reader?.read();
+        if (!next || next.done) return false;
+        all += next.value;
+        if (all.includes('event: drafts-changed\n')) return true;
+      }
+    };
+    (window as unknown as { changed: Promise<boolean> }).changed = heard();
+  });
 }
 const drafted = (page: Page) => page.evaluate(() => (window as unknown as { changed: Promise<boolean> }).changed);
 

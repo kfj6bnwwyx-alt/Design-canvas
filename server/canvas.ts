@@ -153,6 +153,9 @@ interface CanvasConfig {
   project: string;
 }
 
+/** All of it that a program with no page's key is told: what another canvas, an older one too, tells a live one by. */
+const toOthers = ({ project, appPort, safe }: CanvasConfig) => ({ project, appPort, safe });
+
 /** A project's id from the real path of its folder: the same on every start, different for another folder. */
 export const projectKey = (root: string): string => createHash('sha256').update(root).digest('hex').slice(0, 16);
 
@@ -496,7 +499,8 @@ async function buildServers(parts: Parts) {
   });
   const { onPageRefused } = opts;
   const routes = canvasRoutes({
-    config: async () => ({ ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) }),
+    config: async (toPage) =>
+      toPage ? { ...config, ...(await leaveOutSaid(() => readPrivateSetting(root))) } : toOthers(config),
     root,
     pageKeys: new PageKeys({
       run: () => runs.workingOn(),

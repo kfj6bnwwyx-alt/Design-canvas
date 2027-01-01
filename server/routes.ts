@@ -2,6 +2,7 @@ import type http from 'node:http';
 import type { Connect } from 'vite';
 import type { Actor } from '../src/shared/activity.ts';
 import type { ProjectContext } from '../src/shared/context.ts';
+import { PAGE_KEY } from '../src/shared/pageKey.ts';
 import type { PageSuggestion } from '../src/shared/pageSuggestions.ts';
 import type { ProjectInfo } from '../src/shared/project.ts';
 import type { RouteSetting } from '../src/shared/routeSetting.ts';
@@ -37,7 +38,7 @@ import { refusedForKey } from './routes/keyless.ts';
 import { pageKeyRoutes } from './routes/pageKey.ts';
 import { appRoutes, projectRoutes } from './routes/project.ts';
 import { projectImageRoutes } from './routes/projectImage.ts';
-import { acts, answer, api, at, mayAct, type Route } from './routes/route.ts';
+import { answer, api, at, mayAct, type Route } from './routes/route.ts';
 import { snapshotRoutes } from './routes/snapshots.ts';
 import { mcpRoutes } from './routes/stores.ts';
 import type { SaveChain } from './saveChain.ts';
@@ -45,7 +46,8 @@ import type { SnapshotFiles } from './snapshots.ts';
 import type { TrackedEditsFile } from './trackedEdits.ts';
 
 export interface RouteOptions {
-  config: () => Promise<unknown>;
+  /** What the shell is set up with; to whoever shows no page's key, only which canvas this is. */
+  config: (toPage: boolean) => Promise<unknown>;
   /** The project's folder: its images are served to the documents that show them. */
   root: string;
   /** Which component an element is in; null where this canvas doesn't say. */
@@ -97,7 +99,7 @@ export interface RouteOptions {
 /** Every route on the canvas's port. */
 export function routeList(o: RouteOptions): Route[] {
   return [
-    at(api('config'), (_req, res) => answer(res, o.config())),
+    at(api('config'), (req, res) => answer(res, o.config(o.pageKeys.holds(req.headers[PAGE_KEY])))),
     at(api('events'), (req, res) => o.events.subscribe(req, res)),
     ...pageKeyRoutes(o),
     ...appRoutes(o),
@@ -119,16 +121,16 @@ export function routeList(o: RouteOptions): Route[] {
 export const canvasRoutes = (o: RouteOptions): http.RequestListener => answering(routeList(o), o.shell, o.pageKeys);
 
 /**
- * Refuse a request that acts and mustn't, whether its route was added later or not; whether it was. Only the canvas's own
- * page may act, unless the route says who else. An Origin can be written by any program, a run's included, so what a run
- * could gain by needs the page's own key as well.
+ * Refuse a request its route mustn't answer, whether that was added later or not; whether it was. Only the canvas's own
+ * page may act, unless the route says who else. An Origin can be written by any program, a run's included, and a browser
+ * sends none with a `GET`, so what there is to read, and what a run could gain by, needs the page's own key as well.
  */
-function refusedToAct(req: http.IncomingMessage, res: http.ServerResponse, route: Route | undefined, keys: PageKeys) {
+function refusedHere(req: http.IncomingMessage, res: http.ServerResponse, route: Route | undefined, keys: PageKeys) {
   if (!mayAct(req, route)) {
     json(res, { error: 'forbidden' }, 403);
     return true;
   }
-  return !!route && acts(req) && refusedForKey(req, res, route, keys);
+  return !!route && refusedForKey(req, res, route, keys);
 }
 
 /** Answers with these routes, and with `shell` for anything else under BASE. */
@@ -146,7 +148,7 @@ export function answering(routes: Route[], shell: Connect.NextHandleFunction, ke
     }
     const path = url.split('?')[0];
     const route = routes.find((r) => r.matches(path, url, req.method));
-    if (refusedToAct(req, res, route, keys)) return;
+    if (refusedHere(req, res, route, keys)) return;
     if (route) return route.handle(req, res);
     if (path.startsWith(api(''))) return json(res, { error: 'not found' }, 404);
     return shell(req, res, () => res.writeHead(404).end());

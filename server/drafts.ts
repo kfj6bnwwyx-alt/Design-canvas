@@ -9,7 +9,7 @@ import { draftsInUse } from './draftTidy.ts';
 import { watchFolder } from './folderWatch.ts';
 import { escapeHtml } from './http.ts';
 import { injectInspector } from './inject.ts';
-import { listOwnFolder, OwnFileTooLarge, readOwnFile, removeOwnFile, writeOwnFile } from './ownFile.ts';
+import { listOwnFolder, OwnFileTooLarge, readOwnFile, writeOwnFile } from './ownFile.ts';
 
 const NEW_DRAFT = 'New draft';
 
@@ -72,13 +72,17 @@ export class DraftFiles {
    * a removed screen, and is moved to `.removed/` so it isn't lost. Returns where it went, or null when nothing moved.
    */
   async keepUnshown(slug: string, next: string, pages: string[]): Promise<string | null> {
-    const file = this.file(slug);
     const old = await this.read(slug).catch((err: unknown) => {
       if (err instanceof OwnFileTooLarge) return '';
       throw err;
     });
     if (old === null || old === next || (await draftsInUse(this.root, pages)).has(slug)) return null;
-    const kept = await moveDraftAside(this.root, file, slug);
+    return this.setAside(slug);
+  }
+
+  /** Move a draft to `.removed/`, never deleting it, and return where it went. */
+  async setAside(slug: string): Promise<string> {
+    const kept = await moveDraftAside(this.root, this.file(slug), slug);
     this.known.delete(slug);
     return kept;
   }
@@ -155,11 +159,6 @@ export class DraftFiles {
     return files.filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -'.html'.length));
   }
 
-  async remove(slug: string): Promise<void> {
-    await removeOwnFile(this.root, this.file(slug));
-    this.known.delete(slug);
-  }
-
   /** The last name-picking and writing, which the next waits for: two at once would pick the same name. */
   private creating: Promise<unknown> = Promise.resolve();
 
@@ -185,26 +184,37 @@ export class DraftFiles {
 
 export interface PromoteDeps {
   drafts: DraftFiles;
-  /** Whether the canvas is open, so there's a board to change. */
-  canvasOpen: () => boolean;
   /** Whether the app serves this page. */
   pageServed: (page: string) => Promise<boolean>;
+  /** Have an open board show `to` where it showed `from`; why it didn't, having heard from it, or null once it says it has. */
+  swapPage: (from: string, to: string) => Promise<string | null>;
   /** Move what's pinned to the draft's page over to the built one. */
   moveThreads: (from: string, to: string) => Promise<void>;
-  swapPage: (from: string, to: string) => void;
 }
 
-/** Put a built page where a draft was, and drop the draft. Returns why it couldn't, having changed nothing, or null. */
-export async function promoteDraft(deps: PromoteDeps, slug: string, page: string): Promise<string | null> {
-  if ((await deps.drafts.read(slug)) === null) return `There's no draft called ${slug}.`;
-  if (!deps.canvasOpen()) return 'The canvas is not open in a browser, so there is no board to change.';
+/** Where the promoted draft's file is kept, or why it wasn't promoted. */
+export type Promoted = { kept: string } | { why: string };
+
+/**
+ * Put a built page where a draft was, and move the draft aside. The board goes first: until one has answered that it
+ * swapped the page nothing else changes. What comes after can fail, and then the draft is still where it was, which the
+ * answer says, and asking again does what is left: a board that shows the page already has nothing more to swap.
+ */
+export async function promoteDraft(deps: PromoteDeps, slug: string, page: string): Promise<Promoted> {
+  if ((await deps.drafts.read(slug)) === null) return { why: `There's no draft called ${slug}.` };
   if (!(await deps.pageServed(page)))
-    return `The app doesn't serve ${page} yet. Build it, and start the app if it's down.`;
+    return { why: `The app doesn't serve ${page} yet. Build it, and start the app if it's down.` };
   const from = draftPage(slug);
-  await deps.moveThreads(from, page);
-  deps.swapPage(from, page);
-  await deps.drafts.remove(slug);
-  return null;
+  const why = await deps.swapPage(from, page);
+  if (why) return { why };
+  try {
+    await deps.moveThreads(from, page);
+    return { kept: await deps.drafts.setAside(slug) };
+  } catch (err) {
+    return {
+      why: `The draft's screens now show ${page}, but the rest wasn't done: ${(err as Error).message} The draft is still in .canvas/drafts, and nothing is lost. Once that is mended, call promote_draft again to finish.`,
+    };
+  }
 }
 
 /** Whether the app answers for this page, rather than with an error or not at all. It never asks anyone else. */

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ActivityEvent } from '../shared/activity.ts';
 import { withHeard } from './activityMerge.ts';
+import { acting } from './pageKey.ts';
 import { retryLoad } from './retryLoad.ts';
 import { useServerEvent } from './serverEvents.ts';
 
@@ -23,7 +24,7 @@ export function useActivity(): { events: ActivityEvent[]; failed: boolean } {
     () =>
       retryLoad(
         async () => {
-          const res = await fetch(`/__canvas/api/activity?limit=${SHOWN}`);
+          const res = await acting(`/__canvas/api/activity?limit=${SHOWN}`);
           if (!res.ok) return false;
           const list: unknown = await res.json();
           if (!Array.isArray(list)) return false;

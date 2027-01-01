@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppStatus } from '../shared/appStatus.ts';
 import { canvasGone, nextMisses } from './canvasReach.ts';
-import { actingAloud } from './pageKey.ts';
+import { acting, actingAloud } from './pageKey.ts';
 
 const POLL = 2000;
 
@@ -18,10 +18,11 @@ export function useAppStatus(): { status: AppStatus | null; start: () => void; g
       misses.current = nextMisses(misses.current, ok);
       setGone(canvasGone(misses.current));
     };
-    fetch('/__canvas/api/app')
-      .then((res) => res.json())
-      .then((data: AppStatus) => {
-        setStatus(data);
+    acting('/__canvas/api/app')
+      .then(async (res) => {
+        const data = (await res.json()) as AppStatus;
+        // Refused for want of a key, the canvas is there and the app is as it last said.
+        if (res.ok) setStatus(data);
         answered(true);
       })
       .catch(() => answered(false));

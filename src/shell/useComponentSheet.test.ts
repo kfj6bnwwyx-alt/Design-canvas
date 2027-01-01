@@ -4,8 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Turn } from '../shared/claude.ts';
 import type { SheetCan, SheetPlan } from '../shared/componentSheet.ts';
 import type { SheetDoors } from './sheetRun.ts';
+import { givePageKey } from './testPage.ts';
 import { renderHook } from './testRender.ts';
 import { useComponentSheet } from './useComponentSheet.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 const plan: SheetPlan = {
   title: 'A sheet',
@@ -23,14 +26,7 @@ const plan: SheetPlan = {
 const A = { id: 'a#A', name: 'A', file: 'a' };
 
 // The server's events, which no browser is here to hear.
-vi.stubGlobal(
-  'EventSource',
-  class {
-    addEventListener() {}
-    removeEventListener() {}
-    close() {}
-  },
-);
+givePageKey();
 
 beforeEach(() => void vi.useFakeTimers({ now: 100_000 }));
 afterEach(() => void vi.useRealTimers());

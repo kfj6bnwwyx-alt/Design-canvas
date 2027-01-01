@@ -6,6 +6,7 @@ import { BOARD_VERSION, MAX_SAVED, parseBoard } from '../model/boardParse.ts';
 import { unhiddenIds } from '../model/unhidden.ts';
 import { isDocSlug } from '../shared/docs.ts';
 import { SINCE } from '../shared/savedBoard.ts';
+import { acting } from './pageKey.ts';
 
 /**
  * Where a held board is kept: by project as well as address, since every project's canvas runs on the same port by
@@ -123,7 +124,7 @@ export interface FetchedBoard {
 /** The project's saved board, with its stamp and saver; `since` is the stamp of the one this tab has, if it has one. */
 export async function fetchSaved(since?: number | null): Promise<FetchedBoard> {
   const asking = since === undefined ? undefined : { headers: { [SINCE]: String(since ?? 'none') } };
-  const data: unknown = await fetch(SAVED_API, asking)
+  const data: unknown = await acting(SAVED_API, asking)
     .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
     .catch(() => null);
   const byTabs = (data as { savedByTabs?: unknown } | null)?.savedByTabs === true;
@@ -185,7 +186,7 @@ interface Sent {
 }
 
 async function post(board: Board, base: number | null, keep: boolean, was: Board | null): Promise<Sent> {
-  const res = await fetch(SAVED_API, {
+  const res = await acting(SAVED_API, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     // `base`: the save this board was built on, so the server can tell a tab that missed one (`keepSavedHidden`) and

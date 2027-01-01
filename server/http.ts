@@ -5,8 +5,9 @@ export const BASE = '/__canvas/';
 /**
  * Whether a request may reach the canvas at all. It listens on this machine only, so any web page the user has open
  * could otherwise call it: browsers send an Origin header on cross-site requests, and it must be our own. Requests
- * without one (another program, an MCP client, and a page's own GET, `<img>` or link) pass here, so nothing a GET does
- * may matter; whatever acts is held to `fromOwnPage` besides (`mayAct` in routes/route.ts).
+ * without one (another program, an MCP client, and a page's own GET, `<img>` or link) pass here; a route that reads is
+ * held to the page's key besides (routes/keyless.ts), and whatever acts to `fromOwnPage` (`mayAct` in routes/route.ts).
+ * Nothing a GET does may matter still.
  */
 export function sameOrigin(req: http.IncomingMessage): boolean {
   // A browser says so even where it sends no Origin, as with an `<img>` or an event stream. Opening a link is fine.

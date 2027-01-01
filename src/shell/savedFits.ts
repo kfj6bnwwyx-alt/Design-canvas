@@ -6,13 +6,14 @@ import type { FrameModel } from '../model/board.ts';
 import type { Fits } from '../model/fit.ts';
 import { parseSavedFits } from '../model/fitsParse.ts';
 import { samePage } from '../shared/paths.ts';
+import { acting } from './pageKey.ts';
 
 const FITS_API = '/__canvas/api/fits';
 
 /** The project's fits, from the server: none saved is an empty map, and null is when it can't be reached or read. */
 export async function fetchFits(): Promise<Fits | null> {
   try {
-    const res = await fetch(FITS_API);
+    const res = await acting(FITS_API);
     return res.ok ? parseSavedFits(await res.json()) : null;
   } catch {
     return null;

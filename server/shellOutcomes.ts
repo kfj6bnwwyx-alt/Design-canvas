@@ -10,6 +10,8 @@ const CLAIM_GRACE = 1000;
 interface Unclaimed {
   parked: { tab: string; resolve: (won: boolean) => void }[];
   timer?: NodeJS.Timeout;
+  /** A tab took it. */
+  won?: true;
 }
 
 /** Requests out to the open canvas, each waiting for it to say how it went. */
@@ -28,19 +30,24 @@ export class ShellOutcomes {
     private readonly grace = CLAIM_GRACE,
   ) {}
 
-  /** A new request, and what comes of it: null if the canvas never said. */
-  start(patience = this.patience): { requestId: string; outcome: Promise<ShellOutcome | null> } {
+  /** A new request, what comes of it (null if the canvas never said), and whether a tab took it, answered or not. */
+  start(patience = this.patience): {
+    requestId: string;
+    outcome: Promise<ShellOutcome | null>;
+    taken: () => boolean;
+  } {
     const requestId = `o${++this.seq}`;
+    const request: Unclaimed = { parked: [] };
     const outcome = new Promise<ShellOutcome | null>((resolve) => {
       const timer = setTimeout(() => this.finish(requestId, null), patience);
       timer.unref();
-      this.unclaimed.set(requestId, { parked: [] });
+      this.unclaimed.set(requestId, request);
       this.waiting.set(requestId, (value) => {
         clearTimeout(timer);
         resolve(value);
       });
     });
-    return { requestId, outcome };
+    return { requestId, outcome, taken: () => request.won === true };
   }
 
   /**
@@ -63,6 +70,7 @@ export class ShellOutcomes {
 
   private award(requestId: string, request: Unclaimed, tab: string): true {
     this.settle(requestId, request);
+    request.won = true;
     this.preferred = tab;
     return true;
   }

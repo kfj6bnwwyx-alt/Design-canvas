@@ -84,7 +84,7 @@ export function useComments(): CommentsApi {
       retryLoad(
         async () => {
           if (ready.current) return true;
-          const res = await fetch(API);
+          const res = await acting(API);
           const listing = res.ok ? listingOf(await res.json()) : null;
           take(listing);
           return !!listing;
