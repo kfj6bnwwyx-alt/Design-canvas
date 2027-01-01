@@ -179,7 +179,7 @@ export function useShell(): ShellView {
       components,
       outline: view.outline,
       step: view.step,
-      edits: editsDomain(editing, ui, direct),
+      edits: editsDomain(editing, ui, direct, undo.history),
       comments: commentsDomain(comments, commentFlow, { me, names: mentionable(comments.threads, me) }),
       claude: claudeDomain(claude, ui, { ...agents, ...picking, target: askingAbout }),
     },

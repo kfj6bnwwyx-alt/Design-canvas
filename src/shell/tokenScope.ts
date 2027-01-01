@@ -131,7 +131,7 @@ export function colorSections({ title, fits, otherTitle, others, raw }: Scoped):
   const sections = [
     { title, rows: fits },
     { title: otherTitle, rows: others },
-    { title: 'Raw values', rows: raw },
+    { title: 'Used by other tokens', rows: raw },
   ].map((s) => ({ title: s.title, rows: s.rows.filter((c) => !c.elsewhere) }));
   const elsewhere = [...fits, ...others, ...raw].filter((c) => c.elsewhere);
   return [...sections, { title: 'Other pages', rows: elsewhere }].filter((s) => s.rows.length > 0);

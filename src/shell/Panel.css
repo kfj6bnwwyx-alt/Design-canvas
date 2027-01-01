@@ -748,6 +748,7 @@
 
 .panel-tabs [role="tablist"] {
   display: flex;
+  min-width: 0;
 }
 
 .panel-tabs button {
@@ -773,13 +774,39 @@
 
 /* A narrowing panel takes the room from around the labels, which keep their whole words. */
 .panel-tabs [role="tab"] {
-  padding: 0 clamp(1px, calc((100cqw - 198px) / 10), 6px);
+  --tab-side: clamp(1px, calc((100cqw - 198px) / 10), 6px);
+  padding: 0;
+}
+
+/* The room at a tab's sides is drawn apart from its words, so that where they are wide it is given up before they are. */
+.panel-tabs [role="tab"]::before,
+.panel-tabs [role="tab"]::after {
+  content: "";
+  flex: 0 1000 auto;
+  /* A width, not a flex basis: a button's own width counts it. */
+  width: var(--tab-side);
+}
+
+/* Then the words are cut. The tabs drawn as icons keep their size. */
+.panel-tabs [role="tab"]:has(.tab-words) {
+  min-width: 0;
+}
+
+.panel-tabs [role="tab"]:not(:has(.tab-words)) {
+  flex: none;
+}
+
+.panel-tabs .tab-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* At the narrowest the five tabs take the small type too, so that the close button stays. */
 @container (max-width: 215px) {
   .panel-tabs [role="tab"] {
-    padding: 0 1px;
+    --tab-side: 1px;
     font-size: var(--small);
   }
 
@@ -808,6 +835,7 @@
 .panel-tabs .icon {
   align-self: center;
   justify-content: center;
+  flex: none;
   margin-left: auto;
   padding: 0;
   border: 0;

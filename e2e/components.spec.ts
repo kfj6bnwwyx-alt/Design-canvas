@@ -412,7 +412,7 @@ test('after a change to every button, one of another kind that looks different i
   });
 });
 
-test('a change to every button that none of the others took is said to be so', async ({ page }) => {
+test('a change to every button that none of the others took fails, saying so', async ({ page }) => {
   await withFiles({ [HOME]: inCard }, async () => {
     await open(page);
     await pick(page, '.btn', 'button.btn');
@@ -420,10 +420,12 @@ test('a change to every button that none of the others took is said to be so', a
     await changeRadius(page, '12px');
     await send(page);
     await apply(page, { [BUTTON]: styled("children === 'Save' ? { borderRadius: 12 } : undefined") });
-    await expect(state(page)).toContainText('Verified', { timeout: 20_000 });
+    await expect(state(page)).toContainText('Failed', { timeout: 20_000 });
     await expect(state(page)).toContainText(
       'The 1 other didn’t change. It may have been written where this one is used.',
     );
+    // As any failed edit, it can be sent again.
+    await expect(page.getByRole('button', { name: /^Send( 1 edit to Claude)?$/ }).first()).toBeEnabled();
   });
 });
 

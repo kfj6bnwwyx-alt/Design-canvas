@@ -169,7 +169,7 @@ describe('layers in the list', () => {
 
   it('lists the raw values last under their own heading, saying who uses each', () => {
     const t = panel();
-    expect(t.texts('.tokens-raw')).toEqual(['Raw values']);
+    expect(t.texts('.tokens-raw')).toEqual(['Used by other tokens']);
     expect(t.texts('li[data-token] > .token-name')).toEqual(['--action', '--clay']);
     const users = t.host.querySelector<HTMLElement>('li[data-token="--clay"] .token-users');
     expect(users?.textContent).toBe('Used by 3');
@@ -183,7 +183,7 @@ describe('layers in the list', () => {
     type(search, 'action');
     expect(t.texts('.tokens-raw')).toEqual([]);
     type(search, 'clay');
-    expect(t.texts('.tokens-raw')).toEqual(['Raw values']);
+    expect(t.texts('.tokens-raw')).toEqual(['Used by other tokens']);
     expect(t.host.querySelectorAll('.token-list')).toHaveLength(1);
     t.unmount();
   });

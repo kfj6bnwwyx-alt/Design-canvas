@@ -96,7 +96,7 @@ test('a colour token is chosen from a menu, shown on the page, and sent by name 
   await selectCard(page);
   await page.getByRole('button', { name: /^Fill token,/ }).click();
   // No name here says it is a fill, so the raw value `--brand`, which `--link` points at, is listed last.
-  await expect(page.locator('.token-choices .token-group')).toHaveText(['Colours', 'Raw values']);
+  await expect(page.locator('.token-choices .token-group')).toHaveText(['Colours', 'Used by other tokens']);
   await expect(page.locator('.token-choices .token-name')).toHaveText(['--danger', '--link', '--brand']);
   await expect(menuRow(page, '--brand')).toHaveAttribute('aria-checked', 'true');
   await menuRow(page, '--danger').click();
@@ -525,7 +525,7 @@ test('a raw value offers the token that names its use, and one undo goes back to
   await selectOn(page, '/layers.html', '.layered', 'div.layered');
   const box = screen(page, 1).locator('.layered');
   await field(page, 'Border radius').press('Alt+ArrowDown');
-  await page.getByRole('menuitem', { name: /Raw values/ }).click();
+  await page.getByRole('menuitem', { name: /Used by other tokens/ }).click();
   await menuRow(page, '--radius-8').click();
   await expect(box).toHaveCSS('border-top-left-radius', '8px');
   await page.getByRole('button', { name: 'Use --radius-control' }).click();
@@ -535,12 +535,33 @@ test('a raw value offers the token that names its use, and one undo goes back to
   await expect(box).toHaveCSS('border-top-left-radius', '8px');
 });
 
+test('the heading over the raw values is one line in a panel at its narrowest, and in a field’s list', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('canvas:panel-sizes', JSON.stringify({ panel: 200 })));
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  // How many lines the words take, and whether any of them are cut.
+  const laid = (el: Element) => {
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    return { lines: words.getClientRects().length, cut: el.scrollWidth > el.clientWidth };
+  };
+  await page.keyboard.press('Escape');
+  const heading = page.getByRole('region', { name: 'Design tokens' }).locator('.tokens-raw').first();
+  await expect(heading).toHaveText('Used by other tokens');
+  expect(await heading.evaluate(laid)).toEqual({ lines: 1, cut: false });
+  await selectOn(page, '/layers.html', '.layered', 'div.layered');
+  await field(page, 'Border radius').press('Alt+ArrowDown');
+  const fold = page.locator('.token-others-words', { hasText: 'Used by other tokens' });
+  expect(await fold.evaluate(laid)).toEqual({ lines: 1, cut: false });
+});
+
 test('the list keeps raw values apart, and a new token can point at another', async ({ page }) => {
   await selectOn(page, '/layers.html', '.layered', 'div.layered');
   await page.keyboard.press('Escape');
   const tokens = page.getByRole('region', { name: 'Design tokens' });
   await expect(tokens.locator('li[data-token="--clay-500"] .token-users')).toHaveText('Used by 1');
-  await expect(tokens.locator('.tokens-raw').first()).toHaveText('Raw values');
+  await expect(tokens.locator('.tokens-raw').first()).toHaveText('Used by other tokens');
   await tokens.getByRole('button', { name: 'New colour token' }).click();
   const form = page.getByRole('dialog', { name: 'New colour token' });
   await form.getByRole('textbox', { name: 'Name' }).fill('--action-soft');

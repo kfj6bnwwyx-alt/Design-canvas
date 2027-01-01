@@ -21,7 +21,7 @@ export interface GroupInput {
   overridden?: ReadonlyMap<string, string>;
   /** The page's tokens a field can be given: its colours, and its sizes. */
   tokens: TokenChoices;
-  onChange: (prop: StyleProp, value: string) => void;
+  onChange: GroupProps['onChange'];
 }
 
 const NONE: ReadonlyMap<string, string> = new Map();
@@ -75,7 +75,7 @@ export function groupProps({
 /** What of the edits an element's fields read and write. */
 export type ElementEdits = Pick<
   EditsDomain,
-  'scale' | 'scope' | 'changedProps' | 'offScaleProps' | 'replacedProps' | 'overriddenProps' | 'change'
+  'scale' | 'scope' | 'changedProps' | 'offScaleProps' | 'replacedProps' | 'overriddenProps' | 'change' | 'changing'
 >;
 
 /** What the fields of a selected element are given, in the panel and in the bar at it alike. */
@@ -90,8 +90,10 @@ export function elementInput(sel: ElementSelection, edits: ElementEdits, tokens:
     overridden: edits.overriddenProps(sel, scope),
     tokens,
     // What was picked on a snapshot is read, never edited: a preview would be lost with it, and can't be verified.
-    onChange: (prop, value) => {
-      if (!sel.snapshot) edits.change(sel, prop, value, scope);
+    onChange: (prop, value, part) => {
+      if (sel.snapshot) return;
+      edits.changing(`${sel.frameId} ${sel.el.id} ${scope?.media ?? ''} ${prop} ${part ?? ''}`);
+      edits.change(sel, prop, value, scope);
     },
   };
 }

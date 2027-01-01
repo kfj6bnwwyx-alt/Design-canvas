@@ -46,6 +46,7 @@ interface ElementProps {
     | 'replacedProps'
     | 'overriddenProps'
     | 'change'
+    | 'changing'
     | 'resetElement'
     | 'tokens'
   >;

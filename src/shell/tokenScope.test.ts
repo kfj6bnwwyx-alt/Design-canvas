@@ -146,7 +146,7 @@ describe('the headings a colour list is in', () => {
   it('puts this page’s raw values before another page’s tokens', () => {
     expect(names([action, raw, far])).toEqual([
       ['Colours', ['--action']],
-      ['Raw values', ['--clay']],
+      ['Used by other tokens', ['--clay']],
       ['Other pages', ['--far']],
     ]);
   });
@@ -157,7 +157,7 @@ describe('the headings a colour list is in', () => {
     expect(names([text, action, raw, rawText, far])?.map((s) => s[0])).toEqual([
       'Text colours',
       'Other colours',
-      'Raw values',
+      'Used by other tokens',
       'Other pages',
     ]);
   });

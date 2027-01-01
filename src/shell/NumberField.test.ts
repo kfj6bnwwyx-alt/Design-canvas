@@ -244,7 +244,7 @@ describe('NumberField’s list, with the tokens that fit the field first', () =>
     const { input, view } = field('4px', { choices: layered, prop: 'border-radius' });
     openList(input);
     expect(names(view.host)).toEqual(['--radius-control']);
-    expect(folds(view.host).map((f) => f.textContent)).toEqual(['Raw values1', 'Other sizes1']);
+    expect(folds(view.host).map((f) => f.textContent)).toEqual(['Used by other tokens1', 'Other sizes1']);
     act(() => folds(view.host)[0].click());
     expect(names(view.host)).toEqual(['--radius-control', '--radius-8']);
   });

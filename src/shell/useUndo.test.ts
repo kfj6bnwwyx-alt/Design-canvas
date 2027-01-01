@@ -80,3 +80,42 @@ describe('a step that changes nothing', () => {
     expect(t.get().undo.canRedo).toBe(true);
   });
 });
+
+describe('what a person changes in fields', () => {
+  /** Notes stand for the values: each change says what it is of, then lands, as a field's does. */
+  async function typed(subjects: string[][]) {
+    const t = start(at('/'));
+    const ids: string[] = [];
+    for (const [i, saying] of subjects.entries()) {
+      t.run((h) => {
+        for (const subject of saying) h.changing(subject);
+      });
+      ids.push(`n${i}`);
+      t.change(at('/', [...ids]));
+      t.wait(100);
+      // The next event's.
+      await Promise.resolve();
+    }
+    return t;
+  }
+  const left = (t: Awaited<ReturnType<typeof typed>>, press: 'undo' | 'redo') => {
+    t.run((h) => h[press]());
+    return noteIds(t.get().now);
+  };
+
+  it('is one step for one thing changed again and again', async () => {
+    expect(left(await typed([['a width'], ['a width'], ['a width']]), 'undo')).toEqual([]);
+  });
+
+  it('is two steps for two things, however quick, undone and redone one at a time', async () => {
+    const t = await typed([['a width'], ['a height']]);
+    expect(left(t, 'undo')).toEqual(['n0']);
+    expect(left(t, 'undo')).toEqual([]);
+    expect(left(t, 'redo')).toEqual(['n0']);
+    expect(left(t, 'redo')).toEqual(['n0', 'n1']);
+  });
+
+  it('goes by the first of what is said at once, for a field that changes two', async () => {
+    expect(left(await typed([['a width', 'a style'], ['a width']]), 'undo')).toEqual([]);
+  });
+});
