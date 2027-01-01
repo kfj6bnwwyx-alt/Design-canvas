@@ -34,11 +34,14 @@ export function tabBeside(from: string | undefined, key: string, components = fa
   return tabs[(at + by + tabs.length) % tabs.length]?.tab ?? null;
 }
 
-/** A tab drawn as its icon, with the name it has for assistive tech and a pointer over it. */
+/**
+ * What a tab draws. One drawn as its icon has its name for assistive tech and a pointer over it; one drawn as its words
+ * may have them cut where the system's font is wide, and keeps them whole in its title.
+ */
 function faceOf(tab: RightView, label: string, openThreads: number) {
   if (tab === 'comments') return { face: <CommentsFace open={openThreads} />, ...commentsName(openThreads) };
   if (tab === 'components') return { face: <ComponentsIcon />, 'aria-label': label, title: label };
-  return { face: label };
+  return { face: <span className="tab-words">{label}</span>, title: label };
 }
 
 const commentsName = (open: number) => ({
