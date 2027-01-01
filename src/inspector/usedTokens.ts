@@ -16,6 +16,7 @@ import { fontParts } from './fontShorthand.ts';
 import { HeldValues } from './heldValues.ts';
 import { hostSheets, type Matched, matchingStyles, sheetsFor, slotSheets } from './matchingStyles.ts';
 import { valueHolds } from './probe.ts';
+import { KEEP_MS, sheetKey } from './sheetKey.ts';
 import { parentOf } from './snapshot.ts';
 import type { Weight } from './specificity.ts';
 import { partsFor, sourcesOf, type TokenProp } from './tokenSources.ts';
@@ -91,20 +92,6 @@ function ruleCandidates(el: Element, maxRules: number): Candidate[] {
   return matchingStyles(el, maxRules).flatMap(candidatesIn);
 }
 
-let sheetIds = new WeakMap<CSSStyleSheet, number>();
-let nextSheet = 0;
-
-/** A sheet as it is now: which one it is, and how many rules it has. */
-export function sheetKey(sheet: CSSStyleSheet): string {
-  const id = sheetIds.get(sheet) ?? ++nextSheet;
-  sheetIds.set(sheet, id);
-  try {
-    return `${id}:${sheet.cssRules.length}`;
-  } catch {
-    return `${id}:?`;
-  }
-}
-
 const attributesOf = (el: Element): string =>
   Array.from(el.attributes)
     .filter((a) => a.name !== 'style')
@@ -144,9 +131,6 @@ function stamp(el: Element): string {
   ].join('\n');
 }
 
-/** How long a walk is kept: a rule changed in place (no new sheet, no rule added) is seen once it has passed. */
-export const KEEP_MS = 1000;
-
 interface Remembered {
   at: number;
   stamp: string;
@@ -159,7 +143,6 @@ let remembered = new WeakMap<Element, Remembered>();
 /** Forget every walk (tests, and a page whose styles are known to have changed). */
 export function clearUsedTokenCache(): void {
   remembered = new WeakMap();
-  sheetIds = new WeakMap();
 }
 
 /**

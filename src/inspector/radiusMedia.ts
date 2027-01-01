@@ -5,7 +5,7 @@
 import { clip } from '../shared/text.ts';
 import { type Standing, winnerOf } from './cascade.ts';
 import { hostSheets, matchingStyles, sheetsFor, slotSheets } from './matchingStyles.ts';
-import { KEEP_MS, sheetKey } from './usedTokens.ts';
+import { KEEP_MS, sheetKey } from './sheetKey.ts';
 
 const MEDIA_LIMIT = 80;
 
