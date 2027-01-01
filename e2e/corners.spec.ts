@@ -194,11 +194,35 @@ test.describe('on a card whose radius is plain CSS', () => {
     await each(page).click();
     await set(page, 'Top left radius', '0');
     await expectCorners(card, ['0px', '8px', '8px', '8px']);
+    const radius = page.locator('label.field').filter({ has: field(page, 'Border radius') });
+    await expect(radius).not.toHaveAttribute('title', /@media/);
     const edit = await sendOne(page, 'http://localhost:4410');
     expect(edit.changes).toEqual([{ prop: 'border-radius', from: '8px', to: '0px 8px 8px' }]);
     fs.writeFileSync(css, original.replace('border-radius: 8px;', 'border-radius: 0 8px 8px;'));
     await page.request.post('/__canvas/api/edits/status', { data: { id: edit.id, status: 'applied' } });
     await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
     await expect(corner(page, 'Top left')).toHaveValue('0');
+  });
+
+  test('a radius that differs by width is warned of at all widths', async ({ page }) => {
+    await page.goto('/__canvas/');
+    const card = screen(page, 0).locator('.card').first();
+    await expect(card).toBeVisible();
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    await card.evaluate((el) => {
+      const style = el.ownerDocument.createElement('style');
+      style.textContent = '@media (min-width: 5000px) { .card { border-radius: 2px } }';
+      el.ownerDocument.head.append(style);
+    });
+    await card.locator('.card-header').click();
+    await page.getByRole('button', { name: 'Select parent' }).click();
+    await expect(page.locator('.sel-name')).toHaveText('section.card');
+    await each(page).click();
+    await set(page, 'Top left radius', '0');
+    await expectCorners(card, ['0px', '8px', '8px', '8px']);
+    const radius = page.locator('label.field').filter({ has: field(page, 'Border radius') });
+    await expect(radius).toHaveAttribute('title', /@media \(min-width: 5000px\) also sets this radius/);
+    await expect(radius).toHaveClass(/is-off-scale/);
   });
 });

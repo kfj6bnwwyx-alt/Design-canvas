@@ -25,6 +25,8 @@ export interface Matched {
   host?: boolean;
   /** The rule's selector as it reads for the element (a nested rule's made whole), for naming the class that set a value; none for a rule of another tree. */
   selector?: string;
+  /** The `@media` queries it is inside, joined, when any: said only by a walk of every query. */
+  media?: string;
 }
 
 /** What a walk has left to look at and what it has found. */
@@ -39,6 +41,9 @@ interface Walk {
   /** Which tree the sheets being walked are in, and for a slot's root, the slot. */
   from: From;
   slot?: Element;
+  /** Look inside every `@media`, whether or not it holds now, and say which each rule is in. */
+  everyMedia: boolean;
+  media?: string;
 }
 
 /** The sheets whose rules can match this element, in cascade order: its document's, or its open shadow root's. */
@@ -91,18 +96,41 @@ function supports(condition: string): boolean {
 
 type Grouping = CSSRule & { cssRules: CSSRuleList; media?: MediaList; conditionText?: string; containerName?: string };
 
-/** Whether to look inside a rule that holds rules: `@layer` always, `@supports` when it holds, `@media` when it matches now. */
-function opensUp(rule: Grouping, view: Window | null): boolean {
-  if (rule.media) return matchesMedia(view, rule.media.mediaText);
+/**
+ * Whether to look inside a rule that holds rules: `@layer` always, `@supports` when it holds, `@media` when it matches
+ * now (or always, on a walk of every query, which passes over container queries since nothing confirms those).
+ */
+function opensUp(rule: Grouping, w: Walk): boolean {
+  if (rule.media) return w.everyMedia || matchesMedia(w.view, rule.media.mediaText);
+  if (rule.containerName !== undefined) return !w.everyMedia;
   // A container query is followed whatever its container: the browser's own reading confirms what comes of it.
-  if (rule.conditionText !== undefined && rule.containerName === undefined) return supports(rule.conditionText);
-  return true;
+  return rule.conditionText === undefined || supports(rule.conditionText);
+}
+
+/** Walk what is inside a query, with each rule found there told of it. */
+function within(media: string | undefined, w: Walk, walk: () => void): void {
+  if (!w.everyMedia || !media?.trim()) {
+    walk();
+    return;
+  }
+  const around = w.media;
+  w.media = around ? `${around} and ${media}` : media;
+  walk();
+  w.media = around;
 }
 
 /** What a rule whose full selector is `selector` gives the element, if it reaches it. */
 function note(style: CSSStyleDeclaration, selector: string, w: Walk, layer: LayerAt): void {
   const found = reach(w.el, selector, w.from, w.slot);
-  if (found) w.found.push({ style, ...found, layer: layer.order, ...(w.from !== 'own' && { host: true }) });
+  if (found) {
+    w.found.push({
+      style,
+      ...found,
+      layer: layer.order,
+      ...(w.from !== 'own' && { host: true }),
+      ...(w.media && { media: w.media }),
+    });
+  }
 }
 
 /** A nested rule's selector made whole under its parent's. */
@@ -119,8 +147,9 @@ function walkNested(rules: CSSRuleList | undefined, parent: string, w: Walk, lay
     } else if ('style' in rule) {
       // Declarations written straight in a nested group are the parent's own.
       note((rule as CSSStyleRule).style, parent, w, layer);
-    } else if ('cssRules' in rule && opensUp(rule as Grouping, w.view)) {
-      walkNested((rule as Grouping).cssRules, parent, w, inLayer(rule, w, layer));
+    } else if ('cssRules' in rule && opensUp(rule as Grouping, w)) {
+      const group = rule as Grouping;
+      within(group.media?.mediaText, w, () => walkNested(group.cssRules, parent, w, inLayer(rule, w, layer)));
     }
   }
 }
@@ -155,8 +184,10 @@ function walkRule(rule: CSSRule, w: Walk, layer: LayerAt): void {
   const statement = layerStatementNames(rule as never);
   // `@layer a, b;` gives its layers their places, and holds no rules.
   if (statement) for (const name of statement) w.layers.enter(layer, name);
-  else if ('cssRules' in rule && opensUp(rule as Grouping, w.view))
-    walkRules((rule as Grouping).cssRules, w, inLayer(rule, w, layer));
+  else if ('cssRules' in rule && opensUp(rule as Grouping, w)) {
+    const group = rule as Grouping;
+    within(group.media?.mediaText, w, () => walkRules(group.cssRules, w, inLayer(rule, w, layer)));
+  }
 }
 
 function walkRules(rules: CSSRuleList, w: Walk, layer: LayerAt): void {
@@ -167,9 +198,10 @@ function walkRules(rules: CSSRuleList, w: Walk, layer: LayerAt): void {
 }
 
 function walkSheet(sheet: CSSStyleSheet, w: Walk, layer: LayerAt = UNLAYERED): void {
-  if (sheet.disabled || !matchesMedia(w.view, sheet.media?.mediaText ?? '')) return;
+  const media = sheet.media?.mediaText ?? '';
+  if (sheet.disabled || !(w.everyMedia || matchesMedia(w.view, media))) return;
   try {
-    walkRules(sheet.cssRules, w, layer);
+    within(media, w, () => walkRules(sheet.cssRules, w, layer));
   } catch {
     // Not readable (another origin's without CORS, or still loading): passed over.
   }
@@ -190,11 +222,12 @@ function walkTree(sheets: CSSStyleSheet[], w: Walk, from: From, slot?: Element):
  * `@media` that matches now counts, and so does a rule nested in another (its selector is the browser's own reading of `&`). An
  * element inside a shadow root also gets its root's rules that start at the `:host`; one that hosts an open root, that
  * root's `:host` rules that name the host; one shown through a slot, the slot root's `::slotted` rules. The last two
- * lose to the page around them for normal declarations (cascade.ts).
+ * lose to the page around them for normal declarations (cascade.ts). With `everyMedia` the rules of queries that don't
+ * hold count too, each found rule saying its query.
  */
-export function matchingStyles(el: Element, maxRules: number): Matched[] {
+export function matchingStyles(el: Element, maxRules: number, everyMedia = false): Matched[] {
   const view = el.ownerDocument.defaultView;
-  const walk: Walk = { el, view, left: maxRules, found: [], layers: new LayerOrder(), from: 'own' };
+  const walk: Walk = { el, view, left: maxRules, found: [], layers: new LayerOrder(), from: 'own', everyMedia };
   walkTree(sheetsFor(el), walk, 'own');
   walkTree(hostSheets(el), walk, 'host');
   for (const slot of slotsOf(el)) walkTree(sheetsAround(slot), walk, 'slot', slot);

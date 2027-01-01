@@ -19,6 +19,8 @@ export interface GroupInput {
   replaced: ReadonlyMap<string, string>;
   /** Changed props a class under a width variant sets at this screen's width, with that class. */
   overridden?: ReadonlyMap<string, string>;
+  /** The width query that sets the radius, when a change made here is for all widths and is written as CSS values. */
+  radiusMedia?: string;
   /** The page's tokens a field can be given: its colours, and its sizes. */
   tokens: TokenChoices;
   onChange: (prop: StyleProp, value: string) => void;
@@ -41,9 +43,22 @@ function warningFor(
   return offScale.has(prop) ? OFF_SCALE : undefined;
 }
 
-/** A field's whole warning: the guardrail's, and on a changed field the class that sets it under the pointer or the focus. */
-function fieldWarning(guard: string | undefined, passing: string | null | undefined): string | undefined {
-  return [guard, passing && passingWarning(passing)].filter(Boolean).join('\n') || undefined;
+/** What a changed radius says where the page's own width rules set it too. */
+export const radiusByWidth = (media: string): string =>
+  `@media ${media} also sets this radius: a change at all widths may write this screen’s corners there too.`;
+
+/**
+ * A field's whole warning: the guardrail's, and on a changed field the class that sets it under the pointer or the
+ * focus, and on a changed radius the width query that sets it.
+ */
+function fieldWarning(
+  guard: string | undefined,
+  passing: string | null | undefined,
+  media: string | undefined,
+): string | undefined {
+  return (
+    [guard, passing && passingWarning(passing), media && radiusByWidth(media)].filter(Boolean).join('\n') || undefined
+  );
 }
 
 export function groupProps({
@@ -53,6 +68,7 @@ export function groupProps({
   offScale,
   replaced,
   overridden = NONE,
+  radiusMedia,
   tokens,
   onChange,
 }: GroupInput): GroupProps {
@@ -64,6 +80,7 @@ export function groupProps({
       fieldWarning(
         partOfFont(prop, changed.has(prop), el.fontToken) ?? warningFor(prop, replaced, offScale, overridden),
         changed.has(prop) ? scale.passing?.(prop, el.classes) : null,
+        prop === 'border-radius' && changed.has(prop) ? radiusMedia : undefined,
       ),
     colors: tokens.colors,
     sizes: tokens.sizes,
@@ -88,6 +105,8 @@ export function elementInput(sel: ElementSelection, edits: ElementEdits, tokens:
     offScale: edits.offScaleProps(sel, scope),
     replaced: edits.replacedProps(sel, scope),
     overridden: edits.overriddenProps(sel, scope),
+    // Only plain CSS: with a framework the classes under width variants are what says it (`overridden`).
+    radiusMedia: !scope && edits.scale.css === 'none' ? sel.el.radiusMedia : undefined,
     tokens,
     // What was picked on a snapshot is read, never edited: a preview would be lost with it, and can't be verified.
     onChange: (prop, value) => {
