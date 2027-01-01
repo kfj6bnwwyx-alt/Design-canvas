@@ -43,6 +43,20 @@ export function markersOf(turns: Turn[], latest: AgentStatus | null, sayings: Ag
   return [...runs, ...sessions.map((status, i) => ({ key: `session ${i}`, label: 'C', status }))];
 }
 
+type Spot = { x: number; y: number } | null;
+
+/** Where a mark goes, or why that couldn't be worked out. */
+export type Placing = { at: Spot } | { error: unknown };
+
+/** One that fails keeps what it threw for that mark to throw as it's drawn, in its own boundary: the others stand. */
+export function placing(find: () => Spot): Placing {
+  try {
+    return { at: find() };
+  } catch (error) {
+    return { error };
+  }
+}
+
 /** Which marks have another before them at the very same spot, and so go beside it instead of on it. */
-export const besideAnother = (spots: ({ x: number; y: number } | null)[]): boolean[] =>
+export const besideAnother = (spots: Spot[]): boolean[] =>
   spots.map((at, i) => !!at && spots.slice(0, i).some((other) => other?.x === at.x && other.y === at.y));

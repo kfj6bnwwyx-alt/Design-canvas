@@ -146,6 +146,8 @@ export interface BoardDomain
   renameDoc: RenameDoc;
   /** Back to the page a link followed on a screen's last-seen snapshot left (snapshotTrail.ts). */
   snapshotBack: (frameId: string) => void;
+  /** A screen's live page has gone, though the screen stays. */
+  pageLeaving: (frameId: string) => void;
   /** What an action on the board couldn't do, said over it. */
   trouble: Trouble;
   /** The target app. */
@@ -373,6 +375,7 @@ interface BoardParts
     | 'activityFailed'
     | 'renameDoc'
     | 'snapshotBack'
+    | 'pageLeaving'
     | 'trouble'
     | 'newScreen'
   > {

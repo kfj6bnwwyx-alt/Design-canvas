@@ -51,7 +51,7 @@
 }
 
 /* Over the board, or a dialog: a box of its own to be read against. */
-:is(.part-float, .part-dialog, .part-card) > .part-crash {
+:is(.part-float, .part-dialog, .part-card, .part-on-screen) > .part-crash {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg-input);
@@ -108,6 +108,30 @@
 .part-card {
   position: absolute;
   width: 220px;
+}
+
+/* On a screen, as wide on screen at any zoom as the screen and no wider (zoomStyle.ts): in its corner where the screen
+   itself failed, where its name bar was, or below it for what lies over the page. */
+.part-on-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  transform-origin: 0 0;
+}
+
+.part-on-screen.is-above {
+  top: auto;
+  bottom: 100%;
+  transform-origin: 0 100%;
+}
+
+.part-on-screen.is-below {
+  top: 100%;
+}
+
+.device.is-failed {
+  background: var(--bg-input);
 }
 
 /* Buttons that read as buttons: alone in a box, the faint text of a toolbar's looks switched off. */

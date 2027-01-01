@@ -590,7 +590,7 @@ Each panel, view, card, overlay and dialog fails by itself (`src/shell/PartBound
 
 | Gap | What happens | Way out | Size |
 |---|---|---|---|
-| Screens, lines and Claude's markers have no boundary | An error while drawing a screen's name bar or snapshot, a line or a marker on the board still shows *The canvas stopped drawing* | A boundary for each, once one is seen to fail | Small |
+| What is only there while something is being drawn has no boundary | Each screen, line and marker of Claude's fails by itself, but an error in the dot grid, the rectangle of a screen being drawn or the points a dragged line can take still shows *The canvas stopped drawing*. A line or a marker that can't be drawn is simply not there, with the reason in the browser's console only | A boundary for each, once one is seen to fail | Small |
 | What fails outside drawing | A boundary catches what is thrown while drawing and in effects, not in a click, a message or a timer | As React does it | |
 | A document that was being written | If the open document's dialog fails, what was typed and not yet saved may be lost. The formatted editor has a fallback of its own | Keep the draft outside the dialog, as Claude's message is | Small |
 | Claude's panel failing whole | A yes waiting can't be given until *Try again* draws the panel, and while the panel shows, *Controls* has no *Send*. Nothing is lost: both are still waiting. Where only the conversation fails, *Send* stays | | |

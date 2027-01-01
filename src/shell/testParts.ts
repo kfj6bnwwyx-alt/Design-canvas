@@ -12,6 +12,12 @@ export const standIn =
     return createElement('i', { 'data-part': name }, children);
   };
 
+/** The same for one of many: each is the part `nameOf` makes of what it's given. */
+export const standInFor =
+  <P>(nameOf: (props: P) => string) =>
+  (props: P) =>
+    standIn(nameOf(props))();
+
 /** What says it failed, for each part that did. */
 export const failures = (host: ParentNode): string[] =>
   [...host.querySelectorAll('.part-crash p')].map((p) => p.textContent ?? '');

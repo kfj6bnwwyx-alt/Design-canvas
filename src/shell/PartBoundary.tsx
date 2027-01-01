@@ -141,6 +141,9 @@ export const floating = (words: ReactNode) => <div className="part-float">{words
 /** The same for what lies beside the board rather than on it: from the top, so that the two never meet. */
 export const floatingTop = (words: ReactNode) => <div className="part-float is-top">{words}</div>;
 
+/** For what has no place for words, a line or a marker on the board: it isn't there, and the console says why. */
+export const unseen = () => null;
+
 /** Words of a dialog, in the middle of the window. The board's keys stay off behind it, as behind the dialog. */
 export const inDialog = (words: ReactNode) => (
   <div className="part-dialog" data-over-board>

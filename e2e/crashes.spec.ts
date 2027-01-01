@@ -85,3 +85,78 @@ test('Activity failing leaves Claude’s panel, the board and what’s typed', a
   await expect(crash(page, 'Activity')).toHaveCount(0);
   await expectBoardAsItWas(page);
 });
+
+/** Make drawing what matches `selector` throw, from now on; null for nothing. */
+const breakDrawing = (page: Page, selector: string | null) =>
+  page.evaluate((value) => {
+    const win = window as { __breaks?: string | null; __breakable?: boolean };
+    win.__breaks = value;
+    if (win.__breakable) return;
+    win.__breakable = true;
+    const real = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (this: Element, ...args) {
+      if (win.__breaks && this.matches(win.__breaks)) throw new Error('broken on purpose');
+      return real.apply(this, args);
+    };
+  }, selector);
+
+async function openTwoScreens(page: Page) {
+  const frames = ['one', 'two'].map((n, i) => ({ id: `f_${n}`, path: '/', device: 'Mobile', x: i * 700, y: 0 }));
+  const board = { version: 2, frames, notes: [], connectors: [] };
+  await page.request.post('/__canvas/api/board/saved', { data: board });
+  await page.goto('/__canvas/');
+  for (const i of [0, 1]) await expect(screen(page, i).locator('canvas-inspector-overlay')).toBeAttached();
+  for (const i of [0, 1])
+    await screen(page, i)
+      .locator('body')
+      .evaluate((el) => el.setAttribute('data-kept', 'yes'));
+}
+const device = (page: Page, id: string) => page.locator(`[data-canvas-item="frame:${id}"]`);
+const pageIn = (page: Page, id: string) => device(page, id).locator('> iframe').contentFrame().locator('body');
+
+test('a screen’s name bar failing leaves its page running, and Try again draws it', async ({ page }) => {
+  await openTwoScreens(page);
+  await breakDrawing(page, '.device-name-input');
+  await device(page, 'f_one').locator('.device-label').dblclick();
+  await expect(device(page, 'f_one').getByRole('alert')).toContainText('The name bar stopped working.');
+  for (const id of ['f_one', 'f_two']) await expect(pageIn(page, id)).toHaveAttribute('data-kept', 'yes');
+
+  await breakDrawing(page, null);
+  await device(page, 'f_one').getByRole('button', { name: 'Try again' }).click();
+  await expect(device(page, 'f_one').locator('.device-label')).toBeVisible();
+  for (const id of ['f_one', 'f_two']) await expect(pageIn(page, id)).toHaveAttribute('data-kept', 'yes');
+});
+
+test('a screen failing leaves the other screen’s page, comes back on Try again, and can be deleted as it is', async ({
+  page,
+}) => {
+  await openTwoScreens(page);
+  // A picked screen's page is where Tab goes, which is written on its frame: that is what fails, as its name is pressed.
+  const fail = async () => {
+    await page.keyboard.press('Escape');
+    await breakDrawing(page, '[data-canvas-item="frame:f_one"] > iframe');
+    await device(page, 'f_one').locator('.device-label').click();
+    await expect(device(page, 'f_one').getByRole('alert')).toContainText('Screen stopped working.');
+    await breakDrawing(page, null);
+  };
+  const before = await device(page, 'f_one').boundingBox();
+  await fail();
+  const after = await device(page, 'f_one').boundingBox();
+  expect(after?.width).toBeCloseTo(before?.width ?? 0, 0);
+  expect(after?.height).toBeCloseTo(before?.height ?? 0, 0);
+  await expect(pageIn(page, 'f_two')).toHaveAttribute('data-kept', 'yes');
+
+  await device(page, 'f_one').getByRole('button', { name: 'Try again' }).click();
+  await expect(pageIn(page, 'f_one').locator('.card-header')).toBeVisible();
+
+  await fail();
+  const box = await device(page, 'f_one').boundingBox();
+  if (!box) throw new Error('the screen is not on the board');
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.click(middle.x, middle.y);
+  await expect(device(page, 'f_one')).toHaveClass(/is-selected/);
+  await page.mouse.click(middle.x, middle.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(device(page, 'f_one')).toHaveCount(0);
+  await expect(pageIn(page, 'f_two')).toHaveAttribute('data-kept', 'yes');
+});

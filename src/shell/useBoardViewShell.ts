@@ -167,6 +167,7 @@ export function useBoardViewShell(options: Options) {
       docs,
       target: options.target,
       connected: status.connected,
+      pageLeaving: status.pageLeaving,
       pointing: options.pointing,
       lineRects: commentFlow.pinRects,
       working: working.marks,
