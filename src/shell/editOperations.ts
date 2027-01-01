@@ -303,6 +303,10 @@ export function regroup(work: EditWork, was: EditPages, skip: IsInSource = () =>
   }
 }
 
+/** The CSS values behind the selected element's changes (`TrackedEdit.values`). */
+export const valuesOfSelected = ({ latest, previews, context }: EditWork, { frameId, el }: ElementSelection) =>
+  editFor(latest.current, el, previews.groupOf(frameId), context)?.values;
+
 /** The changes on the selected element that apply in this scope. */
 export const changesInScope = (
   { latest, previews, context }: EditWork,

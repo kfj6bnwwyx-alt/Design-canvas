@@ -27,6 +27,7 @@ import {
   resetElement,
   resetEverything,
   restoreList,
+  valuesOfSelected,
 } from './editOperations.ts';
 import { editPreviews } from './editPreviews.ts';
 import { placedInstances } from './placedInstances.ts';
@@ -191,7 +192,7 @@ export function useEdits(
     restorePreview: previews.restorePreview,
     changedProps: (sel, scope) => changedIn(changesInScope(work, sel, scope)),
     offScaleProps: (sel, scope) => offScaleIn(changesInScope(work, sel, scope)),
-    replacedProps: (sel, scope) => replacedIn(changesInScope(work, sel, scope)),
+    replacedProps: (sel, scope) => replacedIn(changesInScope(work, sel, scope), valuesOfSelected(work, sel)),
     overriddenProps: (sel, scope) => overriddenIn(changesInScope(work, sel, scope)),
   };
 }

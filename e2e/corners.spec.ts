@@ -204,6 +204,29 @@ test.describe('on a card whose radius is plain CSS', () => {
     await expect(corner(page, 'Top left')).toHaveValue('0');
   });
 
+  test('a number over a corner’s own token is warned of, naming only that one', async ({ page }) => {
+    await page.goto('/__canvas/');
+    const card = screen(page, 0).locator('.card').first();
+    await expect(card).toBeVisible();
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    await card.evaluate((el) => {
+      const style = el.ownerDocument.createElement('style');
+      style.textContent = ':root { --a: 4px; --b: 6px } .card.card { border-radius: var(--a) 0 var(--b) 0 }';
+      el.ownerDocument.head.append(style);
+    });
+    await card.locator('.card-header').click();
+    await page.getByRole('button', { name: 'Select parent' }).click();
+    await expect(page.locator('.sel-name')).toHaveText('section.card');
+    const radius = page.locator('label.field').filter({ has: field(page, 'Border radius') });
+    await set(page, 'Top left radius', '12');
+    await expectCorners(card, ['12px', '0px', '6px', '0px']);
+    await expect(radius).toHaveAttribute('title', /Replaces the token --a:/);
+    await expect(page.locator('.changes .off-scale')).toHaveText('Replaces the token --a');
+    await set(page, 'Border radius', '3');
+    await expect(page.locator('.changes .off-scale')).toHaveText('Replaces the tokens --a, --b');
+  });
+
   test('a radius that differs by width is warned of at all widths', async ({ page }) => {
     await page.goto('/__canvas/');
     const card = screen(page, 0).locator('.card').first();
