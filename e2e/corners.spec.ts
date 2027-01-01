@@ -204,6 +204,68 @@ test.describe('on a card whose radius is plain CSS', () => {
     await expect(corner(page, 'Top left')).toHaveValue('0');
   });
 
+  async function pickPlainCard(page: Page) {
+    await page.goto('/__canvas/');
+    const card = screen(page, 0).locator('.card').first();
+    await expect(card).toBeVisible();
+    await inspectorStarted(page, 0);
+    await screenSettled(page, 0);
+    // A screen with a height of its own doesn't follow its page's, whose resize would measure the selection anyway.
+    await page.locator('.device-label').first().click();
+    const height = page.getByRole('textbox', { name: 'Screen height' });
+    await height.fill('900');
+    await height.press('Enter');
+    await expect.poll(() => card.evaluate(() => innerHeight)).toBe(900);
+    await screenSettled(page, 0);
+    await card.locator('.card-header').click();
+    await page.getByRole('button', { name: 'Select parent' }).click();
+    await expect(page.locator('.sel-name')).toHaveText('section.card');
+    await each(page).click();
+    return card;
+  }
+
+  const writeRadius = (radius: string) =>
+    fs.writeFileSync(css, original.replace('border-radius: 8px;', `border-radius: ${radius};`));
+
+  test('a hot update that lands after the check has begun still reaches the fields', async ({ page }) => {
+    test.setTimeout(60_000);
+    const card = await pickPlainCard(page);
+    await set(page, 'Top left radius', '0');
+    const edit = await sendOne(page, 'http://localhost:4410');
+    await page.request.post('/__canvas/api/edits/status', { data: { id: edit.id, status: 'applied' } });
+    // The check has taken the preview away and the source says nothing new yet.
+    await expectCorners(card, ['8px', '8px', '8px', '8px']);
+    await expect(corner(page, 'Top left')).toHaveValue('8');
+    writeRadius('0 8px 8px');
+    await expect(page.locator('.edit-state')).toHaveText('Verified', { timeout: 20_000 });
+    await expect(corner(page, 'Top left')).toHaveValue('0');
+  });
+
+  test('a change to the styles keeps what is being typed, and is told once and no more', async ({ page }) => {
+    const card = await pickPlainCard(page);
+    await page.evaluate(() => {
+      const counted = window as unknown as { reports: number };
+      counted.reports = 0;
+      addEventListener('message', (e) => {
+        if (e.data?.type === 'selected' && e.data.again) counted.reports++;
+      });
+    });
+    const reports = () => page.evaluate(() => (window as unknown as { reports: number }).reports);
+    await field(page, 'Border radius').fill('3');
+    writeRadius('12px');
+    await expectCorners(card, ['12px', '12px', '12px', '12px']);
+    await expect(corner(page, 'Top left')).toHaveValue('12');
+    await expect(field(page, 'Border radius')).toHaveValue('3');
+    await expect(field(page, 'Border radius')).toBeFocused();
+    await page.waitForTimeout(1000);
+    const told = await reports();
+    expect(told).toBeLessThanOrEqual(2);
+    await page.waitForTimeout(1500);
+    expect(await reports()).toBe(told);
+    await field(page, 'Border radius').press('Enter');
+    await expectCorners(card, ['3px', '3px', '3px', '3px']);
+  });
+
   test('a number over a corner’s own token is warned of, naming only that one', async ({ page }) => {
     await page.goto('/__canvas/');
     const card = screen(page, 0).locator('.card').first();

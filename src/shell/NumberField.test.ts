@@ -313,3 +313,21 @@ describe('scrubbing', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('NumberField when its value changes underneath', () => {
+  const over = { label: '', name: 'f', step: (n: number, s: number) => n + s };
+
+  it('keeps what is being typed, and drops a draft nobody is in', () => {
+    const { input, view, onChange } = field('8px');
+    const next = (value: string) => view.rerender(createElement(NumberField, { ...over, value, onChange }));
+    document.body.append(view.host);
+    act(() => input.focus());
+    type(input, '3');
+    next('12px');
+    expect(input.value).toBe('3');
+    press(input, 'ArrowUp');
+    expect(onChange).toHaveBeenLastCalledWith('13px');
+    expect(input.value).toBe('12');
+    view.unmount();
+  });
+});

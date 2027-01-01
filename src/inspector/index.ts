@@ -24,6 +24,7 @@ import { Previews } from './previews.ts';
 import { pageTitle } from './privateEchoes.ts';
 import { countReach } from './reachCount.ts';
 import { ElementRegistry } from './registry.ts';
+import { RestyledReport } from './restyledReport.ts';
 import { ScriptLoads } from './scriptLoads.ts';
 import { SheetCells } from './sheetCells.ts';
 import { handleShellMessage, type InspectorParts } from './shellMessages.ts';
@@ -177,7 +178,15 @@ function createParts(send: (msg: InspectorMessage) => void, holdMotion: (hold: b
   // A page that sets its own adoptedStyleSheets drops the preview; it is put back as the pointer comes over, as the shield is.
   const tokenPreview = new TokenPreview();
   refreshOnPointer(tokenPreview);
-  const styles = new StyleChanges(document, (count) => send({ type: 'styles-changed', count }));
+  const restyled = new RestyledReport(
+    () => picker.selected,
+    () => picker.report(),
+  );
+  restyled.follow(document);
+  const styles = new StyleChanges(document, (count) => {
+    send({ type: 'styles-changed', count });
+    restyled.soon();
+  });
   const scripts = new ScriptLoads();
   const themeFollow = new ThemeFollow(document, send);
   const treeWatch = new TreeWatch(document, () => send({ type: 'tree-changed' }));
