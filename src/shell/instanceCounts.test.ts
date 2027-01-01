@@ -47,6 +47,8 @@ describe('InstanceCounts', () => {
       unsure: false,
       unmarked: false,
       first: 'b',
+      told: false,
+      tells: false,
     });
   });
 
@@ -118,8 +120,68 @@ describe('InstanceCounts', () => {
   });
 });
 
+describe('what a page’s own build tells', () => {
+  const said = (countable: 'yes' | 'some' | 'no', a: object, b?: object) => {
+    const counts = new InstanceCounts();
+    counts.start('Card', of, 0);
+    const id = counts.ask()?.requestId ?? '';
+    counts.answered('a', found(id, 2, a));
+    if (b) counts.answered('b', found(id, 1, b));
+    return onBoardText(ofCountable(counts.summary(frames, standing), countable));
+  };
+
+  it('counts one whose own elements could not, and all of one they sometimes could', () => {
+    for (const countable of ['yes', 'some', 'no'] as const)
+      expect(said(countable, { told: true }, { told: true }), countable).toBe('3 on 2 screens');
+    expect(said('no', { told: true, unsure: true }, { told: true })).toBe('About 3 on 2 screens');
+    expect(said('no', { told: true })).toBe('2 on 1 screen so far');
+  });
+
+  it('may be short where one page doesn’t know the component, or has no such build', () => {
+    for (const other of [{ told: false }, {}]) {
+      expect(said('no', { told: true }, other)).toBe('At least 3 on 2 screens');
+      expect(said('some', { told: true }, other)).toBe('At least 3 on 2 screens');
+      expect(said('yes', { told: true }, other)).toBe('3 on 2 screens');
+    }
+    expect(said('no', {}, {})).toBe('The canvas can’t count these here');
+  });
+
+  it('is waited for quietly: with no build known to tell, one screen is woken and no more', () => {
+    const counts = new InstanceCounts();
+    const begin = () => {
+      counts.start('Card', of, 0, true);
+      return counts.ask()?.requestId ?? '';
+    };
+    const resting = { ...standing, isResting: () => true };
+    const id = begin();
+    expect([counts.wants('a'), counts.wants('b')]).toEqual([true, true]);
+    counts.woke('a', 0);
+    expect(counts.wants('b')).toBe(false);
+    counts.answered('a', found(id, 0));
+    expect(counts.wants('b')).toBe(false);
+    expect(counts.summary(frames, { ...resting, now: GIVE_UP + 1 }).waiting).toBe(0);
+    // Once a page has told of one, they are all asked, of the next component too.
+    counts.answered('a', found(id, 0, { told: false }));
+    expect(counts.wants('b')).toBe(true);
+    begin();
+    counts.woke('a', 0);
+    expect(counts.wants('b')).toBe(true);
+    expect(onBoardText(ofCountable(counts.summary(frames, standing), 'no'))).toBe('Counting…');
+  });
+});
+
 describe('ofCountable', () => {
-  const on = { count: 0, screens: 0, waiting: 0, atLeast: false, unsure: false, unmarked: false, first: null };
+  const on = {
+    count: 0,
+    screens: 0,
+    waiting: 0,
+    atLeast: false,
+    unsure: false,
+    unmarked: false,
+    first: null,
+    told: false,
+    tells: false,
+  };
   it('never says none of a component whose instances can’t be told, nor that it is all of one with several forms', () => {
     expect(onBoardText(ofCountable(on, 'no'))).toBe('The canvas can’t count these here');
     expect(onBoardText(ofCountable(on, 'some'))).toBe('None found so far');
@@ -129,7 +191,17 @@ describe('ofCountable', () => {
 });
 
 describe('onBoardText', () => {
-  const sum = { count: 9, screens: 4, waiting: 0, atLeast: false, unsure: false, unmarked: false, first: 'a' };
+  const sum = {
+    count: 9,
+    screens: 4,
+    waiting: 0,
+    atLeast: false,
+    unsure: false,
+    unmarked: false,
+    first: 'a',
+    told: false,
+    tells: false,
+  };
   it('says the count and screens, how certain, and what is still coming', () => {
     expect(onBoardText(sum)).toBe('9 on 4 screens');
     expect(onBoardText({ ...sum, count: 1, screens: 1, atLeast: true })).toBe('At least 1 on 1 screen');

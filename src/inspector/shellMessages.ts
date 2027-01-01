@@ -7,7 +7,7 @@ import { pageArrived } from './arrival.ts';
 import { candidatesFor } from './candidates.ts';
 import { probeClasses } from './classProbe.ts';
 import { findLater } from './findLater.ts';
-import type { InstanceMarks } from './instances.ts';
+import type { InstanceMarks } from './instanceMarks.ts';
 import type { BoardUse } from './inUse.ts';
 import { measureStyles } from './measure.ts';
 import { readAt } from './measureAt.ts';

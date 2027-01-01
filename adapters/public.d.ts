@@ -5,6 +5,10 @@ export interface CanvasSourceOptions {
   exclude?: RegExp;
 }
 
-/** Has each host element of the project's own pages say where it is written, in Vite's dev server only. */
+/**
+ * In Vite's dev server only: has each host element of the project's own pages say where it is written, and in a React
+ * app the page say, when the canvas asks, which elements each component drew. No component is given a prop, and nothing
+ * it draws changes but for the `data-canvas-source` attribute.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: a Vite plugin, whichever version of Vite the project's types are of
 export function canvasSource(options?: CanvasSourceOptions): any;

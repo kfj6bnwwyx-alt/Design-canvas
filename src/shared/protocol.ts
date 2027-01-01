@@ -362,7 +362,8 @@ export type InspectorMessage =
   | { type: 'placed'; id: string; place: string; count: number; capped: boolean; settled: boolean }
   /**
    * The answer to `show-instances`: how many instances of the component show here. `unsure` where some were told apart
-   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted.
+   * only by where they sit; `marked` false for a page with no source marks, where nothing can be counted. `told` where
+   * the page's own build answers such questions (componentsAsked.ts): false when it doesn't know this component.
    */
   | {
       type: 'instances-found';
@@ -371,6 +372,7 @@ export type InspectorMessage =
       unsure?: boolean;
       capped: boolean;
       marked: boolean;
+      told?: boolean;
       settled: boolean;
     }
   /** The fonts a draft's words are to be in that didn't load, as `Inter 700`; said again when that changes (missingFonts.ts). */

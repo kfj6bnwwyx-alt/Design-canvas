@@ -10,6 +10,8 @@ const on = (more: Partial<OnBoard>): OnBoard => ({
   unsure: false,
   unmarked: false,
   first: 'a',
+  told: false,
+  tells: false,
   ...more,
 });
 const note = (o: OnBoard | null, more: object = {}) =>
