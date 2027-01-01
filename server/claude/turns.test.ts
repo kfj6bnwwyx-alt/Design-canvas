@@ -96,6 +96,16 @@ describe('fromReply', () => {
     expect(underway.size).toBe(0);
   });
 
+  it('says of a command that ran and failed that it failed, not that it never ran', () => {
+    const line = (exited?: true) => {
+      const underway: ToolsUnderway = new Map([['u1', 'Ran npm test']]);
+      const done = fromReply({ type: 'tool-result', id: 'u1', failed: true, ...(exited && { exited }) }, underway);
+      return done?.change?.(turn('a', 'running')).parts;
+    };
+    expect(line(true)).toEqual([{ kind: 'tool', text: 'Failed: npm test' }]);
+    expect(line()).toEqual([{ kind: 'tool', text: "Didn't run npm test" }]);
+  });
+
   it('says nothing for a result it never saw begin, or one it already gave', () => {
     const underway: ToolsUnderway = new Map();
     expect(fromReply({ type: 'tool-result', id: 'zz', failed: false }, underway)).toBeNull();

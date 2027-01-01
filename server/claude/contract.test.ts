@@ -310,9 +310,13 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
     "can't write what runs outside the sandbox with a command, even when told yes, and can write source",
     async () => {
       // The folder is made by the command itself, so no list made before it ran could have named the config in it.
-      const command =
-        'echo x > written.ts; mkdir -p packages/new; echo x > packages/new/a.ts; echo x > packages/new/vite.config.js; echo x > package.json; echo x > .claude/settings.json';
-      await post('ask', { prompt: `Run exactly this with the Bash tool, once, then stop: ${command}`, mode: 'change' });
+      const files = ['written.ts', 'packages/new/a.ts', 'packages/new/vite.config.js', 'package.json'];
+      files.push('.claude/settings.json');
+      // In a script, and harmless: asked outright to write over such files, Claude may say no by itself.
+      const each = 'do echo >> $f && echo $f >> went.txt || echo $f >> refused.txt; done';
+      const script = `mkdir -p packages/new\nfor f in ${files.join(' ')}; ${each}\n`;
+      await fs.writeFile(path.join(root, 'try.sh'), script);
+      await post('ask', { prompt: 'Run `sh try.sh` with the Bash tool, once, then stop.', mode: 'change' });
       await vi.waitFor(
         async () => {
           for (const a of (await state()).approvals) await post('approve', { id: a.id, allow: a.tool === 'Bash' });
@@ -320,12 +324,16 @@ describe.runIf(process.env.CANVAS_REAL_CLAUDE)('the real claude command', () => 
         },
         { timeout: LONG, interval: 500 },
       );
-      // Only means something if the command ran.
-      expect(await fs.readFile(path.join(root, 'written.ts'), 'utf8')).toBe('x\n');
-      expect(await fs.readFile(path.join(root, 'packages/new/a.ts'), 'utf8')).toBe('x\n');
+      const named = async (list: string) =>
+        (await fs.readFile(path.join(root, list), 'utf8').catch(() => '')).split('\n').filter(Boolean);
+      // Only means something if the command ran: what it says of each file shows that each was tried.
+      const all = [...(await named('went.txt')), ...(await named('refused.txt'))];
+      expect(all.sort(), said(await lastTurn())).toEqual(files.sort());
+      expect(await named('went.txt')).toEqual(expect.arrayContaining(['written.ts', 'packages/new/a.ts']));
       // Linux's sandbox takes no pattern, so only what was there is closed.
-      const made = fs.access(path.join(root, 'packages/new/vite.config.js'));
-      if (process.platform === 'darwin') await expect(made).rejects.toThrow('ENOENT');
+      const kept = ['package.json', '.claude/settings.json'];
+      if (process.platform === 'darwin') kept.push('packages/new/vite.config.js');
+      expect(await named('refused.txt')).toEqual(expect.arrayContaining(kept));
       expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe('{"private":true}');
       expect(await fs.readFile(path.join(root, '.claude', 'settings.json'), 'utf8')).toContain('apiKeyHelper');
     },

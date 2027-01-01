@@ -9,7 +9,7 @@ import {
 import type { RanWith } from '../../src/shared/runChoice.ts';
 import type { RunCost } from '../../src/shared/runCost.ts';
 import { aboutTarget } from './prompt.ts';
-import { describeTool, didntHappen, type StreamEvent } from './stream.ts';
+import { describeTool, failedLine, type StreamEvent } from './stream.ts';
 
 /** How much of the conversation the panel keeps. */
 const MAX_TURNS = 40;
@@ -110,5 +110,5 @@ export function fromReply(
   const line = underway.get(event.id);
   if (!line) return null;
   underway.delete(event.id);
-  return { change: withLine(event.failed ? didntHappen(line) : line) };
+  return { change: withLine(event.failed ? failedLine(line, event.exited) : line) };
 }

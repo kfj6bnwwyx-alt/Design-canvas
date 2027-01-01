@@ -106,7 +106,10 @@ export function readCodexNotification(method: string, params: Json): RunEvent[] 
     return tool ? [tool] : [];
   }
   if (method === 'item/completed' && TOOL_ITEMS.has(String(item.type))) {
-    return [{ type: 'tool-result', id: item.id, failed: DIDNT_WORK.has(String(item.status)) }];
+    const exited = item.status === 'failed' && typeof item.exitCode === 'number';
+    return [
+      { type: 'tool-result', id: item.id, failed: DIDNT_WORK.has(String(item.status)), ...(exited && { exited }) },
+    ];
   }
   return [];
 }
@@ -139,13 +142,14 @@ const COMMAND: Shape = {
   command: isText,
   cwd: isText,
   reason: isText,
-  // Where it runs, if somewhere is named: always for the card to say.
-  environmentId: () => false,
+  // Where it runs: anywhere but this machine is for the card to say.
+  environmentId: (v) => v === 'local',
   networkApprovalContext: { host: isText, protocol: isText },
   // Its own reading of the command, and rules it offers to keep, which the canvas's answer never takes up.
   commandActions: anything,
   proposedExecpolicyAmendment: anything,
   proposedNetworkPolicyAmendments: anything,
+  availableDecisions: anything,
 };
 
 /**

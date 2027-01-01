@@ -39,6 +39,9 @@ describe('a command’s request', () => {
       'request.cwd': ['/x'],
     });
     expect(commandInput({ command: 'ls', environmentId: null })).toEqual({ command: 'ls' });
+    // As 0.179.0 sends every one: on this machine, with the answers it would take.
+    const usual = { environmentId: 'local', availableDecisions: ['accept', 'cancel'] };
+    expect(commandInput({ command: 'ls', ...usual })).toEqual({ command: 'ls' });
   });
 
   it.each([{ approvalId: 'again' }, { kind: 'writeStdin' }, { kind: 'humanCommand' }, { additionalPermissions: {} }])(
@@ -79,11 +82,12 @@ describe('readCodexNotification', () => {
   });
 
   it('says how a tool went, and counts a no as not having happened', () => {
-    const done = (status: string) =>
-      readCodexNotification('item/completed', { item: { id: 'i', type: 'commandExecution', status } });
+    const done = (status: string, more = {}) =>
+      readCodexNotification('item/completed', { item: { id: 'i', type: 'commandExecution', status, ...more } });
     expect(done('completed')).toEqual([{ type: 'tool-result', id: 'i', failed: false }]);
     expect(done('declined')).toEqual([{ type: 'tool-result', id: 'i', failed: true }]);
     expect(done('failed')).toEqual([{ type: 'tool-result', id: 'i', failed: true }]);
+    expect(done('failed', { exitCode: 1 })).toEqual([{ type: 'tool-result', id: 'i', failed: true, exited: true }]);
   });
 
   it('ignores what it does not know', () => {

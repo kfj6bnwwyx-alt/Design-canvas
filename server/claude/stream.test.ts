@@ -41,6 +41,8 @@ describe('readLine', () => {
         content: [
           { type: 'tool_result', tool_use_id: 'c1', content: 'ok' },
           { type: 'tool_result', tool_use_id: 'c2', is_error: true, content: 'refused' },
+          { type: 'tool_result', tool_use_id: 'c3', is_error: true, content: 'Exit code 1\nno such file' },
+          { type: 'tool_result', tool_use_id: 'c4', is_error: true, content: [{ type: 'text', text: 'Exit code 2' }] },
           { type: 'text', text: 'not a result' },
         ],
       },
@@ -48,6 +50,8 @@ describe('readLine', () => {
     expect(readLine(raw)).toEqual([
       { type: 'tool-result', id: 'c1', failed: false },
       { type: 'tool-result', id: 'c2', failed: true },
+      { type: 'tool-result', id: 'c3', failed: true, exited: true },
+      { type: 'tool-result', id: 'c4', failed: true, exited: true },
     ]);
   });
 

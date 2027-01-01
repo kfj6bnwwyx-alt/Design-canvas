@@ -10,7 +10,8 @@ export type StreamEvent =
   | { type: 'session'; id: string; model?: string }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool-result'; id: string; failed: boolean }
+  /** `exited`: a command that failed by itself, so some of it may have been done. */
+  | { type: 'tool-result'; id: string; failed: boolean; exited?: true }
   | { type: 'result'; error: string | null; tokens?: RunTokens };
 
 type Json = Record<string, unknown>;
@@ -30,11 +31,25 @@ const toolsIn = (message: unknown): StreamEvent[] =>
       input: isObject(b.input) ? b.input : {},
     }));
 
+/** What Claude Code begins a command's result with when it ran and failed; a refusal has words of its own. */
+const EXITED = /^(?:Error: )?Exit code \d+/;
+
+const wordsIn = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : blocksIn({ content })
+        .map((b) => (b.type === 'text' ? b.text : ''))
+        .join('');
+
 /** How each tool call came out: a refused one comes back as an error, so a call isn't yet something that happened. */
 const resultsIn = (message: unknown): StreamEvent[] =>
   blocksIn(message)
     .filter((b) => b.type === 'tool_result' && typeof b.tool_use_id === 'string')
-    .map((b) => ({ type: 'tool-result', id: b.tool_use_id as string, failed: b.is_error === true }));
+    .map((b) => {
+      const failed = b.is_error === true;
+      const exited = failed && EXITED.test(wordsIn(b.content));
+      return { type: 'tool-result', id: b.tool_use_id as string, failed, ...(exited && { exited }) };
+    });
 
 function resultOf(line: Json): StreamEvent {
   const tokens = tokensOf(line.usage);
@@ -125,3 +140,7 @@ export function didntHappen(line: string): string {
   const undone = UNDONE.find(([did]) => line.startsWith(did));
   return undone ? undone[1] + line.slice(undone[0].length) : `Didn't work: ${line}`;
 }
+
+/** The line for a tool call that came to nothing. A command that ran and failed did run, and may have done part of it. */
+export const failedLine = (line: string, exited = false): string =>
+  exited && line.startsWith('Ran ') ? `Failed: ${line.slice('Ran '.length)}` : didntHappen(line);
