@@ -96,7 +96,7 @@ export function findApp(folder: string, probes?: FindProbes): Promise<FoundApp>;
 ```
 
 - [x] **Step 1: Write the failing tests**
-  - A server started from this folder, or from a folder inside it, is this folder's. One from a parent, a sibling (`shop` and `shop-2`) or anywhere else isn't. Links in both paths are followed first.
+  - A server started from this folder, or from a folder inside it, is this folder's (since narrowed: one inside counts only where this folder's own script started it). One from a parent, a sibling (`shop` and `shop-2`) or anywhere else isn't. Links in both paths are followed first.
   - One that serves a page wins over one that answers with JSON. Two pages are `several`, in port order.
   - The canvas's own servers are never found.
   - Nothing running, with a `dev` or `start` script: `startable`, at a port the script names (`--port 5999`, `-p 5999`), else the framework's own: Vite and SvelteKit 5173, Next, Nuxt and Remix 3000, Astro 4321, Angular 4200, Storybook 6006, else 3000.

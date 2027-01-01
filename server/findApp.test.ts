@@ -31,9 +31,11 @@ interface World {
   taken?: number[];
   /** The ports that haven't answered in time. */
   late?: number[];
+  /** For a server's process, what is above it: each one's command and folder. */
+  above?: Record<number, [command: string, folder: string][]>;
 }
 
-function probes({ servers = [], pages, canvases = [], taken = [], late = [] }: World): FindProbes {
+function probes({ servers = [], pages, canvases = [], taken = [], late = [], above = {} }: World): FindProbes {
   return {
     listening: async () => servers,
     servesPage: async (url) =>
@@ -42,27 +44,26 @@ function probes({ servers = [], pages, canvases = [], taken = [], late = [] }: W
         : (pages ?? (servers ?? []).map((s) => s.port)).includes(Number(url.port)),
     isCanvas: async (url) => canvases.includes(Number(url.port)),
     answers: async (port) => taken.includes(port) || (servers ?? []).some((s) => s.port === port),
+    startersOf: async (pid, matches) => (above[pid] ?? []).filter(([cmd]) => matches(cmd)).map(([, folder]) => folder),
     home: path.join(work, 'home'),
   };
 }
 
 const found = async (folder: string, world: World) => {
   const app = await findApp(folder, probes(world));
-  if (app.kind === 'none') return app;
-  return 'urls' in app ? { kind: app.kind, urls: app.urls.map((u) => u.href) } : { ...app, url: app.url.href };
+  const nested = 'nested' in app && app.nested?.map((n) => `${n.folder} ${n.url.href}`);
+  const more = nested ? { nested } : {};
+  if (app.kind === 'none') return { ...app, ...more };
+  if ('urls' in app) return { kind: app.kind, urls: app.urls.map((u) => u.href) };
+  return { ...app, url: app.url.href, ...more };
 };
 
 describe('a running app', () => {
-  it('is this folder’s when it was started from it, or from a folder inside it', async () => {
+  it('is this folder’s when it was started from it', async () => {
     const shop = project();
-    const inside = project(undefined, `${path.basename(shop)}/web`);
     expect(await found(shop, { servers: [on(5173, shop)] })).toEqual({
       kind: 'running',
       url: 'http://localhost:5173/',
-    });
-    expect(await found(shop, { servers: [on(3000, inside)] })).toEqual({
-      kind: 'running',
-      url: 'http://localhost:3000/',
     });
   });
 
@@ -143,6 +144,87 @@ describe('a running app', () => {
     const shop = project();
     const servers = [on(4400, shop, 7), on(4401, shop, 7), on(4402, shop, 7)];
     expect(await found(shop, { servers, canvases: [4400] })).toEqual({ kind: 'none' });
+  });
+});
+
+describe('a server started from a folder inside this one', () => {
+  /** A repository with a dev script, and a folder inside it. */
+  function repo(inside = 'web') {
+    const root = project({ scripts: { dev: 'vite' } });
+    const sub = project(undefined, `${path.basename(root)}/${inside}`);
+    return { root, sub };
+  }
+
+  it('isn’t taken for this folder’s: the script is offered, and the other is told of', async () => {
+    const { root, sub } = repo('.claude/worktrees/x');
+    expect(await found(root, { servers: [on(5173, sub)] })).toEqual({
+      kind: 'startable',
+      script: 'dev',
+      url: 'http://localhost:5174/',
+      nested: ['.claude/worktrees/x http://localhost:5173/'],
+    });
+  });
+
+  it('is told of where there is no script to start either', async () => {
+    const root = project();
+    const sub = project(undefined, `${path.basename(root)}/web`);
+    expect(await found(root, { servers: [on(3000, sub)] })).toEqual({
+      kind: 'none',
+      nested: ['web http://localhost:3000/'],
+    });
+  });
+
+  it('isn’t told of where one runs from this folder, or serves no page, or is a canvas', async () => {
+    const { root, sub } = repo();
+    expect(await found(root, { servers: [on(5173, root), on(3000, sub)] })).toEqual({
+      kind: 'running',
+      url: 'http://localhost:5173/',
+    });
+    expect(await found(root, { servers: [on(3000, sub)], pages: [] })).not.toHaveProperty('nested');
+    expect(await found(root, { servers: [on(4400, sub)], canvases: [4400] })).not.toHaveProperty('nested');
+  });
+
+  it('is this folder’s where this folder’s own dev or start script started it, as a workspace’s does', async () => {
+    const { root, sub } = repo('packages/web');
+    for (const command of [
+      'npm run dev',
+      'npm start',
+      'pnpm dev',
+      'pnpm -r --parallel run dev',
+      'node /usr/lib/node_modules/corepack/dist/pnpm.js dev',
+      'node /usr/local/bin/yarn.js start',
+      'bun run dev',
+    ])
+      expect(await found(root, { servers: [on(3000, sub)], above: { 3000: [[command, root]] } }), command).toEqual({
+        kind: 'running',
+        url: 'http://localhost:3000/',
+      });
+  });
+
+  it('isn’t by another script, another command, or the script of another folder', async () => {
+    const { root, sub } = repo();
+    for (const [command, folder] of [
+      ['npm run build', root],
+      ['claude', root],
+      ['node server.js dev', root],
+      ['npm run dev', sub],
+    ]) {
+      const app = await found(root, { servers: [on(3000, sub)], above: { 3000: [[command, folder]] } });
+      expect(app, command).toHaveProperty('nested');
+    }
+  });
+
+  it('never is in a checkout of its own, a worktree or a clone, whatever started it', async () => {
+    const { root, sub } = repo('wt/x');
+    fs.writeFileSync(path.join(path.dirname(sub), '.git'), 'gitdir: elsewhere');
+    const app = await found(root, { servers: [on(3000, sub)], above: { 3000: [['npm run dev', root]] } });
+    expect(app).toHaveProperty('nested', ['wt/x http://localhost:3000/']);
+  });
+
+  it('is named by its own address where another folder has the same port at another', async () => {
+    const { root, sub } = repo();
+    const servers = [on(5173, sub, 1, '127.0.0.1'), on(5173, project(), 2, '::1')];
+    expect(await found(root, { servers })).toHaveProperty('nested', ['web http://127.0.0.1:5173/']);
   });
 });
 

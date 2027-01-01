@@ -68,7 +68,7 @@
 <pre><code>Install the design canvas from https://github.com/kfj6bnwwyx-alt/Design-canvas and open it on this app.</code></pre>
 <p><strong>Or in a terminal</strong>, once:</p>
 <pre><code>npm install -g https://github.com/kfj6bnwwyx-alt/Design-canvas/releases/latest/download/design-canvas.tgz &amp;&amp; canvas setup</code></pre>
-<p>Then, in any app's folder, run this. The board opens in your browser, on the app running from that folder, or offering to start it. It looks only at <code>http</code> apps on this machine, started from that folder or one inside it.</p>
+<p>Then, in any app's folder, run this. The board opens in your browser, on the app running from that folder, or offering to start it. It looks only at <code>http</code> apps on this machine, started from that folder. One running from a folder inside it (a git worktree, say, or an app you started by hand in a package's folder) isn't taken: the terminal names the folder and gives the command that opens it. A server that the folder's own <code>dev</code> or <code>start</code> script started in a package's folder, as a workspace's does, counts as the folder's.</p>
 <pre><code>canvas</code></pre>
 <figure class="first-board">
   <img src="assets/first-board.png" width="1400" height="860" loading="lazy" alt="A new board: one screen showing a small shop's front page, a button for Claude at the top left, the tools underneath, and the Controls tab on the right listing the page's colour tokens.">

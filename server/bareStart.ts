@@ -2,9 +2,10 @@
  * `canvas` with no address: the board on this folder's app. It finds the app (findApp.ts), or gives the address of a
  * canvas already open here, and picks other ports where the usual ones are another's.
  */
+import path from 'node:path';
 import { canvasUrl } from './canvasUrl.ts';
 import { answers } from './devFollow.ts';
-import { type FoundApp, findApp } from './findApp.ts';
+import { type FoundApp, findApp, type Nested } from './findApp.ts';
 import { portInUse } from './ports.ts';
 
 /** The canvas's own port; the app's and the drafts' follow it. */
@@ -43,30 +44,63 @@ function startable({ url, unsure }: { url: URL; unsure?: number }): Start {
   return { target: url, say };
 }
 
+/** A command to copy. It should open the board as `canvas` alone would have. */
+function command(url: URL, rest: string[]): string {
+  const open = rest.includes('--open') || rest.includes('--no-open') ? [] : ['--open'];
+  return ['canvas --target', quoted(address(url)), ...rest.map(quoted), ...open].join(' ');
+}
+
 function several(urls: URL[], args: string[]): Stop {
-  // Copied, a command should open the board as `canvas` alone would have.
-  const open = args.includes('--open') || args.includes('--no-open') ? [] : ['--open'];
-  const commands = urls.map((url) => ['canvas --target', quoted(address(url)), ...args.map(quoted), ...open].join(' '));
+  const commands = urls.map((url) => command(url, args));
   return {
     say: `More than one app is running from this folder. Run the one you want:\n\n  ${commands.join('\n  ')}`,
     code: 1,
   };
 }
 
+/** Where `canvas` was run: the project's folder and the terminal's, which differ where `--project` was typed. */
+export interface Where {
+  project: string;
+  cwd: string;
+}
+
+const HERE: Where = { project: process.cwd(), cwd: process.cwd() };
+
+const withoutProject = (args: string[]) =>
+  args.filter((arg, i) => arg.split('=')[0] !== '--project' && args[i - 1] !== '--project');
+
+/** A folder's name is whatever made it; a terminal is given none of its control characters. */
+const shown = (folder: string) => folder.replace(/\p{Cc}/gu, '?');
+
+function elsewhere({ folder, url }: Nested, args: string[], { project, cwd }: Where): string {
+  const rest = withoutProject(args);
+  const from = project === cwd ? folder : path.resolve(project, folder);
+  const line = command(url, ['--project', shown(from), ...rest]);
+  return (
+    `An app is running from ${shown(folder)}, inside this folder, so it isn't taken for this folder's. ` +
+    `To open it:\n\n  ${line}`
+  );
+}
+
+/** What was found, followed by the apps running inside this folder, if any. */
+const telling = (say: string, nested: Nested[] | undefined, args: string[], where: Where) =>
+  [say, ...(nested ?? []).map((app) => elsewhere(app, args, where))].join('\n\n');
+
+const NO_APP = "No app here. Go to your app's folder and run canvas again, or run canvas --no-app for drafts only.";
+
 /** What to do with what was found. `args` are what was typed, for the commands given to copy. */
-export function bareStart(found: FoundApp, args: string[]): Start | Stop {
+export function bareStart(found: FoundApp, args: string[], where: Where = HERE): Start | Stop {
   switch (found.kind) {
     case 'running':
       return running(found);
-    case 'startable':
-      return startable(found);
+    case 'startable': {
+      const plan = startable(found);
+      return { ...plan, say: telling(plan.say, found.nested, args, where) };
+    }
     case 'several':
       return several(found.urls, args);
     default:
-      return {
-        say: "No app here. Go to your app's folder and run canvas again, or run canvas --no-app for drafts only.",
-        code: 1,
-      };
+      return { say: telling(NO_APP, found.nested, args, where), code: 1 };
   }
 }
 
@@ -149,7 +183,7 @@ const moved = (port: number) =>
 export async function planBare({ project, args, portsGiven }: Ask, looks: Looks): Promise<Start | Stop> {
   const open = await looks.running(project);
   if (open !== null) return alreadyOpen(open, args, looks);
-  const plan = bareStart(await looks.find(project), args);
+  const plan = bareStart(await looks.find(project), args, { project, cwd: process.cwd() });
   if ('code' in plan || portsGiven) return plan;
   const port = await freeSet(looks.taken);
   return port === USUAL ? plan : { ...plan, port, say: `${plan.say}\n  ${moved(port)}` };
