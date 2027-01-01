@@ -41,7 +41,7 @@ export function PageGate({ children }: { children: ReactNode }) {
   if (!shut) return null;
   return (
     <main className="crash">
-      <h1>{shut.why === null ? 'No answer from the canvas' : 'An agent is working'}</h1>
+      <h1>{shut.why === null ? 'No answer from the canvas' : 'The canvas isn’t open here yet'}</h1>
       <p role="status">{shut.why ?? NO_ANSWER}</p>
       {shut.why !== null && (
         <button type="button" className="text-btn" onClick={stop}>
