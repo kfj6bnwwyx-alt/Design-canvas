@@ -44,7 +44,12 @@ interface Walk {
   /** Look inside every `@media`, whether or not it holds now, and say which each rule is in. */
   everyMedia: boolean;
   media?: string;
+  /** Asked of each rule before its selector is matched: one it says no to costs no match. */
+  wanted?: Wanted;
 }
+
+/** Whether a rule with these declarations, inside these queries, is worth matching. */
+export type Wanted = (style: CSSStyleDeclaration, media: string | undefined) => boolean;
 
 /** The sheets whose rules can match this element, in cascade order: its document's, or its open shadow root's. */
 export function sheetsFor(el: Element): CSSStyleSheet[] {
@@ -121,6 +126,7 @@ function within(media: string | undefined, w: Walk, walk: () => void): void {
 
 /** What a rule whose full selector is `selector` gives the element, if it reaches it. */
 function note(style: CSSStyleDeclaration, selector: string, w: Walk, layer: LayerAt): void {
+  if (w.wanted && !w.wanted(style, w.media)) return;
   const found = reach(w.el, selector, w.from, w.slot);
   if (found) {
     w.found.push({
@@ -223,11 +229,15 @@ function walkTree(sheets: CSSStyleSheet[], w: Walk, from: From, slot?: Element):
  * element inside a shadow root also gets its root's rules that start at the `:host`; one that hosts an open root, that
  * root's `:host` rules that name the host; one shown through a slot, the slot root's `::slotted` rules. The last two
  * lose to the page around them for normal declarations (cascade.ts). With `everyMedia` the rules of queries that don't
- * hold count too, each found rule saying its query.
+ * hold count too, each found rule saying its query. With `wanted`, only the rules it says yes to are matched.
  */
-export function matchingStyles(el: Element, maxRules: number, everyMedia = false): Matched[] {
+export function matchingStyles(
+  el: Element,
+  maxRules: number,
+  { everyMedia = false, wanted }: { everyMedia?: boolean; wanted?: Wanted } = {},
+): Matched[] {
   const view = el.ownerDocument.defaultView;
-  const walk: Walk = { el, view, left: maxRules, found: [], layers: new LayerOrder(), from: 'own', everyMedia };
+  const walk: Walk = { el, view, left: maxRules, found: [], layers: new LayerOrder(), from: 'own', everyMedia, wanted };
   walkTree(sheetsFor(el), walk, 'own');
   walkTree(hostSheets(el), walk, 'host');
   for (const slot of slotsOf(el)) walkTree(sheetsAround(slot), walk, 'slot', slot);

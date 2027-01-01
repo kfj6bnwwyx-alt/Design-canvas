@@ -94,7 +94,8 @@ function ruleCandidates(el: Element, maxRules: number): Candidate[] {
 let sheetIds = new WeakMap<CSSStyleSheet, number>();
 let nextSheet = 0;
 
-function sheetKey(sheet: CSSStyleSheet): string {
+/** A sheet as it is now: which one it is, and how many rules it has. */
+export function sheetKey(sheet: CSSStyleSheet): string {
   const id = sheetIds.get(sheet) ?? ++nextSheet;
   sheetIds.set(sheet, id);
   try {

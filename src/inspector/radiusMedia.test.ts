@@ -31,6 +31,17 @@ describe('the width query that sets an element’s radius', () => {
     expect(said('@media (prefers-color-scheme: dark) { .card { border-radius: 0 } }')).toBeUndefined();
   });
 
+  it('is seen once a sheet gains the rule', () => {
+    const el = page('.card { border-radius: 8px }');
+    expect(radiusMedia(el, 20_000)).toBeUndefined();
+    (document.styleSheets[0] as CSSStyleSheet).insertRule('@media (min-width: 5px) { .card { border-radius: 0 } }', 1);
+    expect(radiusMedia(el, 20_000)).toBe('(min-width: 5px)');
+  });
+
+  it('is named for a radius written with a variable', () => {
+    expect(said('@media (min-width: 1px) { .card { border-radius: var(--r) } }')).toBe('(min-width: 1px)');
+  });
+
   it('is none for a rule the rest of the page always beats', () => {
     const css = '.card { border-radius: 8px !important } @media (min-width: 1px) { .card { border-radius: 4px } }';
     expect(said(css)).toBeUndefined();
