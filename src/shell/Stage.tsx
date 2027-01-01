@@ -28,6 +28,7 @@ import { NoteCard, type NoteEvents } from './NoteCard.tsx';
 import { choiceRoles, pickRole } from './options.ts';
 import type { PinRectStore } from './pins.ts';
 import type { Pointing } from './pointing.ts';
+import { EdgeBoundary, ScreenBoundary } from './ScreenBoundary.tsx';
 import { StageGrid } from './StageGrid.tsx';
 import { stageClass } from './stageClass.ts';
 import { useHeadingYields } from './useHeadingYields.ts';
@@ -93,6 +94,8 @@ interface Props {
   onFitFrame: (id: string) => void;
   onReloadFrame: (id: string) => void;
   onSnapshotBack: (id: string) => void;
+  /** A screen couldn't be drawn: its live page has gone. */
+  onFramePageGone: (id: string) => void;
   /** Pick this screen out of the options it's among. */
   onPick: (id: string) => void;
   /** Drawn on the board, over everything on it. */
@@ -137,38 +140,37 @@ function StageFrames({
   return (
     <>
       {board.frames.map((f) => {
-        const { width, height } = sizeOf(f, sizes);
+        const size = sizeOf(f, sizes);
+        const selected = props.selected?.kind === 'frame' && props.selected.id === f.id;
         return (
-          <FrameView
-            key={f.id}
-            frame={f}
-            width={width}
-            height={height}
-            layered={!!props.layered[f.id]}
-            active={f.id === props.activeFrameId}
-            connected={!!props.connected[f.id]}
-            selected={props.selected?.kind === 'frame' && props.selected.id === f.id}
-            tabStop={props.tabStop === f.id}
-            linkTarget={linkTarget === f.id}
-            shield={shield}
-            working={props.working[f.id] === null}
-            origins={props.origins}
-            choice={roles[f.id]}
-            pick={pickRole(roles[f.id], props.runWorking)}
-            events={events}
-          />
+          <ScreenBoundary key={f.id} frame={f} {...size} selected={selected} events={events}>
+            <FrameView
+              frame={f}
+              {...size}
+              layered={!!props.layered[f.id]}
+              active={f.id === props.activeFrameId}
+              connected={!!props.connected[f.id]}
+              selected={selected}
+              tabStop={props.tabStop === f.id}
+              linkTarget={linkTarget === f.id}
+              shield={shield}
+              working={props.working[f.id] === null}
+              origins={props.origins}
+              choice={roles[f.id]}
+              pick={pickRole(roles[f.id], props.runWorking)}
+              events={events}
+            />
+          </ScreenBoundary>
         );
       })}
-      {board.frames.map((f) => (
-        <FrameEdge
-          key={f.id}
-          frame={f}
-          {...sizeOf(f, sizes)}
-          layered={!!props.layered[f.id]}
-          resizable={resizable}
-          events={events}
-        />
-      ))}
+      {board.frames.map((f) => {
+        const size = sizeOf(f, sizes);
+        return (
+          <EdgeBoundary key={f.id} frame={f} height={size.height}>
+            <FrameEdge frame={f} {...size} layered={!!props.layered[f.id]} resizable={resizable} events={events} />
+          </EdgeBoundary>
+        );
+      })}
     </>
   );
 }
@@ -288,6 +290,7 @@ export function Stage(props: Props) {
     onFit: props.onFitFrame,
     onReload: props.onReloadFrame,
     onSnapshotBack: props.onSnapshotBack,
+    onPageGone: props.onFramePageGone,
     onPick: props.onPick,
   });
   // A card tells how tall it is drawn: kept for the lines that end on it.

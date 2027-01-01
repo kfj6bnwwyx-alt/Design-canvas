@@ -88,6 +88,7 @@ const NOT_HERE: Record<string, string> = {
 /** Collections a module of the shell's keeps to itself, behind functions: none of these is by a screen. */
 const KEPT_PRIVATE: Record<string, string> = {
   'classAnswers.waiting': 'by request',
+  'docTyping.kept': 'by document',
   'draftCommit.commits': 'by field',
   'headingMeasure.cache': 'by text',
   'heldLetters.held': 'by key pressed',

@@ -121,6 +121,7 @@ export function boardSheets(
 .device-label { transform: ${unzoom(z)}; max-width: ${widthOnScreen(z)}; }
 .device-height { transform: scaleY(${num(1 / z)}) translateY(50%); }
 .device-snapshot-tag { transform: ${unzoom(z)} translateY(6px); max-width: ${widthOnScreen(z)}; }
+.part-on-screen { transform: ${unzoom(z)}; max-width: ${widthOnScreen(z)}; }
 .note.is-selected, .note.is-link-target { ${outline(2, 2, z)} }
 .doc-card.is-selected, .doc-card.is-link-target { ${outline(2, 2, z)} }
 .doc-card-width { transform: scaleX(${num(1 / z)}) translateX(50%); }

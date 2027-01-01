@@ -59,6 +59,7 @@ const props = (): BoardStageProps => ({
     fitFrame: () => {},
     reloadFrame: () => {},
     snapshotBack: () => {},
+    pageLeaving: () => {},
     updateNote: () => {},
     updateHeading: () => {},
     updateDoc: () => {},

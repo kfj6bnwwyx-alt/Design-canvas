@@ -37,6 +37,23 @@ describe('trackPointer', () => {
     expect(el.releasePointerCapture).toHaveBeenCalledWith(7);
   });
 
+  it('ends, once, when what was pressed has gone from the page, which then hears nothing', () => {
+    const { el, e } = press();
+    document.body.append(el);
+    const end = vi.fn();
+    trackPointer(e, vi.fn(), end);
+    const lost = (pointerId: number) =>
+      document.dispatchEvent(Object.assign(new Event('lostpointercapture', { bubbles: true }), { pointerId }));
+    lost(7);
+    expect(end).not.toHaveBeenCalled();
+    el.remove();
+    lost(8);
+    expect(end).not.toHaveBeenCalled();
+    lost(7);
+    lost(7);
+    expect(end).toHaveBeenCalledOnce();
+  });
+
   const pointerEvent = (type: string, init: { button?: number; buttons?: number }) =>
     Object.assign(new Event(type), { button: -1, buttons: 0, ...init });
 

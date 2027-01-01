@@ -5,7 +5,7 @@ import type { Size } from '../model/viewport.ts';
 import { useAgentSayings, useAgentStatus } from './AgentPresence.tsx';
 import { type Inspectors, useInspectors } from './bridge.ts';
 import type { ActionContext } from './canvasActions.ts';
-import { useDocRenaming } from './docRenaming.ts';
+import { useDocRenaming, useTypingLetGo } from './docRenaming.ts';
 import { frameHearing } from './frameHearing.ts';
 import type { MessageContext } from './inspectorMessages.ts';
 import { visibleBoard } from './layers.ts';
@@ -178,7 +178,7 @@ interface UndoOptions {
   chosen: BoardSelection;
   actions: ReturnType<typeof useBoardActing>['actions'];
   editing: Pick<EditingApi, 'edits' | 'pages' | 'sentEdits' | 'ledger' | 'takenBack' | 'tokenReads'>;
-  docs: Pick<DocsApi, 'moved' | 'during' | 'renamed'>;
+  docs: Pick<DocsApi, 'moved' | 'during' | 'renamed' | 'bySlug' | 'loaded'>;
   claude: Pick<AskClaudeApi, 'ask' | 'report' | 'runs'>;
   ui: Pick<UiApi, 'keepLive' | 'setTool' | 'setPointerOver'>;
   config: Pick<ShellConfig, 'noApp'>;
@@ -254,6 +254,7 @@ export function useBoardUndo(options: UndoOptions) {
     noApp: options.config.noApp,
     unavailable: claude.runs.unavailable,
   });
+  useTypingLetGo(docs, boards.board);
   const renameDoc = useDocRenaming({
     failed: say,
     moved: docs.moved,
