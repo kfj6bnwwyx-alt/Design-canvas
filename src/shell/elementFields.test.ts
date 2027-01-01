@@ -34,6 +34,7 @@ describe('elementInput', () => {
     const names = (name: string) => () => new Set([name]);
     return {
       change,
+      changing: vi.fn(),
       scale: input({}).scale,
       scope: { device: 'Laptop' } as unknown as Edits['scope'],
       changedProps: names('gap'),
@@ -57,6 +58,18 @@ describe('elementInput', () => {
     const e = edits();
     elementInput(sel, e, input({}).tokens).onChange('gap', '4px');
     expect(e.change).toHaveBeenCalledWith(sel, 'gap', '4px', e.scope);
+  });
+
+  it('says first what it is a change of: the element, the screen, the width and the property or its part', () => {
+    const e = edits();
+    const given = elementInput(sel, e, input({}).tokens);
+    given.onChange('gap', '4px');
+    given.onChange('border-radius', '4px', 'top-left');
+    const [gap, corner] = e.changing.mock.calls.map(([subject]) => subject);
+    expect(e.changing.mock.invocationCallOrder[0]).toBeLessThan(e.change.mock.invocationCallOrder[0]);
+    expect(gap).toContain('gap');
+    expect(corner).toContain('border-radius top-left');
+    expect(corner).not.toBe(gap);
   });
 
   it('changes nothing for what was picked on a snapshot', () => {
