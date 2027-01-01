@@ -69,20 +69,43 @@ describe('the check of the others after a change to every one', () => {
     ]);
   });
 
-  it('says that none changed, and where the change may be, having given the screens time', async () => {
-    const said = (n: number) =>
-      look(
-        mk('a', 'every'),
-        [],
-        new Baselines(),
-        deps(one, both, () => Array(n).fill(at('1px', { like: true }))),
-      );
-    expect(await said(8)).toEqual({
-      note: 'None of the 8 others changed. It may have been written where this one is used.',
+  const none = 'None of the 8 others changed. It may have been written where this one is used.';
+  const asWas = at('1px', { like: true });
+  const everyWith = (others: Instance[], more: TrackedEdit[] = [], screens = one, connected = both) =>
+    look(
+      mk('a', 'every'),
+      more,
+      new Baselines(),
+      deps(screens, connected, () => others, more.length ? { inSource: () => false } : {}),
+    );
+
+  it('fails where none of the others changed, each one certainly having been to, and says where the change may be', async () => {
+    expect(await everyWith(Array(8).fill(asWas))).toEqual({ failed: none });
+    expect(await everyWith([asWas])).toEqual({
+      failed: 'The 1 other didn’t change. It may have been written where this one is used.',
     });
-    expect(await said(1)).toEqual({
-      note: 'The 1 other didn’t change. It may have been written where this one is used.',
+    // One with a change of its own is as that change has it.
+    expect(await everyWith([asWas, at('3px', { like: true, own: true })])).toMatchObject({
+      failed: expect.any(String),
     });
+  });
+
+  it('only says it where one of them may not have been meant to change, or may not have been looked at', async () => {
+    const noted = async (said: Promise<object>) => expect(await said).toEqual({ note: expect.any(String) });
+    // One of another kind: its own class may be what holds it.
+    await noted(everyWith([asWas, at('1px')]));
+    // One that wasn't at the value this one was at: something of its own sets it, or it went elsewhere.
+    await noted(everyWith([asWas, at('2px', { like: true })]));
+    // Another unsent change to the same of every one is previewed on them.
+    await noted(everyWith([asWas], [mk('other', 'every', '12px')]));
+    // A screen that couldn't be asked.
+    await noted(everyWith([asWas], [], two, { a: true, o: false }));
+    // Only screens at other addresses, which may not have the new code yet.
+    await noted(everyWith([asWas], [], [frame('o', '/orders')]));
+  });
+
+  it('says nothing of failing where one already has the new value', async () => {
+    expect(await everyWith([asWas, at('8px', { like: true })])).toEqual({ note: '1 of 2 others looks different' });
   });
 
   it('calls one that differs a variant only where it is of another kind', async () => {

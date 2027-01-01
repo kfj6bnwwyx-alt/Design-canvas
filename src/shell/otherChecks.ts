@@ -11,11 +11,13 @@ import {
   besideIt,
   differing,
   expectedOn,
+  heldOn,
   judged,
   type Moves,
   movesOf,
   notCompared,
   type OthersSay,
+  type ScreenOthers,
   saidOfEvery,
   saidOfOne,
   type Written,
@@ -231,14 +233,28 @@ interface Looking {
 const rangeOf = ({ detail }: Looking): MeasureAt['range'] =>
   detail ? { file: detail.file, from: detail.line, to: detail.end } : undefined;
 
+/** What one screen's answer says of the others under a change to every one. */
+function ofEvery({ t, edits, deps }: Looking, { frame, said }: Read): ScreenOthers {
+  // Another change of the same for every one, not yet in the source, is previewed on them.
+  const previewed = besideIt(t, edits, 'every').some((e) => !deps.inSource?.(e));
+  return {
+    want: expectedOn(t, frame),
+    instances: said?.instances ?? [],
+    ...(!previewed && { was: heldOn(t, frame) }),
+    ...(onPage(t, frame.path, NO_ROUTES) && { shown: true }),
+  };
+}
+
 async function lookAtEvery(l: Looking): Promise<OthersSay> {
   const { t, edits, deps } = l;
   const seen = await until(
     SETTLE_FOR,
     async () => {
       const reads = await readAfter(t, edits, deps, rangeOf(l));
-      const said = reads.map((r) => ({ want: expectedOn(t, r.frame), instances: r.said?.instances ?? [] }));
-      return differing(said, whyNot(reads));
+      return differing(
+        reads.map((r) => ofEvery(l, r)),
+        whyNot(reads),
+      );
     },
     (d) => d.differ === 0,
   );
