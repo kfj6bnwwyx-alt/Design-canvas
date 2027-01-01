@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Contents, SlotRow } from '../shared/components.ts';
 import { askPrefill } from './askPrefill.ts';
 import { SlotRows } from './SlotRows.tsx';
+import { givePageKey } from './testPage.ts';
 import { render } from './testRender.ts';
+
+vi.mock('./keyedEvents.ts', () => import('./testPage.ts'));
 
 const contents: Contents = { at: 'Card.tsx:2:1', around: null, held: [], bare: true };
 
@@ -16,14 +19,7 @@ async function shown(rows: SlotRow[]) {
     asked.push([url, JSON.parse(String(init.body))]);
     return { ok: true, status: 200, json: async () => rows };
   });
-  vi.stubGlobal(
-    'EventSource',
-    class {
-      addEventListener() {}
-      removeEventListener() {}
-      close() {}
-    },
-  );
+  givePageKey();
   askPrefill.askable(true);
   let view = null as unknown as ReturnType<typeof render>;
   await act(async () => {

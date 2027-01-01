@@ -438,7 +438,7 @@ describe('the canvas MCP server', () => {
     await client.callTool({ name: 'mark_applied', arguments: { id: 'e_01', note: 'src/Card.tsx:4' } });
     await client.callTool({ name: 'mark_failed', arguments: { id: 'e_02', reason: 'class built at runtime' } });
 
-    const held = (await (await fetch(`${origin}/__canvas/api/edits`)).json()) as Edit[];
+    const held = (await (await fetchAsPage(`${origin}/__canvas/api/edits`)).json()) as Edit[];
     expect(held.map((e) => [e.id, e.status, e.note ?? e.reason])).toEqual([
       ['e_01', 'applied', 'src/Card.tsx:4'],
       ['e_02', 'failed', 'class built at runtime'],
@@ -584,7 +584,7 @@ describe('the canvas MCP server', () => {
 
     // A shell listening on the event stream receives it; an unknown screen is refused with the real ones.
     const ctrl = new AbortController();
-    const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
+    const stream = await fetchAsPage(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
     const reader = stream.body?.getReader();
     await fetch(`${origin}/__canvas/api/names`, {
       method: 'POST',
@@ -694,7 +694,7 @@ describe('the canvas MCP server', () => {
     expect(textOf(none)).toMatch(/not open/);
 
     const ctrl = new AbortController();
-    const stream = await fetch(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
+    const stream = await fetchAsPage(`${origin}/__canvas/api/events`, { signal: ctrl.signal });
     const reader = stream.body?.getReader();
     const answered = client.callTool({ name: 'suggest_edits', arguments: args });
     let seen = '';

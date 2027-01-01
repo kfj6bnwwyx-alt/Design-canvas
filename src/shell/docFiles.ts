@@ -2,10 +2,11 @@
 // is trusted: each answer goes through the same parsers as the event stream's.
 
 import { type DocInfo, type DocStamp, parseDocInfo, parseDocList, parseOmitted } from '../shared/docs.ts';
+import { acting } from './pageKey.ts';
 
 const API = '/__canvas/api/docs';
 
-type Fetch = typeof fetch;
+type Fetch = typeof acting;
 
 const json = (body: unknown): RequestInit => ({
   headers: { 'content-type': 'application/json' },
@@ -18,7 +19,7 @@ async function infoFrom(res: Response): Promise<DocInfo | null> {
 }
 
 /** Every document in the project and how many more it left out as too many, or null when the server couldn't say. */
-export async function listedDocs(get: Fetch = fetch): Promise<{ docs: DocInfo[]; omitted: number } | null> {
+export async function listedDocs(get: Fetch = acting): Promise<{ docs: DocInfo[]; omitted: number } | null> {
   const res = await get(API);
   if (!res.ok) return null;
   const data = (await res.json().catch(() => null)) as { docs?: unknown } | null;
@@ -26,7 +27,7 @@ export async function listedDocs(get: Fetch = fetch): Promise<{ docs: DocInfo[];
 }
 
 /** One document as the server has it now, or null when it's gone or the server couldn't say. */
-export async function readDoc(slug: string, get: Fetch = fetch): Promise<DocInfo | null> {
+export async function readDoc(slug: string, get: Fetch = acting): Promise<DocInfo | null> {
   return infoFrom(await get(`${API}/${slug}`));
 }
 
@@ -38,7 +39,7 @@ export async function renameDocFile(
   slug: string,
   title: string,
   typing?: string,
-  get: Fetch = fetch,
+  get: Fetch = acting,
 ): Promise<DocInfo | null> {
   const init = json(typing === undefined ? { title } : { title, text: typing });
   // Sent with `keepalive` so a page that's going away still finishes it, as a write does (`writeDoc`), if it fits.
@@ -51,18 +52,18 @@ export async function createDocWith(
   title: string,
   text: string,
   replaces?: string,
-  get: Fetch = fetch,
+  get: Fetch = acting,
 ): Promise<DocInfo | null> {
   return infoFrom(await get(API, { method: 'POST', ...json({ title, text, replaces }) }));
 }
 
 /** A new document's file, named from `title` (or by the server, without one). */
-export async function createDoc(title?: string, get: Fetch = fetch): Promise<DocInfo | null> {
+export async function createDoc(title?: string, get: Fetch = acting): Promise<DocInfo | null> {
   return infoFrom(await get(API, { method: 'POST', ...json(title ? { title } : {}) }));
 }
 
 /** A copy of a document in a file of its own; `hidden` keeps it from Claude from the start, as its card will. */
-export async function copyDoc(slug: string, hidden: boolean, get: Fetch = fetch): Promise<DocInfo | null> {
+export async function copyDoc(slug: string, hidden: boolean, get: Fetch = acting): Promise<DocInfo | null> {
   return infoFrom(await get(API, { method: 'POST', ...json({ copyOf: slug, ...(hidden && { hidden }) }) }));
 }
 
@@ -81,7 +82,7 @@ export const fitsKeepalive = (text: string): boolean => new TextEncoder().encode
  * Replace a document's whole file. `keepalive` lets the write finish while the page is going away, for a body small
  * enough to be let. The server makes no file here: a 404 means the document was renamed or removed, and is `gone`.
  */
-export async function writeDoc(slug: string, text: string, keepalive = false, get: Fetch = fetch): Promise<DocWrite> {
+export async function writeDoc(slug: string, text: string, keepalive = false, get: Fetch = acting): Promise<DocWrite> {
   const res = await get(`${API}/${slug}`, {
     method: 'PUT',
     keepalive: keepalive && fitsKeepalive(text),

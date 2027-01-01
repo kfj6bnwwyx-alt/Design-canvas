@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startCanvas } from './canvas.ts';
 import { removeProject, writeProject } from './components/project.testing.ts';
 import * as detect from './detect.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 
 vi.mock('./detect.ts', { spy: true });
 
@@ -31,7 +32,7 @@ afterEach(async () => {
   await removeProject(root);
 });
 
-const get = (route: string) => fetch(`http://localhost:${port}/__canvas/api/${route}`).then((res) => res.json());
+const get = (route: string) => fetchAsPage(`http://localhost:${port}/__canvas/api/${route}`).then((res) => res.json());
 
 it('starts by taking away what a canvas that went down was writing, and shows none of it', async () => {
   const names = await fs.readdir(path.join(root, '.canvas'), { recursive: true });

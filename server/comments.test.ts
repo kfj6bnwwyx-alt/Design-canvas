@@ -436,7 +436,7 @@ describe('a project with no package.json', () => {
       await expect(fs.stat(path.join(root, '.canvas', 'comments.json'))).resolves.toBeTruthy();
 
       const second = await start();
-      const { threads } = await (await fetch(second.base)).json();
+      const { threads } = await (await fetchAsPage(second.base)).json();
       second.server.close();
       expect(threads[0].messages[0].body).toBe('Too tight');
       await vi.waitFor(async () => {
@@ -483,9 +483,9 @@ describe('the comments API', () => {
     expect((await post('/reply', { id, body: 'Agreed' })).status).toBe(200);
     const resolved = await (await post('/resolve', { id, resolved: true })).json();
     expect(resolved.thread.resolved).toBe(true);
-    expect((await (await fetch(base)).json()).threads[0].messages).toHaveLength(2);
+    expect((await (await fetchAsPage(base)).json()).threads[0].messages).toHaveLength(2);
     expect((await post('/delete', { id })).status).toBe(200);
-    expect((await (await fetch(base)).json()).threads).toEqual([]);
+    expect((await (await fetchAsPage(base)).json()).threads).toEqual([]);
 
     const logged = async () => {
       const log = new ActivityLog(root);
@@ -519,7 +519,7 @@ describe('the comments API', () => {
       thread: id,
     });
     await send('', { edits: [linked('e_t1'), linked('e_t2')] });
-    const thread = async () => (await (await fetch(base)).json()).threads.find((t: Thread) => t.id === id);
+    const thread = async () => (await (await fetchAsPage(base)).json()).threads.find((t: Thread) => t.id === id);
     for (const e of ['e_t1', 'e_t2']) await send('/status', { id: e, status: 'applied' });
     await send('/status', { id: 'e_t1', status: 'verified' });
     expect((await thread()).resolved).toBe(false);
@@ -570,6 +570,6 @@ describe('the comments API', () => {
     expect((await post('', { anchor: header, body: '' })).status).toBe(400);
     expect((await post('/reply', { id: 't_none', body: 'x' })).status).toBe(404);
     expect((await post('/nope', {})).status).toBe(404);
-    expect((await (await fetch(base)).json()).threads).toEqual([]);
+    expect((await (await fetchAsPage(base)).json()).threads).toEqual([]);
   });
 });

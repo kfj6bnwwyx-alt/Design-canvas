@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseClaudeState } from '../../../src/shared/claude.ts';
 import { type CanvasServer, startCanvas } from '../../canvas.ts';
+import { fetchAsPage } from '../../fetchAsPage.ts';
 import { findOtherAgents } from '../find.ts';
 import { codexFlags } from './flags.ts';
 
@@ -23,7 +24,7 @@ describe.runIf(process.env.CANVAS_REAL_CODEX)('the real Codex', () => {
   let canvas: CanvasServer;
   let api: string;
 
-  const state = async () => parseClaudeState(await (await fetch(`${api}/claude`)).json());
+  const state = async () => parseClaudeState(await (await fetchAsPage(`${api}/claude`)).json());
   const post = (route: string, body: unknown) =>
     fetch(`${api}/claude/${route}`, {
       method: 'POST',

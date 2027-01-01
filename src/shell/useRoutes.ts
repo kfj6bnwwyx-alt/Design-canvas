@@ -4,6 +4,7 @@ import { isObject } from '../shared/guards.ts';
 import { type KnownRoutes, NONE_READ } from '../shared/routePatterns.ts';
 import { knownFrom, type RouteChange, settingIn } from '../shared/routeSetting.ts';
 import { latestOnly } from './latestOnly.ts';
+import { acting } from './pageKey.ts';
 import { useServerEvent } from './serverEvents.ts';
 import type { Trouble } from './useTrouble.ts';
 
@@ -18,7 +19,7 @@ const sameRoutes = (a: KnownRoutes, b: KnownRoutes) => JSON.stringify(a) === JSO
 
 /** Ask the server for a change: its answer, or why there was none. */
 async function askFor(change: RouteChange): Promise<{ setting: unknown } | string> {
-  const res = await fetch(`${ROUTES}/setting`, {
+  const res = await acting(`${ROUTES}/setting`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(change),
@@ -57,7 +58,7 @@ export function useRoutes({ say, unsay }: Pick<Trouble, 'say' | 'unsay'>): Route
   const read = async () => {
     const current = latest.current();
     try {
-      const res = await fetch(ROUTES);
+      const res = await acting(ROUTES);
       if (!res.ok) return;
       const next: unknown = await res.json();
       if (current()) take(next);

@@ -1,23 +1,25 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, it } from 'vitest';
+import { PAGE_KEY } from '../../src/shared/pageKey.ts';
 import { PageKeys } from '../pageKeys.ts';
 import { answering, type RouteOptions } from '../routes.ts';
 import { componentRoutes } from './components.ts';
 
 /** None of these needs a key. */
-const NO_KEYS = new PageKeys({ run: () => 'r1' });
+const KEYS = new PageKeys({ run: () => undefined });
+const KEY = KEYS.give({}) ?? '';
 
 /** A server with the routes, and what `post` says to it from its own page or from another. */
 async function served(components: object, root = '/nowhere', sheets: object = {}) {
   const routes = componentRoutes({ components, root, sheets } as unknown as RouteOptions);
-  const server = http.createServer(answering(routes, (_req, _res, next) => next(), NO_KEYS));
+  const server = http.createServer(answering(routes, (_req, _res, next) => next(), KEYS));
   await new Promise<void>((done) => server.listen(0, done));
   const own = `http://localhost:${(server.address() as AddressInfo).port}`;
   const post = (name: string, body: object, origin = own) =>
     fetch(`${own}/__canvas/api/components/${name}`, {
       method: 'POST',
-      headers: { origin },
+      headers: { origin, [PAGE_KEY]: KEY },
       body: JSON.stringify(body),
     });
   return { post, close: () => server.close() };

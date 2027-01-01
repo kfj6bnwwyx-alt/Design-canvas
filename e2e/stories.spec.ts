@@ -184,7 +184,8 @@ test('a target that isn’t a Storybook has no Component states', async ({ page 
   expect(await (await asked).json()).toEqual({ stories: [] });
   // Asked again from the page, which answers after the menu's own request: two frames on, React has drawn it.
   await page.evaluate(async () => {
-    await (await fetch('/__canvas/api/stories')).json();
+    const key = localStorage.getItem(`canvas:page-key:${location.port}`) ?? '';
+    await (await fetch('/__canvas/api/stories', { headers: { 'x-canvas-page-key': key } })).json();
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
   await expect(page.getByRole('menuitem', { name: 'Several pages…' })).toBeVisible();

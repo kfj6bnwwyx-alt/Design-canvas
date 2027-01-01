@@ -57,9 +57,9 @@ it('takes neither a claim nor an answer from a program that only writes the canv
 
 describe('announcing a saved board', () => {
   it('tells the open tabs which tab saved it', async () => {
-    const stream = await fetch(`${origin}/__canvas/api/events?tab=t9`, { headers: { origin } });
+    const stream = await fetchAsPage(`${origin}/__canvas/api/events?tab=t9`, { headers: { origin } });
     const reader = stream.body?.getReader();
-    await fetch(`${origin}/__canvas/api/board/saved`, {
+    await fetchAsPage(`${origin}/__canvas/api/board/saved`, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
       body: JSON.stringify({ version: 2, frames: [], notes: [], connectors: [], savedBy: 'p_a' }),

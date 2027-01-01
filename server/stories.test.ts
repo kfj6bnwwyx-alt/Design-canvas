@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { startCanvas } from './canvas.ts';
+import { fetchAsPage } from './fetchAsPage.ts';
 import type { AppFetch } from './publish/appFetch.ts';
 import { storiesOf, storyIndexReader } from './stories.ts';
 
@@ -83,10 +84,10 @@ describe('GET /__canvas/api/stories', () => {
     const canvas = await startCanvas({ target, port: 0, dev: false, project: root });
     try {
       const port = (canvas.address() as AddressInfo).port;
-      const res = await fetch(`http://localhost:${port}/__canvas/api/stories`);
+      const res = await fetchAsPage(`http://localhost:${port}/__canvas/api/stories`);
       expect(await res.json()).toEqual({ stories: [{ id: 'a--b', title: 'A', name: 'B' }] });
       status = 500;
-      const failed = await fetch(`http://localhost:${port}/__canvas/api/stories`);
+      const failed = await fetchAsPage(`http://localhost:${port}/__canvas/api/stories`);
       expect(await failed.json()).toEqual({ stories: [], unread: 'the app answered 500' });
     } finally {
       canvas.close();

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { inspectorStarted, openClaude, screen, screenSettled, showComments } from './helpers.ts';
-import { expect, type Page, test } from './test.ts';
+import { type APIRequestContext, expect, type Page, test } from './test.ts';
 
 // What a run may do that the person didn't ask for in their own words: one started by a stranger's comment only looks,
 // and none can act as the canvas's own page (SPEC.md, "Claude from the board"). A canvas of its own, in front of a small
@@ -24,16 +24,8 @@ let printed = '';
 test.use({ baseURL: ORIGIN });
 test.setTimeout(60_000);
 
-test.beforeAll(async () => {
-  app = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(
-      `<!doctype html><title>App</title><body style="margin:120px 40px"><h1>${req.url}</h1><h2>hold the run</h2></body>`,
-    );
-  });
-  await new Promise<void>((resolve) => app.listen(APP, '127.0.0.1', resolve));
-  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-look-only-'));
-  await fs.writeFile(path.join(project, 'package.json'), '{}');
+/** Start the canvas, and wait until it answers. */
+async function start() {
   const args = ['bin/canvas.js', '--target', `http://localhost:${APP}`, '--port', String(PORT)];
   args.push('--app-port', String(PORT + 1), '--draft-port', String(PORT + 2), '--project', project);
   // The stand-in takes the edits it's sent, and goes on for one of the words "hold the run" until it's stopped.
@@ -48,6 +40,26 @@ test.beforeAll(async () => {
       () => false,
     );
   await expect.poll(up, { timeout: 20_000 }).toBe(true);
+}
+
+async function restart() {
+  const gone = new Promise((done) => canvas.once('exit', done));
+  canvas.kill();
+  await gone;
+  await start();
+}
+
+test.beforeAll(async () => {
+  app = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><title>App</title><body style="margin:120px 40px"><h1>${req.url}</h1><h2>hold the run</h2></body>`,
+    );
+  });
+  await new Promise<void>((resolve) => app.listen(APP, '127.0.0.1', resolve));
+  project = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-e2e-look-only-'));
+  await fs.writeFile(path.join(project, 'package.json'), '{}');
+  await start();
 });
 
 test.afterAll(async () => {
@@ -165,12 +177,16 @@ test('Claude asked about a stranger’s comment only looks: what it tries is ref
   await expect(page.locator('.claude-text').last()).toHaveText('Not allowed, so I left it.');
 });
 
+/** What the canvas's own page is told. */
+const heard = async (request: APIRequestContext, what: string) => (await request.get(`/__canvas/api/${what}`)).json();
+
 const cards = (p: Page) => p.locator('.claude-approval');
 const allow = (p: Page) => cards(p).getByRole('button', { name: 'Allow', exact: true }).click();
 const answered = (p: Page) => p.locator('.claude-text').last();
 
 test('while a run goes, a program that writes the canvas’s Origin gets nothing by it, and nothing is printed', async ({
   page,
+  request,
 }) => {
   await open(page);
   await ask(page, 'run commands');
@@ -180,7 +196,11 @@ test('while a run goes, a program that writes the canvas’s Origin gets nothing
     const sent = { method: 'POST', headers: { origin: ORIGIN }, body: JSON.stringify(body) };
     return (await fetch(`${ORIGIN}/__canvas/api/${name}`, sent)).status;
   };
-  const { approvals } = await (await fetch(`${ORIGIN}/__canvas/api/claude`)).json();
+  // Nor is it told anything: what is waiting, what was said, or what is on the board.
+  for (const name of ['claude', 'comments', 'board/saved', 'edits', 'activity', 'events', 'context'])
+    for (const headers of [{}, { origin: ORIGIN }] as Record<string, string>[])
+      expect((await fetch(`${ORIGIN}/__canvas/api/${name}`, { headers })).status, name).toBe(403);
+  const { approvals } = await heard(request, 'claude');
   expect(await forged('claude/approve', { id: approvals[0].id, allow: true, forRun: true })).toBe(403);
   for (let i = 0; i < 3; i++) expect(await forged('page-key', {})).toBe(403);
   await expect(cards(page)).toContainText('ls');
@@ -226,9 +246,10 @@ test('the browser it was asked from goes on answering: loaded again, closed and 
   await expect(answered(beside)).toHaveText('Bash allow, Bash allow, SandboxNetworkAccess allow');
 });
 
-test('a browser that first opens the canvas while a run goes can look, say no and stop it, and is told so', async ({
+test('a browser that first opens the canvas while a run goes is shown nothing and told why, can stop it, and opens after', async ({
   page,
   browser,
+  request,
 }, info) => {
   await open(page);
   await ask(page, 'run commands');
@@ -236,22 +257,23 @@ test('a browser that first opens the canvas while a run goes can look, say no an
 
   const context = await browser.newContext({ baseURL: ORIGIN });
   const stranger = await context.newPage();
-  await open(stranger);
-  await allow(stranger);
-  const why = stranger.getByRole('alert').filter({ hasText: 'An agent is working' });
-  await expect(why).toBeInViewport();
-  await expect(why).toContainText('Here you can look, press Stop and say no.');
+  await opened(stranger, ORIGIN);
+  const why = stranger.getByRole('status');
+  await expect(why).toContainText('An agent is working');
+  await expect(why).toContainText('Use the browser that already has the canvas open, or press Stop to end the work.');
   await expect(why).not.toContainText('link');
+  await expect(stranger.locator('.device')).toHaveCount(0);
   await stranger.screenshot({ path: info.outputPath('refused.png') });
-  await expect(cards(page)).toContainText('ls');
-
-  await cards(stranger).getByRole('button', { name: "Don't allow" }).click();
+  // It changes nothing by being open: the run goes on, and the tab it was asked from still hears it.
+  await allow(page);
   await expect(cards(page)).toContainText('grep');
+
   await stranger.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(cards(page)).toHaveCount(0);
-  const last = async () => (await (await fetch(`${ORIGIN}/__canvas/api/claude`)).json()).turns.at(-1).status;
-  await expect.poll(last).toBe('stopped');
-  // With nothing going it is a page like any other.
+  await expect.poll(async () => (await heard(request, 'claude')).turns.at(-1).status).toBe('stopped');
+  // With nothing going it is a page like any other, with no reload.
+  await expect(stranger.locator('.device').first()).toBeVisible();
+  await openClaude(stranger);
   await ask(stranger, 'run commands');
   await expect(cards(stranger)).toContainText('ls');
   await allow(stranger);
@@ -259,35 +281,26 @@ test('a browser that first opens the canvas while a run goes can look, say no an
   await context.close();
 });
 
-test('an edit Claude has isn’t discarded from a browser that can’t take it back', async ({ page, browser }, info) => {
+test('a tab left open over a restart of the canvas reads and hears again by itself', async ({ page }) => {
+  await open(page);
+  await restart();
+  await ask(page, 'run commands');
+  // The card comes by the events, which need the new canvas's key as the request did.
+  await expect(cards(page)).toContainText('ls', { timeout: 15_000 });
+});
+
+test('an edit Claude has is discarded from the browser it was sent from, and is gone', async ({ page, request }) => {
   await open(page);
   await inspectorStarted(page, 0);
   await screenSettled(page, 0);
   await screen(page, 0).locator('h2').click();
   await page.locator('.field[title="font-size"] input').press('ArrowUp');
   await page.getByRole('button', { name: /^Send 1 edit to Claude$/ }).click();
-  const server = async (what: string) => (await fetch(`${ORIGIN}/__canvas/api/${what}`)).json();
-  const turn = async () => (await server('claude')).turns.at(-1);
+  const turn = async () => (await heard(request, 'claude')).turns.at(-1);
   await expect.poll(async () => JSON.stringify(await turn())).toContain('got e_');
   expect((await turn()).status).toBe('running');
   await expect(page.locator('.edit-state')).toBeVisible();
-
-  const context = await browser.newContext({ baseURL: ORIGIN });
-  const stranger = await context.newPage();
-  await stranger.goto('/__canvas/');
-  const row = stranger.locator('.edit-state');
-  await expect(row).toBeVisible();
-  const kept = await row.textContent();
-  await stranger.getByRole('button', { name: 'Discard edit' }).click();
-  await expect(stranger.getByRole('alert').filter({ hasText: 'An agent is working' })).toBeInViewport();
-  await stranger.screenshot({ path: info.outputPath('kept-edit.png') });
-  await expect(row).toHaveText(kept ?? '');
-  expect(await server('edits')).toMatchObject([{ status: 'pending' }]);
-
-  // The browser it was sent from takes it back, and it is gone from both.
   await page.getByRole('button', { name: 'Discard edit' }).click();
   await expect(page.locator('.edit-state')).toHaveCount(0);
-  await expect(row).toHaveCount(0);
-  expect(await server('edits')).toEqual([]);
-  await context.close();
+  expect(await heard(request, 'edits')).toEqual([]);
 });

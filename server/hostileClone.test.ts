@@ -51,10 +51,14 @@ describe('a clone that brings something odd', () => {
     const running = await start();
     const { port } = running.address() as { port: number };
     const at = `http://localhost:${port}/__canvas/api/routes`;
-    const { setting } = await (await fetch(at)).json();
+    const { setting } = await (await fetchAsPage(at)).json();
     expect(setting).toMatchObject({ apart: [], same: [], problem: expect.stringContaining('can’t be read') });
     const body = JSON.stringify({ route: '/orders/:id', as: 'apart' });
-    const refused = await fetch(`${at}/setting`, { method: 'POST', headers: { origin: new URL(at).origin }, body });
+    const refused = await fetchAsPage(`${at}/setting`, {
+      method: 'POST',
+      headers: { origin: new URL(at).origin },
+      body,
+    });
     expect(refused.status).toBe(409);
     expect(await fs.readFile(outside, 'utf8')).toBe(text);
     expect((await fs.lstat(path.join(root, '.canvas', 'routes.json'))).isSymbolicLink()).toBe(true);
@@ -68,7 +72,7 @@ describe('a clone that brings something odd', () => {
     await fs.writeFile(path.join(root, '.canvas', 'edits.json'), JSON.stringify({ edits }));
     const running = await start();
     const { port } = running.address() as { port: number };
-    const list = await (await fetch(`http://localhost:${port}/__canvas/api/edits`)).json();
+    const list = await (await fetchAsPage(`http://localhost:${port}/__canvas/api/edits`)).json();
     expect(JSON.stringify(list)).not.toContain('e1');
   });
 
@@ -205,7 +209,7 @@ describe('a clone that brings something odd', () => {
     for (const source of ['src/Theirs.tsx:1:1', `${theirs}:1:1`, `${outside}/Theirs.tsx:1:1`]) {
       const body = JSON.stringify({ classes: '', html: '<div>', text: '', source });
       const init = { method: 'POST', headers: { origin: own }, body };
-      const said = await (await fetch(`${own}/__canvas/api/components/owner`, init)).text();
+      const said = await (await fetchAsPage(`${own}/__canvas/api/components/owner`, init)).text();
       expect(JSON.parse(said)).toMatchObject({ kind: 'unknown' });
       expect(said).not.toContain('Theirs');
     }

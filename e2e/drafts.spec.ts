@@ -162,16 +162,20 @@ const HELD = (body: string) => `<!doctype html><html><head><title>Held</title></
 
 /** Listen for the server's word that a draft's file changed, apart from the board's own listener. */
 async function listenForDraftChange(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise((opened) => {
-        const es = new EventSource('/__canvas/api/events');
-        (window as unknown as { changed: Promise<boolean> }).changed = new Promise((seen) =>
-          es.addEventListener('drafts-changed', () => seen(true)),
-        );
-        es.onopen = () => opened(true);
-      }),
-  );
+  await page.evaluate(async () => {
+    const key = localStorage.getItem(`canvas:page-key:${location.port}`) ?? '';
+    const { body } = await fetch('/__canvas/api/events', { headers: { 'x-canvas-page-key': key } });
+    const reader = body?.pipeThrough(new TextDecoderStream()).getReader();
+    const heard = async () => {
+      for (let all = ''; ; ) {
+        const next = await reader?.read();
+        if (!next || next.done) return false;
+        all += next.value;
+        if (all.includes('event: drafts-changed\n')) return true;
+      }
+    };
+    (window as unknown as { changed: Promise<boolean> }).changed = heard();
+  });
 }
 const drafted = (page: Page) => page.evaluate(() => (window as unknown as { changed: Promise<boolean> }).changed);
 

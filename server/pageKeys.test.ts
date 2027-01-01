@@ -87,7 +87,7 @@ describe('PageKeys', () => {
     expect(none.give({})).toBeNull();
     expect(none.refusal).not.toMatch(/link|print|terminal/);
     for (const { refusal } of [none, keys('r1').all]) {
-      expect(refusal).toMatch(/look/);
+      expect(refusal).toMatch(/can’t be shown what is here/);
       expect(refusal).toMatch(/Stop/);
       expect(refusal).toMatch(/once this run ends/);
       expect(refusal).toMatch(/browser that already has the canvas open/);

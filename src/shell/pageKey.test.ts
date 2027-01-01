@@ -82,7 +82,7 @@ describe('a browser that has a key', () => {
     const canvas = server();
     await (await opened()).acting(ASK, body);
     canvas.keys = [];
-    (await opened()).startPageKey();
+    void (await opened()).askForKey();
     await vi.waitFor(() => expect(canvas.keys).toEqual(['key-2']));
     canvas.working = true;
     expect(await by((await opened()).acting(ASK, body))).toBe('key-2');
