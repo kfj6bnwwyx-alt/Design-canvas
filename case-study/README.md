@@ -2,7 +2,7 @@
 
 *Why a senior product design leader is building a design tool that runs on the real product.*
 
-> **Draft.** The product facts, dates and measurements below come from this repository, and the reason for starting is in my own words. A few passages are still marked **[confirm]** where only I can say whether they're true.
+> **Draft.** The product facts, dates and measurements below come from this repository as of 1 January 2027 (version 0.4.8), and the reason for starting is in my own words. A few passages are still marked **[confirm]** where only I can say whether they're true.
 
 ## The short version
 
@@ -44,31 +44,36 @@ That's the whole idea: let the designer work directly on the product, capture wh
 
 These are in `CLAUDE.md` and `SPEC.md`; they decided most of the hard calls.
 
-**Work on the real app, in any framework.** The canvas reaches the app through a local proxy and acts on the page itself, so it needs nothing added to the project and no per-framework code. The cost is that everything has to be worked out from the page as it is, with no help from the framework.
+**Work on the real app, in any framework.** The canvas reaches the app through a local proxy and acts on the page itself, so it needs nothing added to the project and no per-framework code. An optional plugin for Vite projects lets each element say which file and line it came from, and nothing depends on it. The cost is that everything has to be worked out from the page as it is, with no help from the framework.
 
-**Speak the design system's language.** If the project uses Tailwind or Bootstrap, a change snaps to that scale and is expressed as a class change (`p-3` to `p-4`), not as raw pixels. A design tool that writes one-off values into a system erodes the system. The cost is detecting the framework and its scale from outside.
+**Speak the design system's language.** If the project uses Tailwind or Bootstrap, a change snaps to that scale and is expressed as a class change (`p-3` to `p-4`), not as raw pixels. If it has design tokens, a change can name the token, and the token itself can be edited. A design tool that writes one-off values into a system erodes the system. The cost is detecting the framework and its scale from outside.
 
-**Never change the app's state.** Everything a designer does on the canvas is a preview that can be thrown away. Nothing is written until they send it. This is what makes it safe to hand to someone who doesn't own the code.
+**Never change the app's state.** Everything a designer does on the canvas is a preview that can be thrown away. No source is written until they send it or apply it. This is what makes it safe to hand to someone who doesn't own the code.
 
-**The agent applies; the canvas verifies.** The canvas doesn't rewrite source. It sends a payload rich enough for an agent to find the element without a file and line, then checks the page afterwards to confirm the change is really there. Trust comes from the check, not from the agent saying it's done.
+**The agent applies; the canvas verifies.** With one exception, the canvas doesn't write source. It sends a payload rich enough for an agent to find the element without a file and line, then checks the page afterwards to confirm the change is really there. Trust comes from the check, not from the agent saying it's done.
+
+The exception is a plain swap of one class for another. With a switch that is off to begin with, a person can apply that kind of edit directly, and only where the canvas finds the one place in the source that it belongs. Anything that needs judgement still goes to the agent.
 
 **A page inside a screen is untrusted.** The app runs on its own origin and talks to the board only through validated messages. A design tool that loads your product, your staging site or a draft an agent wrote has to assume any of them could misbehave.
 
 ## What it does today
 
 - An infinite board of live screens: any page, at any device size, side by side.
-- Edits scoped to a breakpoint, snapped to the project's scale, sent to the agent and verified after.
+- Edits scoped to a breakpoint, snapped to the project's scale, sent to the agent and verified after. Everyday controls sit in a small bar beside the selected element.
+- Design tokens read from the project, previewed across the board and edited in one place.
+- The project's components in a view of their own, with a choice between changing every use of one or only this one, and its Storybook states as screens.
+- Claude working from a panel on the board, asking before it changes source. Codex or Devin can take its place.
 - Variants of a screen to compare, and options the agent proposes to pick between.
 - Comments pinned to elements, shared through git, with the agent able to answer and suggest edits.
 - Draft screens for pages that don't exist yet, and documents on the board beside them.
-- A read-only published board, as static files, for people who will never run it.
+- A read-only published board, as static files, for people who will never run it. Comments on it come back as GitHub issues, and a walkthrough can step a reader from screen to screen.
 - Last-seen snapshots, so the board is worth opening when the dev server is down.
 
 What it doesn't do is kept in the open, in `docs/gaps.md`.
 
 ## How it's being built
 
-The first commit was 26 October 2026. About six weeks and 150 commits later it is where the list above says. I'm directing it as a product; the code is written by AI agents working to a spec I own. **[confirm the working arrangement and any collaborators]**
+The first commit was 26 October 2026. About ten weeks and 1,650 commits later it is at version 0.4.8, where the list above says. It is a public repository that installs with one command. I'm directing it as a product; the code is written by AI agents working to a spec I own. **[confirm the working arrangement and any collaborators]**
 
 A few practices have mattered more than the rest:
 
@@ -92,12 +97,13 @@ Some results from that work, measured on a board of 48 screens:
 - **The designer's job in an AI-built product is the spec and the bar.** The agents are fast and literal. The quality of what comes back tracks the quality of the decision that went in.
 - **Verification is a design problem.** "Did it work?" has to be answered by the tool, visibly, or nobody trusts it. That applies to the canvas checking the agent's edits and to how the canvas itself gets built.
 - **Small interaction details carry the product.** Whether a scroll pans the board or the page under the pointer took more rounds to get right than any feature. It's also the first thing a person feels.
-- **Restraint is a feature.** Not rewriting source, not adding per-framework code and not building hosting yet are the decisions that kept this buildable. Thin was the point from the start.
+- **Restraint is a feature.** Keeping source writing to one narrow case, leaving per-framework code out of the canvas and not building hosting yet are the decisions that kept this buildable. Thin was the point from the start.
 
 ## What's next
 
 - Multiplayer and a hosted version are planned and deliberately parked (`docs/plan-hosting.md`).
-- Direct writes to the codebase, without an agent in between, come after the agent path is solid.
+- Direct writes stay limited to plain class swaps. Everything else goes through the agent.
+- Support for monorepos is wanted at some point. Today the canvas indexes components in one project folder at a time.
 - Using it at work, on a real product and with a real team, is the test the experiment was for.
 - Packaging it as a local app that an agent connects to, the way Pencil does, is a possible next shape; today it is a command and a browser tab.
 - **[confirm: what would tell me the answer to the Figma question is yes]**
